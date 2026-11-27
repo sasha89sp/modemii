@@ -13,8 +13,7 @@ use crate::{
 use anyhow::{anyhow, Result};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use std::cell::RefCell;
-use std::rc::Rc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -138,14 +137,14 @@ impl AppRuntime {
     pub fn rescan_hardware_modems(&self) -> Vec<ModemSnapshot> {
         let t0 = Instant::now();
         let baud = self.baud_rate();
-        let mut discovered = Vec::new();
-
         #[cfg(target_os = "windows")]
-        {
+        let mut discovered = {
             use crate::platform::PlatformBackend;
             let win = crate::platform::windows::WindowsPlatform;
-            discovered = win.discover_huawei_modems();
-        }
+            win.discover_huawei_modems()
+        };
+        #[cfg(not(target_os = "windows"))]
+        let mut discovered = Vec::new();
 
         if let Ok(s) = self.settings.lock() {
             let pref = s.preferred_at_port.trim().to_string();

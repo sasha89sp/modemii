@@ -90,138 +90,140 @@ pub fn run_scenario_for_modem(
 
     for (idx, step) in scenario.steps.iter().enumerate() {
         let step_num = idx + 1;
-        let outcome: anyhow::Result<String> = match step {
-            ScenarioStep::DetectOwnNumber {
-                ussd_code,
-                parse_balance_too,
-            } => {
-                if let Some(ref mut s) = session {
-                    let reply = s.send_ussd(ussd_code, 15)?;
-                    if let Some(num) = extract_phone_number(&reply) {
-                        own_number = num;
-                    }
-                    if *parse_balance_too {
-                        if let Some(bal) = extract_balance_value(&reply) {
-                            if balance_start.is_none() {
-                                balance_start = Some(bal);
-                            }
-                            balance_end = Some(bal);
+        let outcome: anyhow::Result<String> = (|| -> anyhow::Result<String> {
+            match step {
+                ScenarioStep::DetectOwnNumber {
+                    ussd_code,
+                    parse_balance_too,
+                } => {
+                    if let Some(ref mut s) = session {
+                        let reply = s.send_ussd(ussd_code, 15)?;
+                        if let Some(num) = extract_phone_number(&reply) {
+                            own_number = num;
                         }
-                    }
-                    Ok(reply)
-                } else {
-                    Err(anyhow::anyhow!("COM-порт {} недоступен", modem.port_at))
-                }
-            }
-            ScenarioStep::UssdQuery { ussd_code, dcs } => {
-                if let Some(ref mut s) = session {
-                    s.send_ussd(ussd_code, *dcs)
-                } else {
-                    Err(anyhow::anyhow!("COM-порт {} недоступен", modem.port_at))
-                }
-            }
-            ScenarioStep::CheckBalance {
-                ussd_code,
-                wait_sms_timeout_sec,
-                ..
-            } => {
-                if let Some(ref mut s) = session {
-                    let reply = s.send_ussd(ussd_code, 15)?;
-                    let mut parsed = extract_balance_value(&reply);
-                    if parsed.is_none() {
-                        if let Some(wait_s) = wait_sms_timeout_sec {
-                            std::thread::sleep(Duration::from_secs((*wait_s).min(10) as u64));
-                            if let Ok(sms_list) = s.sync_sms_cmgl() {
-                                if let Some((_, newest)) = sms_list.last() {
-                                    parsed = extract_balance_value(&newest.body);
+                        if *parse_balance_too {
+                            if let Some(bal) = extract_balance_value(&reply) {
+                                if balance_start.is_none() {
+                                    balance_start = Some(bal);
                                 }
+                                balance_end = Some(bal);
                             }
                         }
-                    }
-                    if let Some(val) = parsed {
-                        if balance_start.is_none() {
-                            balance_start = Some(val);
-                        }
-                        balance_end = Some(val);
-                    }
-                    Ok(reply)
-                } else {
-                    Err(anyhow::anyhow!("COM-порт {} недоступен", modem.port_at))
-                }
-            }
-            ScenarioStep::SendSms {
-                recipient,
-                text,
-                min_balance_threshold,
-            } => {
-                if let Some(min_bal) = min_balance_threshold {
-                    if let Some(cur) = balance_end {
-                        if cur < *min_bal {
-                            db.log_system(
-                                "WARN",
-                                &modem.label,
-                                &format!("Шаг {step_num}: баланс {cur:.2} < порога {min_bal:.2}, SMS пропущено"),
-                            );
-                            continue;
-                        }
+                        Ok(reply)
+                    } else {
+                        Err(anyhow::anyhow!("COM-порт {} недоступен", modem.port_at))
                     }
                 }
-                if let Some(ref mut s) = session {
-                    s.send_sms_ucs2(recipient, text, true)
-                } else {
-                    Err(anyhow::anyhow!("COM-порт {} недоступен", modem.port_at))
+                ScenarioStep::UssdQuery { ussd_code, dcs } => {
+                    if let Some(ref mut s) = session {
+                        s.send_ussd(ussd_code, *dcs)
+                    } else {
+                        Err(anyhow::anyhow!("COM-порт {} недоступен", modem.port_at))
+                    }
                 }
-            }
-            ScenarioStep::Pause { duration_sec } => {
-                std::thread::sleep(Duration::from_secs((*duration_sec).min(30) as u64));
-                Ok(format!("Пауза {} сек", duration_sec))
-            }
-            ScenarioStep::VoiceCall {
-                number,
-                duration_sec,
-                timeline,
-            } => {
-                if let Some(ref mut s) = session {
-                    let _ = s.send_at(&format!("ATD{number};"), Duration::from_secs(3))?;
-                    let _ = s.send_at("AT^DDSETEX=2", Duration::from_secs(2));
-                    voice.start_bridge(modem.port_audio.clone(), baud);
-
-                    let total = (*duration_sec).min(60);
-                    for sec in 0..total {
-                        for action in timeline {
-                            match action {
-                                CallTimelineAction::PlayWav { at_sec, file_name } if *at_sec == sec => {
-                                    let _ = voice.queue_wav_phrase(sounds_dir, file_name);
-                                }
-                                CallTimelineAction::SendDtmf { at_sec, digits } if *at_sec == sec => {
-                                    for ch in digits.chars() {
-                                        let _ = s.send_at(&format!("AT+VTS={ch}"), Duration::from_millis(400));
+                ScenarioStep::CheckBalance {
+                    ussd_code,
+                    wait_sms_timeout_sec,
+                    ..
+                } => {
+                    if let Some(ref mut s) = session {
+                        let reply = s.send_ussd(ussd_code, 15)?;
+                        let mut parsed = extract_balance_value(&reply);
+                        if parsed.is_none() {
+                            if let Some(wait_s) = wait_sms_timeout_sec {
+                                std::thread::sleep(Duration::from_secs((*wait_s).min(10) as u64));
+                                if let Ok(sms_list) = s.sync_sms_cmgl() {
+                                    if let Some((_, newest)) = sms_list.last() {
+                                        parsed = extract_balance_value(&newest.body);
                                     }
                                 }
-                                _ => {}
                             }
                         }
-                        std::thread::sleep(Duration::from_secs(1));
+                        if let Some(val) = parsed {
+                            if balance_start.is_none() {
+                                balance_start = Some(val);
+                            }
+                            balance_end = Some(val);
+                        }
+                        Ok(reply)
+                    } else {
+                        Err(anyhow::anyhow!("COM-порт {} недоступен", modem.port_at))
                     }
-                    voice.stop_bridge();
-                    let _ = s.send_at("AT+CHUP", Duration::from_secs(2));
-                    let _ = db.insert_call(&modem.imei, &modem.label, number, "Исходящий", total);
-                    Ok(format!("Звонок {number} ({total} сек)"))
-                } else {
-                    Err(anyhow::anyhow!("COM-порт {} недоступен", modem.port_at))
+                }
+                ScenarioStep::SendSms {
+                    recipient,
+                    text,
+                    min_balance_threshold,
+                } => {
+                    if let Some(min_bal) = min_balance_threshold {
+                        if let Some(cur) = balance_end {
+                            if cur < *min_bal {
+                                db.log_system(
+                                    "WARN",
+                                    &modem.label,
+                                    &format!("Шаг {step_num}: баланс {cur:.2} < порога {min_bal:.2}, SMS пропущено"),
+                                );
+                                return Ok("Пропущено по порогу баланса".into());
+                            }
+                        }
+                    }
+                    if let Some(ref mut s) = session {
+                        s.send_sms_ucs2(recipient, text, true)
+                    } else {
+                        Err(anyhow::anyhow!("COM-порт {} недоступен", modem.port_at))
+                    }
+                }
+                ScenarioStep::Pause { duration_sec } => {
+                    std::thread::sleep(Duration::from_secs((*duration_sec).min(30) as u64));
+                    Ok(format!("Пауза {} сек", duration_sec))
+                }
+                ScenarioStep::VoiceCall {
+                    number,
+                    duration_sec,
+                    timeline,
+                } => {
+                    if let Some(ref mut s) = session {
+                        let _ = s.send_at(&format!("ATD{number};"), Duration::from_secs(3))?;
+                        let _ = s.send_at("AT^DDSETEX=2", Duration::from_secs(2));
+                        voice.start_bridge(modem.port_audio.clone(), baud);
+
+                        let total = (*duration_sec).min(60);
+                        for sec in 0..total {
+                            for action in timeline {
+                                match action {
+                                    CallTimelineAction::PlayWav { at_sec, file_name } if *at_sec == sec => {
+                                        let _ = voice.queue_wav_phrase(sounds_dir, file_name);
+                                    }
+                                    CallTimelineAction::SendDtmf { at_sec, digits } if *at_sec == sec => {
+                                        for ch in digits.chars() {
+                                            let _ = s.send_at(&format!("AT+VTS={ch}"), Duration::from_millis(400));
+                                        }
+                                    }
+                                    _ => {}
+                                }
+                            }
+                            std::thread::sleep(Duration::from_secs(1));
+                        }
+                        voice.stop_bridge();
+                        let _ = s.send_at("AT+CHUP", Duration::from_secs(2));
+                        let _ = db.insert_call(&modem.imei, &modem.label, number, "Исходящий", total);
+                        Ok(format!("Звонок {number} ({total} сек)"))
+                    } else {
+                        Err(anyhow::anyhow!("COM-порт {} недоступен", modem.port_at))
+                    }
+                }
+                ScenarioStep::SendDtmf { digits } => {
+                    if let Some(ref mut s) = session {
+                        for ch in digits.chars() {
+                            let _ = s.send_at(&format!("AT+VTS={ch}"), Duration::from_millis(400));
+                        }
+                        Ok(format!("DTMF {digits}"))
+                    } else {
+                        Err(anyhow::anyhow!("COM-порт {} недоступен", modem.port_at))
+                    }
                 }
             }
-            ScenarioStep::SendDtmf { digits } => {
-                if let Some(ref mut s) = session {
-                    for ch in digits.chars() {
-                        let _ = s.send_at(&format!("AT+VTS={ch}"), Duration::from_millis(400));
-                    }
-                    Ok(format!("DTMF {digits}"))
-                } else {
-                    Err(anyhow::anyhow!("COM-порт {} недоступен", modem.port_at))
-                }
-            }
-        };
+        })();
 
         match outcome {
             Ok(msg) => {
