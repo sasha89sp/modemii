@@ -1,35 +1,9 @@
 import { FluentTheme } from "../theme.slint";
 import { FluentButton, FluentCard, FluentInput, FluentKpiCard } from "../widgets.slint";
+import { AppStore } from "../app_store.slint";
 
 export component NetworkModule inherits Rectangle {
-    in property <string> modem-name: "Поиск USB-модема...";
-    in property <string> modem-sub: "Huawei E173 · USB Hotplug";
-    in property <string> operator-name: "Нет подключения";
-    in property <string> network-type: "—";
-    in property <int> signal-percent: 0;
-    in property <int> signal-dbm: -113;
-    in property <string> balance-text: "—";
-    in property <bool> sim-ready: false;
-    in-out property <string> net-mode: "auto";
-    in-out property <string> usb-comp: "modem_sd";
-    in-out property <bool> ras-connected: false;
-    in-out property <string> ras-apn: "internet.mts.ru";
-    in-out property <string> ras-dial: "*99#";
     in-out property <string> nck-code: "";
-    in property <string> imei: "—";
-    in property <string> imsi: "—";
-    in property <string> firmware: "—";
-    in property <string> cardlock: "—";
-    in property <string> ports-summary: "COM-порты не обнаружены";
-    in property <string> ras-status-note: "";
-
-    callback set-network-mode(string);
-    callback set-usb-comp(string);
-    callback toggle-ras(string, string);
-    callback send-nck(string);
-    callback reboot-modem();
-    callback rescan-modems();
-
     background: transparent;
 
     VerticalLayout {
@@ -41,30 +15,30 @@ export component NetworkModule inherits Rectangle {
             FluentKpiCard {
                 horizontal-stretch: 1;
                 label: "Модем / Порт";
-                value: root.modem-name;
-                subtext: root.modem-sub;
+                value: AppStore.active-modem-label;
+                subtext: "Huawei E173 · USB Hotplug";
                 subtext-color: FluentTheme.success;
             }
             FluentKpiCard {
                 horizontal-stretch: 1;
                 label: "Оператор и сеть";
-                value: root.operator-name;
-                subtext: root.network-type;
+                value: AppStore.active-operator;
+                subtext: AppStore.active-net-type;
                 subtext-color: FluentTheme.accent-text;
             }
             FluentKpiCard {
                 horizontal-stretch: 1;
                 label: "Сигнал (AT+CSQ)";
-                value: root.signal-percent + "% (" + root.signal-dbm + " dBm)";
+                value: AppStore.active-signal + "% (" + AppStore.active-dbm + " dBm)";
                 show-progress: true;
-                progress: root.signal-percent;
+                progress: AppStore.active-signal;
             }
             FluentKpiCard {
                 horizontal-stretch: 1;
                 label: "Баланс / SIM";
-                value: root.balance-text;
-                subtext: root.sim-ready ? "SIM готова (READY)" : "SIM не обнаружена (опрос 60с)";
-                subtext-color: root.sim-ready ? FluentTheme.success : FluentTheme.danger;
+                value: AppStore.active-balance;
+                subtext: AppStore.active-sim-ready ? "SIM готова (READY)" : "SIM не обнаружена (опрос 60с)";
+                subtext-color: AppStore.active-sim-ready ? FluentTheme.success : FluentTheme.danger;
             }
         }
 
@@ -90,20 +64,14 @@ export component NetworkModule inherits Rectangle {
                         FluentButton {
                             horizontal-stretch: 1;
                             text: "Авто 2G/3G CS+PS";
-                            active: root.net-mode == "auto";
-                            clicked => {
-                                root.net-mode = "auto";
-                                root.set-network-mode("auto");
-                            }
+                            active: AppStore.net-mode == "auto";
+                            clicked => { AppStore.net-mode = "auto"; AppStore.set-network-mode("auto"); }
                         }
                         FluentButton {
                             horizontal-stretch: 1;
                             text: "Приоритет 3G";
-                            active: root.net-mode == "3g_pref";
-                            clicked => {
-                                root.net-mode = "3g_pref";
-                                root.set-network-mode("3g_pref");
-                            }
+                            active: AppStore.net-mode == "3g_pref";
+                            clicked => { AppStore.net-mode = "3g_pref"; AppStore.set-network-mode("3g_pref"); }
                         }
                     }
 
@@ -112,20 +80,14 @@ export component NetworkModule inherits Rectangle {
                         FluentButton {
                             horizontal-stretch: 1;
                             text: "Только 3G";
-                            active: root.net-mode == "3g_only";
-                            clicked => {
-                                root.net-mode = "3g_only";
-                                root.set-network-mode("3g_only");
-                            }
+                            active: AppStore.net-mode == "3g_only";
+                            clicked => { AppStore.net-mode = "3g_only"; AppStore.set-network-mode("3g_only"); }
                         }
                         FluentButton {
                             horizontal-stretch: 1;
                             text: "Только 2G GSM";
-                            active: root.net-mode == "2g_only";
-                            clicked => {
-                                root.net-mode = "2g_only";
-                                root.set-network-mode("2g_only");
-                            }
+                            active: AppStore.net-mode == "2g_only";
+                            clicked => { AppStore.net-mode = "2g_only"; AppStore.set-network-mode("2g_only"); }
                         }
                     }
                 }
@@ -135,19 +97,19 @@ export component NetworkModule inherits Rectangle {
                 horizontal-stretch: 1;
                 VerticalLayout {
                     padding: 14px;
-                    spacing: 10px;
+                    spacing: 8px;
                     alignment: space-between;
 
                     VerticalLayout {
-                        spacing: 4px;
+                        spacing: 3px;
                         Text {
-                            text: "Мобильный интернет (Windows RAS Dial-Up)";
+                            text: "Мобильный интернет (Windows RAS · портативный .pbk)";
                             color: FluentTheme.text-primary;
                             font-size: 12px;
                             font-weight: 600;
                         }
                         Text {
-                            text: root.ras-status-note != "" ? root.ras-status-note : ("APN: " + root.ras-apn + " · Номер: " + root.ras-dial);
+                            text: AppStore.ras-status-note != "" ? AppStore.ras-status-note : ("Автопрофиль UserData/rasphone.pbk · APN: " + AppStore.ras-apn);
                             color: FluentTheme.text-muted;
                             font-size: 11px;
                             wrap: word-wrap;
@@ -155,34 +117,32 @@ export component NetworkModule inherits Rectangle {
                     }
 
                     HorizontalLayout {
-                        spacing: 8px;
-                        FluentInput {
-                            horizontal-stretch: 2;
-                            text <=> root.ras-apn;
-                            placeholder: "APN (internet.mts.ru)";
-                        }
-                        FluentInput {
-                            horizontal-stretch: 1;
-                            text <=> root.ras-dial;
-                            placeholder: "*99#";
-                        }
+                        spacing: 6px;
+                        FluentInput { horizontal-stretch: 2; text <=> AppStore.ras-apn; placeholder: "APN (internet.mts.ru)"; }
+                        FluentInput { horizontal-stretch: 1; text <=> AppStore.ras-dial; placeholder: "*99#"; }
+                    }
+
+                    HorizontalLayout {
+                        spacing: 6px;
+                        FluentInput { horizontal-stretch: 1; text <=> AppStore.ras-user; placeholder: "Логин RAS (опц.)"; }
+                        FluentInput { horizontal-stretch: 1; text <=> AppStore.ras-pass; placeholder: "Пароль RAS (опц.)"; }
                     }
 
                     HorizontalLayout {
                         alignment: space-between;
                         Text {
-                            text: root.ras-connected ? "● Подключено (RAS)" : "○ Отключено";
-                            color: root.ras-connected ? FluentTheme.success : FluentTheme.text-muted;
+                            text: AppStore.ras-connected ? "● Подключено (RAS)" : "○ Отключено";
+                            color: AppStore.ras-connected ? FluentTheme.success : FluentTheme.text-muted;
                             font-size: 12px;
                             font-weight: 500;
                             vertical-alignment: center;
                         }
                         FluentButton {
-                            text: root.ras-connected ? "Отключить интернет" : "Подключить RAS";
-                            primary: !root.ras-connected;
-                            danger: root.ras-connected;
+                            text: AppStore.ras-connected ? "Отключить интернет" : "Подключить RAS";
+                            primary: !AppStore.ras-connected;
+                            danger: AppStore.ras-connected;
                             clicked => {
-                                root.toggle-ras(root.ras-apn, root.ras-dial);
+                                AppStore.toggle-ras(AppStore.ras-apn, AppStore.ras-dial, AppStore.ras-user, AppStore.ras-pass);
                             }
                         }
                     }
@@ -207,17 +167,8 @@ export component NetworkModule inherits Rectangle {
                     }
                     HorizontalLayout {
                         spacing: 8px;
-                        Text {
-                            text: root.ports-summary;
-                            color: FluentTheme.text-muted;
-                            font-size: 11px;
-                            vertical-alignment: center;
-                        }
-                        FluentButton {
-                            compact: true;
-                            text: "↻ Поиск COM";
-                            clicked => { root.rescan-modems(); }
-                        }
+                        Text { text: AppStore.active-ports-summary; color: FluentTheme.text-muted; font-size: 11px; vertical-alignment: center; }
+                        FluentButton { compact: true; text: "↻ Поиск COM"; clicked => { AppStore.rescan-modems(); } }
                     }
                 }
 
@@ -227,25 +178,25 @@ export component NetworkModule inherits Rectangle {
                         horizontal-stretch: 1;
                         spacing: 2px;
                         Text { text: "IMEI"; color: FluentTheme.text-muted; font-size: 11px; }
-                        Text { text: root.imei; color: FluentTheme.text-primary; font-size: 12px; font-weight: 500; }
+                        Text { text: AppStore.active-imei; color: FluentTheme.text-primary; font-size: 12px; font-weight: 500; }
                     }
                     VerticalLayout {
                         horizontal-stretch: 1;
                         spacing: 2px;
                         Text { text: "IMSI"; color: FluentTheme.text-muted; font-size: 11px; }
-                        Text { text: root.imsi; color: FluentTheme.text-primary; font-size: 12px; font-weight: 500; }
+                        Text { text: AppStore.active-imsi; color: FluentTheme.text-primary; font-size: 12px; font-weight: 500; }
                     }
                     VerticalLayout {
                         horizontal-stretch: 1;
                         spacing: 2px;
                         Text { text: "Прошивка"; color: FluentTheme.text-muted; font-size: 11px; }
-                        Text { text: root.firmware; color: FluentTheme.text-primary; font-size: 12px; font-weight: 500; }
+                        Text { text: AppStore.active-firmware; color: FluentTheme.text-primary; font-size: 12px; font-weight: 500; }
                     }
                     VerticalLayout {
                         horizontal-stretch: 1;
                         spacing: 2px;
                         Text { text: "AT^CARDLOCK?"; color: FluentTheme.text-muted; font-size: 11px; }
-                        Text { text: root.cardlock; color: FluentTheme.success; font-size: 12px; font-weight: 500; }
+                        Text { text: AppStore.active-cardlock; color: FluentTheme.success; font-size: 12px; font-weight: 500; }
                     }
                 }
 
@@ -260,40 +211,28 @@ export component NetworkModule inherits Rectangle {
                         FluentButton {
                             compact: true;
                             text: "U2DIAG: Модем (0)";
-                            active: root.usb-comp == "modem_only";
-                            clicked => { root.usb-comp = "modem_only"; root.set-usb-comp("modem_only"); }
+                            active: AppStore.usb-comp == "modem_only";
+                            clicked => { AppStore.usb-comp = "modem_only"; AppStore.set-usb-comp("modem_only"); }
                         }
                         FluentButton {
                             compact: true;
                             text: "Модем+SD (256)";
-                            active: root.usb-comp == "modem_sd";
-                            clicked => { root.usb-comp = "modem_sd"; root.set-usb-comp("modem_sd"); }
+                            active: AppStore.usb-comp == "modem_sd";
+                            clicked => { AppStore.usb-comp = "modem_sd"; AppStore.set-usb-comp("modem_sd"); }
                         }
                         FluentButton {
                             compact: true;
                             text: "Заводской (255)";
-                            active: root.usb-comp == "factory";
-                            clicked => { root.usb-comp = "factory"; root.set-usb-comp("factory"); }
+                            active: AppStore.usb-comp == "factory";
+                            clicked => { AppStore.usb-comp = "factory"; AppStore.set-usb-comp("factory"); }
                         }
                     }
 
                     HorizontalLayout {
                         spacing: 6px;
-                        FluentInput {
-                            width: 165px;
-                            text <=> root.nck-code;
-                            placeholder: "NCK-код (8 цифр)";
-                        }
-                        FluentButton {
-                            compact: true;
-                            text: "NCK";
-                            clicked => { root.send-nck(root.nck-code); }
-                        }
-                        FluentButton {
-                            compact: true;
-                            text: "Перезагрузить (CFUN=1,1)";
-                            clicked => { root.reboot-modem(); }
-                        }
+                        FluentInput { width: 155px; text <=> root.nck-code; placeholder: "NCK-код (8 цифр)"; }
+                        FluentButton { compact: true; text: "NCK"; clicked => { AppStore.send-nck(root.nck-code); } }
+                        FluentButton { compact: true; text: "CFUN=1,1"; clicked => { AppStore.reboot-modem(); } }
                     }
                 }
             }

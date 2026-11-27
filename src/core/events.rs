@@ -11,6 +11,8 @@ pub struct ModemSnapshot {
     pub imei: String,
     pub imsi: String,
     pub firmware: String,
+    #[serde(default)]
+    pub cardlock: String,
     pub operator_name: String,
     pub network_type: String,
     pub signal_percent: u8,
@@ -22,6 +24,7 @@ pub struct ModemSnapshot {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum UrcEvent {
     IncomingSms { storage: String, index: u32 },
+    DeliveryReport { raw: String },
     Ring,
     CallerId { number: String },
     CallConnected { call_id: u8, call_type: u8 },

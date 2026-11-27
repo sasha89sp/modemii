@@ -1,32 +1,10 @@
 import { FluentTheme } from "../theme.slint";
 import { FluentButton, FluentCard, FluentInput } from "../widgets.slint";
-
-export struct SmsRowData {
-    id: int,
-    sender: string,
-    body: string,
-    timestamp: string,
-    unread: bool,
-    pdu-hash: string,
-}
+import { AppStore } from "../app_store.slint";
 
 export component SmsModule inherits Rectangle {
-    in-out property <string> folder: "inbox";
     in-out property <string> recipient: "";
     in-out property <string> message-text: "";
-    in-out property <string> search-query: "";
-    in property <string> last-status: "PDU (GSM-7 / UCS-2 / UDH) · SQLite + tombstones";
-    in property <int> tombstone-count: 0;
-    in property <[SmsRowData]> messages: [];
-
-    callback change-folder(string);
-    callback send-sms(string, string);
-    callback sync-sms();
-    callback mark-read(int);
-    callback move-to-trash(int);
-    callback restore-sms(int);
-    callback delete-forever(int, string);
-
     background: transparent;
 
     VerticalLayout {
@@ -42,27 +20,53 @@ export component SmsModule inherits Rectangle {
                 FluentButton {
                     compact: true;
                     text: "Входящие";
-                    active: root.folder == "inbox";
-                    clicked => { root.folder = "inbox"; root.change-folder("inbox"); }
+                    active: AppStore.sms-folder == "inbox";
+                    clicked => { AppStore.change-sms-folder("inbox"); }
                 }
                 FluentButton {
                     compact: true;
                     text: "Отправленные";
-                    active: root.folder == "sent";
-                    clicked => { root.folder = "sent"; root.change-folder("sent"); }
+                    active: AppStore.sms-folder == "sent";
+                    clicked => { AppStore.change-sms-folder("sent"); }
                 }
                 FluentButton {
                     compact: true;
                     text: "Корзина";
-                    active: root.folder == "trash";
-                    clicked => { root.folder = "trash"; root.change-folder("trash"); }
+                    active: AppStore.sms-folder == "trash";
+                    clicked => { AppStore.change-sms-folder("trash"); }
+                }
+                FluentButton {
+                    compact: true;
+                    text: "Выбрать все";
+                    clicked => { AppStore.select-all-sms(); }
+                }
+                FluentButton {
+                    compact: true;
+                    danger: true;
+                    text: "Удалить выбранные";
+                    clicked => { AppStore.delete-selected-sms(); }
                 }
             }
 
             HorizontalLayout {
-                spacing: 8px;
-                Text { text: root.last-status; color: FluentTheme.text-muted; font-size: 11px; vertical-alignment: center; }
-                FluentButton { compact: true; text: "↻ AT+CMGL=4"; clicked => { root.sync-sms(); } }
+                spacing: 6px;
+                FluentButton { compact: true; text: "↻ AT+CMGL=4"; clicked => { AppStore.sync-sms(); } }
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 8px;
+            FluentInput {
+                horizontal-stretch: 1;
+                text <=> AppStore.sms-search;
+                placeholder: "Живой поиск по отправителю или тексту SMS...";
+                accepted => { AppStore.search-sms(AppStore.sms-search); }
+            }
+            FluentButton { compact: true; text: "Найти"; clicked => { AppStore.search-sms(AppStore.sms-search); } }
+            if AppStore.sms-search != "": FluentButton {
+                compact: true;
+                text: "Сброс";
+                clicked => { AppStore.sms-search = ""; AppStore.search-sms(""); }
             }
         }
 
@@ -74,29 +78,38 @@ export component SmsModule inherits Rectangle {
                 spacing: 8px;
                 alignment: start;
 
-                if root.messages.length == 0: FluentCard {
+                if AppStore.sms-model.length == 0: FluentCard {
                     VerticalLayout {
                         padding: 20px;
                         Text {
-                            text: "В папке нет сообщений. Нажмите «↻ AT+CMGL=4» для синхронизации с модемом.";
+                            text: "Сообщений не найдено. Нажмите «↻ AT+CMGL=4» для синхронизации с модемом.";
                             color: FluentTheme.text-muted;
                             font-size: 12px;
                         }
                     }
                 }
 
-                for msg in root.messages: FluentCard {
+                for msg in AppStore.sms-model: FluentCard {
                     VerticalLayout {
                         padding: 12px;
                         spacing: 6px;
                         HorizontalLayout {
                             alignment: space-between;
-                            Text {
-                                text: (msg.unread ? "● " : "") + msg.sender;
-                                color: FluentTheme.text-primary;
-                                font-size: 12px;
-                                font-weight: 600;
-                                vertical-alignment: center;
+                            HorizontalLayout {
+                                spacing: 6px;
+                                FluentButton {
+                                    compact: true;
+                                    active: msg.selected;
+                                    text: msg.selected ? "✓" : "○";
+                                    clicked => { AppStore.toggle-sms-selected(msg.id); }
+                                }
+                                Text {
+                                    text: (msg.unread ? "● " : "") + msg.sender;
+                                    color: FluentTheme.text-primary;
+                                    font-size: 12px;
+                                    font-weight: 600;
+                                    vertical-alignment: center;
+                                }
                             }
                             HorizontalLayout {
                                 spacing: 6px;
@@ -104,32 +117,27 @@ export component SmsModule inherits Rectangle {
                                 if msg.unread: FluentButton {
                                     compact: true;
                                     text: "✓ Прочитано";
-                                    clicked => { root.mark-read(msg.id); }
+                                    clicked => { AppStore.mark-sms-read(msg.id); }
                                 }
-                                if root.folder != "trash": FluentButton {
+                                if AppStore.sms-folder != "trash": FluentButton {
                                     compact: true;
                                     text: "В корзину";
-                                    clicked => { root.move-to-trash(msg.id); }
+                                    clicked => { AppStore.trash-sms(msg.id); }
                                 }
-                                if root.folder == "trash": FluentButton {
+                                if AppStore.sms-folder == "trash": FluentButton {
                                     compact: true;
                                     text: "Восстановить";
-                                    clicked => { root.restore-sms(msg.id); }
+                                    clicked => { AppStore.restore-sms(msg.id); }
                                 }
-                                if root.folder == "trash": FluentButton {
+                                if AppStore.sms-folder == "trash": FluentButton {
                                     compact: true;
                                     danger: true;
-                                    text: "Удалить навсегда";
-                                    clicked => { root.delete-forever(msg.id, msg.pdu-hash); }
+                                    text: "Навсегда";
+                                    clicked => { AppStore.delete-sms-forever(msg.id, msg.pdu-hash); }
                                 }
                             }
                         }
-                        Text {
-                            text: msg.body;
-                            color: FluentTheme.text-secondary;
-                            font-size: 12px;
-                            wrap: word-wrap;
-                        }
+                        Text { text: msg.body; color: FluentTheme.text-secondary; font-size: 12px; wrap: word-wrap; }
                     }
                 }
             }
@@ -150,20 +158,27 @@ export component SmsModule inherits Rectangle {
                             primary: true;
                             text: "Отправить SMS";
                             clicked => {
-                                root.send-sms(root.recipient, root.message-text);
+                                AppStore.send-sms(root.recipient, root.message-text);
                                 root.message-text = "";
                             }
                         }
+                        Text { text: AppStore.sms-status; color: FluentTheme.text-muted; font-size: 11px; wrap: word-wrap; }
                     }
                 }
 
                 FluentCard {
                     VerticalLayout {
                         padding: 12px;
-                        spacing: 4px;
-                        Text { text: "Диагностика SMS и SQLite"; color: FluentTheme.text-primary; font-size: 12px; font-weight: 600; }
-                        Text { text: "Декодер: GSM-7 / UCS-2 / 8-bit / UDH"; color: FluentTheme.text-muted; font-size: 11px; }
-                        Text { text: "Записей в sms_tombstones: " + root.tombstone-count; color: FluentTheme.text-muted; font-size: 11px; }
+                        spacing: 5px;
+                        HorizontalLayout {
+                            alignment: space-between;
+                            Text { text: "Диагностика SMS"; color: FluentTheme.text-primary; font-size: 12px; font-weight: 600; vertical-alignment: center; }
+                            FluentButton { compact: true; text: "↻ CNMI/CPMS"; clicked => { AppStore.refresh-sms-diag(); } }
+                        }
+                        Text { text: AppStore.sms-diag-cnmi; color: FluentTheme.text-muted; font-size: 11px; wrap: word-wrap; }
+                        Text { text: AppStore.sms-diag-cpms; color: FluentTheme.text-muted; font-size: 11px; wrap: word-wrap; }
+                        Text { text: AppStore.sms-diag-cds; color: FluentTheme.accent-text; font-size: 11px; wrap: word-wrap; }
+                        Text { text: "+CMTI событий: " + AppStore.sms-cmti-count + " · tombstones: " + AppStore.sms-tombstone-count; color: FluentTheme.text-muted; font-size: 11px; }
                     }
                 }
             }

@@ -8,6 +8,8 @@ mod wiring_tools;
 
 use anyhow::Result;
 use app_state::{module_title, AppRuntime};
+use chrono::Local;
+use core::scenario_runner::{run_batch_and_export, ProgressCallback};
 use slint::ComponentHandle;
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -18,22 +20,30 @@ use std::time::{Duration, Instant};
 
 slint::include_modules!();
 
+fn wire_all_store(store: &AppStore<'_>, runtime: &AppRuntime) {
+    wiring_modem::wire_modem_callbacks(store, runtime);
+    wiring_tools::wire_tools_callbacks(store, runtime);
+}
+
 fn main() -> Result<()> {
     let storage = core::storage::PortableStorage::initialize()?;
     let settings = storage.load_or_migrate_settings()?;
+    let initial_dark = settings.dark_theme;
     let db = Arc::new(core::db::Database::open_and_migrate(&storage.db_path())?);
     let runtime = AppRuntime::new(storage, settings, db)?;
 
     let main_window = MainWindow::new()?;
-    main_window.set_app_version(env!("CARGO_PKG_VERSION").into());
-    main_window.set_user_data_path(runtime.storage.root_dir().display().to_string().into());
-    runtime.refresh_all_ui(&main_window);
+    runtime.register_main_window(&main_window);
+    wire_all_store(&main_window.global::<AppStore>(), &runtime);
+    main_window.set_dark_theme(initial_dark);
+    runtime.sync_all_stores();
 
-    // Wire detachable native windows (↗)
+    // Wire detachable native windows (↗) with full shared AppStore callbacks & state sync
     let detached_windows: Rc<RefCell<HashMap<String, DetachedWindow>>> =
         Rc::new(RefCell::new(HashMap::new()));
     {
         let detached_ref = detached_windows.clone();
+        let rt_det = runtime.clone();
         main_window.on_detach_module(move |module_id| {
             let key = module_id.to_string();
             let mut map = detached_ref.borrow_mut();
@@ -44,15 +54,20 @@ fn main() -> Result<()> {
             if let Ok(win) = DetachedWindow::new() {
                 win.set_module_id(module_id.clone());
                 win.set_window_title(format!("Huawei E173 Studio — {}", module_title(&key)).into());
+                let is_dark = rt_det
+                    .settings
+                    .lock()
+                    .map(|s| s.dark_theme)
+                    .unwrap_or(true);
+                win.set_dark_theme(is_dark);
+                wire_all_store(&win.global::<AppStore>(), &rt_det);
+                rt_det.register_detached_window(&win);
+                rt_det.sync_store(&win.global::<AppStore>());
                 let _ = win.show();
                 map.insert(key, win);
             }
         });
     }
-
-    // Wire all 12 modules to real hardware/storage/service backends
-    wiring_modem::wire_modem_callbacks(&main_window, &runtime);
-    wiring_tools::wire_tools_callbacks(&main_window, &runtime);
 
     // Windows real USB Hotplug watcher (WM_DEVICECHANGE)
     #[cfg(target_os = "windows")]
@@ -63,7 +78,7 @@ fn main() -> Result<()> {
         });
     }
 
-    // Background COM-port discovery + adaptive telemetry polling (5s active / 60s when SIM missing)
+    // Background COM-port discovery, operator auto-run, and URC polling (+CLIP / +CMTI / +CDS)
     {
         let st_bg = runtime.clone();
         let wm_bg = main_window.as_weak();
@@ -85,43 +100,76 @@ fn main() -> Result<()> {
                     })
                     .unwrap_or(15);
 
-                if auto_conn && (forced || last_poll.elapsed() >= Duration::from_secs(interval_sec)) {
-                    let _ = st_bg.rescan_hardware_modems();
+                if auto_conn && (forced || last_poll.elapsed() >= Duration::from_secs(interval_sec))
+                {
+                    let scanned = st_bg.rescan_hardware_modems();
                     last_poll = Instant::now();
+                    check_operator_autorun(&st_bg, &scanned);
+
                     let st_ui = st_bg.clone();
-                    let wm_ui = wm_bg.clone();
                     let _ = slint::invoke_from_event_loop(move || {
-                        if let Some(w) = wm_ui.upgrade() {
-                            st_ui.refresh_modems_ui(&w);
-                        }
+                        st_ui.refresh_modems_all();
                     });
                 }
 
-                // Quick URC check (+CLIP / +CMTI) on active modem when idle
+                // Quick URC check (+CLIP / +CMTI / +CDS) on active modem when idle
                 if let Some(modem) = st_bg.active_modem() {
                     if !st_bg.voice.state.active.load(Ordering::Relaxed) {
-                        if let Ok(mut sess) = core::serial_session::SerialSession::open(&modem.port_at, st_bg.baud_rate()) {
+                        if let Ok(mut sess) =
+                            core::serial_session::SerialSession::open(&modem.port_at, st_bg.baud_rate())
+                        {
                             for urc in sess.poll_urcs() {
                                 match urc {
                                     core::events::UrcEvent::CallerId { number } => {
                                         let st_u = st_bg.clone();
-                                        let wm_u = wm_bg.clone();
                                         let m_lbl = modem.label.clone();
                                         let _ = slint::invoke_from_event_loop(move || {
-                                            let cname = st_u.db.lookup_contact_name(&number).unwrap_or_default();
-                                            let display = if cname.is_empty() { number } else { format!("{cname} ({number})") };
-                                            st_u.show_popup(wm_u, "call", "Входящий звонок (+CLIP)", &display, "Голосовой вызов по линии модема", &m_lbl);
+                                            let cname =
+                                                st_u.db.lookup_contact_name(&number).unwrap_or_default();
+                                            let display = if cname.is_empty() {
+                                                number
+                                            } else {
+                                                format!("{cname} ({number})")
+                                            };
+                                            st_u.show_popup(
+                                                "call",
+                                                "Входящий звонок (+CLIP)",
+                                                &display,
+                                                "Голосовой вызов по линии модема",
+                                                &m_lbl,
+                                            );
                                         });
                                     }
                                     core::events::UrcEvent::IncomingSms { .. } => {
+                                        let cnt =
+                                            st_bg.sms_cmti_count.fetch_add(1, Ordering::Relaxed) + 1;
                                         let st_u = st_bg.clone();
                                         let wm_u = wm_bg.clone();
                                         let m_lbl = modem.label.clone();
                                         let _ = slint::invoke_from_event_loop(move || {
+                                            st_u.for_each_store(|s| s.set_sms_cmti_count(cnt as i32));
                                             if let Some(w) = wm_u.upgrade() {
-                                                w.invoke_sync_sms();
-                                                st_u.db.log_system("INFO", &m_lbl, "Получено событие +CMTI — автосинхронизация SMS");
+                                                w.global::<AppStore>().invoke_sync_sms();
                                             }
+                                            st_u.db.log_system(
+                                                "INFO",
+                                                &m_lbl,
+                                                "Получено событие +CMTI — автосинхронизация SMS",
+                                            );
+                                        });
+                                    }
+                                    core::events::UrcEvent::DeliveryReport { raw } => {
+                                        let ts = Local::now().format("%H:%M:%S");
+                                        let summary = format!("+CDS [{ts}]: {}", raw.trim());
+                                        if let Ok(mut d) = st_bg.sms_diag_state.lock() {
+                                            d.2 = summary.clone();
+                                        }
+                                        st_bg.db.log_system("INFO", &modem.label, &summary);
+                                        let st_u = st_bg.clone();
+                                        let _ = slint::invoke_from_event_loop(move || {
+                                            st_u.for_each_store(|s| {
+                                                s.set_sms_diag_cds(summary.clone().into());
+                                            });
                                         });
                                     }
                                     _ => {}
@@ -140,38 +188,40 @@ fn main() -> Result<()> {
     let telemetry_timer = slint::Timer::default();
     {
         let st_t = runtime.clone();
-        let wm_t = main_window.as_weak();
         telemetry_timer.start(
             slint::TimerMode::Repeated,
             Duration::from_secs(1),
             move || {
-                let Some(w) = wm_t.upgrade() else { return };
-
                 if st_t.voice.state.active.load(Ordering::Relaxed) {
                     let tx = st_t.voice.state.tx_bytes.load(Ordering::Relaxed);
                     let rx = st_t.voice.state.rx_bytes.load(Ordering::Relaxed);
-                    w.set_pcm_stats(format!("TX: {tx} B · RX: {rx} B").into());
+                    let txt = format!("TX: {tx} B · RX: {rx} B");
+                    st_t.for_each_store(|s| s.set_pcm_stats(txt.clone().into()));
                 }
 
                 if st_t.profiler.is_enabled() {
                     #[cfg(target_os = "windows")]
                     {
                         let m = platform::windows::metrics::read_windows_process_metrics();
-                        w.set_prof_cpu_total(format!("{:.1}%", m.cpu_percent).into());
-                        w.set_prof_cpu_detail(
-                            format!(
-                                "User: {:.1}% · Kernel: {:.1}% · Пик: {:.1}%",
-                                m.cpu_user_percent, m.cpu_kernel_percent, m.cpu_peak_percent
-                            )
-                            .into(),
+                        let cpu_t = format!("{:.1}%", m.cpu_percent);
+                        let cpu_d = format!(
+                            "User: {:.1}% · Kernel: {:.1}% · Пик: {:.1}%",
+                            m.cpu_user_percent, m.cpu_kernel_percent, m.cpu_peak_percent
                         );
-                        w.set_prof_ram_ws(format!("{:.1} МБ", m.working_set_mb).into());
-                        w.set_prof_ram_priv(format!("Private: {:.1} МБ", m.private_bytes_mb).into());
-                        w.set_prof_handles(format!("{}", m.handle_count).into());
-                        w.set_prof_gdi_user(
-                            format!("GDI: {} · USER: {}", m.gdi_objects, m.user_objects).into(),
-                        );
-                        w.set_prof_subsystems(st_t.profiler.format_subsystems_summary().into());
+                        let ram_w = format!("{:.1} МБ", m.working_set_mb);
+                        let ram_p = format!("Private: {:.1} МБ", m.private_bytes_mb);
+                        let handles = format!("{}", m.handle_count);
+                        let gdi = format!("GDI: {} · USER: {}", m.gdi_objects, m.user_objects);
+                        let subs = st_t.profiler.format_subsystems_summary();
+                        st_t.for_each_store(|s| {
+                            s.set_prof_cpu_total(cpu_t.clone().into());
+                            s.set_prof_cpu_detail(cpu_d.clone().into());
+                            s.set_prof_ram_ws(ram_w.clone().into());
+                            s.set_prof_ram_priv(ram_p.clone().into());
+                            s.set_prof_handles(handles.clone().into());
+                            s.set_prof_gdi_user(gdi.clone().into());
+                            s.set_prof_subsystems(subs.clone().into());
+                        });
                     }
                 }
             },
@@ -209,7 +259,7 @@ fn main() -> Result<()> {
     let weak_win = main_window.as_weak();
     main_window.window().on_close_requested(move || {
         if let Some(w) = weak_win.upgrade() {
-            if w.get_minimize_to_tray() {
+            if w.global::<AppStore>().get_minimize_to_tray() {
                 let _ = w.hide();
                 return slint::CloseRequestResponse::KeepWindowShown;
             }
@@ -219,4 +269,84 @@ fn main() -> Result<()> {
 
     main_window.run()?;
     Ok(())
+}
+
+/// Triggers auto-run scenarios once per IMEI+IMSI session when a matching SIM registers.
+fn check_operator_autorun(st: &AppRuntime, modems: &[core::events::ModemSnapshot]) {
+    let (scenarios, cols) = match st.settings.lock() {
+        Ok(s) => (s.scenarios.clone(), s.excel_columns.clone()),
+        Err(_) => return,
+    };
+    let auto_scenarios: Vec<_> = scenarios
+        .into_iter()
+        .filter(|sc| sc.auto_run_on_register)
+        .collect();
+    if auto_scenarios.is_empty() {
+        return;
+    }
+
+    for modem in modems.iter().filter(|m| m.sim_ready && !m.imsi.is_empty() && m.imsi != "—") {
+        let op_lower = modem.operator_name.to_lowercase();
+        let matched = auto_scenarios.iter().find(|sc| match sc.operator_filter.as_deref() {
+            None | Some("") => true,
+            Some(f) => op_lower.contains(&f.trim().to_lowercase()),
+        });
+        let Some(scenario) = matched.cloned() else { continue };
+
+        let claimed = st
+            .auto_run_guard
+            .lock()
+            .map(|mut g| g.try_claim(&modem.imei, &modem.imsi))
+            .unwrap_or(false);
+        if !claimed {
+            continue;
+        }
+
+        st.db.log_system(
+            "INFO",
+            &modem.label,
+            &format!("Автозапуск сценария «{}» при регистрации SIM", scenario.name),
+        );
+
+        let st_bg = st.clone();
+        let st_prog = st.clone();
+        let target = modem.clone();
+        let cols_c = cols.clone();
+        let progress_cb: ProgressCallback = Arc::new(move |modem_id, pct, status| {
+            if let Ok(mut pmap) = st_prog.modem_progress.lock() {
+                pmap.insert(modem_id.to_string(), (pct, status.to_string()));
+            }
+            let st_ui = st_prog.clone();
+            let _ = slint::invoke_from_event_loop(move || {
+                st_ui.refresh_modems_all();
+            });
+        });
+
+        std::thread::spawn(move || {
+            let (_runs, excel_res) = run_batch_and_export(
+                vec![target],
+                scenario.clone(),
+                false,
+                0,
+                st_bg.baud_rate(),
+                st_bg.storage.sounds_dir(),
+                st_bg.storage.excel_path(),
+                cols_c,
+                st_bg.voice.clone(),
+                st_bg.db.clone(),
+                st_bg.modem_batch_stop.clone(),
+                Some(progress_cb),
+            );
+            let note = match excel_res {
+                Ok(p) => format!("Автозапуск «{}» завершён → {}", scenario.name, p.display()),
+                Err(e) => format!("Автозапуск «{}»: ошибка Excel {e}", scenario.name),
+            };
+            let _ = slint::invoke_from_event_loop(move || {
+                st_bg.for_each_store(|s| s.set_scenario_last_info(note.clone().into()));
+                st_bg.refresh_scenarios_all();
+                st_bg.refresh_modems_all();
+                st_bg.trigger_webdav_auto_sync();
+            });
+        });
+    }
 }

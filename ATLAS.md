@@ -18,27 +18,27 @@
 ## Слой приложения и связки UI ↔ Core (`src/`)
 | Файл | Назначение |
 | --- | --- |
-| `src/main.rs` | Точка входа, инициализация `UserData/`, запуск `UsbHotplugWatcher`, адаптивный опрос COM/URC, 1с таймер профилировщика/PCM, трей |
-| `src/app_state.rs` | `AppRuntime`: состояние модемов, синхронизация моделей Slint, `PopupWindow` поверх всех окон |
-| `src/wiring_modem.rs` | Обработчики сети (`AT^SYSCFG`, `AT^U2DIAG`, RAS, NCK, CFUN), Мультимодема, SMS PDU/SQLite, USSD и голосовых вызовов 8 кГц PCM |
-| `src/wiring_tools.rs` | Обработчики Сценариев/Excel, Контактов SIM/SQLite, Терминала/CSV/Syslog, Профилировщика, WebDAV, Настроек и Конструктора |
+| `src/main.rs` | Точка входа, инициализация `UserData/`, синхронизация `AppStore` для `MainWindow` и `DetachedWindow`, `UsbHotplugWatcher`, автозапуск сценариев по оператору, опрос COM/URC (`+CLIP`/`+CMTI`/`+CDS`), 1с таймер профилировщика/PCM, трей |
+| `src/app_state.rs` | `AppRuntime`: единый реестр окон (`MainWindow` + `DetachedWindow`), вещание состояния через `AppStore`, упаковка 3-колоночной сетки Конструктора (`pack_builder_rows`), выбор/прогресс модемов, поиск/выделение SMS, `PopupWindow` |
+| `src/wiring_modem.rs` | Обработчики сети (`AT^SYSCFG`, `AT^U2DIAG`, портативный RAS `.pbk` с логином/паролем, NCK, CFUN), Мультимодема (чекбоксы, переименование, прогресс), SMS (поиск, массовое удаление, CNMI/CPMS/+CDS), USSD и звонков (перезвон, прослушивание/удаление WAV) |
+| `src/wiring_tools.rs` | Обработчики редактора нескольких сценариев (7 типов шагов + автозапуск), Контактов SIM/SQLite, Терминала/CSV/Syslog, Профилировщика, WebDAV, Настроек и 3-колоночного Конструктора |
 
 ## Слой Core (`src/core/` — чистый Rust)
 | Файл | Назначение |
 | --- | --- |
 | `src/core/mod.rs` | Экспорт подмодулей ядра |
-| `src/core/events.rs` | Шина событий `EventBus` и типы событий (`ModemEvent`, `UrcEvent`, `ModemSnapshot`) |
-| `src/core/storage.rs` | Портативное хранилище `UserData/`, ротация бэкапов (3 копии), `settings.json` (v2) + обфускация паролей WebDAV |
-| `src/core/at_parser.rs` | Парсер AT-ответов, URC-диспетчер (`+CMTI`, `+CLIP`, `^CONN`, `+CUSD`, `^RSSI`), приоритетная очередь |
-| `src/core/serial_session.rs` | Живая COM-сессия `SerialSession`: зондирование телеметрии, `AT+CMGL=4`, `AT+CMGS` UCS-2, USSD DCS 15/72, SIM `AT+CPBR`/`AT+CPBW` |
+| `src/core/events.rs` | Шина событий `EventBus` и типы событий (`ModemEvent`, `UrcEvent::DeliveryReport`, `ModemSnapshot` с `cardlock`) |
+| `src/core/storage.rs` | Портативное хранилище `UserData/`, ротация бэкапов (3 копии), `settings.json` (v3: `scenarios`, `modem_labels`, `ras_username`/`ras_password_obf`, `ras_pbk_path()`) |
+| `src/core/at_parser.rs` | Парсер AT-ответов, URC-диспетчер (`+CMTI`, `+CDS`, `+CLIP`, `^CONN`, `+CUSD`, `^RSSI`), приоритетная очередь |
+| `src/core/serial_session.rs` | Живая COM-сессия `SerialSession`: зондирование телеметрии + авточтение `AT^CARDLOCK?`, диагностика `AT+CNMI?`/`AT+CPMS?`, `AT+CMGL=4`, `AT+CMGS` UCS-2, USSD DCS 15/72, SIM `AT+CPBR`/`AT+CPBW` |
 | `src/core/modem_manager.rs` | `ModemManager`, `ModemInstance`, энергосбережение и пропуск лишних UI-обновлений |
 | `src/core/pdu.rs` | Полный PDU-кодек (GSM-7, UCS-2, 8-bit, UDH multipart склейка, SMS-SUBMIT UCS-2, USSD DCS 15/72) |
 | `src/core/scenarios.rs` | Структуры 7 типов шагов сценариев, `ScenarioRunResult`, `AutoRunGuard` |
-| `src/core/scenario_runner.rs` | Исполнитель пошаговых и мультимодемных сценариев (параллельно/по очереди), парсинг номера/баланса, сверка и автоэкспорт Excel |
+| `src/core/scenario_runner.rs` | Исполнитель пошаговых и мультимодемных сценариев с живым прогрессом (`ProgressCallback`), отменой (`stop_flag`), описанием шагов (`describe_step`), сверкой баланса и автоэкспортом Excel |
 | `src/core/db.rs` | Слой SQLite (`rusqlite` bundled): CRUD для SMS + `sms_tombstones`, звонков, контактов, сценариев, истории операций CSV и системного журнала |
 | `src/core/excel.rs` | Генератор `UserData/Excel/scenario_results.xlsx` (`rust_xlsxwriter`), конструктор колонок, защита от блокировки Excel |
 | `src/core/audio_bridge.rs` | Параметры PCM 8 кГц 16-бит моно (320 байт/20 мс) и ресэмплинг WAV (`hound`) |
-| `src/core/voice_service.rs` | Аудиомост `cpal` + COM-порт голоса, очередь воспроизведения WAV-фраз и запись фраз с микрофона ПК в `UserData/Sounds/` |
+| `src/core/voice_service.rs` | Аудиомост `cpal` + COM-порт голоса, очередь WAV-фраз, запись с микрофона ПК, локальное прослушивание (`preview_wav_locally`) и удаление WAV |
 | `src/core/webdav.rs` | Асинхронный WebDAV-клиент (Яндекс Диск, Mail.ru, Custom URL): MKCOL, тест, выгрузка, загрузка и умная синхронизация |
 | `src/core/profiler.rs` | Выключаемый профилировщик подсистем и экспорт диагностического отчёта `.txt` в `UserData/Exports/` |
 
@@ -49,7 +49,7 @@
 | `src/platform/windows/mod.rs` | Сборка Windows-реализации `WindowsPlatform` |
 | `src/platform/windows/serial_pnp.rs` | Поиск COM-портов с группировкой Huawei VID `0x12D1` (`PC UI`, `Application`, `Modem`) + fallback для общих COM-портов |
 | `src/platform/windows/hotplug.rs` | Невидимое Win32-окно `WM_DEVICECHANGE` (`DBT_DEVICEARRIVAL` / `DBT_DEVICEREMOVECOMPLETE` / `DBT_DEVNODES_CHANGED`) |
-| `src/platform/windows/ras.rs` | Подключение/отключение Windows RAS Dial-Up через `rasdial.exe` (`CREATE_NO_WINDOW`) |
+| `src/platform/windows/ras.rs` | Автогенерация портативного `UserData/rasphone.pbk` и подключение/отключение Windows RAS Dial-Up через `rasdial.exe /PHONEBOOK:` с логином/паролем (`CREATE_NO_WINDOW`) |
 | `src/platform/windows/tray.rs` | Системный трей Windows (`tray-icon`), пункты «Показать» / «Выход» |
 | `src/platform/windows/alerts.rs` | Звуковое уведомление Windows (`user32::MessageBeep`) |
 | `src/platform/windows/metrics.rs` | Метрики процесса Windows: `GetProcessTimes` (CPU Total/User/Kernel/Peak), Working Set, Private Bytes, Handles, GDI/USER |
@@ -59,11 +59,12 @@
 ## Слой Slint UI (`ui/`)
 | Файл | Назначение |
 | --- | --- |
+| `ui/app_store.slint` | Глобальное хранилище `global AppStore` и общие структуры данных/колбэки (Single Source of Truth для `MainWindow`, `DetachedWindow` и `WorkspaceBuilder`) |
 | `ui/theme.slint` | Палитра Windows 11 Fluent Design (светлая/тёмная темы) |
 | `ui/widgets.slint` | Переиспользуемые Fluent-компоненты (`FluentCard`, `FluentButton`, `FluentNavItem`, `FluentInput`, `FluentKpiCard`, `FluentToggle`) |
 | `ui/status_bar.slint` | Постоянный нижний статус-бар (ПК и компактный мобильный) |
-| `ui/main_window.slint` | Главное адаптивное окно, левый Navigation Drawer + кнопки `↗`, связка всех 12 модулей и экспорт моделей |
-| `ui/detached_window.slint` | Оболочка открепляемого нативного окна Windows |
+| `ui/main_window.slint` | Главное адаптивное окно, левый Navigation Drawer + кнопки `↗`, связка всех 12 модулей через `AppStore` |
+| `ui/detached_window.slint` | Оболочка открепляемого нативного окна Windows с полной синхронизацией `AppStore` и темы |
 | `ui/popup_window.slint` | Всплывающее окно поверх всех окон (`always-on-top`) для входящего звонка (`+CLIP`) и нового SMS (`+CMTI`) |
-| `ui/workspace_builder.slint` | Динамический Конструктор рабочего пространства (видимость, ширина 1/3–3/3, порядок, пресеты в `settings.json`) |
-| `ui/modules/*.slint` | 11 самодостаточных модулей (`network`, `multimodem`, `sms`, `ussd`, `calls`, `scenarios`, `contacts`, `terminal`, `profiler`, `webdav`, `settings`) |
+| `ui/workspace_builder.slint` | Динамический 3-колоночный Конструктор рабочего пространства (сетка 1/3–3/3 рядом в строках, порядок, пресеты в `settings.json`) |
+| `ui/modules/*.slint` | 11 самодостаточных модулей (`network`, `multimodem`, `sms`, `ussd`, `calls`, `scenarios`, `contacts`, `terminal`, `profiler`, `webdav`, `settings`), привязанных к `AppStore` |

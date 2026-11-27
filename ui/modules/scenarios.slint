@@ -1,43 +1,20 @@
 import { FluentTheme } from "../theme.slint";
 import { FluentButton, FluentCard, FluentInput, FluentToggle } from "../widgets.slint";
-
-export struct ScenarioRunRowData {
-    timestamp: string,
-    modem-label: string,
-    own-number: string,
-    balance-start: string,
-    balance-end: string,
-    status-text: string,
-    matched: bool,
-}
-
-export struct ExcelColRowData {
-    key: string,
-    header: string,
-    enabled: bool,
-}
+import { AppStore } from "../app_store.slint";
 
 export component ScenariosModule inherits Rectangle {
-    in-out property <string> scenario-name: "Проверка номера + Баланс + SMS";
-    in-out property <string> step-ussd-number: "*111*0887#";
-    in-out property <string> step-ussd-balance: "*100#";
-    in-out property <string> step-sms-to: "";
-    in-out property <string> step-sms-text: "Проверка модема Huawei E173";
-    in-out property <bool> continue-on-error: true;
-    in property <string> last-run-info: "Готов к запуску сценария. Экспорт в UserData/Excel/scenario_results.xlsx";
-    in property <[ScenarioRunRowData]> runs: [];
-    in property <[ExcelColRowData]> excel-cols: [];
-
-    callback run-scenario(string, string, string, string, string, bool);
-    callback rebuild-excel();
-    callback toggle-excel-col(int);
-
+    in-out property <string> new-step-type: "ussd";
+    in-out property <string> arg1: "*100#";
+    in-out property <string> arg2: "";
+    in-out property <string> arg3: "";
+    in-out property <string> arg4: "";
     background: transparent;
 
     VerticalLayout {
         spacing: 12px;
         alignment: start;
 
+        // Multi-Scenario Selector & Metadata
         FluentCard {
             VerticalLayout {
                 padding: 14px;
@@ -46,65 +23,147 @@ export component ScenariosModule inherits Rectangle {
 
                 HorizontalLayout {
                     alignment: space-between;
-                    VerticalLayout {
-                        spacing: 2px;
-                        Text { text: "Конструктор шагов сценария и экспорт Excel"; color: FluentTheme.text-primary; font-size: 13px; font-weight: 600; }
-                        Text { text: root.last-run-info; color: FluentTheme.accent-text; font-size: 11px; wrap: word-wrap; }
+                    spacing: 8px;
+                    HorizontalLayout {
+                        spacing: 6px;
+                        Text { text: "Сценарии:"; color: FluentTheme.text-primary; font-size: 12px; font-weight: 600; vertical-alignment: center; }
+                        for sc[idx] in AppStore.scenarios-list-model: FluentButton {
+                            compact: true;
+                            active: AppStore.active-scenario-idx == idx;
+                            text: sc.name + " (" + sc.step-count + ")";
+                            clicked => { AppStore.select-scenario(idx); }
+                        }
                     }
                     HorizontalLayout {
-                        spacing: 8px;
-                        FluentButton { compact: true; text: "Пересобрать Excel"; clicked => { root.rebuild-excel(); } }
-                        FluentButton {
-                            compact: true;
-                            primary: true;
-                            text: "▶ Запустить сценарий";
-                            clicked => {
-                                root.run-scenario(
-                                    root.scenario-name,
-                                    root.step-ussd-number,
-                                    root.step-ussd-balance,
-                                    root.step-sms-to,
-                                    root.step-sms-text,
-                                    root.continue-on-error
-                                );
-                            }
+                        spacing: 6px;
+                        FluentButton { compact: true; text: "+ Новый"; clicked => { AppStore.create-scenario(); } }
+                        FluentButton { compact: true; text: "Дублировать"; clicked => { AppStore.duplicate-scenario(); } }
+                        FluentButton { compact: true; danger: true; text: "Удалить"; clicked => { AppStore.delete-scenario(); } }
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    FluentInput { horizontal-stretch: 2; text <=> AppStore.edit-scenario-name; placeholder: "Название сценария"; }
+                    FluentInput { horizontal-stretch: 1; text <=> AppStore.edit-scenario-op; placeholder: "Оператор для автозапуска (МТС / пусто = любой)"; }
+                    FluentButton {
+                        compact: true;
+                        text: "Сохранить шапку";
+                        clicked => {
+                            AppStore.save-scenario-meta(
+                                AppStore.edit-scenario-name,
+                                AppStore.edit-scenario-op,
+                                AppStore.edit-scenario-autorun,
+                                AppStore.edit-scenario-continue-err
+                            );
+                        }
+                    }
+                    FluentButton {
+                        compact: true;
+                        primary: true;
+                        text: "▶ Запустить";
+                        clicked => { AppStore.run-active-scenario(); }
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 12px;
+                    FluentToggle {
+                        horizontal-stretch: 1;
+                        label: "Автозапуск при регистрации SIM (1 раз за сессию IMEI+IMSI)";
+                        checked <=> AppStore.edit-scenario-autorun;
+                        toggled(v) => {
+                            AppStore.save-scenario-meta(
+                                AppStore.edit-scenario-name, AppStore.edit-scenario-op, v, AppStore.edit-scenario-continue-err
+                            );
+                        }
+                    }
+                    FluentToggle {
+                        horizontal-stretch: 1;
+                        label: "Продолжать при ошибке шага";
+                        checked <=> AppStore.edit-scenario-continue-err;
+                        toggled(v) => {
+                            AppStore.save-scenario-meta(
+                                AppStore.edit-scenario-name, AppStore.edit-scenario-op, AppStore.edit-scenario-autorun, v
+                            );
                         }
                     }
                 }
 
-                HorizontalLayout {
-                    spacing: 8px;
-                    FluentInput { horizontal-stretch: 2; text <=> root.scenario-name; placeholder: "Название сценария"; }
-                    FluentInput { horizontal-stretch: 1; text <=> root.step-ussd-number; placeholder: "USSD номера (*111*0887#)"; }
-                    FluentInput { horizontal-stretch: 1; text <=> root.step-ussd-balance; placeholder: "USSD баланса (*100#)"; }
-                }
-
-                HorizontalLayout {
-                    spacing: 8px;
-                    FluentInput { horizontal-stretch: 1; text <=> root.step-sms-to; placeholder: "SMS получатель (опц.)"; }
-                    FluentInput { horizontal-stretch: 2; text <=> root.step-sms-text; placeholder: "Текст SMS шага"; }
-                }
-
-                FluentToggle {
-                    label: "Политика ошибок: продолжать сценарий и логировать (выкл = остановка при ошибке)";
-                    checked <=> root.continue-on-error;
-                }
+                Text { text: AppStore.scenario-last-info; color: FluentTheme.accent-text; font-size: 11px; wrap: word-wrap; }
             }
         }
 
+        // Step List & 7-Type Step Builder
         FluentCard {
             VerticalLayout {
                 padding: 14px;
                 spacing: 8px;
                 alignment: start;
-                Text { text: "Конструктор колонок Excel (scenario_results.xlsx)"; color: FluentTheme.text-primary; font-size: 12px; font-weight: 600; }
+
+                Text { text: "Шаги сценария (7 типов шагов: Номер, USSD, Баланс, SMS, Пауза, Звонок + WAV/DTMF, DTMF)"; color: FluentTheme.text-primary; font-size: 12px; font-weight: 600; }
+
+                for st[idx] in AppStore.scenario-steps-model: HorizontalLayout {
+                    spacing: 6px;
+                    alignment: space-between;
+                    Text { text: (idx + 1) + ". " + st.summary; color: FluentTheme.text-secondary; font-size: 12px; vertical-alignment: center; }
+                    HorizontalLayout {
+                        spacing: 4px;
+                        if idx > 0: FluentButton { compact: true; text: "↑"; clicked => { AppStore.move-scenario-step(idx, -1); } }
+                        FluentButton { compact: true; text: "↓"; clicked => { AppStore.move-scenario-step(idx, 1); } }
+                        FluentButton { compact: true; danger: true; text: "✕"; clicked => { AppStore.delete-scenario-step(idx); } }
+                    }
+                }
+
+                Rectangle { height: 1px; background: FluentTheme.border-subtle; }
+
+                HorizontalLayout {
+                    spacing: 4px;
+                    FluentButton { compact: true; active: root.new-step-type == "own_num"; text: "Номер USSD"; clicked => { root.new-step-type = "own_num"; root.arg1 = "*111*0887#"; root.arg2 = ""; root.arg3 = ""; root.arg4 = ""; } }
+                    FluentButton { compact: true; active: root.new-step-type == "ussd"; text: "Произв. USSD"; clicked => { root.new-step-type = "ussd"; root.arg1 = "*102#"; root.arg2 = "15"; root.arg3 = ""; root.arg4 = ""; } }
+                    FluentButton { compact: true; active: root.new-step-type == "balance"; text: "Баланс"; clicked => { root.new-step-type = "balance"; root.arg1 = "*100#"; root.arg2 = "3"; root.arg3 = ""; root.arg4 = ""; } }
+                    FluentButton { compact: true; active: root.new-step-type == "sms"; text: "Отпр. SMS"; clicked => { root.new-step-type = "sms"; root.arg1 = "+79180000000"; root.arg2 = "Текст SMS"; root.arg3 = "10"; root.arg4 = ""; } }
+                    FluentButton { compact: true; active: root.new-step-type == "pause"; text: "Пауза (с)"; clicked => { root.new-step-type = "pause"; root.arg1 = "5"; root.arg2 = ""; root.arg3 = ""; root.arg4 = ""; } }
+                    FluentButton { compact: true; active: root.new-step-type == "call"; text: "Звонок+WAV/DTMF"; clicked => { root.new-step-type = "call"; root.arg1 = "0890"; root.arg2 = "12"; root.arg3 = "3:1"; root.arg4 = "5:phrase_1.wav"; } }
+                    FluentButton { compact: true; active: root.new-step-type == "dtmf"; text: "DTMF"; clicked => { root.new-step-type = "dtmf"; root.arg1 = "123#"; root.arg2 = ""; root.arg3 = ""; root.arg4 = ""; } }
+                }
+
                 HorizontalLayout {
                     spacing: 6px;
-                    for col[idx] in root.excel-cols: FluentButton {
+                    FluentInput { horizontal-stretch: 1; text <=> root.arg1; placeholder: "Параметр 1 (код / номер / сек / DTMF)"; }
+                    FluentInput { horizontal-stretch: 1; text <=> root.arg2; placeholder: "Параметр 2 (DCS / текст SMS / длит. с)"; }
+                    FluentInput { horizontal-stretch: 1; text <=> root.arg3; placeholder: "Параметр 3 (порог ₽ / DTMF сек:цифры)"; }
+                    FluentInput { horizontal-stretch: 1; text <=> root.arg4; placeholder: "Параметр 4 (WAV сек:файл.wav)"; }
+                    FluentButton {
+                        compact: true;
+                        primary: true;
+                        text: "+ Добавить шаг";
+                        clicked => {
+                            AppStore.add-scenario-step(root.new-step-type, root.arg1, root.arg2, root.arg3, root.arg4);
+                        }
+                    }
+                }
+            }
+        }
+
+        // Excel Column Builder & Runs History
+        FluentCard {
+            VerticalLayout {
+                padding: 14px;
+                spacing: 8px;
+                alignment: start;
+                HorizontalLayout {
+                    alignment: space-between;
+                    Text { text: "Конструктор колонок Excel (scenario_results.xlsx)"; color: FluentTheme.text-primary; font-size: 12px; font-weight: 600; vertical-alignment: center; }
+                    FluentButton { compact: true; text: "Пересобрать Excel"; clicked => { AppStore.rebuild-excel(); } }
+                }
+                HorizontalLayout {
+                    spacing: 6px;
+                    for col[idx] in AppStore.excel-cols-model: FluentButton {
                         compact: true;
                         active: col.enabled;
                         text: (col.enabled ? "✓ " : "○ ") + col.header;
-                        clicked => { root.toggle-excel-col(idx); }
+                        clicked => { AppStore.toggle-excel-col(idx); }
                     }
                 }
             }
@@ -117,13 +176,13 @@ export component ScenariosModule inherits Rectangle {
                 alignment: start;
                 Text { text: "История прогонов и сверка баланса (SQLite → Excel)"; color: FluentTheme.text-primary; font-size: 12px; font-weight: 600; }
 
-                if root.runs.length == 0: Text {
-                    text: "Прогоны ещё не выполнялись. Нажмите «▶ Запустить сценарий».";
+                if AppStore.scenario-runs-model.length == 0: Text {
+                    text: "Прогоны ещё не выполнялись.";
                     color: FluentTheme.text-muted;
                     font-size: 11px;
                 }
 
-                for r in root.runs: VerticalLayout {
+                for r in AppStore.scenario-runs-model: VerticalLayout {
                     spacing: 6px;
                     HorizontalLayout {
                         Text { horizontal-stretch: 1; text: r.timestamp; color: FluentTheme.text-muted; font-size: 11px; }

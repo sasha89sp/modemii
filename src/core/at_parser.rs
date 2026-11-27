@@ -76,6 +76,11 @@ pub fn parse_urc(line: &str) -> Option<UrcEvent> {
             }
         }
     }
+    if let Some(rest) = trimmed.strip_prefix("+CDS:") {
+        return Some(UrcEvent::DeliveryReport {
+            raw: rest.trim().to_string(),
+        });
+    }
     if let Some(rest) = trimmed.strip_prefix("+CLIP:") {
         if let Some(first) = rest.split(',').next() {
             let number = first.trim().trim_matches('"').to_string();

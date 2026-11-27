@@ -1,63 +1,192 @@
-use crate::app_state::AppRuntime;
+use crate::app_state::{merge_builder_with_defaults, AppRuntime};
 use crate::core::excel::export_results;
-use crate::core::scenario_runner::run_batch_and_export;
-use crate::core::scenarios::{ErrorPolicy, Scenario, ScenarioStep};
+use crate::core::scenario_runner::{run_batch_and_export, ProgressCallback};
+use crate::core::scenarios::{CallTimelineAction, ErrorPolicy, Scenario, ScenarioStep};
 use crate::core::serial_session::SerialSession;
-use crate::core::storage::{encode_secret, BuilderPresetConfig};
+use crate::core::storage::{default_scenarios, encode_secret, BuilderPresetConfig};
 use crate::core::webdav::{SyncMode, WebDavClient, WebDavConfig};
-use crate::wiring_modem::append_terminal;
-use crate::MainWindow;
+use crate::AppStore;
 use chrono::Local;
-use slint::ComponentHandle;
+use std::sync::atomic::Ordering;
+use std::sync::Arc;
 
-pub fn wire_tools_callbacks(main_window: &MainWindow, state: &AppRuntime) {
-    // ---- 6. Scenarios & Excel Export + Column Builder ----
+pub fn wire_tools_callbacks(store: &AppStore<'_>, state: &AppRuntime) {
+    // ---- 6. Multi-Scenario 7-Step Editor & Excel Column Builder ----
     {
         let st = state.clone();
-        let weak = main_window.as_weak();
-        main_window.on_run_scenario(move |name, ussd_num, ussd_bal, sms_to, sms_text, cont_err| {
-            let mut steps = Vec::new();
-            if !ussd_num.trim().is_empty() {
-                steps.push(ScenarioStep::DetectOwnNumber {
-                    ussd_code: ussd_num.trim().to_string(),
-                    parse_balance_too: true,
-                });
+        store.on_select_scenario(move |idx| {
+            if let Ok(mut cur) = st.active_scenario_idx.lock() {
+                *cur = idx.max(0) as usize;
             }
-            if !ussd_bal.trim().is_empty() {
-                steps.push(ScenarioStep::CheckBalance {
-                    ussd_code: ussd_bal.trim().to_string(),
-                    wait_sms_timeout_sec: Some(3),
-                    sender_filter: None,
-                });
-            }
-            if !sms_to.trim().is_empty() && !sms_text.trim().is_empty() {
-                steps.push(ScenarioStep::SendSms {
-                    recipient: sms_to.trim().to_string(),
-                    text: sms_text.trim().to_string(),
-                    min_balance_threshold: None,
-                });
-                if !ussd_bal.trim().is_empty() {
-                    steps.push(ScenarioStep::Pause { duration_sec: 2 });
-                    steps.push(ScenarioStep::CheckBalance {
-                        ussd_code: ussd_bal.trim().to_string(),
+            st.refresh_scenarios_all();
+        });
+    }
+
+    {
+        let st = state.clone();
+        store.on_create_scenario(move || {
+            let new_idx = if let Ok(mut s) = st.settings.lock() {
+                let n = s.scenarios.len() + 1;
+                s.scenarios.push(Scenario {
+                    id: format!("sc_{}_{n}", Local::now().timestamp()),
+                    name: format!("Сценарий #{n}"),
+                    operator_filter: None,
+                    auto_run_on_register: false,
+                    error_policy: ErrorPolicy::ContinueAndLog,
+                    steps: vec![ScenarioStep::CheckBalance {
+                        ussd_code: "*100#".into(),
                         wait_sms_timeout_sec: Some(3),
                         sender_filter: None,
-                    });
+                    }],
+                });
+                s.scenarios.len() - 1
+            } else {
+                0
+            };
+            if let Ok(mut cur) = st.active_scenario_idx.lock() {
+                *cur = new_idx;
+            }
+            let _ = st.save_settings_now();
+            st.refresh_scenarios_all();
+        });
+    }
+
+    {
+        let st = state.clone();
+        store.on_duplicate_scenario(move || {
+            let cur_idx = st.active_scenario_idx.lock().map(|g| *g).unwrap_or(0);
+            let new_idx = if let Ok(mut s) = st.settings.lock() {
+                if let Some(orig) = s.scenarios.get(cur_idx).cloned() {
+                    let mut copy = orig;
+                    copy.id = format!("sc_copy_{}", Local::now().timestamp());
+                    copy.name = format!("{} (копия)", copy.name);
+                    s.scenarios.push(copy);
+                    s.scenarios.len() - 1
+                } else {
+                    cur_idx
+                }
+            } else {
+                cur_idx
+            };
+            if let Ok(mut cur) = st.active_scenario_idx.lock() {
+                *cur = new_idx;
+            }
+            let _ = st.save_settings_now();
+            st.refresh_scenarios_all();
+        });
+    }
+
+    {
+        let st = state.clone();
+        store.on_delete_scenario(move || {
+            let cur_idx = st.active_scenario_idx.lock().map(|g| *g).unwrap_or(0);
+            if let Ok(mut s) = st.settings.lock() {
+                if s.scenarios.len() > 1 && cur_idx < s.scenarios.len() {
+                    s.scenarios.remove(cur_idx);
                 }
             }
+            let _ = st.save_settings_now();
+            st.refresh_scenarios_all();
+        });
+    }
 
-            let scenario = Scenario {
-                id: "custom_run".into(),
-                name: name.to_string(),
-                operator_filter: None,
-                auto_run_on_register: false,
-                error_policy: if cont_err {
-                    ErrorPolicy::ContinueAndLog
-                } else {
-                    ErrorPolicy::Stop
-                },
-                steps,
-            };
+    {
+        let st = state.clone();
+        store.on_save_scenario_meta(move |name, op_filter, auto_run, cont_err| {
+            let cur_idx = st.active_scenario_idx.lock().map(|g| *g).unwrap_or(0);
+            if let Ok(mut s) = st.settings.lock() {
+                if let Some(sc) = s.scenarios.get_mut(cur_idx) {
+                    let trimmed = name.trim();
+                    if !trimmed.is_empty() {
+                        sc.name = trimmed.to_string();
+                    }
+                    let op_clean = op_filter.trim().to_string();
+                    sc.operator_filter = if op_clean.is_empty() { None } else { Some(op_clean) };
+                    sc.auto_run_on_register = auto_run;
+                    sc.error_policy = if cont_err {
+                        ErrorPolicy::ContinueAndLog
+                    } else {
+                        ErrorPolicy::Stop
+                    };
+                }
+            }
+            let _ = st.save_settings_now();
+            st.for_each_store(|s| s.set_scenario_last_info("Параметры сценария сохранены в settings.json".into()));
+            st.refresh_scenarios_all();
+        });
+    }
+
+    {
+        let st = state.clone();
+        store.on_add_scenario_step(move |kind, a1, a2, a3, a4| {
+            let step = build_scenario_step(kind.as_str(), a1.as_str(), a2.as_str(), a3.as_str(), a4.as_str());
+            let cur_idx = st.active_scenario_idx.lock().map(|g| *g).unwrap_or(0);
+            if let Ok(mut s) = st.settings.lock() {
+                if let Some(sc) = s.scenarios.get_mut(cur_idx) {
+                    sc.steps.push(step);
+                }
+            }
+            let _ = st.save_settings_now();
+            st.refresh_scenarios_all();
+        });
+    }
+
+    {
+        let st = state.clone();
+        store.on_delete_scenario_step(move |step_idx| {
+            let cur_idx = st.active_scenario_idx.lock().map(|g| *g).unwrap_or(0);
+            if let Ok(mut s) = st.settings.lock() {
+                if let Some(sc) = s.scenarios.get_mut(cur_idx) {
+                    let i = step_idx.max(0) as usize;
+                    if i < sc.steps.len() {
+                        sc.steps.remove(i);
+                    }
+                }
+            }
+            let _ = st.save_settings_now();
+            st.refresh_scenarios_all();
+        });
+    }
+
+    {
+        let st = state.clone();
+        store.on_move_scenario_step(move |step_idx, delta| {
+            let cur_idx = st.active_scenario_idx.lock().map(|g| *g).unwrap_or(0);
+            if let Ok(mut s) = st.settings.lock() {
+                if let Some(sc) = s.scenarios.get_mut(cur_idx) {
+                    let i = step_idx as isize;
+                    let target = i + delta as isize;
+                    if i >= 0
+                        && target >= 0
+                        && (i as usize) < sc.steps.len()
+                        && (target as usize) < sc.steps.len()
+                    {
+                        sc.steps.swap(i as usize, target as usize);
+                    }
+                }
+            }
+            let _ = st.save_settings_now();
+            st.refresh_scenarios_all();
+        });
+    }
+
+    {
+        let st = state.clone();
+        store.on_run_active_scenario(move || {
+            let cur_idx = st.active_scenario_idx.lock().map(|g| *g).unwrap_or(0);
+            let (cols, scenario) = st
+                .settings
+                .lock()
+                .map(|s| {
+                    let sc = s
+                        .scenarios
+                        .get(cur_idx)
+                        .or_else(|| s.scenarios.first())
+                        .cloned()
+                        .unwrap_or_else(|| default_scenarios().remove(0));
+                    (s.excel_columns.clone(), sc)
+                })
+                .unwrap_or_else(|_| (Vec::new(), default_scenarios().remove(0)));
 
             let target = st.active_modem().unwrap_or(crate::core::events::ModemSnapshot {
                 modem_id: "OFFLINE".into(),
@@ -68,6 +197,7 @@ pub fn wire_tools_callbacks(main_window: &MainWindow, state: &AppRuntime) {
                 imei: "—".into(),
                 imsi: "—".into(),
                 firmware: "—".into(),
+                cardlock: "—".into(),
                 operator_name: "Нет подключения".into(),
                 network_type: "—".into(),
                 signal_percent: 0,
@@ -75,19 +205,27 @@ pub fn wire_tools_callbacks(main_window: &MainWindow, state: &AppRuntime) {
                 sim_ready: false,
                 balance: None,
             });
-            let cols = st
-                .settings
-                .lock()
-                .map(|s| s.excel_columns.clone())
-                .unwrap_or_default();
 
-            if let Some(w) = weak.upgrade() {
-                w.set_scenario_bar_status("Сценарий запущен...".into());
-                w.set_scenario_last_info("Выполняются шаги сценария...".into());
-            }
+            st.modem_batch_stop.store(false, Ordering::SeqCst);
+            st.for_each_store(|s| {
+                s.set_scenario_bar_status(format!("Сценарий: {}", scenario.name).into());
+                s.set_scenario_last_info("Выполняются шаги сценария...".into());
+            });
 
             let st_bg = st.clone();
-            let wm = weak.clone();
+            let st_prog = st.clone();
+            let progress_cb: ProgressCallback = Arc::new(move |modem_id, pct, status| {
+                if let Ok(mut pmap) = st_prog.modem_progress.lock() {
+                    pmap.insert(modem_id.to_string(), (pct, status.to_string()));
+                }
+                let st_ui = st_prog.clone();
+                let info = format!("{status} ({pct}%)");
+                let _ = slint::invoke_from_event_loop(move || {
+                    st_ui.for_each_store(|s| s.set_scenario_last_info(info.clone().into()));
+                    st_ui.refresh_modems_all();
+                });
+            });
+
             std::thread::spawn(move || {
                 let (runs, excel_res) = run_batch_and_export(
                     vec![target],
@@ -100,6 +238,8 @@ pub fn wire_tools_callbacks(main_window: &MainWindow, state: &AppRuntime) {
                     cols,
                     st_bg.voice.clone(),
                     st_bg.db.clone(),
+                    st_bg.modem_batch_stop.clone(),
+                    Some(progress_cb),
                 );
                 let msg = match excel_res {
                     Ok(path) => {
@@ -121,11 +261,12 @@ pub fn wire_tools_callbacks(main_window: &MainWindow, state: &AppRuntime) {
                 };
 
                 let _ = slint::invoke_from_event_loop(move || {
-                    if let Some(w) = wm.upgrade() {
-                        w.set_scenario_bar_status("Ожидание".into());
-                        w.set_scenario_last_info(msg.into());
-                        st_bg.refresh_scenarios_ui(&w);
-                    }
+                    st_bg.for_each_store(|s| {
+                        s.set_scenario_bar_status("Ожидание".into());
+                        s.set_scenario_last_info(msg.clone().into());
+                    });
+                    st_bg.refresh_scenarios_all();
+                    st_bg.trigger_webdav_auto_sync();
                 });
             });
         });
@@ -133,46 +274,38 @@ pub fn wire_tools_callbacks(main_window: &MainWindow, state: &AppRuntime) {
 
     {
         let st = state.clone();
-        let weak = main_window.as_weak();
-        main_window.on_rebuild_excel(move || {
+        store.on_rebuild_excel(move || {
             let cols = st
                 .settings
                 .lock()
                 .map(|s| s.excel_columns.clone())
                 .unwrap_or_default();
             let rows = st.db.list_scenario_runs().unwrap_or_default();
-            let res = export_results(&st.storage.excel_path(), &cols, &rows);
-            if let Some(w) = weak.upgrade() {
-                match res {
-                    Ok(p) => w.set_scenario_last_info(format!("Excel пересобран: {} ({} строк)", p.display(), rows.len()).into()),
-                    Err(e) => w.set_scenario_last_info(format!("Ошибка Excel: {e}").into()),
-                }
-            }
+            let msg = match export_results(&st.storage.excel_path(), &cols, &rows) {
+                Ok(p) => format!("Excel пересобран: {} ({} строк)", p.display(), rows.len()),
+                Err(e) => format!("Ошибка Excel: {e}"),
+            };
+            st.for_each_store(|s| s.set_scenario_last_info(msg.clone().into()));
         });
     }
 
     {
         let st = state.clone();
-        let weak = main_window.as_weak();
-        main_window.on_toggle_excel_col(move |idx| {
+        store.on_toggle_excel_col(move |idx| {
             if let Ok(mut s) = st.settings.lock() {
-                let i = idx as usize;
-                if let Some(col) = s.excel_columns.get_mut(i) {
+                if let Some(col) = s.excel_columns.get_mut(idx as usize) {
                     col.enabled = !col.enabled;
                 }
             }
             let _ = st.save_settings_now();
-            if let Some(w) = weak.upgrade() {
-                st.apply_settings_to_ui(&w);
-            }
+            st.apply_settings_all();
         });
     }
 
     // ---- 7. Contacts (SIM AT+CPBR/CPBW UCS-2 + SQLite) ----
     {
         let st = state.clone();
-        let weak = main_window.as_weak();
-        main_window.on_add_contact(move |name, number, to_sim| {
+        store.on_add_contact(move |name, number, to_sim| {
             let n = name.trim().to_string();
             let p = number.trim().to_string();
             if n.is_empty() || p.is_empty() {
@@ -191,54 +324,49 @@ pub fn wire_tools_callbacks(main_window: &MainWindow, state: &AppRuntime) {
                     note = "Модем не подключён — сохранено локально в SQLite".into();
                 }
             }
-            let _ = st.db.upsert_contact(&n, &p, if to_sim { "SIM" } else { "SQLite" });
-            if let Some(w) = weak.upgrade() {
-                w.set_contacts_status(note.into());
-                st.refresh_contacts_ui(&w);
-            }
+            let _ = st
+                .db
+                .upsert_contact(&n, &p, if to_sim { "SIM" } else { "SQLite" });
+            st.for_each_store(|s| s.set_contacts_status(note.clone().into()));
+            st.refresh_contacts_all();
         });
     }
 
     {
         let st = state.clone();
-        let weak = main_window.as_weak();
-        main_window.on_delete_contact(move |id| {
+        store.on_delete_contact(move |id| {
             let _ = st.db.delete_contact(id as i64);
-            if let Some(w) = weak.upgrade() {
-                st.refresh_contacts_ui(&w);
-            }
+            st.refresh_contacts_all();
         });
     }
 
     {
         let st = state.clone();
-        let weak = main_window.as_weak();
-        main_window.on_refresh_sim_contacts(move || {
+        store.on_refresh_sim_contacts(move || {
             let Some(modem) = st.active_modem() else {
-                if let Some(w) = weak.upgrade() {
-                    w.set_contacts_status("Модем не подключён — показаны контакты SQLite".into());
-                    st.refresh_contacts_ui(&w);
-                }
+                st.for_each_store(|s| {
+                    s.set_contacts_status("Модем не подключён — показаны контакты SQLite".into());
+                });
+                st.refresh_contacts_all();
                 return;
             };
             let st_bg = st.clone();
-            let wm = weak.clone();
             std::thread::spawn(move || {
                 let res = SerialSession::open(&modem.port_at, st_bg.baud_rate())
                     .and_then(|mut s| s.read_sim_contacts());
-                let _ = slint::invoke_from_event_loop(move || {
-                    if let Some(w) = wm.upgrade() {
-                        match res {
-                            Ok(list) => {
-                                let count = list.len();
-                                for (_, name, num) in list {
-                                    let _ = st_bg.db.upsert_contact(&name, &num, "SIM");
-                                }
-                                w.set_contacts_status(format!("Считано контактов с SIM (AT+CPBR): {count}").into());
-                                st_bg.refresh_contacts_ui(&w);
-                            }
-                            Err(e) => w.set_contacts_status(format!("Ошибка чтения SIM: {e}").into()),
+                let _ = slint::invoke_from_event_loop(move || match res {
+                    Ok(list) => {
+                        let count = list.len();
+                        for (_, name, num) in list {
+                            let _ = st_bg.db.upsert_contact(&name, &num, "SIM");
                         }
+                        let msg = format!("Считано контактов с SIM (AT+CPBR): {count}");
+                        st_bg.for_each_store(|s| s.set_contacts_status(msg.clone().into()));
+                        st_bg.refresh_contacts_all();
+                    }
+                    Err(e) => {
+                        let msg = format!("Ошибка чтения SIM: {e}");
+                        st_bg.for_each_store(|s| s.set_contacts_status(msg.clone().into()));
                     }
                 });
             });
@@ -248,22 +376,18 @@ pub fn wire_tools_callbacks(main_window: &MainWindow, state: &AppRuntime) {
     // ---- 8. Terminal, CSV Export & System Log ----
     {
         let st = state.clone();
-        let weak = main_window.as_weak();
-        main_window.on_send_at(move |cmd| {
+        store.on_send_at(move |cmd| {
             let cmd_s = cmd.trim().to_string();
             if cmd_s.is_empty() {
                 return;
             }
             let st_bg = st.clone();
-            let wm = weak.clone();
             std::thread::spawn(move || {
                 let reply = st_bg
                     .send_at_active(&cmd_s)
                     .unwrap_or_else(|e| format!("Ошибка: {e}"));
                 let _ = slint::invoke_from_event_loop(move || {
-                    if let Some(w) = wm.upgrade() {
-                        append_terminal(&w, &cmd_s, &reply);
-                    }
+                    st_bg.append_terminal(&cmd_s, &reply);
                 });
             });
         });
@@ -271,57 +395,61 @@ pub fn wire_tools_callbacks(main_window: &MainWindow, state: &AppRuntime) {
 
     {
         let st = state.clone();
-        let weak = main_window.as_weak();
-        main_window.on_export_ops_csv(move || {
+        store.on_clear_terminal_log(move || {
+            if let Ok(mut log) = st.terminal_log_state.lock() {
+                log.clear();
+            }
+            st.for_each_store(|s| s.set_terminal_log("".into()));
+        });
+    }
+
+    {
+        let st = state.clone();
+        store.on_export_ops_csv(move || {
             let stamp = Local::now().format("%Y%m%d_%H%M%S");
-            let path = st.storage.exports_dir().join(format!("operations_{stamp}.csv"));
-            let res = st.db.export_operations_csv(&path);
-            if let Some(w) = weak.upgrade() {
-                match res {
-                    Ok(n) => w.set_ops_export_status(format!("Экспортировано {n} записей → {}", path.display()).into()),
-                    Err(e) => w.set_ops_export_status(format!("Ошибка CSV: {e}").into()),
-                }
-            }
+            let path = st
+                .storage
+                .exports_dir()
+                .join(format!("operations_{stamp}.csv"));
+            let msg = match st.db.export_operations_csv(&path) {
+                Ok(n) => format!("Экспортировано {n} записей → {}", path.display()),
+                Err(e) => format!("Ошибка CSV: {e}"),
+            };
+            st.for_each_store(|s| s.set_ops_export_status(msg.clone().into()));
         });
     }
 
     {
         let st = state.clone();
-        let weak = main_window.as_weak();
-        main_window.on_filter_syslog(move |lvl| {
-            if let Some(w) = weak.upgrade() {
-                st.refresh_syslog_ui(&w, lvl.as_str());
-            }
+        store.on_filter_syslog(move |lvl| {
+            st.refresh_syslog_all(lvl.as_str());
         });
     }
 
     {
         let st = state.clone();
-        let weak = main_window.as_weak();
-        main_window.on_clear_syslog(move || {
+        store.on_clear_syslog(move || {
             let _ = st.db.clear_system_log();
-            if let Some(w) = weak.upgrade() {
-                st.refresh_syslog_ui(&w, "ALL");
-            }
+            st.refresh_syslog_all("ALL");
         });
     }
 
     // ---- 9. Profiler Toggle & .txt Diagnostic Report Export ----
     {
         let st = state.clone();
-        main_window.on_toggle_profiler(move |enabled| {
+        store.on_toggle_profiler(move |enabled| {
             st.profiler.set_enabled(enabled);
             if let Ok(mut s) = st.settings.lock() {
                 s.profiler_enabled = enabled;
             }
             let _ = st.save_settings_now();
+            st.for_each_store(|s| s.set_profiler_enabled(enabled));
         });
     }
 
     {
         let st = state.clone();
-        let weak = main_window.as_weak();
-        main_window.on_export_profiler_report(move || {
+        store.on_export_profiler_report(move || {
             #[cfg(target_os = "windows")]
             let m = crate::platform::windows::metrics::read_windows_process_metrics();
             #[cfg(not(target_os = "windows"))]
@@ -342,23 +470,21 @@ pub fn wire_tools_callbacks(main_window: &MainWindow, state: &AppRuntime) {
                 })
                 .unwrap_or_default();
 
-            let res = st
+            let msg = match st
                 .profiler
-                .write_diagnostic_report(&st.storage.exports_dir(), &m, &ports);
-            if let Some(w) = weak.upgrade() {
-                match res {
-                    Ok(p) => w.set_prof_report_status(format!("Отчёт сохранён: {}", p.display()).into()),
-                    Err(e) => w.set_prof_report_status(format!("Ошибка отчёта: {e}").into()),
-                }
-            }
+                .write_diagnostic_report(&st.storage.exports_dir(), &m, &ports)
+            {
+                Ok(p) => format!("Отчёт сохранён: {}", p.display()),
+                Err(e) => format!("Ошибка отчёта: {e}"),
+            };
+            st.for_each_store(|s| s.set_prof_report_status(msg.clone().into()));
         });
     }
 
     // ---- 10. WebDAV (Async tokio: Test / Upload / Download / Smart Sync / Save) ----
     {
         let st = state.clone();
-        let weak = main_window.as_weak();
-        main_window.on_save_webdav_config(move |url, dir, user, pass, inc_db, auto_sync| {
+        store.on_save_webdav_config(move |url, dir, user, pass, inc_db, auto_sync| {
             if let Ok(mut s) = st.settings.lock() {
                 s.webdav_url = url.to_string();
                 s.webdav_remote_dir = dir.to_string();
@@ -368,32 +494,27 @@ pub fn wire_tools_callbacks(main_window: &MainWindow, state: &AppRuntime) {
                 s.webdav_auto_sync = auto_sync;
             }
             let ok = st.save_settings_now().is_ok();
-            if let Some(w) = weak.upgrade() {
-                w.set_webdav_status(
-                    if ok {
-                        "Настройки WebDAV сохранены в settings.json".into()
-                    } else {
-                        "Ошибка сохранения settings.json".into()
-                    },
-                );
-            }
+            let msg = if ok {
+                "Настройки WebDAV сохранены в settings.json"
+            } else {
+                "Ошибка сохранения settings.json"
+            };
+            st.for_each_store(|s| s.set_webdav_status(msg.into()));
+            st.apply_settings_all();
         });
     }
 
     {
         let st = state.clone();
-        let weak = main_window.as_weak();
-        main_window.on_test_webdav(move |url, dir, user, pass| {
+        store.on_test_webdav(move |url, dir, user, pass| {
             let cfg = WebDavConfig {
                 base_url: url.to_string(),
                 remote_dir: dir.to_string(),
                 username: user.to_string(),
                 app_password: pass.to_string(),
             };
-            let wm = weak.clone();
-            if let Some(w) = weak.upgrade() {
-                w.set_webdav_status("Проверка WebDAV...".into());
-            }
+            st.for_each_store(|s| s.set_webdav_status("Проверка WebDAV...".into()));
+            let st_bg = st.clone();
             st.rt.spawn(async move {
                 let client = WebDavClient::new(cfg);
                 let msg = match client.test_connection().await {
@@ -402,9 +523,7 @@ pub fn wire_tools_callbacks(main_window: &MainWindow, state: &AppRuntime) {
                     Err(e) => format!("Ошибка WebDAV: {e}"),
                 };
                 let _ = slint::invoke_from_event_loop(move || {
-                    if let Some(w) = wm.upgrade() {
-                        w.set_webdav_status(msg.into());
-                    }
+                    st_bg.for_each_store(|s| s.set_webdav_status(msg.clone().into()));
                 });
             });
         });
@@ -412,31 +531,27 @@ pub fn wire_tools_callbacks(main_window: &MainWindow, state: &AppRuntime) {
 
     {
         let st = state.clone();
-        let weak = main_window.as_weak();
-        main_window.on_upload_webdav(move |u, d, usr, pw, inc| {
-            spawn_webdav_sync(st.clone(), weak.clone(), SyncMode::Upload, u.into(), d.into(), usr.into(), pw.into(), inc);
+        store.on_upload_webdav(move |u, d, usr, pw, inc| {
+            spawn_webdav_sync(st.clone(), SyncMode::Upload, u.into(), d.into(), usr.into(), pw.into(), inc);
         });
     }
     {
         let st = state.clone();
-        let weak = main_window.as_weak();
-        main_window.on_download_webdav(move |u, d, usr, pw, inc| {
-            spawn_webdav_sync(st.clone(), weak.clone(), SyncMode::Download, u.into(), d.into(), usr.into(), pw.into(), inc);
+        store.on_download_webdav(move |u, d, usr, pw, inc| {
+            spawn_webdav_sync(st.clone(), SyncMode::Download, u.into(), d.into(), usr.into(), pw.into(), inc);
         });
     }
     {
         let st = state.clone();
-        let weak = main_window.as_weak();
-        main_window.on_smart_sync_webdav(move |u, d, usr, pw, inc| {
-            spawn_webdav_sync(st.clone(), weak.clone(), SyncMode::Smart, u.into(), d.into(), usr.into(), pw.into(), inc);
+        store.on_smart_sync_webdav(move |u, d, usr, pw, inc| {
+            spawn_webdav_sync(st.clone(), SyncMode::Smart, u.into(), d.into(), usr.into(), pw.into(), inc);
         });
     }
 
-    // ---- 11. Settings Persistence + Popup Tests ----
+    // ---- 11. Settings Persistence + Theme Sync + Popup Tests ----
     {
         let st = state.clone();
-        let weak = main_window.as_weak();
-        main_window.on_save_all_settings(move |dt, mt, ac, br, pp, ss, sp, ds, cr| {
+        store.on_save_all_settings(move |dt, mt, ac, br, pp, ss, sp, ds, cr| {
             if let Ok(mut s) = st.settings.lock() {
                 s.dark_theme = dt;
                 s.minimize_to_tray = mt;
@@ -449,22 +564,24 @@ pub fn wire_tools_callbacks(main_window: &MainWindow, state: &AppRuntime) {
                 s.call_ringtone_enabled = cr;
             }
             let res = st.save_settings_now();
-            if let Some(w) = weak.upgrade() {
-                match res {
-                    Ok(()) => w.set_settings_save_status("Настройки сохранены в UserData/settings.json".into()),
-                    Err(e) => w.set_settings_save_status(format!("Ошибка сохранения: {e}").into()),
-                }
-            }
+            st.set_all_dark_theme(dt);
+            st.apply_settings_all();
+            let msg = match res {
+                Ok(()) => "Настройки сохранены в UserData/settings.json".into(),
+                Err(e) => format!("Ошибка сохранения: {e}"),
+            };
+            st.for_each_store(|s| s.set_settings_save_status(msg.clone().into()));
         });
     }
 
     {
         let st = state.clone();
-        let weak = main_window.as_weak();
-        main_window.on_test_sms_popup(move || {
-            let label = st.active_modem().map(|m| m.label).unwrap_or_else(|| "Huawei E173".into());
+        store.on_test_sms_popup(move || {
+            let label = st
+                .active_modem()
+                .map(|m| m.label)
+                .unwrap_or_else(|| "Huawei E173".into());
             st.show_popup(
-                weak.clone(),
                 "sms",
                 "Новое SMS (+CMTI)",
                 "MTS",
@@ -476,11 +593,12 @@ pub fn wire_tools_callbacks(main_window: &MainWindow, state: &AppRuntime) {
 
     {
         let st = state.clone();
-        let weak = main_window.as_weak();
-        main_window.on_test_call_popup(move || {
-            let label = st.active_modem().map(|m| m.label).unwrap_or_else(|| "Huawei E173".into());
+        store.on_test_call_popup(move || {
+            let label = st
+                .active_modem()
+                .map(|m| m.label)
+                .unwrap_or_else(|| "Huawei E173".into());
             st.show_popup(
-                weak.clone(),
                 "call",
                 "Входящий звонок (+CLIP)",
                 "+7 (918) 555-01-92",
@@ -490,11 +608,10 @@ pub fn wire_tools_callbacks(main_window: &MainWindow, state: &AppRuntime) {
         });
     }
 
-    // ---- 12. Dynamic Workspace Builder (Presets + Visibility + Span + Reorder) ----
+    // ---- 12. Dynamic Workspace Builder (Presets + 3-Column Grid Packing) ----
     {
         let st = state.clone();
-        let weak = main_window.as_weak();
-        main_window.on_select_builder_preset(move |name| {
+        store.on_select_builder_preset(move |name| {
             let found = st.settings.lock().ok().and_then(|s| {
                 s.builder_presets
                     .iter()
@@ -503,29 +620,21 @@ pub fn wire_tools_callbacks(main_window: &MainWindow, state: &AppRuntime) {
             });
             if let Some(mods) = found {
                 if let Ok(mut items) = st.builder_items.lock() {
-                    let mut all = crate::app_state::default_builder_items();
-                    for item in &mut all {
-                        if let Some(saved) = mods.iter().find(|m| m.id == item.id) {
-                            item.enabled = saved.enabled;
-                            item.span = saved.span;
-                        } else {
-                            item.enabled = false;
-                        }
-                    }
-                    *items = all;
+                    *items = merge_builder_with_defaults(&mods);
                 }
-                if let Some(w) = weak.upgrade() {
-                    w.set_builder_status(format!("Загружен пресет «{name}»").into());
-                    st.refresh_builder_ui(&w);
+                if let Ok(mut p) = st.builder_active_preset.lock() {
+                    *p = name.to_string();
                 }
+                let msg = format!("Загружен пресет «{name}»");
+                st.for_each_store(|s| s.set_builder_status(msg.clone().into()));
+                st.refresh_builder_all();
             }
         });
     }
 
     {
         let st = state.clone();
-        let weak = main_window.as_weak();
-        main_window.on_save_builder_preset(move |name| {
+        store.on_save_builder_preset(move |name| {
             let preset_name = if name.trim().is_empty() {
                 format!("Пресет {}", Local::now().format("%H:%M"))
             } else {
@@ -542,33 +651,32 @@ pub fn wire_tools_callbacks(main_window: &MainWindow, state: &AppRuntime) {
                     });
                 }
             }
-            let _ = st.save_settings_now();
-            if let Some(w) = weak.upgrade() {
-                w.set_builder_status(format!("Пресет «{preset_name}» сохранён в settings.json").into());
-                st.apply_settings_to_ui(&w);
+            if let Ok(mut p) = st.builder_active_preset.lock() {
+                *p = preset_name.clone();
             }
+            let _ = st.save_settings_now();
+            let msg = format!("Пресет «{preset_name}» сохранён в settings.json");
+            st.for_each_store(|s| s.set_builder_status(msg.clone().into()));
+            st.apply_settings_all();
+            st.refresh_builder_all();
         });
     }
 
     {
         let st = state.clone();
-        let weak = main_window.as_weak();
-        main_window.on_toggle_builder_item(move |idx| {
+        store.on_toggle_builder_item(move |idx| {
             if let Ok(mut items) = st.builder_items.lock() {
                 if let Some(it) = items.get_mut(idx as usize) {
                     it.enabled = !it.enabled;
                 }
             }
-            if let Some(w) = weak.upgrade() {
-                st.refresh_builder_ui(&w);
-            }
+            st.refresh_builder_all();
         });
     }
 
     {
         let st = state.clone();
-        let weak = main_window.as_weak();
-        main_window.on_cycle_builder_span(move |idx| {
+        store.on_cycle_builder_span(move |idx| {
             if let Ok(mut items) = st.builder_items.lock() {
                 if let Some(it) = items.get_mut(idx as usize) {
                     it.span = match it.span {
@@ -578,33 +686,93 @@ pub fn wire_tools_callbacks(main_window: &MainWindow, state: &AppRuntime) {
                     };
                 }
             }
-            if let Some(w) = weak.upgrade() {
-                st.refresh_builder_ui(&w);
-            }
+            st.refresh_builder_all();
         });
     }
 
     {
         let st = state.clone();
-        let weak = main_window.as_weak();
-        main_window.on_move_builder_item(move |idx, delta| {
+        store.on_move_builder_item(move |idx, delta| {
             if let Ok(mut items) = st.builder_items.lock() {
                 let i = idx as isize;
                 let target = i + delta as isize;
-                if i >= 0 && target >= 0 && (i as usize) < items.len() && (target as usize) < items.len() {
+                if i >= 0
+                    && target >= 0
+                    && (i as usize) < items.len()
+                    && (target as usize) < items.len()
+                {
                     items.swap(i as usize, target as usize);
                 }
             }
-            if let Some(w) = weak.upgrade() {
-                st.refresh_builder_ui(&w);
-            }
+            st.refresh_builder_all();
         });
+    }
+}
+
+fn build_scenario_step(kind: &str, a1: &str, a2: &str, a3: &str, a4: &str) -> ScenarioStep {
+    let p1 = a1.trim();
+    let p2 = a2.trim();
+    let p3 = a3.trim();
+    let p4 = a4.trim();
+
+    match kind {
+        "own_num" => ScenarioStep::DetectOwnNumber {
+            ussd_code: if p1.is_empty() { "*111*0887#".into() } else { p1.into() },
+            parse_balance_too: true,
+        },
+        "balance" => ScenarioStep::CheckBalance {
+            ussd_code: if p1.is_empty() { "*100#".into() } else { p1.into() },
+            wait_sms_timeout_sec: p2.parse::<u32>().ok().or(Some(3)),
+            sender_filter: if p3.is_empty() { None } else { Some(p3.into()) },
+        },
+        "sms" => ScenarioStep::SendSms {
+            recipient: if p1.is_empty() { "+70000000000".into() } else { p1.into() },
+            text: if p2.is_empty() { "Test".into() } else { p2.into() },
+            min_balance_threshold: p3.replace(',', ".").parse::<f64>().ok(),
+        },
+        "pause" => ScenarioStep::Pause {
+            duration_sec: p1.parse::<u32>().unwrap_or(5).clamp(1, 60),
+        },
+        "call" => {
+            let mut timeline = Vec::new();
+            for entry in p3.split(',').map(str::trim).filter(|s| !s.is_empty()) {
+                if let Some((sec_s, digits)) = entry.split_once(':') {
+                    if let Ok(at_sec) = sec_s.trim().parse::<u32>() {
+                        timeline.push(CallTimelineAction::SendDtmf {
+                            at_sec,
+                            digits: digits.trim().to_string(),
+                        });
+                    }
+                }
+            }
+            for entry in p4.split(',').map(str::trim).filter(|s| !s.is_empty()) {
+                if let Some((sec_s, fname)) = entry.split_once(':') {
+                    if let Ok(at_sec) = sec_s.trim().parse::<u32>() {
+                        timeline.push(CallTimelineAction::PlayWav {
+                            at_sec,
+                            file_name: fname.trim().to_string(),
+                        });
+                    }
+                }
+            }
+            ScenarioStep::VoiceCall {
+                number: if p1.is_empty() { "0890".into() } else { p1.into() },
+                duration_sec: p2.parse::<u32>().unwrap_or(10).clamp(1, 120),
+                timeline,
+            }
+        }
+        "dtmf" => ScenarioStep::SendDtmf {
+            digits: if p1.is_empty() { "1".into() } else { p1.into() },
+        },
+        _ => ScenarioStep::UssdQuery {
+            ussd_code: if p1.is_empty() { "*102#".into() } else { p1.into() },
+            dcs: p2.parse::<u8>().unwrap_or(15),
+        },
     }
 }
 
 fn spawn_webdav_sync(
     st: AppRuntime,
-    weak: slint::Weak<MainWindow>,
     mode: SyncMode,
     url: String,
     dir: String,
@@ -612,34 +780,28 @@ fn spawn_webdav_sync(
     pass: String,
     inc_db: bool,
 ) {
-    if let Some(w) = weak.upgrade() {
-        w.set_webdav_status("Синхронизация WebDAV...".into());
-    }
+    st.for_each_store(|s| s.set_webdav_status("Синхронизация WebDAV...".into()));
     let cfg = WebDavConfig {
         base_url: url,
         remote_dir: dir,
         username: user,
         app_password: pass,
     };
-    let storage = st.storage.clone();
-    let db = st.db.clone();
+    let st_bg = st.clone();
     st.rt.spawn(async move {
         let client = WebDavClient::new(cfg);
-        let msg = match client.sync_bundle(&storage, inc_db, mode).await {
+        let msg = match client.sync_bundle(&st_bg.storage, inc_db, mode).await {
             Ok(ok) => {
-                db.log_operation("WebDAV", "Синхронизация", &ok);
+                st_bg.db.log_operation("WebDAV", "Синхронизация", &ok);
                 ok
             }
             Err(e) => {
-                db.log_system("ERR", "WebDAV", &e.to_string());
+                st_bg.db.log_system("ERR", "WebDAV", &e.to_string());
                 format!("Ошибка WebDAV: {e}")
             }
         };
         let _ = slint::invoke_from_event_loop(move || {
-            if let Some(w) = weak.upgrade() {
-                w.set_webdav_status(msg.into());
-            }
+            st_bg.for_each_store(|s| s.set_webdav_status(msg.clone().into()));
         });
     });
 }
-

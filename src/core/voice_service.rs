@@ -313,4 +313,72 @@ impl VoiceService {
         writer.finalize()?;
         Ok(target)
     }
+
+    /// Plays a WAV file locally on the PC default speaker for previewing before sending to a call.
+    pub fn preview_wav_locally(sounds_dir: &Path, filename: &str) -> Result<()> {
+        let path = sounds_dir.join(filename);
+        let pcm = load_and_resample_wav(&path)?;
+        let samples: Vec<i16> = pcm
+            .chunks_exact(2)
+            .map(|c| i16::from_le_bytes([c[0], c[1]]))
+            .collect();
+        if samples.is_empty() {
+            return Err(anyhow!("Файл WAV пуст"));
+        }
+
+        std::thread::spawn(move || {
+            let host = cpal::default_host();
+            let Some(dev) = host.default_output_device() else { return };
+            let Ok(cfg) = dev.default_output_config() else { return };
+            let dst_rate = cfg.sample_rate().0.max(8000);
+            let channels = cfg.channels().max(1) as usize;
+            let repeat = (dst_rate / PCM_SAMPLE_RATE).max(1) as usize;
+            let total_ms = ((samples.len() as u64) * 1000 / PCM_SAMPLE_RATE as u64).max(300) + 150;
+
+            let queue = Arc::new(Mutex::new(VecDeque::from(samples)));
+            let q_clone = queue.clone();
+            let stream = match cfg.sample_format() {
+                cpal::SampleFormat::F32 => dev
+                    .build_output_stream(
+                        &cfg.into(),
+                        move |data: &mut [f32], _| {
+                            if let Ok(mut guard) = q_clone.lock() {
+                                let mut held = 0.0f32;
+                                let mut rep_left = 0usize;
+                                for frame in data.chunks_mut(channels) {
+                                    if rep_left == 0 {
+                                        held = guard
+                                            .pop_front()
+                                            .map(|v| v as f32 / i16::MAX as f32)
+                                            .unwrap_or(0.0);
+                                        rep_left = repeat;
+                                    }
+                                    rep_left -= 1;
+                                    for ch in frame.iter_mut() {
+                                        *ch = held;
+                                    }
+                                }
+                            }
+                        },
+                        |_| {},
+                        None,
+                    )
+                    .ok(),
+                _ => None,
+            };
+            if let Some(s) = stream {
+                let _ = s.play();
+                std::thread::sleep(Duration::from_millis(total_ms.min(15_000)));
+            }
+        });
+        Ok(())
+    }
+
+    pub fn delete_wav_file(sounds_dir: &Path, filename: &str) -> Result<()> {
+        let path = sounds_dir.join(filename);
+        if path.exists() {
+            std::fs::remove_file(path)?;
+        }
+        Ok(())
+    }
 }

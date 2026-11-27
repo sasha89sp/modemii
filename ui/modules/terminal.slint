@@ -1,20 +1,11 @@
 import { FluentTheme } from "../theme.slint";
 import { FluentButton, FluentCard, FluentInput } from "../widgets.slint";
+import { AppStore } from "../app_store.slint";
 
 export component TerminalModule inherits Rectangle {
-    in-out property <string> sub-tab: "at"; // "at", "ops", "syslog"
+    in-out property <string> sub-tab: "at";
     in-out property <string> log-level: "ALL";
     in-out property <string> at-input: "ATI";
-    in property <string> log-output: "";
-    in property <string> syslog-output: "";
-    in property <string> export-status: "";
-
-    callback send-at(string);
-    callback clear-log();
-    callback export-ops-csv();
-    callback filter-syslog(string);
-    callback clear-syslog();
-
     background: transparent;
 
     VerticalLayout {
@@ -37,15 +28,15 @@ export component TerminalModule inherits Rectangle {
                             compact: true;
                             text: "Системный журнал";
                             active: root.sub-tab == "syslog";
-                            clicked => { root.sub-tab = "syslog"; root.filter-syslog(root.log-level); }
+                            clicked => { root.sub-tab = "syslog"; AppStore.filter-syslog(root.log-level); }
                         }
                     }
 
                     HorizontalLayout {
                         spacing: 6px;
-                        if root.sub-tab == "at": FluentButton { compact: true; text: "Очистить лог"; clicked => { root.clear-log(); } }
-                        if root.sub-tab == "ops": FluentButton { compact: true; primary: true; text: "Экспорт CSV"; clicked => { root.export-ops-csv(); } }
-                        if root.sub-tab == "syslog": FluentButton { compact: true; danger: true; text: "Очистить журнал"; clicked => { root.clear-syslog(); } }
+                        if root.sub-tab == "at": FluentButton { compact: true; text: "Очистить лог"; clicked => { AppStore.clear-terminal-log(); } }
+                        if root.sub-tab == "ops": FluentButton { compact: true; primary: true; text: "Экспорт CSV"; clicked => { AppStore.export-ops-csv(); } }
+                        if root.sub-tab == "syslog": FluentButton { compact: true; danger: true; text: "Очистить журнал"; clicked => { AppStore.clear-syslog(); } }
                     }
                 }
 
@@ -57,7 +48,7 @@ export component TerminalModule inherits Rectangle {
                         for cmd in ["ATI", "AT+CPIN?", "AT+CSQ", "AT+CREG?", "AT+COPS?", "AT^SYSINFO", "AT^CARDLOCK?"]: FluentButton {
                             compact: true;
                             text: cmd;
-                            clicked => { root.send-at(cmd); }
+                            clicked => { AppStore.send-at(cmd); }
                         }
                     }
 
@@ -67,13 +58,9 @@ export component TerminalModule inherits Rectangle {
                             horizontal-stretch: 1;
                             text <=> root.at-input;
                             placeholder: "Введите AT-команду...";
-                            accepted => { root.send-at(root.at-input); }
+                            accepted => { AppStore.send-at(root.at-input); }
                         }
-                        FluentButton {
-                            primary: true;
-                            text: "Отправить";
-                            clicked => { root.send-at(root.at-input); }
-                        }
+                        FluentButton { primary: true; text: "Отправить"; clicked => { AppStore.send-at(root.at-input); } }
                     }
 
                     Rectangle {
@@ -85,12 +72,7 @@ export component TerminalModule inherits Rectangle {
                         VerticalLayout {
                             padding: 12px;
                             alignment: start;
-                            Text {
-                                text: root.log-output;
-                                color: FluentTheme.accent-text;
-                                font-size: 12px;
-                                wrap: word-wrap;
-                            }
+                            Text { text: AppStore.terminal-log; color: FluentTheme.accent-text; font-size: 12px; wrap: word-wrap; }
                         }
                     }
                 }
@@ -103,11 +85,7 @@ export component TerminalModule inherits Rectangle {
                         font-size: 12px;
                         wrap: word-wrap;
                     }
-                    if root.export-status != "": Text {
-                        text: root.export-status;
-                        color: FluentTheme.success;
-                        font-size: 12px;
-                    }
+                    if AppStore.ops-export-status != "": Text { text: AppStore.ops-export-status; color: FluentTheme.success; font-size: 12px; }
                 }
 
                 if root.sub-tab == "syslog": VerticalLayout {
@@ -119,10 +97,7 @@ export component TerminalModule inherits Rectangle {
                             compact: true;
                             text: lvl;
                             active: root.log-level == lvl;
-                            clicked => {
-                                root.log-level = lvl;
-                                root.filter-syslog(lvl);
-                            }
+                            clicked => { root.log-level = lvl; AppStore.filter-syslog(lvl); }
                         }
                     }
                     Rectangle {
@@ -134,12 +109,7 @@ export component TerminalModule inherits Rectangle {
                         VerticalLayout {
                             padding: 12px;
                             alignment: start;
-                            Text {
-                                text: root.syslog-output;
-                                color: FluentTheme.text-secondary;
-                                font-size: 11px;
-                                wrap: word-wrap;
-                            }
+                            Text { text: AppStore.syslog-output; color: FluentTheme.text-secondary; font-size: 11px; wrap: word-wrap; }
                         }
                     }
                 }

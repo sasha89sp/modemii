@@ -1,20 +1,8 @@
 import { FluentTheme } from "../theme.slint";
 import { FluentButton, FluentCard, FluentKpiCard, FluentToggle } from "../widgets.slint";
+import { AppStore } from "../app_store.slint";
 
 export component ProfilerModule inherits Rectangle {
-    in-out property <bool> profiler-enabled: false;
-    in property <string> cpu-total-text: "0.0%";
-    in property <string> cpu-detail-text: "User: 0.0% · Kernel: 0.0% · Пик: 0.0%";
-    in property <string> ram-ws-text: "0.0 МБ";
-    in property <string> ram-priv-text: "Private: 0.0 МБ";
-    in property <string> handles-text: "0";
-    in property <string> gdi-user-text: "GDI: 0 · USER: 0";
-    in property <string> subsystems-text: "Подсистемы: ожидание событий...";
-    in property <string> report-status: "";
-
-    callback toggle-profiler(bool);
-    callback export-report();
-
     background: transparent;
 
     VerticalLayout {
@@ -30,48 +18,48 @@ export component ProfilerModule inherits Rectangle {
                 FluentToggle {
                     horizontal-stretch: 1;
                     label: "Профилировщик нагрузки Windows (по умолчанию выключен — 0% в простое)";
-                    checked <=> root.profiler-enabled;
-                    toggled(on) => { root.toggle-profiler(on); }
+                    checked <=> AppStore.profiler-enabled;
+                    toggled(on) => { AppStore.toggle-profiler(on); }
                 }
 
                 FluentButton {
                     compact: true;
                     primary: true;
                     text: "Экспорт отчёта (.txt)";
-                    clicked => { root.export-report(); }
+                    clicked => { AppStore.export-profiler-report(); }
                 }
             }
         }
 
-        if root.report-status != "": Text {
-            text: root.report-status;
+        if AppStore.prof-report-status != "": Text {
+            text: AppStore.prof-report-status;
             color: FluentTheme.success;
             font-size: 11px;
         }
 
-        if root.profiler-enabled: VerticalLayout {
+        if AppStore.profiler-enabled: VerticalLayout {
             spacing: 12px;
             HorizontalLayout {
                 spacing: 10px;
                 FluentKpiCard {
                     horizontal-stretch: 1;
                     label: "CPU (GetProcessTimes)";
-                    value: root.cpu-total-text;
-                    subtext: root.cpu-detail-text;
+                    value: AppStore.prof-cpu-total;
+                    subtext: AppStore.prof-cpu-detail;
                     subtext-color: FluentTheme.success;
                 }
                 FluentKpiCard {
                     horizontal-stretch: 1;
                     label: "RAM (Working Set)";
-                    value: root.ram-ws-text;
-                    subtext: root.ram-priv-text;
+                    value: AppStore.prof-ram-ws;
+                    subtext: AppStore.prof-ram-priv;
                     subtext-color: FluentTheme.accent-text;
                 }
                 FluentKpiCard {
                     horizontal-stretch: 1;
                     label: "Win32 Handles";
-                    value: root.handles-text;
-                    subtext: root.gdi-user-text;
+                    value: AppStore.prof-handles;
+                    subtext: AppStore.prof-gdi-user;
                     subtext-color: FluentTheme.warning;
                 }
             }
@@ -81,17 +69,12 @@ export component ProfilerModule inherits Rectangle {
                     padding: 14px;
                     spacing: 6px;
                     Text { text: "Профиль подсистем (вызовы, среднее/макс. время, доля нагрузки)"; color: FluentTheme.text-primary; font-size: 12px; font-weight: 600; }
-                    Text {
-                        text: root.subsystems-text;
-                        color: FluentTheme.text-secondary;
-                        font-size: 11px;
-                        wrap: word-wrap;
-                    }
+                    Text { text: AppStore.prof-subsystems; color: FluentTheme.text-secondary; font-size: 11px; wrap: word-wrap; }
                 }
             }
         }
 
-        if !root.profiler-enabled: FluentCard {
+        if !AppStore.profiler-enabled: FluentCard {
             VerticalLayout {
                 padding: 20px;
                 alignment: center;

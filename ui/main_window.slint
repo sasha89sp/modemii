@@ -4,200 +4,55 @@ import { FluentButton, FluentNavItem } from "widgets.slint";
 import { StatusBar } from "status_bar.slint";
 import { DetachedWindow } from "detached_window.slint";
 import { PopupWindow } from "popup_window.slint";
-import { WorkspaceBuilder, BuilderItemData } from "workspace_builder.slint";
+import {
+    AppStore,
+    ModemRowData,
+    SmsRowData,
+    SavedUssdRowData,
+    CallRowData,
+    ScenarioListItemData,
+    ScenarioStepRowData,
+    ScenarioRunRowData,
+    ExcelColRowData,
+    ContactRowData,
+    BuilderItemData,
+    BuilderRowData,
+} from "app_store.slint";
+import { WorkspaceBuilder } from "workspace_builder.slint";
 import { NetworkModule } from "modules/network.slint";
-import { MultimodemModule, ModemRowData } from "modules/multimodem.slint";
-import { SmsModule, SmsRowData } from "modules/sms.slint";
-import { UssdModule, SavedUssdRowData } from "modules/ussd.slint";
-import { CallsModule, CallRowData } from "modules/calls.slint";
-import { ScenariosModule, ScenarioRunRowData, ExcelColRowData } from "modules/scenarios.slint";
-import { ContactsModule, ContactRowData } from "modules/contacts.slint";
+import { MultimodemModule } from "modules/multimodem.slint";
+import { SmsModule } from "modules/sms.slint";
+import { UssdModule } from "modules/ussd.slint";
+import { CallsModule } from "modules/calls.slint";
+import { ScenariosModule } from "modules/scenarios.slint";
+import { ContactsModule } from "modules/contacts.slint";
 import { TerminalModule } from "modules/terminal.slint";
 import { ProfilerModule } from "modules/profiler.slint";
 import { WebDavModule } from "modules/webdav.slint";
 import { SettingsModule } from "modules/settings.slint";
 
 export {
+    AppStore,
     DetachedWindow,
     PopupWindow,
     ModemRowData,
     SmsRowData,
     SavedUssdRowData,
     CallRowData,
+    ScenarioListItemData,
+    ScenarioStepRowData,
     ScenarioRunRowData,
     ExcelColRowData,
     ContactRowData,
     BuilderItemData,
+    BuilderRowData,
 }
 
 export component MainWindow inherits Window {
-    // Global app state
     in-out property <bool> dark-theme <=> FluentTheme.dark;
-    in-out property <bool> minimize-to-tray: true;
-    in-out property <bool> auto-connect: true;
-    in-out property <string> baud-rate-text: "115200";
-    in-out property <string> preferred-port: "";
-    in-out property <bool> sms-sound: true;
-    in-out property <bool> sms-popup: true;
-    in-out property <bool> delete-sms-from-modem: false;
-    in-out property <bool> call-ringtone: true;
-    in property <string> app-version: "1.0.0";
-    in property <string> user-data-path: "./UserData";
     in-out property <string> active-tab: "network";
     in-out property <bool> sidebar-collapsed: false;
-    in-out property <string> settings-save-status: "";
-
-    // Active modem telemetry
-    in-out property <string> active-modem-id: "";
-    in-out property <string> active-modem-label: "Поиск USB-модема...";
-    in-out property <string> active-operator: "Нет подключения";
-    in-out property <string> active-net-type: "—";
-    in-out property <int> active-signal: 0;
-    in-out property <int> active-dbm: -113;
-    in-out property <string> active-balance: "—";
-    in-out property <bool> active-sim-ready: false;
-    in-out property <string> active-imei: "—";
-    in-out property <string> active-imsi: "—";
-    in-out property <string> active-firmware: "—";
-    in-out property <string> active-cardlock: "—";
-    in-out property <string> active-ports-summary: "COM-порты не обнаружены";
-    in-out property <bool> ras-connected: false;
-    in-out property <string> ras-apn: "internet.mts.ru";
-    in-out property <string> ras-dial: "*99#";
-    in-out property <string> ras-status-note: "";
-    in-out property <int> connected-modem-count: 0;
-
-    // Multi-Modem
-    in-out property <[ModemRowData]> modems-model: [];
-    in-out property <bool> batch-running: false;
-    in-out property <string> scenario-bar-status: "Ожидание";
-
-    // SMS
-    in-out property <string> sms-folder: "inbox";
-    in-out property <string> sms-status: "SQLite + PDU готовы";
-    in-out property <int> sms-tombstone-count: 0;
-    in-out property <[SmsRowData]> sms-model: [];
-
-    // USSD
-    in-out property <string> ussd-log: "Готов к отправке USSD-запросов (DCS 15 / 72).";
-    in-out property <[SavedUssdRowData]> saved-ussd-model: [];
-    in-out property <bool> ussd-batch-running: false;
-
-    // Voice calls
-    in-out property <bool> call-active: false;
-    in-out property <string> pcm-stats: "TX: 0 B · RX: 0 B";
-    in-out property <string> voice-status: "Готов к голосовым вызовам";
-    in-out property <[CallRowData]> calls-model: [];
-    in-out property <[string]> wav-files-model: [];
-
-    // Scenarios & Excel
-    in-out property <string> scenario-last-info: "Экспорт: UserData/Excel/scenario_results.xlsx";
-    in-out property <[ScenarioRunRowData]> scenario-runs-model: [];
-    in-out property <[ExcelColRowData]> excel-cols-model: [];
-
-    // Contacts
-    in-out property <string> contacts-status: "SIM (AT+CPBR / UCS-2) + SQLite";
-    in-out property <[ContactRowData]> contacts-model: [];
-
-    // Terminal & Logs
-    in-out property <string> terminal-log: "";
-    in-out property <string> syslog-output: "";
-    in-out property <string> ops-export-status: "";
-
-    // Profiler
-    in-out property <bool> profiler-enabled: false;
-    in-out property <string> prof-cpu-total: "0.0%";
-    in-out property <string> prof-cpu-detail: "User: 0.0% · Kernel: 0.0% · Пик: 0.0%";
-    in-out property <string> prof-ram-ws: "0.0 МБ";
-    in-out property <string> prof-ram-priv: "Private: 0.0 МБ";
-    in-out property <string> prof-handles: "0";
-    in-out property <string> prof-gdi-user: "GDI: 0 · USER: 0";
-    in-out property <string> prof-subsystems: "Подсистемы: ожидание событий...";
-    in-out property <string> prof-report-status: "";
-
-    // WebDAV
-    in-out property <string> webdav-url: "https://webdav.yandex.ru";
-    in-out property <string> webdav-dir: "/HuaweiE173Studio";
-    in-out property <string> webdav-user: "";
-    in-out property <string> webdav-pass: "";
-    in-out property <bool> webdav-include-db: false;
-    in-out property <bool> webdav-auto-sync: false;
-    in-out property <string> webdav-status: "WebDAV готов";
-
-    // Builder
-    in-out property <[BuilderItemData]> builder-items-model: [];
-    in-out property <[string]> builder-presets-model: [];
-    in-out property <string> builder-status: "Настройте видимость и ширину модулей.";
-
-    // Callbacks
     callback detach-module(string);
-    callback set-network-mode(string);
-    callback set-usb-comp(string);
-    callback toggle-ras(string, string);
-    callback send-nck(string);
-    callback reboot-modem();
-    callback rescan-modems();
-
-    callback select-modem(string);
-    callback start-batch-modems(string);
-    callback stop-batch-modems();
-
-    callback change-sms-folder(string);
-    callback send-sms(string, string);
-    callback sync-sms();
-    callback mark-sms-read(int);
-    callback trash-sms(int);
-    callback restore-sms(int);
-    callback delete-sms-forever(int, string);
-
-    callback send-ussd(string, int);
-    callback close-ussd();
-    callback add-saved-ussd(string, string, int);
-    callback delete-saved-ussd(int);
-    callback start-batch-ussd(string, string);
-    callback stop-batch-ussd();
-
-    callback dial-or-hangup(string);
-    callback send-dtmf(string);
-    callback enable-cvoice();
-    callback toggle-mute-mic(bool);
-    callback toggle-mute-spk(bool);
-    callback play-wav(string);
-    callback record-wav(string);
-    callback refresh-wavs();
-    callback add-call-contact(string);
-
-    callback run-scenario(string, string, string, string, string, bool);
-    callback rebuild-excel();
-    callback toggle-excel-col(int);
-
-    callback add-contact(string, string, bool);
-    callback delete-contact(int);
-    callback refresh-sim-contacts();
-
-    callback send-at(string);
-    callback export-ops-csv();
-    callback filter-syslog(string);
-    callback clear-syslog();
-
-    callback toggle-profiler(bool);
-    callback export-profiler-report();
-
-    callback test-webdav(string, string, string, string);
-    callback upload-webdav(string, string, string, string, bool);
-    callback download-webdav(string, string, string, string, bool);
-    callback smart-sync-webdav(string, string, string, string, bool);
-    callback save-webdav-config(string, string, string, string, bool, bool);
-
-    callback save-all-settings(bool, bool, bool, string, string, bool, bool, bool, bool);
-    callback test-sms-popup();
-    callback test-call-popup();
-
-    callback select-builder-preset(string);
-    callback save-builder-preset(string);
-    callback toggle-builder-item(int);
-    callback cycle-builder-span(int);
-    callback move-builder-item(int, int);
 
     title: "Huawei E173 Studio";
     preferred-width: 1280px;
@@ -294,7 +149,7 @@ export component MainWindow inherits Window {
                     alignment: end;
 
                     Text {
-                        text: root.active-modem-label + " · " + root.active-signal + "%";
+                        text: AppStore.active-modem-label + " · " + AppStore.active-signal + "%";
                         color: FluentTheme.text-muted;
                         font-size: 11px;
                         vertical-alignment: center;
@@ -304,13 +159,13 @@ export component MainWindow inherits Window {
                         alignment: center;
                         FluentButton {
                             compact: true;
-                            text: root.dark-theme ? "☀ Светлая тема" : "☾ Тёмная тема";
+                            text: AppStore.dark-theme ? "☀ Светлая тема" : "☾ Тёмная тема";
                             clicked => {
-                                root.dark-theme = !root.dark-theme;
-                                root.save-all-settings(
-                                    root.dark-theme, root.minimize-to-tray, root.auto-connect,
-                                    root.baud-rate-text, root.preferred-port, root.sms-sound,
-                                    root.sms-popup, root.delete-sms-from-modem, root.call-ringtone
+                                AppStore.dark-theme = !AppStore.dark-theme;
+                                AppStore.save-all-settings(
+                                    AppStore.dark-theme, AppStore.minimize-to-tray, AppStore.auto-connect,
+                                    AppStore.baud-rate-text, AppStore.preferred-port, AppStore.sms-sound,
+                                    AppStore.sms-popup, AppStore.delete-sms-from-modem, AppStore.call-ringtone
                                 );
                             }
                         }
@@ -340,9 +195,9 @@ export component MainWindow inherits Window {
 
                         FluentNavItem { icon: "◈"; label: "Модем и сеть"; active: root.active-tab == "network"; collapsed: root.sidebar-collapsed; selected => { root.active-tab = "network"; } detached => { root.detach-module("network"); } }
                         FluentNavItem { icon: "⊞"; label: "Мультимодем"; active: root.active-tab == "multimodem"; collapsed: root.sidebar-collapsed; selected => { root.active-tab = "multimodem"; } detached => { root.detach-module("multimodem"); } }
-                        FluentNavItem { icon: "✉"; label: "SMS"; active: root.active-tab == "sms"; collapsed: root.sidebar-collapsed; selected => { root.active-tab = "sms"; root.change-sms-folder(root.sms-folder); } detached => { root.detach-module("sms"); } }
+                        FluentNavItem { icon: "✉"; label: "SMS"; active: root.active-tab == "sms"; collapsed: root.sidebar-collapsed; selected => { root.active-tab = "sms"; AppStore.change-sms-folder(AppStore.sms-folder); } detached => { root.detach-module("sms"); } }
                         FluentNavItem { icon: "#"; label: "USSD"; active: root.active-tab == "ussd"; collapsed: root.sidebar-collapsed; selected => { root.active-tab = "ussd"; } detached => { root.detach-module("ussd"); } }
-                        FluentNavItem { icon: "☎"; label: "Звонки"; active: root.active-tab == "calls"; collapsed: root.sidebar-collapsed; selected => { root.active-tab = "calls"; root.refresh-wavs(); } detached => { root.detach-module("calls"); } }
+                        FluentNavItem { icon: "☎"; label: "Звонки"; active: root.active-tab == "calls"; collapsed: root.sidebar-collapsed; selected => { root.active-tab = "calls"; AppStore.refresh-wavs(); } detached => { root.detach-module("calls"); } }
                         FluentNavItem { icon: "⚡"; label: "Сценарии и Excel"; active: root.active-tab == "scenarios"; collapsed: root.sidebar-collapsed; selected => { root.active-tab = "scenarios"; } detached => { root.detach-module("scenarios"); } }
                         FluentNavItem { icon: "☺"; label: "Контакты"; active: root.active-tab == "contacts"; collapsed: root.sidebar-collapsed; selected => { root.active-tab = "contacts"; } detached => { root.detach-module("contacts"); } }
                         FluentNavItem { icon: ">"; label: "AT-терминал"; active: root.active-tab == "terminal"; collapsed: root.sidebar-collapsed; selected => { root.active-tab = "terminal"; } detached => { root.detach-module("terminal"); } }
@@ -376,184 +231,31 @@ export component MainWindow inherits Window {
                     padding: 16px;
                     alignment: start;
 
-                    if root.active-tab == "network": NetworkModule {
-                        modem-name: root.active-modem-label;
-                        operator-name: root.active-operator;
-                        network-type: root.active-net-type;
-                        signal-percent: root.active-signal;
-                        signal-dbm: root.active-dbm;
-                        balance-text: root.active-balance;
-                        sim-ready: root.active-sim-ready;
-                        imei: root.active-imei;
-                        imsi: root.active-imsi;
-                        firmware: root.active-firmware;
-                        cardlock: root.active-cardlock;
-                        ports-summary: root.active-ports-summary;
-                        ras-connected <=> root.ras-connected;
-                        ras-apn <=> root.ras-apn;
-                        ras-dial <=> root.ras-dial;
-                        ras-status-note: root.ras-status-note;
-                        set-network-mode(m) => { root.set-network-mode(m); }
-                        set-usb-comp(c) => { root.set-usb-comp(c); }
-                        toggle-ras(apn, dial) => { root.toggle-ras(apn, dial); }
-                        send-nck(code) => { root.send-nck(code); }
-                        reboot-modem => { root.reboot-modem(); }
-                        rescan-modems => { root.rescan-modems(); }
-                    }
-
-                    if root.active-tab == "multimodem": MultimodemModule {
-                        active-modem-id <=> root.active-modem-id;
-                        modems: root.modems-model;
-                        batch-running <=> root.batch-running;
-                        select-modem(id) => { root.select-modem(id); }
-                        start-batch(mode) => { root.start-batch-modems(mode); }
-                        stop-batch => { root.stop-batch-modems(); }
-                    }
-
-                    if root.active-tab == "sms": SmsModule {
-                        folder <=> root.sms-folder;
-                        last-status: root.sms-status;
-                        tombstone-count: root.sms-tombstone-count;
-                        messages: root.sms-model;
-                        change-folder(f) => { root.change-sms-folder(f); }
-                        send-sms(to, body) => { root.send-sms(to, body); }
-                        sync-sms => { root.sync-sms(); }
-                        mark-read(id) => { root.mark-sms-read(id); }
-                        move-to-trash(id) => { root.trash-sms(id); }
-                        restore-sms(id) => { root.restore-sms(id); }
-                        delete-forever(id, hash) => { root.delete-sms-forever(id, hash); }
-                    }
-
-                    if root.active-tab == "ussd": UssdModule {
-                        log-text: root.ussd-log;
-                        saved-list: root.saved-ussd-model;
-                        batch-running <=> root.ussd-batch-running;
-                        send-ussd(code, dcs) => { root.send-ussd(code, dcs); }
-                        close-session => { root.close-ussd(); }
-                        switch-csps(mode) => { root.set-network-mode(mode); }
-                        add-saved-ussd(n, c, d) => { root.add-saved-ussd(n, c, d); }
-                        delete-saved-ussd(i) => { root.delete-saved-ussd(i); }
-                        start-batch-ussd(p, r) => { root.start-batch-ussd(p, r); }
-                        stop-batch-ussd => { root.stop-batch-ussd(); }
-                    }
-
-                    if root.active-tab == "calls": CallsModule {
-                        call-active <=> root.call-active;
-                        pcm-stats: root.pcm-stats;
-                        voice-status: root.voice-status;
-                        call-history: root.calls-model;
-                        wav-files: root.wav-files-model;
-                        dial-or-hangup(num) => { root.dial-or-hangup(num); }
-                        send-dtmf(d) => { root.send-dtmf(d); }
-                        enable-cvoice => { root.enable-cvoice(); }
-                        toggle-mute-mic(m) => { root.toggle-mute-mic(m); }
-                        toggle-mute-spk(m) => { root.toggle-mute-spk(m); }
-                        play-wav(w) => { root.play-wav(w); }
-                        record-wav(n) => { root.record-wav(n); }
-                        refresh-wavs => { root.refresh-wavs(); }
-                        add-call-contact(num) => { root.add-call-contact(num); }
-                    }
-
-                    if root.active-tab == "scenarios": ScenariosModule {
-                        last-run-info: root.scenario-last-info;
-                        runs: root.scenario-runs-model;
-                        excel-cols: root.excel-cols-model;
-                        run-scenario(n, un, ub, st, sb, ce) => { root.run-scenario(n, un, ub, st, sb, ce); }
-                        rebuild-excel => { root.rebuild-excel(); }
-                        toggle-excel-col(idx) => { root.toggle-excel-col(idx); }
-                    }
-
-                    if root.active-tab == "contacts": ContactsModule {
-                        status-note: root.contacts-status;
-                        contacts: root.contacts-model;
-                        add-contact(n, p, sim) => { root.add-contact(n, p, sim); }
-                        delete-contact(id) => { root.delete-contact(id); }
-                        refresh-sim => { root.refresh-sim-contacts(); }
-                    }
-
-                    if root.active-tab == "terminal": TerminalModule {
-                        log-output: root.terminal-log;
-                        syslog-output: root.syslog-output;
-                        export-status: root.ops-export-status;
-                        send-at(cmd) => { root.send-at(cmd); }
-                        clear-log => { root.terminal-log = ""; }
-                        export-ops-csv => { root.export-ops-csv(); }
-                        filter-syslog(lvl) => { root.filter-syslog(lvl); }
-                        clear-syslog => { root.clear-syslog(); }
-                    }
-
-                    if root.active-tab == "profiler": ProfilerModule {
-                        profiler-enabled <=> root.profiler-enabled;
-                        cpu-total-text: root.prof-cpu-total;
-                        cpu-detail-text: root.prof-cpu-detail;
-                        ram-ws-text: root.prof-ram-ws;
-                        ram-priv-text: root.prof-ram-priv;
-                        handles-text: root.prof-handles;
-                        gdi-user-text: root.prof-gdi-user;
-                        subsystems-text: root.prof-subsystems;
-                        report-status: root.prof-report-status;
-                        toggle-profiler(on) => { root.toggle-profiler(on); }
-                        export-report => { root.export-profiler-report(); }
-                    }
-
-                    if root.active-tab == "webdav": WebDavModule {
-                        server-url <=> root.webdav-url;
-                        remote-dir <=> root.webdav-dir;
-                        username <=> root.webdav-user;
-                        app-password <=> root.webdav-pass;
-                        include-db <=> root.webdav-include-db;
-                        auto-sync <=> root.webdav-auto-sync;
-                        status-text: root.webdav-status;
-                        test-connection(u, d, usr, pw) => { root.test-webdav(u, d, usr, pw); }
-                        upload-now(u, d, usr, pw, inc) => { root.upload-webdav(u, d, usr, pw, inc); }
-                        download-now(u, d, usr, pw, inc) => { root.download-webdav(u, d, usr, pw, inc); }
-                        smart-sync(u, d, usr, pw, inc) => { root.smart-sync-webdav(u, d, usr, pw, inc); }
-                        save-webdav-config(u, d, usr, pw, inc, auto) => { root.save-webdav-config(u, d, usr, pw, inc, auto); }
-                    }
-
-                    if root.active-tab == "settings": SettingsModule {
-                        dark-theme <=> root.dark-theme;
-                        minimize-to-tray <=> root.minimize-to-tray;
-                        auto-connect <=> root.auto-connect;
-                        baud-rate-text <=> root.baud-rate-text;
-                        preferred-port <=> root.preferred-port;
-                        sms-sound <=> root.sms-sound;
-                        sms-popup <=> root.sms-popup;
-                        delete-sms-from-modem <=> root.delete-sms-from-modem;
-                        call-ringtone <=> root.call-ringtone;
-                        user-data-path: root.user-data-path;
-                        app-version: root.app-version;
-                        save-status: root.settings-save-status;
-                        save-all-settings(dt, mt, ac, br, pp, ss, sp, ds, cr) => {
-                            root.save-all-settings(dt, mt, ac, br, pp, ss, sp, ds, cr);
-                        }
-                        test-sms-popup => { root.test-sms-popup(); }
-                        test-call-popup => { root.test-call-popup(); }
-                    }
-
-                    if root.active-tab == "builder": WorkspaceBuilder {
-                        items: root.builder-items-model;
-                        preset-names: root.builder-presets-model;
-                        builder-status: root.builder-status;
-                        select-preset(p) => { root.select-builder-preset(p); }
-                        save-preset(p) => { root.save-builder-preset(p); }
-                        toggle-item(i) => { root.toggle-builder-item(i); }
-                        cycle-span(i) => { root.cycle-builder-span(i); }
-                        move-item(i, d) => { root.move-builder-item(i, d); }
-                    }
+                    if root.active-tab == "network": NetworkModule {}
+                    if root.active-tab == "multimodem": MultimodemModule {}
+                    if root.active-tab == "sms": SmsModule {}
+                    if root.active-tab == "ussd": UssdModule {}
+                    if root.active-tab == "calls": CallsModule {}
+                    if root.active-tab == "scenarios": ScenariosModule {}
+                    if root.active-tab == "contacts": ContactsModule {}
+                    if root.active-tab == "terminal": TerminalModule {}
+                    if root.active-tab == "profiler": ProfilerModule {}
+                    if root.active-tab == "webdav": WebDavModule {}
+                    if root.active-tab == "settings": SettingsModule {}
+                    if root.active-tab == "builder": WorkspaceBuilder {}
                 }
             }
         }
 
         StatusBar {
-            active-modem: root.active-modem-label;
-            connected-count: root.connected-modem-count;
-            operator-net: root.active-operator + " · " + root.active-net-type;
-            signal-text: root.active-signal + "%";
-            sim-ok: root.active-sim-ready;
-            scenario-status: root.scenario-bar-status;
-            webdav-status: root.webdav-status;
-            app-version: root.app-version;
+            active-modem: AppStore.active-modem-label;
+            connected-count: AppStore.connected-modem-count;
+            operator-net: AppStore.active-operator + " · " + AppStore.active-net-type;
+            signal-text: AppStore.active-signal + "%";
+            sim-ok: AppStore.active-sim-ready;
+            scenario-status: AppStore.scenario-bar-status;
+            webdav-status: AppStore.webdav-status;
+            app-version: AppStore.app-version;
             compact-mobile: root.width < 768px;
         }
     }

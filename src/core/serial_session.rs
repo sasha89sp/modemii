@@ -109,6 +109,10 @@ impl SerialSession {
             .unwrap_or_else(|| "—".into());
         let firmware = extract_first_value(&self.send_at("AT+CGMR", Duration::from_millis(800)).unwrap_or_default())
             .unwrap_or_else(|| "Huawei E173".into());
+        let cardlock_raw = self
+            .send_at("AT^CARDLOCK?", Duration::from_millis(800))
+            .unwrap_or_default();
+        let cardlock = parse_cardlock_response(&cardlock_raw);
 
         let cpin_raw = self.send_at("AT+CPIN?", Duration::from_millis(800)).unwrap_or_default();
         let sim_ready = cpin_raw.contains("READY");
@@ -146,6 +150,7 @@ impl SerialSession {
             imei,
             imsi,
             firmware,
+            cardlock,
             operator_name,
             network_type,
             signal_percent,
@@ -153,6 +158,25 @@ impl SerialSession {
             sim_ready,
             balance: None,
         })
+    }
+
+    /// Queries `AT+CNMI?` and `AT+CPMS?` for SMS diagnostics card.
+    pub fn query_sms_diagnostics(&mut self) -> (String, String) {
+        let cnmi = self
+            .send_at("AT+CNMI?", Duration::from_millis(800))
+            .unwrap_or_default()
+            .lines()
+            .find(|l| l.trim().starts_with("+CNMI:"))
+            .map(|l| l.trim().to_string())
+            .unwrap_or_else(|| "+CNMI: —".into());
+        let cpms = self
+            .send_at("AT+CPMS?", Duration::from_millis(800))
+            .unwrap_or_default()
+            .lines()
+            .find(|l| l.trim().starts_with("+CPMS:"))
+            .map(|l| l.trim().to_string())
+            .unwrap_or_else(|| "+CPMS: —".into());
+        (cnmi, cpms)
     }
 
     /// Reads all SMS from modem memory via `AT+CMGF=0` + `AT+CMGL=4` and assembles UDH multipart SMS.
@@ -363,6 +387,22 @@ fn parse_sysinfo_response(raw: &str) -> String {
         }
     }
     "3G / 2G".into()
+}
+
+fn parse_cardlock_response(raw: &str) -> String {
+    for line in raw.lines() {
+        if let Some(rest) = line.trim().strip_prefix("^CARDLOCK:") {
+            let clean = rest.trim();
+            let status = clean.split(',').next().unwrap_or("").trim();
+            return match status {
+                "2" => format!("UNLOCKED ({clean})"),
+                "1" => format!("LOCKED ({clean})"),
+                "3" => format!("BLOCKED ({clean})"),
+                _ => clean.to_string(),
+            };
+        }
+    }
+    "—".into()
 }
 
 fn is_hex_ucs2(s: &str) -> bool {

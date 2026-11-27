@@ -1,22 +1,9 @@
 import { FluentTheme } from "../theme.slint";
 import { FluentButton, FluentCard, FluentInput, FluentToggle } from "../widgets.slint";
+import { AppStore } from "../app_store.slint";
 
 export component WebDavModule inherits Rectangle {
     in-out property <string> preset: "yandex";
-    in-out property <string> server-url: "https://webdav.yandex.ru";
-    in-out property <string> remote-dir: "/HuaweiE173Studio";
-    in-out property <string> username: "";
-    in-out property <string> app-password: "";
-    in-out property <bool> include-db: false;
-    in-out property <bool> auto-sync: false;
-    in property <string> status-text: "Готов к синхронизации";
-
-    callback test-connection(string, string, string, string);
-    callback upload-now(string, string, string, string, bool);
-    callback download-now(string, string, string, string, bool);
-    callback smart-sync(string, string, string, string, bool);
-    callback save-webdav-config(string, string, string, string, bool, bool);
-
     background: transparent;
 
     VerticalLayout {
@@ -32,7 +19,7 @@ export component WebDavModule inherits Rectangle {
                 HorizontalLayout {
                     alignment: space-between;
                     Text { text: "Синхронизация WebDAV (Windows ↔ Android)"; color: FluentTheme.text-primary; font-size: 13px; font-weight: 600; vertical-alignment: center; }
-                    Text { text: "● " + root.status-text; color: FluentTheme.success; font-size: 11px; vertical-alignment: center; }
+                    Text { text: "● " + AppStore.webdav-status; color: FluentTheme.success; font-size: 11px; vertical-alignment: center; }
                 }
 
                 HorizontalLayout {
@@ -40,21 +27,15 @@ export component WebDavModule inherits Rectangle {
                     alignment: start;
                     FluentButton {
                         compact: true;
-                        text: "Яндекс Диск (webdav.yandex.ru)";
+                        text: "Яндекс Диск";
                         active: root.preset == "yandex";
-                        clicked => {
-                            root.preset = "yandex";
-                            root.server-url = "https://webdav.yandex.ru";
-                        }
+                        clicked => { root.preset = "yandex"; AppStore.webdav-url = "https://webdav.yandex.ru"; }
                     }
                     FluentButton {
                         compact: true;
-                        text: "Облако Mail.ru (webdav.cloud.mail.ru)";
+                        text: "Облако Mail.ru";
                         active: root.preset == "mailru";
-                        clicked => {
-                            root.preset = "mailru";
-                            root.server-url = "https://webdav.cloud.mail.ru";
-                        }
+                        clicked => { root.preset = "mailru"; AppStore.webdav-url = "https://webdav.cloud.mail.ru"; }
                     }
                     FluentButton {
                         compact: true;
@@ -66,49 +47,42 @@ export component WebDavModule inherits Rectangle {
 
                 HorizontalLayout {
                     spacing: 8px;
-                    FluentInput { horizontal-stretch: 2; text <=> root.server-url; placeholder: "WebDAV URL"; }
-                    FluentInput { horizontal-stretch: 1; text <=> root.remote-dir; placeholder: "/HuaweiE173Studio"; }
+                    FluentInput { horizontal-stretch: 2; text <=> AppStore.webdav-url; placeholder: "WebDAV URL"; }
+                    FluentInput { horizontal-stretch: 1; text <=> AppStore.webdav-dir; placeholder: "/HuaweiE173Studio"; }
                 }
 
                 HorizontalLayout {
                     spacing: 8px;
-                    FluentInput { horizontal-stretch: 1; text <=> root.username; placeholder: "Логин (например user@yandex.ru)"; }
-                    FluentInput { horizontal-stretch: 1; text <=> root.app-password; placeholder: "Пароль приложения (обфусцируется в settings.json)"; }
+                    FluentInput { horizontal-stretch: 1; text <=> AppStore.webdav-user; placeholder: "Логин"; }
+                    FluentInput { horizontal-stretch: 1; text <=> AppStore.webdav-pass; placeholder: "Пароль приложения"; }
                 }
 
-                FluentToggle {
-                    label: "Включать базу данных SQLite (modem_data.db) в синхронизацию";
-                    checked <=> root.include-db;
-                }
-
-                FluentToggle {
-                    label: "Автосинхронизация при сохранении результатов сценариев";
-                    checked <=> root.auto-sync;
-                }
+                FluentToggle { label: "Включать базу данных SQLite (modem_data.db) в синхронизацию"; checked <=> AppStore.webdav-include-db; }
+                FluentToggle { label: "Автосинхронизация при сохранении результатов сценариев"; checked <=> AppStore.webdav-auto-sync; }
 
                 HorizontalLayout {
                     spacing: 8px;
                     alignment: end;
                     FluentButton {
-                        text: "Сохранить параметры";
-                        clicked => { root.save-webdav-config(root.server-url, root.remote-dir, root.username, root.app-password, root.include-db, root.auto-sync); }
+                        text: "Сохранить";
+                        clicked => { AppStore.save-webdav-config(AppStore.webdav-url, AppStore.webdav-dir, AppStore.webdav-user, AppStore.webdav-pass, AppStore.webdav-include-db, AppStore.webdav-auto-sync); }
                     }
                     FluentButton {
-                        text: "Проверить соединение";
-                        clicked => { root.test-connection(root.server-url, root.remote-dir, root.username, root.app-password); }
+                        text: "Проверить";
+                        clicked => { AppStore.test-webdav(AppStore.webdav-url, AppStore.webdav-dir, AppStore.webdav-user, AppStore.webdav-pass); }
                     }
                     FluentButton {
                         text: "↑ Выгрузить";
-                        clicked => { root.upload-now(root.server-url, root.remote-dir, root.username, root.app-password, root.include-db); }
+                        clicked => { AppStore.upload-webdav(AppStore.webdav-url, AppStore.webdav-dir, AppStore.webdav-user, AppStore.webdav-pass, AppStore.webdav-include-db); }
                     }
                     FluentButton {
                         text: "↓ Загрузить";
-                        clicked => { root.download-now(root.server-url, root.remote-dir, root.username, root.app-password, root.include-db); }
+                        clicked => { AppStore.download-webdav(AppStore.webdav-url, AppStore.webdav-dir, AppStore.webdav-user, AppStore.webdav-pass, AppStore.webdav-include-db); }
                     }
                     FluentButton {
                         primary: true;
                         text: "↻ Умная синхронизация";
-                        clicked => { root.smart-sync(root.server-url, root.remote-dir, root.username, root.app-password, root.include-db); }
+                        clicked => { AppStore.smart-sync-webdav(AppStore.webdav-url, AppStore.webdav-dir, AppStore.webdav-user, AppStore.webdav-pass, AppStore.webdav-include-db); }
                     }
                 }
             }

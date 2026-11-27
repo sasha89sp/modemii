@@ -1,5 +1,6 @@
 import { FluentTheme } from "theme.slint";
 import { FluentButton, FluentCard, FluentInput } from "widgets.slint";
+import { AppStore } from "app_store.slint";
 import { NetworkModule } from "modules/network.slint";
 import { UssdModule } from "modules/ussd.slint";
 import { SmsModule } from "modules/sms.slint";
@@ -9,35 +10,25 @@ import { ScenariosModule } from "modules/scenarios.slint";
 import { TerminalModule } from "modules/terminal.slint";
 import { ContactsModule } from "modules/contacts.slint";
 
-export struct BuilderItemData {
-    id: string,
-    title: string,
-    enabled: bool,
-    span: int,
+component BuilderCell inherits Rectangle {
+    in property <string> mod-id: "";
+    background: transparent;
+
+    VerticalLayout {
+        alignment: start;
+        if root.mod-id == "network": NetworkModule {}
+        if root.mod-id == "multimodem": MultimodemModule {}
+        if root.mod-id == "sms": SmsModule {}
+        if root.mod-id == "ussd": UssdModule {}
+        if root.mod-id == "calls": CallsModule {}
+        if root.mod-id == "scenarios": ScenariosModule {}
+        if root.mod-id == "contacts": ContactsModule {}
+        if root.mod-id == "terminal": TerminalModule {}
+    }
 }
 
 export component WorkspaceBuilder inherits Rectangle {
-    in-out property <string> active-preset: "Оператор";
     in-out property <string> new-preset-name: "";
-    in property <string> builder-status: "Настройте видимость и ширину модулей (1/3–3/3), затем сохраните пресет.";
-    in property <[BuilderItemData]> items: [
-        { id: "network", title: "Модем и сеть", enabled: true, span: 3 },
-        { id: "ussd", title: "USSD", enabled: true, span: 1 },
-        { id: "sms", title: "SMS", enabled: true, span: 2 },
-        { id: "calls", title: "Звонки", enabled: true, span: 3 },
-        { id: "multimodem", title: "Мультимодем", enabled: false, span: 3 },
-        { id: "scenarios", title: "Сценарии и Excel", enabled: false, span: 2 },
-        { id: "contacts", title: "Контакты", enabled: false, span: 1 },
-        { id: "terminal", title: "AT-терминал", enabled: false, span: 2 },
-    ];
-    in property <[string]> preset-names: ["Оператор", "Автоматизация"];
-
-    callback select-preset(string);
-    callback save-preset(string);
-    callback toggle-item(int);
-    callback cycle-span(int);
-    callback move-item(int, int);
-
     background: transparent;
 
     VerticalLayout {
@@ -57,13 +48,13 @@ export component WorkspaceBuilder inherits Rectangle {
                     HorizontalLayout {
                         spacing: 6px;
                         Text { text: "Пресеты:"; color: FluentTheme.text-primary; font-size: 12px; font-weight: 600; vertical-alignment: center; }
-                        for pname in root.preset-names: FluentButton {
+                        for pname in AppStore.builder-presets-model: FluentButton {
                             compact: true;
                             text: pname;
-                            active: root.active-preset == pname;
+                            active: AppStore.builder-active-preset == pname;
                             clicked => {
-                                root.active-preset = pname;
-                                root.select-preset(pname);
+                                AppStore.builder-active-preset = pname;
+                                AppStore.select-builder-preset(pname);
                             }
                         }
                     }
@@ -76,49 +67,46 @@ export component WorkspaceBuilder inherits Rectangle {
                             primary: true;
                             text: "Сохранить пресет";
                             clicked => {
-                                root.save-preset(root.new-preset-name);
+                                AppStore.save-builder-preset(root.new-preset-name);
                                 root.new-preset-name = "";
                             }
                         }
                     }
                 }
 
-                Text { text: root.builder-status; color: FluentTheme.text-muted; font-size: 11px; }
+                Text { text: AppStore.builder-status; color: FluentTheme.text-muted; font-size: 11px; }
 
                 HorizontalLayout {
                     spacing: 6px;
-                    for it[idx] in root.items: HorizontalLayout {
+                    for it[idx] in AppStore.builder-items-model: HorizontalLayout {
                         spacing: 2px;
                         FluentButton {
                             compact: true;
                             active: it.enabled;
                             text: (it.enabled ? "✓ " : "○ ") + it.title + " [" + it.span + "/3]";
-                            clicked => { root.toggle-item(idx); }
+                            clicked => { AppStore.toggle-builder-item(idx); }
                         }
                         if it.enabled: FluentButton {
                             compact: true;
                             text: "↔";
-                            clicked => { root.cycle-span(idx); }
+                            clicked => { AppStore.cycle-builder-span(idx); }
                         }
                         if it.enabled && idx > 0: FluentButton {
                             compact: true;
                             text: "↑";
-                            clicked => { root.move-item(idx, -1); }
+                            clicked => { AppStore.move-builder-item(idx, -1); }
                         }
                     }
                 }
             }
         }
 
-        for it in root.items: VerticalLayout {
-            if it.enabled && it.id == "network": NetworkModule {}
-            if it.enabled && it.id == "multimodem": MultimodemModule {}
-            if it.enabled && it.id == "sms": SmsModule {}
-            if it.enabled && it.id == "ussd": UssdModule {}
-            if it.enabled && it.id == "calls": CallsModule {}
-            if it.enabled && it.id == "scenarios": ScenariosModule {}
-            if it.enabled && it.id == "contacts": ContactsModule {}
-            if it.enabled && it.id == "terminal": TerminalModule {}
+        // True 3-column grid packed by span (1/3 + 2/3, 1/3 + 1/3 + 1/3, or 3/3)
+        for row in AppStore.builder-rows-model: HorizontalLayout {
+            spacing: 12px;
+            if row.col1-id != "": BuilderCell { horizontal-stretch: row.col1-span * 1.0; mod-id: row.col1-id; }
+            if row.col2-id != "": BuilderCell { horizontal-stretch: row.col2-span * 1.0; mod-id: row.col2-id; }
+            if row.col3-id != "": BuilderCell { horizontal-stretch: row.col3-span * 1.0; mod-id: row.col3-id; }
         }
     }
 }

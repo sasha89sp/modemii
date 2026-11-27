@@ -1,5 +1,6 @@
 import { ScrollView } from "std-widgets.slint";
 import { FluentTheme } from "theme.slint";
+import { AppStore } from "app_store.slint";
 import { NetworkModule } from "modules/network.slint";
 import { MultimodemModule } from "modules/multimodem.slint";
 import { SmsModule } from "modules/sms.slint";
@@ -14,11 +15,12 @@ import { SettingsModule } from "modules/settings.slint";
 import { WorkspaceBuilder } from "workspace_builder.slint";
 
 export component DetachedWindow inherits Window {
+    in-out property <bool> dark-theme <=> FluentTheme.dark;
     in property <string> module-id: "network";
     in property <string> window-title: "Huawei E173 Studio — Отдельное окно";
     title: root.window-title;
-    preferred-width: 820px;
-    preferred-height: 560px;
+    preferred-width: 900px;
+    preferred-height: 620px;
     background: FluentTheme.bg;
 
     ScrollView {

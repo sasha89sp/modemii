@@ -1,24 +1,11 @@
 import { FluentTheme } from "../theme.slint";
 import { FluentButton, FluentCard, FluentInput } from "../widgets.slint";
-
-export struct ContactRowData {
-    id: int,
-    name: string,
-    number: string,
-    storage: string,
-}
+import { AppStore } from "../app_store.slint";
 
 export component ContactsModule inherits Rectangle {
     in-out property <string> new-name: "";
     in-out property <string> new-number: "";
     in-out property <bool> write-to-sim: false;
-    in property <string> status-note: "SIM (AT+CPBR / AT+CPBW UCS-2) + SQLite";
-    in property <[ContactRowData]> contacts: [];
-
-    callback add-contact(string, string, bool);
-    callback delete-contact(int);
-    callback refresh-sim();
-
     background: transparent;
 
     VerticalLayout {
@@ -36,9 +23,9 @@ export component ContactsModule inherits Rectangle {
                     VerticalLayout {
                         spacing: 2px;
                         Text { text: "Контакты SIM (AT+CPBR / UCS-2) и локальная книга SQLite"; color: FluentTheme.text-primary; font-size: 13px; font-weight: 600; }
-                        Text { text: root.status-note; color: FluentTheme.text-muted; font-size: 11px; }
+                        Text { text: AppStore.contacts-status; color: FluentTheme.text-muted; font-size: 11px; }
                     }
-                    FluentButton { compact: true; text: "↻ Обновить с SIM"; clicked => { root.refresh-sim(); } }
+                    FluentButton { compact: true; text: "↻ Обновить с SIM"; clicked => { AppStore.refresh-sim-contacts(); } }
                 }
 
                 HorizontalLayout {
@@ -55,7 +42,7 @@ export component ContactsModule inherits Rectangle {
                         primary: true;
                         text: "+ Добавить";
                         clicked => {
-                            root.add-contact(root.new-name, root.new-number, root.write-to-sim);
+                            AppStore.add-contact(root.new-name, root.new-number, root.write-to-sim);
                             root.new-name = "";
                             root.new-number = "";
                         }
@@ -69,13 +56,13 @@ export component ContactsModule inherits Rectangle {
                 padding: 14px;
                 spacing: 8px;
 
-                if root.contacts.length == 0: Text {
-                    text: "Список контактов пуст. Добавьте контакт или нажмите «↻ Обновить с SIM».";
+                if AppStore.contacts-model.length == 0: Text {
+                    text: "Список контактов пуст.";
                     color: FluentTheme.text-muted;
                     font-size: 11px;
                 }
 
-                for c in root.contacts: VerticalLayout {
+                for c in AppStore.contacts-model: VerticalLayout {
                     spacing: 6px;
                     HorizontalLayout {
                         alignment: space-between;
@@ -91,12 +78,7 @@ export component ContactsModule inherits Rectangle {
                                 font-size: 11px;
                                 vertical-alignment: center;
                             }
-                            FluentButton {
-                                compact: true;
-                                danger: true;
-                                text: "Удалить";
-                                clicked => { root.delete-contact(c.id); }
-                            }
+                            FluentButton { compact: true; danger: true; text: "Удалить"; clicked => { AppStore.delete-contact(c.id); } }
                         }
                     }
                     Rectangle { height: 1px; background: FluentTheme.border-subtle; }

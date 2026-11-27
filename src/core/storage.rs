@@ -1,8 +1,10 @@
 use crate::core::excel::{default_columns, ExcelColumnConfig};
+use crate::core::scenarios::{CallTimelineAction, ErrorPolicy, Scenario, ScenarioStep};
 use anyhow::{Context, Result};
 use base64::Engine;
 use chrono::Local;
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -38,6 +40,8 @@ pub struct AppSettings {
     pub preferred_at_port: String,
     pub ras_apn: String,
     pub ras_dial: String,
+    pub ras_username: String,
+    pub ras_password_obf: String,
     pub poll_active_sec: u64,
     pub poll_idle_sec: u64,
     pub poll_tray_sec: u64,
@@ -58,12 +62,76 @@ pub struct AppSettings {
     pub saved_ussd: Vec<SavedUssdEntry>,
     pub excel_columns: Vec<ExcelColumnConfig>,
     pub builder_presets: Vec<BuilderPresetConfig>,
+    pub modem_labels: HashMap<String, String>,
+    pub scenarios: Vec<Scenario>,
+}
+
+pub fn default_scenarios() -> Vec<Scenario> {
+    vec![
+        Scenario {
+            id: "sc_balance_sms".into(),
+            name: "Проверка номера + Баланс + SMS".into(),
+            operator_filter: None,
+            auto_run_on_register: false,
+            error_policy: ErrorPolicy::ContinueAndLog,
+            steps: vec![
+                ScenarioStep::DetectOwnNumber {
+                    ussd_code: "*111*0887#".into(),
+                    parse_balance_too: true,
+                },
+                ScenarioStep::CheckBalance {
+                    ussd_code: "*100#".into(),
+                    wait_sms_timeout_sec: Some(3),
+                    sender_filter: None,
+                },
+                ScenarioStep::Pause { duration_sec: 2 },
+                ScenarioStep::CheckBalance {
+                    ussd_code: "*100#".into(),
+                    wait_sms_timeout_sec: Some(3),
+                    sender_filter: None,
+                },
+            ],
+        },
+        Scenario {
+            id: "sc_voice_ivr".into(),
+            name: "Голосовой тест IVR + DTMF + Баланс".into(),
+            operator_filter: Some("МТС".into()),
+            auto_run_on_register: false,
+            error_policy: ErrorPolicy::ContinueAndLog,
+            steps: vec![
+                ScenarioStep::CheckBalance {
+                    ussd_code: "*100#".into(),
+                    wait_sms_timeout_sec: Some(3),
+                    sender_filter: None,
+                },
+                ScenarioStep::VoiceCall {
+                    number: "0890".into(),
+                    duration_sec: 10,
+                    timeline: vec![
+                        CallTimelineAction::SendDtmf {
+                            at_sec: 3,
+                            digits: "1".into(),
+                        },
+                        CallTimelineAction::PlayWav {
+                            at_sec: 5,
+                            file_name: "phrase_1.wav".into(),
+                        },
+                    ],
+                },
+                ScenarioStep::CheckBalance {
+                    ussd_code: "*100#".into(),
+                    wait_sms_timeout_sec: Some(3),
+                    sender_filter: None,
+                },
+            ],
+        },
+    ]
 }
 
 impl Default for AppSettings {
     fn default() -> Self {
         Self {
-            schema_version: 2,
+            schema_version: 3,
             app_version: env!("CARGO_PKG_VERSION").to_string(),
             dark_theme: true,
             minimize_to_tray: true,
@@ -72,6 +140,8 @@ impl Default for AppSettings {
             preferred_at_port: String::new(),
             ras_apn: "internet.mts.ru".to_string(),
             ras_dial: "*99#".to_string(),
+            ras_username: String::new(),
+            ras_password_obf: String::new(),
             poll_active_sec: 5,
             poll_idle_sec: 15,
             poll_tray_sec: 30,
@@ -114,6 +184,8 @@ impl Default for AppSettings {
                     ],
                 },
             ],
+            modem_labels: HashMap::new(),
+            scenarios: default_scenarios(),
         }
     }
 }
@@ -175,6 +247,10 @@ impl PortableStorage {
         self.root.join("settings.json")
     }
 
+    pub fn ras_pbk_path(&self) -> PathBuf {
+        self.root.join("rasphone.pbk")
+    }
+
     pub fn excel_path(&self) -> PathBuf {
         self.root.join("Excel").join("scenario_results.xlsx")
     }
@@ -197,12 +273,15 @@ impl PortableStorage {
 
         let raw = fs::read_to_string(&path)?;
         let mut settings: AppSettings = serde_json::from_str(&raw).unwrap_or_default();
+        if settings.scenarios.is_empty() {
+            settings.scenarios = default_scenarios();
+        }
         let current_ver = env!("CARGO_PKG_VERSION");
 
-        if settings.app_version != current_ver || settings.schema_version < 2 {
+        if settings.app_version != current_ver || settings.schema_version < 3 {
             self.create_migration_backup()?;
             settings.app_version = current_ver.to_string();
-            settings.schema_version = 2;
+            settings.schema_version = 3;
             self.save_settings(&settings)?;
         }
         Ok(settings)

@@ -8,8 +8,11 @@ use crate::core::serial_session::SerialSession;
 use crate::core::voice_service::VoiceService;
 use chrono::Local;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
+
+pub type ProgressCallback = Arc<dyn Fn(&str, u8, &str) + Send + Sync>;
 
 /// Extracts a phone number (e.g. `+79161234567` or `89161234567`) from a USSD/SMS string.
 pub fn extract_phone_number(text: &str) -> Option<String> {
@@ -39,7 +42,9 @@ pub fn extract_balance_value(text: &str) -> Option<f64> {
     let chars: Vec<char> = text.chars().collect();
     let mut i = 0;
     while i < chars.len() {
-        if chars[i].is_ascii_digit() || (chars[i] == '-' && i + 1 < chars.len() && chars[i + 1].is_ascii_digit()) {
+        if chars[i].is_ascii_digit()
+            || (chars[i] == '-' && i + 1 < chars.len() && chars[i + 1].is_ascii_digit())
+        {
             let mut token = String::new();
             let mut has_sep = false;
             if chars[i] == '-' {
@@ -58,7 +63,6 @@ pub fn extract_balance_value(text: &str) -> Option<f64> {
                 }
                 i += 1;
             }
-            // Skip 10-11 digit phone numbers when looking for a balance.
             let raw_digits = token.trim_start_matches('-').split('.').next().unwrap_or("");
             if raw_digits.len() <= 7 {
                 if let Ok(val) = token.parse::<f64>() {
@@ -71,6 +75,25 @@ pub fn extract_balance_value(text: &str) -> Option<f64> {
     None
 }
 
+pub fn describe_step(step: &ScenarioStep) -> String {
+    match step {
+        ScenarioStep::DetectOwnNumber { ussd_code, .. } => format!("Номер по USSD ({ussd_code})"),
+        ScenarioStep::UssdQuery { ussd_code, dcs } => format!("USSD {ussd_code} (DCS {dcs})"),
+        ScenarioStep::CheckBalance { ussd_code, .. } => format!("Баланс ({ussd_code})"),
+        ScenarioStep::SendSms { recipient, text, min_balance_threshold } => {
+            let thr = min_balance_threshold
+                .map(|t| format!(", порог ≥ {t:.0}₽"))
+                .unwrap_or_default();
+            format!("SMS → {recipient}: \"{text}\"{thr}")
+        }
+        ScenarioStep::Pause { duration_sec } => format!("Пауза {duration_sec} сек"),
+        ScenarioStep::VoiceCall { number, duration_sec, timeline } => {
+            format!("Звонок {number} ({duration_sec}с, действий: {})", timeline.len())
+        }
+        ScenarioStep::SendDtmf { digits } => format!("DTMF: {digits}"),
+    }
+}
+
 pub fn run_scenario_for_modem(
     modem: &ModemSnapshot,
     scenario: &Scenario,
@@ -78,18 +101,29 @@ pub fn run_scenario_for_modem(
     sounds_dir: &Path,
     voice: &VoiceService,
     db: &Database,
+    stop_flag: &AtomicBool,
+    on_progress: Option<&ProgressCallback>,
 ) -> ScenarioRunResult {
     let mut own_number = String::new();
-    let mut balance_start: Option<f64> = modem
-        .balance
-        .as_deref()
-        .and_then(extract_balance_value);
+    let mut balance_start: Option<f64> = modem.balance.as_deref().and_then(extract_balance_value);
     let mut balance_end: Option<f64> = balance_start;
 
     let mut session = SerialSession::open(&modem.port_at, baud).ok();
+    let total_steps = scenario.steps.len().max(1);
 
     for (idx, step) in scenario.steps.iter().enumerate() {
+        if stop_flag.load(Ordering::SeqCst) {
+            if let Some(cb) = on_progress {
+                cb(&modem.modem_id, 0, "Остановлено");
+            }
+            break;
+        }
         let step_num = idx + 1;
+        let pct = ((idx * 100) / total_steps) as u8;
+        if let Some(cb) = on_progress {
+            cb(&modem.modem_id, pct, &format!("Шаг {step_num}/{total_steps}: {}", describe_step(step)));
+        }
+
         let outcome: anyhow::Result<String> = (|| -> anyhow::Result<String> {
             match step {
                 ScenarioStep::DetectOwnNumber {
@@ -189,6 +223,9 @@ pub fn run_scenario_for_modem(
 
                         let total = (*duration_sec).min(60);
                         for sec in 0..total {
+                            if stop_flag.load(Ordering::SeqCst) {
+                                break;
+                            }
                             for action in timeline {
                                 match action {
                                     CallTimelineAction::PlayWav { at_sec, file_name } if *at_sec == sec => {
@@ -242,6 +279,14 @@ pub fn run_scenario_for_modem(
     let end_v = balance_end.unwrap_or(start_v);
     let (diff, matched) = ScenarioRunResult::evaluate_balance(start_v, end_v);
 
+    if let Some(cb) = on_progress {
+        cb(
+            &modem.modem_id,
+            100,
+            if matched { "Готово (СОВПАЛ)" } else { "Готово (НЕ СОВПАЛ)" },
+        );
+    }
+
     let res = ScenarioRunResult {
         timestamp: Local::now().format("%Y-%m-%d %H:%M:%S").to_string(),
         modem_label: modem.label.clone(),
@@ -275,6 +320,8 @@ pub fn run_batch_and_export(
     columns: Vec<ExcelColumnConfig>,
     voice: VoiceService,
     db: Arc<Database>,
+    stop_flag: Arc<AtomicBool>,
+    on_progress: Option<ProgressCallback>,
 ) -> (Vec<ScenarioRunResult>, anyhow::Result<PathBuf>) {
     let mut results = Vec::new();
     if parallel {
@@ -284,8 +331,10 @@ pub fn run_batch_and_export(
             let sd = sounds_dir.clone();
             let vc = voice.clone();
             let db_c = db.clone();
+            let sf = stop_flag.clone();
+            let cb = on_progress.clone();
             handles.push(std::thread::spawn(move || {
-                run_scenario_for_modem(&modem, &sc, baud, &sd, &vc, &db_c)
+                run_scenario_for_modem(&modem, &sc, baud, &sd, &vc, &db_c, &sf, cb.as_ref())
             }));
         }
         for h in handles {
@@ -295,10 +344,22 @@ pub fn run_batch_and_export(
         }
     } else {
         for (i, modem) in modems.iter().enumerate() {
+            if stop_flag.load(Ordering::SeqCst) {
+                break;
+            }
             if i > 0 && stagger_ms > 0 {
                 std::thread::sleep(Duration::from_millis(stagger_ms));
             }
-            results.push(run_scenario_for_modem(modem, &scenario, baud, &sounds_dir, &voice, &db));
+            results.push(run_scenario_for_modem(
+                modem,
+                &scenario,
+                baud,
+                &sounds_dir,
+                &voice,
+                &db,
+                &stop_flag,
+                on_progress.as_ref(),
+            ));
         }
     }
 
