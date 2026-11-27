@@ -1,0 +1,33 @@
+import { Button, LineEdit } from "std-widgets.slint";
+import { FluentTheme } from "../theme.slint";
+
+export component SmsModule inherits Rectangle {
+    in-out property <string> recipient: "";
+    in-out property <string> message-text: "";
+    callback send-sms(string, string);
+    callback sync-sms();
+
+    background: transparent;
+
+    VerticalLayout {
+        spacing: 10px;
+        HorizontalLayout {
+            alignment: space-between;
+            Text { text: "SMS (PDU GSM-7 / UCS-2 · SQLite · Tombstones)"; color: FluentTheme.text-primary; font-size: 14px; font-weight: 600; vertical-alignment: center; }
+            Button { text: "Синхронизировать (AT+CMGL=4)"; clicked => { root.sync-sms(); } }
+        }
+        Rectangle {
+            background: FluentTheme.card;
+            border-width: 1px;
+            border-color: FluentTheme.border;
+            border-radius: FluentTheme.radius;
+            VerticalLayout {
+                padding: 12px;
+                spacing: 8px;
+                LineEdit { placeholder-text: "Номер получателя (+7...)"; text <=> root.recipient; }
+                LineEdit { placeholder-text: "Текст SMS (UCS-2, отчёт +CDS)"; text <=> root.message-text; }
+                Button { text: "Отправить SMS"; primary: true; clicked => { root.send-sms(root.recipient, root.message-text); } }
+            }
+        }
+    }
+}

@@ -1,0 +1,36 @@
+import { Button, LineEdit } from "std-widgets.slint";
+import { FluentTheme } from "../theme.slint";
+
+export component CallsModule inherits Rectangle {
+    in-out property <string> dial-number: "+79185550192";
+    in property <bool> call-active: false;
+    callback dial-or-hangup(string);
+    callback enable-cvoice();
+
+    background: transparent;
+
+    VerticalLayout {
+        spacing: 10px;
+        Text { text: "Голосовые звонки и аудиомост 8 кГц PCM (AT^DDSETEX=2)"; color: FluentTheme.text-primary; font-size: 14px; font-weight: 600; }
+        HorizontalLayout {
+            spacing: 8px;
+            LineEdit { text <=> root.dial-number; placeholder-text: "Номер телефона"; }
+            Button {
+                text: root.call-active ? "Сбросить (CHUP)" : "Позвонить (ATD)";
+                primary: true;
+                clicked => { root.dial-or-hangup(root.dial-number); }
+            }
+            Button { text: "Включить CVOICE=0"; clicked => { root.enable-cvoice(); } }
+        }
+        Rectangle {
+            background: FluentTheme.card;
+            border-width: 1px;
+            border-color: FluentTheme.border;
+            border-radius: FluentTheme.radius;
+            VerticalLayout {
+                padding: 12px;
+                Text { text: "Библиотека WAV-фраз: UserData/Sounds/ (8 кГц 16-бит моно)"; color: FluentTheme.text-muted; font-size: 12px; }
+            }
+        }
+    }
+}

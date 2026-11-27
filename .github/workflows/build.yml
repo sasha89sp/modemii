@@ -1,0 +1,78 @@
+name: Build Huawei E173 Studio (Windows x64 Portable + Linux Check)
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-windows-portable:
+    name: Windows x64 Portable (.exe + CRT static)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain (x86_64-pc-windows-msvc)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Cache Cargo registry & target
+        uses: Swatinem/rust-cache@v2
+
+      - name: Build release binary with static CRT
+        shell: pwsh
+        env:
+          RUSTFLAGS: "-C target-feature=+crt-static"
+        run: |
+          cargo build --release --target x86_64-pc-windows-msvc
+
+      - name: Assemble portable package
+        shell: pwsh
+        run: |
+          $stage = "dist-portable"
+          New-Item -ItemType Directory -Force -Path "$stage/UserData/Excel"
+          New-Item -ItemType Directory -Force -Path "$stage/UserData/Sounds"
+          New-Item -ItemType Directory -Force -Path "$stage/UserData/Exports"
+          New-Item -ItemType Directory -Force -Path "$stage/UserData/Backups"
+          Copy-Item "target/x86_64-pc-windows-msvc/release/huawei_e173_studio.exe" "$stage/HuaweiE173Studio.exe"
+          Copy-Item "CHANGELOG.md" "$stage/CHANGELOG.md"
+          Compress-Archive -Path "$stage/*" -DestinationPath "HuaweiModemManager-Windows-x64-Portable.zip" -Force
+
+      - name: Upload portable Windows x64 executable
+        uses: actions/upload-artifact@v4
+        with:
+          name: HuaweiE173Studio-exe
+          path: dist-portable/HuaweiE173Studio.exe
+
+      - name: Upload portable archive (.zip)
+        uses: actions/upload-artifact@v4
+        with:
+          name: HuaweiModemManager-Windows-x64-Portable
+          path: HuaweiModemManager-Windows-x64-Portable.zip
+
+  check-linux-crossplatform:
+    name: Linux x64 Core & UI Compilation Check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Linux system dependencies for Slint & serialport
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libudev-dev pkg-config libxkbcommon-dev libfontconfig1-dev libwayland-dev libgl1-mesa-dev
+
+      - name: Install Rust toolchain (x86_64-unknown-linux-gnu)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-unknown-linux-gnu
+
+      - name: Cache Cargo registry & target
+        uses: Swatinem/rust-cache@v2
+
+      - name: Check compilation on Linux
+        run: cargo check --target x86_64-unknown-linux-gnu

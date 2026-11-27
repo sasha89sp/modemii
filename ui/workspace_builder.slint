@@ -1,0 +1,25 @@
+import { FluentTheme } from "theme.slint";
+import { NetworkModule } from "modules/network.slint";
+import { UssdModule } from "modules/ussd.slint";
+import { SmsModule } from "modules/sms.slint";
+import { CallsModule } from "modules/calls.slint";
+
+export component WorkspaceBuilder inherits Rectangle {
+    in property <bool> compact-mobile: false;
+    background: transparent;
+
+    VerticalLayout {
+        spacing: 12px;
+        Text { text: "Конструктор рабочего пространства (Single Source of Truth)"; color: FluentTheme.text-primary; font-size: 14px; font-weight: 600; }
+        HorizontalLayout {
+            spacing: 12px;
+            NetworkModule { horizontal-stretch: 1; }
+            UssdModule { horizontal-stretch: 1; }
+        }
+        HorizontalLayout {
+            spacing: 12px;
+            SmsModule { horizontal-stretch: 1; }
+            CallsModule { horizontal-stretch: 2; }
+        }
+    }
+}

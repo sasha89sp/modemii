@@ -1,0 +1,29 @@
+import { Button } from "std-widgets.slint";
+import { FluentTheme } from "../theme.slint";
+
+export component ContactsModule inherits Rectangle {
+    callback refresh-sim-contacts();
+
+    background: transparent;
+
+    VerticalLayout {
+        spacing: 10px;
+        HorizontalLayout {
+            alignment: space-between;
+            Text { text: "Контакты SIM (AT+CPBR) и локальная книга SQLite"; color: FluentTheme.text-primary; font-size: 14px; font-weight: 600; vertical-alignment: center; }
+            Button { text: "Обновить SIM"; clicked => { root.refresh-sim-contacts(); } }
+        }
+        Rectangle {
+            background: FluentTheme.card;
+            border-width: 1px;
+            border-color: FluentTheme.border;
+            border-radius: FluentTheme.radius;
+            VerticalLayout {
+                padding: 12px;
+                spacing: 6px;
+                Text { text: "Офис · +7 (928) 111-22-33 · SIM"; color: FluentTheme.text-primary; font-size: 12px; }
+                Text { text: "Сервис · +7 (800) 250-08-90 · Локально"; color: FluentTheme.text-primary; font-size: 12px; }
+            }
+        }
+    }
+}

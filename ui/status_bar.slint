@@ -1,0 +1,78 @@
+import { FluentTheme } from "theme.slint";
+
+export component StatusBar inherits Rectangle {
+    in property <string> active-modem: "МТС-1 (COM3)";
+    in property <int> connected-count: 3;
+    in property <string> operator-net: "МТС (250-01) · 3G HSPA+";
+    in property <string> signal-text: "84% (-65 dBm)";
+    in property <bool> sim-ok: true;
+    in property <string> scenario-status: "Ожидание";
+    in property <string> webdav-status: "WebDAV OK";
+    in property <string> app-version: "1.0.0";
+    in property <bool> compact-mobile: false;
+
+    height: 28px;
+    background: FluentTheme.surface;
+    border-top-width: 1px;
+    border-color: FluentTheme.border;
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 14px;
+        alignment: space-between;
+
+        HorizontalLayout {
+            spacing: 12px;
+            alignment: start;
+
+            Text {
+                text: root.active-modem + (root.compact-mobile ? "" : " [" + root.connected-count + "]");
+                color: root.sim-ok ? FluentTheme.text-primary : FluentTheme.danger;
+                font-size: 11px;
+                font-weight: 600;
+                vertical-alignment: center;
+            }
+
+            if !root.compact-mobile: Text {
+                text: root.operator-net + " · " + root.signal-text;
+                color: FluentTheme.text-muted;
+                font-size: 11px;
+                vertical-alignment: center;
+            }
+
+            if !root.compact-mobile: Text {
+                text: "Сценарий: " + root.scenario-status;
+                color: FluentTheme.text-muted;
+                font-size: 11px;
+                vertical-alignment: center;
+            }
+
+            if !root.compact-mobile: Text {
+                text: root.webdav-status;
+                color: FluentTheme.success;
+                font-size: 11px;
+                vertical-alignment: center;
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 10px;
+            alignment: end;
+
+            if !root.compact-mobile: Text {
+                text: "Portable (UserData/)";
+                color: FluentTheme.text-muted;
+                font-size: 11px;
+                vertical-alignment: center;
+            }
+
+            Text {
+                text: "v" + root.app-version;
+                color: FluentTheme.text-muted;
+                font-size: 11px;
+                vertical-alignment: center;
+            }
+        }
+    }
+}

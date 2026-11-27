@@ -1,0 +1,33 @@
+import { Button, LineEdit } from "std-widgets.slint";
+import { FluentTheme } from "../theme.slint";
+
+export component UssdModule inherits Rectangle {
+    in-out property <string> ussd-code: "*100#";
+    in property <string> last-response: "Готов к отправке USSD (DCS 15 / DCS 72)";
+    callback send-ussd(string, int);
+    callback close-session();
+
+    background: transparent;
+
+    VerticalLayout {
+        spacing: 10px;
+        Text { text: "USSD-запросы (DCS 15 GSM-7 / DCS 72 UCS-2)"; color: FluentTheme.text-primary; font-size: 14px; font-weight: 600; }
+        HorizontalLayout {
+            spacing: 8px;
+            LineEdit { text <=> root.ussd-code; placeholder-text: "*100#"; }
+            Button { text: "DCS 15"; primary: true; clicked => { root.send-ussd(root.ussd-code, 15); } }
+            Button { text: "DCS 72"; clicked => { root.send-ussd(root.ussd-code, 72); } }
+            Button { text: "Закрыть (CUSD=2)"; clicked => { root.close-session(); } }
+        }
+        Rectangle {
+            background: FluentTheme.card;
+            border-width: 1px;
+            border-color: FluentTheme.border;
+            border-radius: FluentTheme.radius;
+            VerticalLayout {
+                padding: 12px;
+                Text { text: root.last-response; color: FluentTheme.text-muted; font-size: 12px; wrap: word-wrap; }
+            }
+        }
+    }
+}

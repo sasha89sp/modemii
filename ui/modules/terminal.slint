@@ -1,0 +1,21 @@
+import { Button, LineEdit } from "std-widgets.slint";
+import { FluentTheme } from "../theme.slint";
+
+export component TerminalModule inherits Rectangle {
+    in-out property <string> at-input: "ATI";
+    callback send-at(string);
+
+    background: transparent;
+
+    VerticalLayout {
+        spacing: 10px;
+        Text { text: "AT-терминал, история операций и системный журнал"; color: FluentTheme.text-primary; font-size: 14px; font-weight: 600; }
+        HorizontalLayout {
+            spacing: 8px;
+            LineEdit { text <=> root.at-input; placeholder-text: "Введите AT-команду..."; }
+            Button { text: "Отправить"; primary: true; clicked => { root.send-at(root.at-input); } }
+            Button { text: "AT+CSQ"; clicked => { root.send-at("AT+CSQ"); } }
+            Button { text: "AT+CREG?"; clicked => { root.send-at("AT+CREG?"); } }
+        }
+    }
+}

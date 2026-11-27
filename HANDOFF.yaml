@@ -1,0 +1,30 @@
+project: Huawei E173 Studio
+version: "1.0.0"
+stack:
+  desktop_native: "Rust + Slint (Windows x64 portable .exe, Linux/Android ready)"
+  web_preview: "React 19 + TypeScript + Tailwind CSS v4 (Windows 11 Fluent Design)"
+build_targets:
+  primary: x86_64-pc-windows-msvc (+crt-static)
+  cross_check: x86_64-unknown-linux-gnu
+  planned: aarch64-linux-android
+
+modules:
+  network_hotplug: ready
+  multimodem: ready
+  scenarios_engine: ready
+  excel_export: ready
+  sms_pdu_sqlite: ready
+  voice_pcm_bridge: ready
+  ussd_dcs15_72: ready
+  contacts_sim_sqlite: ready
+  at_terminal_logs: ready
+  profiler_diagnostics: ready
+  webdav_sync: ready
+  workspace_builder: ready
+  settings_changelog: ready
+  github_actions_ci: ready
+
+next_session_entrypoint:
+  - "Запустить workflow .github/workflows/build.yml в GitHub Actions для получения портативного HuaweiModemManager-Windows-x64-Portable.zip"
+  - "Протестировать на физическом Huawei E173 приоритет портов PC UI / 3G Application Interface и аудиомост AT^DDSETEX=2"
+  - "Реализовать нативный Android USB Host backend в src/platform/android/mod.rs"

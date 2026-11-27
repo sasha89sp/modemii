@@ -1,0 +1,85 @@
+import { Button } from "std-widgets.slint";
+import { FluentTheme } from "../theme.slint";
+
+export component NetworkModule inherits Rectangle {
+    in property <string> modem-name: "МТС-1 (COM3)";
+    in property <string> operator-name: "МТС (250-01)";
+    in property <string> network-type: "3G HSPA+";
+    in property <int> signal-percent: 84;
+    in property <int> signal-dbm: -65;
+    in property <bool> sim-ready: true;
+    in property <bool> ras-connected: false;
+    callback set-network-mode(string);
+    callback toggle-ras();
+    callback reboot-modem();
+
+    background: transparent;
+
+    VerticalLayout {
+        spacing: 12px;
+
+        HorizontalLayout {
+            spacing: 10px;
+            Rectangle {
+                background: FluentTheme.card;
+                border-width: 1px;
+                border-color: FluentTheme.border;
+                border-radius: FluentTheme.radius;
+                VerticalLayout {
+                    padding: 12px;
+                    spacing: 4px;
+                    Text { text: "Модем / Порт"; color: FluentTheme.text-muted; font-size: 11px; }
+                    Text { text: root.modem-name; color: FluentTheme.text-primary; font-size: 14px; font-weight: 600; }
+                    Text { text: "Huawei E173 · USB Hotplug"; color: FluentTheme.success; font-size: 11px; }
+                }
+            }
+            Rectangle {
+                background: FluentTheme.card;
+                border-width: 1px;
+                border-color: FluentTheme.border;
+                border-radius: FluentTheme.radius;
+                VerticalLayout {
+                    padding: 12px;
+                    spacing: 4px;
+                    Text { text: "Оператор и сеть"; color: FluentTheme.text-muted; font-size: 11px; }
+                    Text { text: root.operator-name; color: FluentTheme.text-primary; font-size: 14px; font-weight: 600; }
+                    Text { text: root.network-type; color: FluentTheme.accent; font-size: 11px; }
+                }
+            }
+            Rectangle {
+                background: FluentTheme.card;
+                border-width: 1px;
+                border-color: FluentTheme.border;
+                border-radius: FluentTheme.radius;
+                VerticalLayout {
+                    padding: 12px;
+                    spacing: 4px;
+                    Text { text: "Сигнал (AT+CSQ)"; color: FluentTheme.text-muted; font-size: 11px; }
+                    Text { text: root.signal-percent + "% (" + root.signal-dbm + " dBm)"; color: FluentTheme.text-primary; font-size: 14px; font-weight: 600; }
+                    Text { text: root.sim-ready ? "SIM готова (READY)" : "SIM не обнаружена"; color: root.sim-ready ? FluentTheme.success : FluentTheme.danger; font-size: 11px; }
+                }
+            }
+        }
+
+        Rectangle {
+            background: FluentTheme.card;
+            border-width: 1px;
+            border-color: FluentTheme.border;
+            border-radius: FluentTheme.radius;
+            VerticalLayout {
+                padding: 14px;
+                spacing: 10px;
+                Text { text: "Режим сети (AT^SYSCFG) и Windows RAS Dial-Up"; color: FluentTheme.text-primary; font-size: 13px; font-weight: 600; }
+                HorizontalLayout {
+                    spacing: 8px;
+                    Button { text: "Авто 2G/3G CS+PS"; clicked => { root.set-network-mode("auto"); } }
+                    Button { text: "Приоритет 3G"; clicked => { root.set-network-mode("3g_pref"); } }
+                    Button { text: "Только 3G"; clicked => { root.set-network-mode("3g_only"); } }
+                    Button { text: "Только 2G GSM"; clicked => { root.set-network-mode("2g_only"); } }
+                    Button { text: root.ras-connected ? "Отключить RAS" : "Подключить RAS"; primary: true; clicked => { root.toggle-ras(); } }
+                    Button { text: "Перезагрузка (CFUN)"; clicked => { root.reboot-modem(); } }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "Huawei E173 Studio",
+  "description": "Портативная кроссплатформенная программа управления USB-модемами Huawei E173 (Rust + Slint) в стиле Windows 11 Fluent Design: Мультимодем, SMS PDU, USSD, голосовой аудиомост 8 кГц PCM, сценарии с Excel, Конструктор рабочего пространства и синхронизация WebDAV.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

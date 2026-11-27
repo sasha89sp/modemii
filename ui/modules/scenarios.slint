@@ -1,0 +1,34 @@
+import { Button } from "std-widgets.slint";
+import { FluentTheme } from "../theme.slint";
+
+export component ScenariosModule inherits Rectangle {
+    callback run-scenario();
+    callback rebuild-excel();
+
+    background: transparent;
+
+    VerticalLayout {
+        spacing: 10px;
+        HorizontalLayout {
+            alignment: space-between;
+            Text { text: "Сценарии и экспорт Excel (UserData/Excel/scenario_results.xlsx)"; color: FluentTheme.text-primary; font-size: 14px; font-weight: 600; vertical-alignment: center; }
+            HorizontalLayout {
+                spacing: 8px;
+                Button { text: "Запустить сценарий"; primary: true; clicked => { root.run-scenario(); } }
+                Button { text: "Пересобрать Excel"; clicked => { root.rebuild-excel(); } }
+            }
+        }
+        Rectangle {
+            background: FluentTheme.card;
+            border-width: 1px;
+            border-color: FluentTheme.border;
+            border-radius: FluentTheme.radius;
+            VerticalLayout {
+                padding: 12px;
+                spacing: 6px;
+                Text { text: "Сверка баланса: сравнение первого и последнего баланса (СОВПАЛ / НЕ СОВПАЛ)"; color: FluentTheme.text-muted; font-size: 12px; }
+                Text { text: "Защита от блокировки открытого файла Excel активна"; color: FluentTheme.success; font-size: 11px; }
+            }
+        }
+    }
+}

@@ -1,0 +1,34 @@
+import { Button, CheckBox } from "std-widgets.slint";
+import { FluentTheme } from "../theme.slint";
+
+export component ProfilerModule inherits Rectangle {
+    in-out property <bool> profiler-enabled: false;
+    callback export-report();
+
+    background: transparent;
+
+    VerticalLayout {
+        spacing: 10px;
+        HorizontalLayout {
+            alignment: space-between;
+            CheckBox { text: "Включить профилировщик нагрузки (по умолчанию выключен)"; checked <=> root.profiler-enabled; }
+            Button { text: "Экспорт отчёта (.txt)"; clicked => { root.export-report(); } }
+        }
+        Rectangle {
+            background: FluentTheme.card;
+            border-width: 1px;
+            border-color: FluentTheme.border;
+            border-radius: FluentTheme.radius;
+            VerticalLayout {
+                padding: 12px;
+                Text {
+                    text: root.profiler-enabled
+                        ? "CPU, Working Set RAM, Handles, GDI/USER и профили подсистем активны"
+                        : "Профилировщик отключён — нулевая нагрузка на систему";
+                    color: FluentTheme.text-muted;
+                    font-size: 12px;
+                }
+            }
+        }
+    }
+}

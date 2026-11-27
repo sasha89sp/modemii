@@ -1,0 +1,1252 @@
+<!DOCTYPE html>
+<html lang="ru" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Huawei E173 Studio — Интерактивный прототип (Rust + Slint)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Segoe UI"', 'Inter', 'system-ui', 'sans-serif'],
+            mono: ['"Cascadia Code"', 'Consolas', 'monospace'],
+          },
+          colors: {
+            fluent: {
+              bgDark: '#1c1c1c',
+              surfaceDark: '#242424',
+              cardDark: '#2b2b2b',
+              borderDark: '#383838',
+              accent: '#0078d4',
+              accentHover: '#1084d8',
+              bgLight: '#f3f3f3',
+              surfaceLight: '#fbfbfb',
+              cardLight: '#ffffff',
+              borderLight: '#e5e5e5',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    /* Плавные скроллбары в стиле Windows 11 */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(128, 128, 128, 0.35); border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(128, 128, 128, 0.55); }
+
+    /* Анимация переходов */
+    .transition-layout { transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1); }
+
+    /* Отключаем выделение текста при перетаскивании окон */
+    .no-select { user-select: none; -webkit-user-select: none; }
+  </style>
+</head>
+<body class="h-screen w-screen overflow-hidden flex flex-col bg-neutral-200 dark:bg-neutral-950 text-neutral-900 dark:text-neutral-100 font-sans">
+
+  <!-- ===================================================================== -->
+  <!-- 1. ВНЕШНЯЯ ПАНЕЛЬ СИМУЛЯЦИИ (ВСЕГДА 100% ШИРИНЫ, Z-INDEX 9999)        -->
+  <!-- ===================================================================== -->
+  <header id="sim-bar" class="w-full shrink-0 z-[9999] bg-neutral-900 text-neutral-100 border-b border-neutral-700 px-3 py-2 flex flex-wrap items-center justify-between gap-2 shadow-md">
+    <div class="flex items-center gap-2">
+      <span class="inline-flex items-center gap-1.5 text-xs font-semibold tracking-wide uppercase text-sky-400 bg-sky-500/10 border border-sky-500/30 px-2.5 py-1 rounded-md">
+        <span class="w-2 h-2 rounded-full bg-sky-400 animate-pulse"></span>
+        Симулятор UI
+      </span>
+      <div class="flex items-center bg-neutral-800 p-0.5 rounded-lg border border-neutral-700">
+        <button data-action="set-device" data-value="desktop" id="btn-mode-desktop"
+          class="px-2.5 py-1 text-xs font-medium rounded-md transition-colors bg-sky-600 text-white">
+          🖥️ ПК (Windows)
+        </button>
+        <button data-action="set-device" data-value="mobile" id="btn-mode-mobile"
+          class="px-2.5 py-1 text-xs font-medium rounded-md transition-colors text-neutral-300 hover:text-white">
+          📱 Мобильный (Android)
+        </button>
+      </div>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-1.5">
+      <button data-action="toggle-theme" id="btn-theme"
+        class="px-2.5 py-1 text-xs font-medium rounded-md bg-neutral-800 hover:bg-neutral-700 border border-neutral-700 transition-colors">
+        ☀️ Светлая тема
+      </button>
+      <button data-action="minimize-tray"
+        class="px-2.5 py-1 text-xs font-medium rounded-md bg-amber-600/20 hover:bg-amber-600/30 text-amber-300 border border-amber-500/40 transition-colors">
+        ✕ Закрыть [X] → В трей
+      </button>
+      <button data-action="test-call"
+        class="px-2.5 py-1 text-xs font-medium rounded-md bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/40 transition-colors">
+        📞 Тест звонка
+      </button>
+      <button data-action="test-sms"
+        class="px-2.5 py-1 text-xs font-medium rounded-md bg-indigo-600/20 hover:bg-indigo-600/30 text-indigo-300 border border-indigo-500/40 transition-colors">
+        💬 Тест SMS
+      </button>
+    </div>
+  </header>
+
+  <!-- ===================================================================== -->
+  <!-- 2. ОБЛАСТЬ ПРОСМОТРА МАКЕТА ПРИЛОЖЕНИЯ                                -->
+  <!-- ===================================================================== -->
+  <main id="viewport-area" class="flex-1 relative overflow-hidden flex items-center justify-center bg-neutral-300 dark:bg-[#111111] transition-layout">
+
+    <!-- Контейнер самого приложения (сужается до 390px в мобильном режиме) -->
+    <div id="app-shell" class="w-full h-full flex flex-col bg-fluent-bgLight dark:bg-fluent-bgDark shadow-2xl overflow-hidden relative transition-layout">
+
+      <!-- Заголовок окна Windows 11 (скрывается в мобильном режиме, заменяется мобильной шапкой) -->
+      <div id="app-titlebar" class="h-10 shrink-0 bg-fluent-surfaceLight dark:bg-fluent-surfaceDark border-b border-fluent-borderLight dark:border-fluent-borderDark px-3 flex items-center justify-between select-none">
+        <div class="flex items-center gap-2.5">
+          <button data-action="toggle-sidebar" title="Свернуть/развернуть меню"
+            class="w-7 h-7 rounded-md flex items-center justify-center hover:bg-neutral-200 dark:hover:bg-neutral-700 text-sm">
+            ☰
+          </button>
+          <div class="flex items-center gap-2">
+            <div class="w-5 h-5 rounded bg-fluent-accent flex items-center justify-center text-white text-[11px] font-bold">H</div>
+            <span class="text-xs font-semibold tracking-tight">Huawei E173 Studio</span>
+            <span class="hidden sm:inline-block text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 font-medium">Rust + Slint</span>
+          </div>
+        </div>
+        <div class="flex items-center gap-1" id="win-controls">
+          <span id="header-active-modem" class="text-[11px] text-neutral-500 dark:text-neutral-400 mr-2 hidden sm:inline"></span>
+          <button data-action="minimize-tray" title="Свернуть в трей" class="w-8 h-7 rounded hover:bg-neutral-200 dark:hover:bg-neutral-700 text-xs flex items-center justify-center">—</button>
+          <button data-action="minimize-tray" title="Закрыть в системный трей" class="w-8 h-7 rounded hover:bg-red-600 hover:text-white text-xs flex items-center justify-center">✕</button>
+        </div>
+      </div>
+
+      <!-- Основное тело: Левый тулбар + Рабочая область -->
+      <div class="flex-1 flex overflow-hidden relative">
+
+        <!-- Затемнение фона для мобильной шторки -->
+        <div id="mobile-backdrop" data-action="close-mobile-drawer"
+          class="hidden absolute inset-0 bg-black/50 backdrop-blur-[1px] z-30"></div>
+
+        <!-- Левый навигационный тулбар (Navigation Drawer) -->
+        <aside id="sidebar"
+          class="w-60 shrink-0 bg-fluent-surfaceLight dark:bg-fluent-surfaceDark border-r border-fluent-borderLight dark:border-fluent-borderDark flex flex-col justify-between z-40 transition-layout overflow-hidden">
+          <nav id="sidebar-nav" class="flex-1 overflow-y-auto p-2 space-y-0.5"></nav>
+
+          <!-- Кнопка Конструктора внизу меню -->
+          <div class="p-2 border-t border-fluent-borderLight dark:border-fluent-borderDark space-y-1">
+            <div id="builder-nav-item"></div>
+          </div>
+        </aside>
+
+        <!-- Основная рабочая область -->
+        <section id="main-content" class="flex-1 overflow-y-auto p-3 sm:p-4 bg-fluent-bgLight dark:bg-fluent-bgDark"></section>
+
+      </div>
+
+      <!-- Постоянный нижний статус-бар -->
+      <footer id="status-bar"
+        class="h-7 shrink-0 bg-fluent-surfaceLight dark:bg-fluent-surfaceDark border-t border-fluent-borderLight dark:border-fluent-borderDark px-3 flex items-center justify-between text-[11px] text-neutral-600 dark:text-neutral-400 select-none overflow-hidden whitespace-nowrap gap-3">
+      </footer>
+
+      <!-- Слой откреплённых окон (только ПК) -->
+      <div id="detached-layer" class="pointer-events-none absolute inset-0 z-50 overflow-hidden"></div>
+    </div>
+
+    <!-- =================================================================== -->
+    <!-- 3. ИМИТАЦИЯ СИСТЕМНОГО ТРЕЯ WINDOWS (ПРИ НАЖАТИИ ЗАКРЫТЬ [X])       -->
+    <!-- =================================================================== -->
+    <div id="tray-overlay" class="hidden absolute inset-0 z-[60] bg-neutral-900/95 flex flex-col items-center justify-center p-6 text-center">
+      <div class="max-w-md bg-neutral-800 border border-neutral-700 rounded-2xl p-6 shadow-2xl space-y-4">
+        <div class="w-14 h-14 mx-auto rounded-2xl bg-fluent-accent/20 border border-fluent-accent/40 flex items-center justify-center text-2xl">
+          📡
+        </div>
+        <h2 class="text-lg font-semibold text-white">Программа свёрнута в системный трей</h2>
+        <p class="text-xs text-neutral-300 leading-relaxed">
+          Главное окно скрыто (<code>Window::hide()</code>). Фоновые службы активны: отслеживание USB Hotplug, приём SMS (+CMTI), входящие звонки (+CLIP) и автосценарии продолжают работу с минимальной нагрузкой на CPU.
+        </p>
+        <div class="pt-2 flex flex-wrap items-center justify-center gap-2">
+          <button data-action="restore-tray"
+            class="px-4 py-2 rounded-lg bg-fluent-accent hover:bg-fluent-accentHover text-white text-xs font-medium shadow">
+            Открыть главное окно
+          </button>
+          <button data-action="test-call"
+            class="px-3 py-2 rounded-lg bg-neutral-700 hover:bg-neutral-600 text-neutral-200 text-xs">
+            Проверить звонок из трея
+          </button>
+        </div>
+      </div>
+
+      <!-- Имитация панели задач Windows внизу -->
+      <div class="absolute bottom-0 left-0 right-0 h-11 bg-[#1f1f1f] border-t border-neutral-700 px-4 flex items-center justify-between text-xs text-neutral-300">
+        <div class="flex items-center gap-3">
+          <span class="text-sky-400 font-bold text-base">⊞</span>
+          <span class="text-neutral-500">Панель задач Windows 11</span>
+        </div>
+        <div class="flex items-center gap-3">
+          <button data-action="restore-tray" title="Нажмите, чтобы восстановить Huawei E173 Studio"
+            class="flex items-center gap-1.5 px-2.5 py-1 rounded bg-fluent-accent/25 border border-fluent-accent/50 text-sky-300 hover:bg-fluent-accent/40 transition-colors">
+            <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+            Huawei E173 (Трей)
+          </button>
+          <span class="text-neutral-400 font-mono text-[11px]">14:28</span>
+        </div>
+      </div>
+    </div>
+
+  </main>
+
+  <!-- ===================================================================== -->
+  <!-- 4. СЛОЙ ВСПЛЫВАЮЩИХ УВЕДОМЛЕНИЙ (ПОВЕРХ ВСЕХ ОКОН)                    -->
+  <!-- ===================================================================== -->
+  <div id="popups-layer" class="fixed bottom-4 right-4 z-[9990] flex flex-col gap-3 w-80 max-w-[92vw] pointer-events-none"></div>
+
+  <!-- Toast уведомление -->
+  <div id="toast" class="fixed bottom-12 left-1/2 -translate-x-1/2 z-[9995] hidden bg-neutral-900 text-white text-xs px-4 py-2 rounded-lg shadow-xl border border-neutral-700"></div>
+
+  <script>
+    // =========================================================================
+    // СОСТОЯНИЕ ПРИЛОЖЕНИЯ (SINGLE SOURCE OF TRUTH)
+    // =========================================================================
+    const NAV_ITEMS = [
+      { id: 'dashboard',  icon: '📡', title: 'Модем и сеть' },
+      { id: 'multimodem', icon: '🎛️', title: 'Мультимодем' },
+      { id: 'sms',        icon: '💬', title: 'SMS' },
+      { id: 'ussd',       icon: '🔢', title: 'USSD' },
+      { id: 'calls',      icon: '📞', title: 'Звонки' },
+      { id: 'scenarios',  icon: '⚡', title: 'Сценарии и Excel' },
+      { id: 'contacts',   icon: '👤', title: 'Контакты' },
+      { id: 'terminal',   icon: '💻', title: 'AT-терминал' },
+      { id: 'profiler',   icon: '📊', title: 'Профилировщик' },
+      { id: 'webdav',     icon: '☁️', title: 'WebDAV' },
+      { id: 'settings',   icon: '⚙️', title: 'Настройки' },
+    ];
+
+    const state = {
+      theme: 'dark',
+      deviceMode: 'desktop', // 'desktop' | 'mobile'
+      sidebarCollapsed: false,
+      mobileDrawerOpen: false,
+      minimizedToTray: false,
+      activeTab: 'dashboard',
+
+      // Модемы
+      activeModemId: 'm1',
+      modems: [
+        { id: 'm1', name: 'МТС-1', portAt: 'COM3', portAudio: 'COM4', operator: 'МТС (250-01)', netType: '3G HSPA+', signal: 84, dbm: -65, balance: '450.00 ₽', simOk: true, imei: '861234010011223', selected: true, progress: 0, statusText: 'Готов' },
+        { id: 'm2', name: 'Билайн-2', portAt: 'COM7', portAudio: 'COM8', operator: 'Билайн (250-99)', netType: '3G UMTS', signal: 72, dbm: -73, balance: '180.50 ₽', simOk: true, imei: '861234010099887', selected: true, progress: 0, statusText: 'Готов' },
+        { id: 'm3', name: 'МегаФон-3', portAt: 'COM11', portAudio: 'COM12', operator: 'Нет сети', netType: '—', signal: 0, dbm: -113, balance: '—', simOk: false, imei: '861234010055441', selected: false, progress: 0, statusText: 'Нет SIM (опрос 60с)' },
+      ],
+      batchRunning: false,
+
+      // Сеть и RAS
+      netMode: 'auto', // auto | 3g_pref | 3g_only | 2g_only
+      rasConnected: false,
+
+      // SMS
+      smsFolder: 'inbox',
+      smsList: [
+        { id: 1, folder: 'inbox', from: 'MTS', text: 'Баланс: 450.00 руб. Тариф: Базовый.', time: '14:22', unread: true },
+        { id: 2, folder: 'inbox', from: '+7 (918) 555-01-92', text: 'Подтверждение входа: 482910', time: '13:40', unread: false },
+        { id: 3, folder: 'sent', from: '+7 (928) 111-22-33', text: 'Тестовое SMS (UCS-2, отчёт +CDS)', time: '12:15', unread: false },
+        { id: 4, folder: 'trash', from: 'Promo', text: 'Скидка 20% на услуги связи...', time: 'Вчера', unread: false },
+      ],
+
+      // USSD
+      ussdDcs: '15',
+      ussdInput: '*100#',
+      ussdLog: ['> AT+CUSD=1,"AA180C3602",15', '< Баланс: 450.00 р. Номер: +79180001122'],
+
+      // Звонки и аудиомост
+      dialNumber: '+79185550192',
+      callActive: false,
+      muteMic: false,
+      muteSpk: false,
+      pcmTx: 0,
+      pcmRx: 0,
+      callHistory: [
+        { id: 1, number: '+7 (918) 555-01-92', name: 'Неизвестный', dir: 'Входящий', dur: '01:24', time: '14:10', saved: false },
+        { id: 2, number: '+7 (928) 111-22-33', name: 'Офис (SIM)', dir: 'Исходящий', dur: '00:45', time: '11:30', saved: true },
+        { id: 3, number: '+7 (903) 777-88-99', name: 'Неизвестный', dir: 'Пропущенный', dur: '00:00', time: '09:05', saved: false },
+      ],
+
+      // Сценарии и Excel
+      scenarioRunning: false,
+      scenarioRuns: [
+        { id: 1, time: '14:05', modem: 'МТС-1', balStart: '450.00', balEnd: '450.00', diff: '0.00', status: 'СОВПАЛ' },
+        { id: 2, time: '12:40', modem: 'Билайн-2', balStart: '185.50', balEnd: '180.50', diff: '-5.00', status: 'НЕ СОВПАЛ' },
+      ],
+
+      // Контакты
+      contacts: [
+        { name: 'Офис', number: '+7 (928) 111-22-33', storage: 'SIM' },
+        { name: 'Сервис', number: '+7 (800) 250-08-90', storage: 'Локально' },
+      ],
+
+      // AT-терминал
+      atLog: [
+        '[14:20:01] TX: ATI',
+        '[14:20:01] RX: Manufacturer: huawei | Model: E173 | Revision: 11.126.85.00.209',
+        '[14:20:02] TX: AT+CSQ',
+        '[14:20:02] RX: +CSQ: 26,99 (84%, -65 dBm)'
+      ],
+
+      // Профилировщик (выключен по умолчанию)
+      profilerEnabled: false,
+      profCpu: 0.4,
+      profRam: 18.2,
+      profHandles: 142,
+
+      // WebDAV
+      webdavPreset: 'yandex', // 'yandex' | 'mailru' | 'custom'
+      webdavStatus: 'Синхронизировано (14:18)',
+
+      // Настройки
+      minimizeOnClose: true,
+
+      // Конструктор рабочего пространства
+      builderFullscreen: false,
+      builderPreset: 'operator',
+      builderModules: [
+        { id: 'dashboard',  title: 'Модем и сеть',     enabled: true,  span: 1 },
+        { id: 'ussd',       title: 'USSD',             enabled: true,  span: 1 },
+        { id: 'sms',        title: 'SMS',              enabled: true,  span: 1 },
+        { id: 'calls',      title: 'Звонки',           enabled: true,  span: 2 },
+        { id: 'scenarios',  title: 'Сценарии и Excel', enabled: false, span: 1 },
+        { id: 'multimodem', title: 'Мультимодем',      enabled: false, span: 2 },
+        { id: 'terminal',   title: 'AT-терминал',      enabled: false, span: 1 },
+        { id: 'webdav',     title: 'WebDAV',           enabled: false, span: 1 },
+      ],
+
+      // Откреплённые окна (только ПК)
+      detachedWindows: [],
+      nextZ: 100,
+
+      // Всплывающие уведомления
+      popups: {
+        call: false,
+        sms: false,
+      }
+    };
+
+    // =========================================================================
+    // ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ
+    // =========================================================================
+    function getActiveModem() {
+      return state.modems.find(m => m.id === state.activeModemId) || state.modems[0];
+    }
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.add('hidden'), 2400);
+    }
+
+    // =========================================================================
+    // РЕНДЕРИНГ МОДУЛЕЙ (ЕДИНЫЙ ИСТОЧНИК ПРАВДЫ ДЛЯ ОКНА, КАРТОЧЕК И ОКОН ↗)
+    // =========================================================================
+    function renderModuleContent(id) {
+      const m = getActiveModem();
+
+      switch (id) {
+        case 'dashboard':
+          return `
+            <div class="space-y-3">
+              <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                <div class="p-3 rounded-lg bg-fluent-cardLight dark:bg-fluent-cardDark border border-fluent-borderLight dark:border-fluent-borderDark">
+                  <div class="text-[11px] text-neutral-500">Модем / Порт</div>
+                  <div class="text-sm font-semibold mt-0.5">${m.name} (${m.portAt})</div>
+                  <div class="text-[11px] text-emerald-500 mt-0.5">Huawei E173 • USB Hotplug</div>
+                </div>
+                <div class="p-3 rounded-lg bg-fluent-cardLight dark:bg-fluent-cardDark border border-fluent-borderLight dark:border-fluent-borderDark">
+                  <div class="text-[11px] text-neutral-500">Оператор и сеть</div>
+                  <div class="text-sm font-semibold mt-0.5">${m.operator}</div>
+                  <div class="text-[11px] text-sky-500 mt-0.5">${m.netType}</div>
+                </div>
+                <div class="p-3 rounded-lg bg-fluent-cardLight dark:bg-fluent-cardDark border border-fluent-borderLight dark:border-fluent-borderDark">
+                  <div class="text-[11px] text-neutral-500">Сигнал (AT+CSQ)</div>
+                  <div class="text-sm font-semibold mt-0.5">${m.signal}% (${m.dbm} dBm)</div>
+                  <div class="w-full h-1.5 bg-neutral-300 dark:bg-neutral-700 rounded-full mt-1.5 overflow-hidden">
+                    <div class="h-full bg-emerald-500 rounded-full" style="width:${m.signal}%"></div>
+                  </div>
+                </div>
+                <div class="p-3 rounded-lg bg-fluent-cardLight dark:bg-fluent-cardDark border border-fluent-borderLight dark:border-fluent-borderDark">
+                  <div class="text-[11px] text-neutral-500">Баланс / SIM</div>
+                  <div class="text-sm font-semibold mt-0.5">${m.balance}</div>
+                  <div class="text-[11px] ${m.simOk ? 'text-emerald-500' : 'text-rose-500'} mt-0.5">${m.simOk ? 'SIM готова (READY)' : 'SIM не обнаружена'}</div>
+                </div>
+              </div>
+
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div class="p-3.5 rounded-lg bg-fluent-cardLight dark:bg-fluent-cardDark border border-fluent-borderLight dark:border-fluent-borderDark space-y-2.5">
+                  <div class="text-xs font-semibold">Режим сети (AT^SYSCFG)</div>
+                  <div class="grid grid-cols-2 gap-1.5">
+                    ${[
+                      ['auto', 'Авто 2G/3G CS+PS'],
+                      ['3g_pref', 'Приоритет 3G'],
+                      ['3g_only', 'Только 3G'],
+                      ['2g_only', 'Только 2G GSM']
+                    ].map(([val, lbl]) => `
+                      <button data-action="set-net-mode" data-value="${val}"
+                        class="px-2.5 py-1.5 rounded-md text-xs border transition-colors ${state.netMode === val ? 'bg-fluent-accent text-white border-fluent-accent' : 'bg-transparent border-fluent-borderLight dark:border-fluent-borderDark hover:bg-neutral-100 dark:hover:bg-neutral-700'}">
+                        ${lbl}
+                      </button>
+                    `).join('')}
+                  </div>
+                </div>
+
+                <div class="p-3.5 rounded-lg bg-fluent-cardLight dark:bg-fluent-cardDark border border-fluent-borderLight dark:border-fluent-borderDark flex flex-col justify-between gap-2">
+                  <div>
+                    <div class="text-xs font-semibold">Мобильный интернет (Windows RAS Dial-Up)</div>
+                    <div class="text-[11px] text-neutral-500 mt-0.5">APN: internet.mts.ru • Номер: *99#</div>
+                  </div>
+                  <div class="flex items-center justify-between pt-1">
+                    <span class="text-xs ${state.rasConnected ? 'text-emerald-500 font-medium' : 'text-neutral-500'}">
+                      ${state.rasConnected ? '● Подключено (RAS)' : '○ Отключено'}
+                    </span>
+                    <button data-action="toggle-ras"
+                      class="px-3 py-1.5 rounded-md text-xs font-medium ${state.rasConnected ? 'bg-rose-600 hover:bg-rose-700 text-white' : 'bg-fluent-accent hover:bg-fluent-accentHover text-white'}">
+                      ${state.rasConnected ? 'Отключить интернет' : 'Подключить RAS'}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          `;
+
+        case 'multimodem':
+          return `
+            <div class="space-y-3">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div class="text-sm font-semibold">Центр управления модемами (Multi-Modem)</div>
+                  <div class="text-[11px] text-neutral-500">Клик по строке выбирает активный модем для всех вкладок</div>
+                </div>
+                <div class="flex items-center gap-2">
+                  <button data-action="run-batch"
+                    class="px-3 py-1.5 rounded-md text-xs font-medium bg-fluent-accent hover:bg-fluent-accentHover text-white">
+                    ${state.batchRunning ? '⏳ Выполняется...' : '▶ Запустить сценарий на выбранных'}
+                  </button>
+                </div>
+              </div>
+
+              <div class="space-y-2">
+                ${state.modems.map(mod => `
+                  <div data-action="select-modem" data-value="${mod.id}"
+                    class="p-3 rounded-lg border cursor-pointer transition-colors ${state.activeModemId === mod.id ? 'bg-fluent-accent/10 border-fluent-accent' : 'bg-fluent-cardLight dark:bg-fluent-cardDark border-fluent-borderLight dark:border-fluent-borderDark hover:border-neutral-400 dark:hover:border-neutral-600'}">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                      <div class="flex items-center gap-2.5">
+                        <input type="checkbox" data-action="toggle-modem-check" data-value="${mod.id}" ${mod.selected ? 'checked' : ''} ${!mod.simOk ? 'disabled' : ''} class="rounded accent-sky-500" />
+                        <div>
+                          <div class="text-xs font-semibold flex items-center gap-1.5">
+                            ${mod.name}
+                            <span class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-neutral-200 dark:bg-neutral-700">${mod.portAt}/${mod.portAudio}</span>
+                            ${state.activeModemId === mod.id ? '<span class="text-[10px] text-sky-500 font-semibold">● Активный</span>' : ''}
+                          </div>
+                          <div class="text-[11px] text-neutral-500">${mod.operator} • ${mod.netType} • Сигнал: ${mod.signal}%</div>
+                        </div>
+                      </div>
+                      <div class="text-right">
+                        <div class="text-xs font-semibold">${mod.balance}</div>
+                        <div class="text-[11px] ${mod.simOk ? 'text-emerald-500' : 'text-rose-500'}">${mod.statusText}</div>
+                      </div>
+                    </div>
+                    ${mod.progress > 0 ? `
+                      <div class="mt-2 w-full h-1.5 bg-neutral-300 dark:bg-neutral-700 rounded-full overflow-hidden">
+                        <div class="h-full bg-fluent-accent transition-all duration-300" style="width:${mod.progress}%"></div>
+                      </div>
+                    ` : ''}
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          `;
+
+        case 'sms':
+          const filteredSms = state.smsList.filter(s => s.folder === state.smsFolder);
+          return `
+            <div class="space-y-3">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-1 bg-neutral-200/70 dark:bg-neutral-800 p-0.5 rounded-lg">
+                  ${[['inbox','Входящие'], ['sent','Отправленные'], ['trash','Корзина']].map(([f, lbl]) => `
+                    <button data-action="set-sms-folder" data-value="${f}"
+                      class="px-2.5 py-1 text-xs rounded-md ${state.smsFolder === f ? 'bg-fluent-cardLight dark:bg-fluent-cardDark font-semibold shadow-sm' : 'text-neutral-500'}">
+                      ${lbl}
+                    </button>
+                  `).join('')}
+                </div>
+                <span class="text-[11px] text-neutral-500">PDU (GSM-7/UCS-2) • Tombstones активны</span>
+              </div>
+
+              <div class="space-y-2">
+                ${filteredSms.length ? filteredSms.map(s => `
+                  <div class="p-3 rounded-lg bg-fluent-cardLight dark:bg-fluent-cardDark border border-fluent-borderLight dark:border-fluent-borderDark">
+                    <div class="flex items-center justify-between text-xs">
+                      <span class="font-semibold flex items-center gap-1.5">
+                        ${s.unread ? '<span class="w-2 h-2 rounded-full bg-sky-500"></span>' : ''}
+                        ${s.from}
+                      </span>
+                      <span class="text-[11px] text-neutral-500">${s.time}</span>
+                    </div>
+                    <div class="text-xs text-neutral-600 dark:text-neutral-300 mt-1">${s.text}</div>
+                  </div>
+                `).join('') : '<div class="text-xs text-neutral-500 p-4 text-center">Папка пуста</div>'}
+              </div>
+            </div>
+          `;
+
+        case 'ussd':
+          return `
+            <div class="space-y-3">
+              <div class="flex flex-wrap items-center gap-2">
+                <input id="ussd-input-field" type="text" value="${state.ussdInput}"
+                  class="flex-1 min-w-[140px] px-3 py-1.5 text-xs rounded-md bg-fluent-cardLight dark:bg-fluent-cardDark border border-fluent-borderLight dark:border-fluent-borderDark font-mono" />
+                <select data-action="set-ussd-dcs" class="px-2 py-1.5 text-xs rounded-md bg-fluent-cardLight dark:bg-fluent-cardDark border border-fluent-borderLight dark:border-fluent-borderDark">
+                  <option value="15" ${state.ussdDcs === '15' ? 'selected' : ''}>DCS 15 (GSM-7)</option>
+                  <option value="72" ${state.ussdDcs === '72' ? 'selected' : ''}>DCS 72 (UCS-2)</option>
+                </select>
+                <button data-action="send-ussd" class="px-3 py-1.5 rounded-md text-xs font-medium bg-fluent-accent hover:bg-fluent-accentHover text-white">
+                  Отправить
+                </button>
+              </div>
+              <div class="flex flex-wrap gap-1.5">
+                ${['*100# Баланс', '*111*0887# Мой номер', '*102# Остатки'].map(cmd => `
+                  <button data-action="quick-ussd" data-value="${cmd.split(' ')[0]}"
+                    class="px-2 py-1 rounded text-[11px] bg-neutral-200/70 dark:bg-neutral-800 hover:bg-neutral-300 dark:hover:bg-neutral-700">
+                    ${cmd}
+                  </button>
+                `).join('')}
+              </div>
+              <div class="p-3 rounded-lg bg-neutral-900 text-emerald-400 font-mono text-[11px] space-y-1 max-h-40 overflow-y-auto">
+                ${state.ussdLog.map(l => `<div>${l}</div>`).join('')}
+              </div>
+            </div>
+          `;
+
+        case 'calls':
+          return `
+            <div class="space-y-3">
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div class="p-3 rounded-lg bg-fluent-cardLight dark:bg-fluent-cardDark border border-fluent-borderLight dark:border-fluent-borderDark space-y-2.5">
+                  <div class="text-xs font-semibold">Голосовой вызов и аудиомост (8 кГц PCM)</div>
+                  <div class="flex gap-2">
+                    <input type="text" value="${state.dialNumber}" class="flex-1 px-2.5 py-1.5 text-xs rounded-md bg-fluent-bgLight dark:bg-fluent-bgDark border border-fluent-borderLight dark:border-fluent-borderDark font-mono" />
+                    <button data-action="toggle-call"
+                      class="px-3 py-1.5 rounded-md text-xs font-medium text-white ${state.callActive ? 'bg-rose-600 hover:bg-rose-700' : 'bg-emerald-600 hover:bg-emerald-700'}">
+                      ${state.callActive ? 'Сбросить' : 'Позвонить'}
+                    </button>
+                  </div>
+                  <div class="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px]">
+                    <div class="flex gap-1.5">
+                      <button data-action="toggle-mute-mic" class="px-2 py-1 rounded border border-fluent-borderLight dark:border-fluent-borderDark ${state.muteMic ? 'bg-rose-500/20 text-rose-400' : ''}">
+                        ${state.muteMic ? '🔇 Микрофон выкл' : '🎙️ Микрофон вкл'}
+                      </button>
+                      <button data-action="toggle-mute-spk" class="px-2 py-1 rounded border border-fluent-borderLight dark:border-fluent-borderDark ${state.muteSpk ? 'bg-rose-500/20 text-rose-400' : ''}">
+                        ${state.muteSpk ? '🔇 Динамик выкл' : '🔊 Динамик вкл'}
+                      </button>
+                    </div>
+                    <span class="font-mono text-neutral-500">TX: ${state.pcmTx} B | RX: ${state.pcmRx} B</span>
+                  </div>
+                </div>
+
+                <div class="p-3 rounded-lg bg-fluent-cardLight dark:bg-fluent-cardDark border border-fluent-borderLight dark:border-fluent-borderDark space-y-2">
+                  <div class="text-xs font-semibold">История звонков (SQLite)</div>
+                  <div class="space-y-1.5">
+                    ${state.callHistory.map(c => `
+                      <div class="flex items-center justify-between text-[11px] py-1 border-b border-fluent-borderLight dark:border-fluent-borderDark last:border-0">
+                        <div>
+                          <div class="font-medium">${c.number} <span class="text-neutral-500">(${c.name})</span></div>
+                          <div class="text-[10px] text-neutral-500">${c.dir} • ${c.dur} • ${c.time}</div>
+                        </div>
+                        ${!c.saved ? `
+                          <button data-action="save-contact" data-value="${c.id}"
+                            class="px-2 py-1 rounded bg-fluent-accent/15 text-sky-500 hover:bg-fluent-accent/25 text-[10px] font-medium">
+                            + В контакты
+                          </button>
+                        ` : '<span class="text-[10px] text-emerald-500">✓ В контактах</span>'}
+                      </div>
+                    `).join('')}
+                  </div>
+                </div>
+              </div>
+            </div>
+          `;
+
+        case 'scenarios':
+          return `
+            <div class="space-y-3">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div class="text-xs font-semibold">Сценарий: «Проверка номера + Баланс + SMS»</div>
+                  <div class="text-[11px] text-neutral-500">Экспорт: UserData/Excel/scenario_results.xlsx</div>
+                </div>
+                <button data-action="run-scenario"
+                  class="px-3 py-1.5 rounded-md text-xs font-medium bg-fluent-accent hover:bg-fluent-accentHover text-white">
+                  ${state.scenarioRunning ? '⏳ Прогон...' : '▶ Тестовый прогон'}
+                </button>
+              </div>
+
+              <div class="overflow-x-auto rounded-lg border border-fluent-borderLight dark:border-fluent-borderDark">
+                <table class="w-full text-left text-xs">
+                  <thead class="bg-neutral-200/60 dark:bg-neutral-800 text-[11px] text-neutral-500">
+                    <tr>
+                      <th class="p-2">Время</th>
+                      <th class="p-2">Модем</th>
+                      <th class="p-2">Баланс ДО</th>
+                      <th class="p-2">Баланс ПОСЛЕ</th>
+                      <th class="p-2">Сверка</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-fluent-borderLight dark:divide-fluent-borderDark bg-fluent-cardLight dark:bg-fluent-cardDark">
+                    ${state.scenarioRuns.map(r => `
+                      <tr>
+                        <td class="p-2 font-mono text-[11px]">${r.time}</td>
+                        <td class="p-2">${r.modem}</td>
+                        <td class="p-2">${r.balStart} ₽</td>
+                        <td class="p-2">${r.balEnd} ₽</td>
+                        <td class="p-2">
+                          <span class="px-2 py-0.5 rounded text-[10px] font-semibold ${r.status === 'СОВПАЛ' ? 'bg-emerald-500/20 text-emerald-500' : 'bg-rose-500/20 text-rose-500'}">
+                            ${r.status}
+                          </span>
+                        </td>
+                      </tr>
+                    `).join('')}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          `;
+
+        case 'contacts':
+          return `
+            <div class="space-y-2">
+              <div class="text-xs font-semibold">Контакты SIM (AT+CPBR) и локальная книга SQLite</div>
+              ${state.contacts.map(c => `
+                <div class="p-2.5 rounded-lg bg-fluent-cardLight dark:bg-fluent-cardDark border border-fluent-borderLight dark:border-fluent-borderDark flex items-center justify-between text-xs">
+                  <div>
+                    <div class="font-semibold">${c.name}</div>
+                    <div class="font-mono text-[11px] text-neutral-500">${c.number}</div>
+                  </div>
+                  <span class="text-[10px] px-2 py-0.5 rounded bg-neutral-200 dark:bg-neutral-700">${c.storage}</span>
+                </div>
+              `).join('')}
+            </div>
+          `;
+
+        case 'terminal':
+          return `
+            <div class="space-y-2.5">
+              <div class="flex flex-wrap gap-1.5">
+                ${['ATI', 'AT+CPIN?', 'AT+CSQ', 'AT+CREG?', 'AT^CARDLOCK?'].map(cmd => `
+                  <button data-action="send-at" data-value="${cmd}"
+                    class="px-2 py-1 rounded text-[11px] font-mono bg-neutral-200 dark:bg-neutral-800 hover:bg-neutral-300 dark:hover:bg-neutral-700">
+                    ${cmd}
+                  </button>
+                `).join('')}
+              </div>
+              <div class="p-3 rounded-lg bg-neutral-950 text-sky-300 font-mono text-[11px] space-y-1 max-h-48 overflow-y-auto">
+                ${state.atLog.map(l => `<div>${l}</div>`).join('')}
+              </div>
+            </div>
+          `;
+
+        case 'profiler':
+          return `
+            <div class="space-y-3">
+              <div class="p-3 rounded-lg bg-fluent-cardLight dark:bg-fluent-cardDark border border-fluent-borderLight dark:border-fluent-borderDark flex items-center justify-between">
+                <div>
+                  <div class="text-xs font-semibold">Профилировщик нагрузки Windows (в реальном времени)</div>
+                  <div class="text-[11px] text-neutral-500">По умолчанию выключен — нулевая нагрузка в простое</div>
+                </div>
+                <button data-action="toggle-profiler"
+                  class="px-3 py-1.5 rounded-md text-xs font-medium ${state.profilerEnabled ? 'bg-emerald-600 text-white' : 'bg-neutral-300 dark:bg-neutral-700'}">
+                  ${state.profilerEnabled ? '● Включён' : '○ Выключен'}
+                </button>
+              </div>
+              ${state.profilerEnabled ? `
+                <div class="grid grid-cols-3 gap-2.5">
+                  <div class="p-3 rounded-lg bg-fluent-cardLight dark:bg-fluent-cardDark border border-fluent-borderLight dark:border-fluent-borderDark">
+                    <div class="text-[11px] text-neutral-500">CPU процесса</div>
+                    <div class="text-base font-bold text-emerald-500 mt-0.5">${state.profCpu}%</div>
+                  </div>
+                  <div class="p-3 rounded-lg bg-fluent-cardLight dark:bg-fluent-cardDark border border-fluent-borderLight dark:border-fluent-borderDark">
+                    <div class="text-[11px] text-neutral-500">RAM (Working Set)</div>
+                    <div class="text-base font-bold text-sky-500 mt-0.5">${state.profRam} МБ</div>
+                  </div>
+                  <div class="p-3 rounded-lg bg-fluent-cardLight dark:bg-fluent-cardDark border border-fluent-borderLight dark:border-fluent-borderDark">
+                    <div class="text-[11px] text-neutral-500">Win32 Handles</div>
+                    <div class="text-base font-bold text-amber-500 mt-0.5">${state.profHandles}</div>
+                  </div>
+                </div>
+              ` : ''}
+            </div>
+          `;
+
+        case 'webdav':
+          return `
+            <div class="space-y-3">
+              <div class="p-3.5 rounded-lg bg-fluent-cardLight dark:bg-fluent-cardDark border border-fluent-borderLight dark:border-fluent-borderDark space-y-3">
+                <div class="text-xs font-semibold">Синхронизация WebDAV (Windows ↔ Android)</div>
+                <div class="flex flex-wrap gap-1.5">
+                  ${[['yandex','Яндекс Диск (webdav.yandex.ru)'], ['mailru','Облако Mail.ru (webdav.cloud.mail.ru)']].map(([id, lbl]) => `
+                    <button data-action="set-webdav-preset" data-value="${id}"
+                      class="px-2.5 py-1.5 rounded-md text-xs border ${state.webdavPreset === id ? 'bg-fluent-accent text-white border-fluent-accent' : 'border-fluent-borderLight dark:border-fluent-borderDark'}">
+                      ${lbl}
+                    </button>
+                  `).join('')}
+                </div>
+                <div class="flex items-center justify-between pt-1">
+                  <span class="text-[11px] text-emerald-500">● ${state.webdavStatus}</span>
+                  <button data-action="sync-webdav" class="px-3 py-1.5 rounded-md text-xs font-medium bg-fluent-accent hover:bg-fluent-accentHover text-white">
+                    ↻ Синхронизировать сейчас
+                  </button>
+                </div>
+              </div>
+            </div>
+          `;
+
+        case 'settings':
+          return `
+            <div class="space-y-3">
+              <div class="p-3.5 rounded-lg bg-fluent-cardLight dark:bg-fluent-cardDark border border-fluent-borderLight dark:border-fluent-borderDark space-y-2.5 text-xs">
+                <div class="font-semibold">Портативность и системный трей</div>
+                <label class="flex items-center justify-between cursor-pointer">
+                  <span>Сворачивать в трей при нажатии [X]</span>
+                  <input type="checkbox" data-action="toggle-tray-setting" ${state.minimizeOnClose ? 'checked' : ''} class="accent-sky-500" />
+                </label>
+                <div class="text-[11px] text-neutral-500 font-mono bg-neutral-200/60 dark:bg-neutral-800 p-2 rounded">
+                  Путь данных: .\\UserData\\ (без записи в реестр)
+                </div>
+              </div>
+              <div class="p-3.5 rounded-lg bg-fluent-cardLight dark:bg-fluent-cardDark border border-fluent-borderLight dark:border-fluent-borderDark space-y-1.5 text-xs">
+                <div class="font-semibold">История версий (CHANGELOG.md)</div>
+                <div class="text-[11px] text-neutral-500">• <b>v1.0.0</b> — Базовая портативная сборка Rust + Slint, Мультимодем, Конструктор рабочего стола, WebDAV, аудиомост 8 кГц PCM.</div>
+              </div>
+            </div>
+          `;
+
+        case 'builder':
+          return renderWorkspaceBuilder();
+
+        default:
+          return '';
+      }
+    }
+
+    // =========================================================================
+    // КОНСТРУКТОР ЕДИНОГО РАБОЧЕГО ПРОСТРАНСТВА
+    // =========================================================================
+    function renderWorkspaceBuilder() {
+      const isMobile = state.deviceMode === 'mobile';
+      const enabledModules = state.builderModules.filter(m => m.enabled);
+
+      return `
+        <div class="space-y-3">
+          <!-- Верхняя панель Конструктора -->
+          <div class="p-3 rounded-lg bg-fluent-cardLight dark:bg-fluent-cardDark border border-fluent-borderLight dark:border-fluent-borderDark space-y-2.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex flex-wrap items-center gap-1.5">
+                <span class="text-xs font-semibold mr-1">Пресеты:</span>
+                ${[
+                  ['operator', 'Оператор (Сеть+USSD+SMS+Звонки)'],
+                  ['automation', 'Автоматизация (Мультимодем+Сценарии+Терминал)'],
+                  ['all', 'Все модули']
+                ].map(([pid, lbl]) => `
+                  <button data-action="apply-preset" data-value="${pid}"
+                    class="px-2 py-1 rounded text-[11px] border ${state.builderPreset === pid ? 'bg-fluent-accent text-white border-fluent-accent' : 'border-fluent-borderLight dark:border-fluent-borderDark hover:bg-neutral-100 dark:hover:bg-neutral-700'}">
+                    ${lbl}
+                  </button>
+                `).join('')}
+              </div>
+              ${!isMobile ? `
+                <button data-action="toggle-builder-fullscreen"
+                  class="px-2.5 py-1 rounded text-[11px] bg-neutral-200 dark:bg-neutral-700 hover:bg-neutral-300 dark:hover:bg-neutral-600">
+                  ${state.builderFullscreen ? '↙ Свернуть' : '⛶ На весь экран'}
+                </button>
+              ` : ''}
+            </div>
+
+            <div class="flex flex-wrap gap-2 pt-1 border-t border-fluent-borderLight dark:border-fluent-borderDark">
+              ${state.builderModules.map(mod => `
+                <label class="inline-flex items-center gap-1.5 text-[11px] cursor-pointer select-none px-2 py-1 rounded bg-neutral-100 dark:bg-neutral-800">
+                  <input type="checkbox" data-action="toggle-builder-mod" data-value="${mod.id}" ${mod.enabled ? 'checked' : ''} class="accent-sky-500" />
+                  <span>${mod.title}</span>
+                </label>
+              `).join('')}
+            </div>
+          </div>
+
+          <!-- Адаптивная сетка модулей (3 колонки на ПК, 1 на мобильном) -->
+          <div class="grid ${isMobile ? 'grid-cols-1' : 'grid-cols-3'} gap-3">
+            ${enabledModules.map((mod, idx) => {
+              const spanClass = isMobile ? 'col-span-1' : (mod.span === 3 ? 'col-span-3' : mod.span === 2 ? 'col-span-2' : 'col-span-1');
+              return `
+                <div class="${spanClass} rounded-xl bg-fluent-surfaceLight dark:bg-fluent-surfaceDark border border-fluent-borderLight dark:border-fluent-borderDark shadow-sm flex flex-col overflow-hidden">
+                  <div class="px-3 py-2 bg-neutral-200/50 dark:bg-neutral-800/70 border-b border-fluent-borderLight dark:border-fluent-borderDark flex items-center justify-between gap-2">
+                    <span class="text-xs font-semibold truncate">${mod.title}</span>
+                    ${!isMobile ? `
+                      <div class="flex items-center gap-1 text-[10px]">
+                        <button data-action="builder-span" data-id="${mod.id}" data-span="1" class="px-1.5 py-0.5 rounded ${mod.span===1?'bg-fluent-accent text-white':'bg-neutral-300 dark:bg-neutral-700'}">1/3</button>
+                        <button data-action="builder-span" data-id="${mod.id}" data-span="2" class="px-1.5 py-0.5 rounded ${mod.span===2?'bg-fluent-accent text-white':'bg-neutral-300 dark:bg-neutral-700'}">2/3</button>
+                        <button data-action="builder-span" data-id="${mod.id}" data-span="3" class="px-1.5 py-0.5 rounded ${mod.span===3?'bg-fluent-accent text-white':'bg-neutral-300 dark:bg-neutral-700'}">3/3</button>
+                        <button data-action="builder-move" data-id="${mod.id}" data-dir="-1" class="px-1.5 py-0.5 rounded bg-neutral-300 dark:bg-neutral-700">←</button>
+                        <button data-action="builder-move" data-id="${mod.id}" data-dir="1" class="px-1.5 py-0.5 rounded bg-neutral-300 dark:bg-neutral-700">→</button>
+                      </div>
+                    ` : ''}
+                  </div>
+                  <div class="p-3 overflow-y-auto max-h-[340px]">
+                    ${renderModuleContent(mod.id)}
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // ПОЛНЫЙ РЕНДЕР ИНТЕРФЕЙСА
+    // =========================================================================
+    function render() {
+      const isMobile = state.deviceMode === 'mobile';
+      const m = getActiveModem();
+
+      // 1. Внешняя панель симуляции (кнопки ПК / Мобильный и Тема)
+      const btnDesktop = document.getElementById('btn-mode-desktop');
+      const btnMobile = document.getElementById('btn-mode-mobile');
+      btnDesktop.className = `px-2.5 py-1 text-xs font-medium rounded-md transition-colors ${!isMobile ? 'bg-sky-600 text-white' : 'text-neutral-300 hover:text-white'}`;
+      btnMobile.className = `px-2.5 py-1 text-xs font-medium rounded-md transition-colors ${isMobile ? 'bg-sky-600 text-white' : 'text-neutral-300 hover:text-white'}`;
+      document.getElementById('btn-theme').textContent = state.theme === 'dark' ? '☀️ Светлая тема' : '🌙 Тёмная тема';
+      document.documentElement.classList.toggle('dark', state.theme === 'dark');
+
+      // 2. Размеры контейнера приложения (ТОЛЬКО он сужается до 390px)
+      const appShell = document.getElementById('app-shell');
+      const viewport = document.getElementById('viewport-area');
+      if (isMobile) {
+        viewport.classList.add('p-3');
+        appShell.className = 'w-[390px] max-w-full h-full max-h-[780px] rounded-[28px] border-[6px] border-neutral-800 flex flex-col bg-fluent-bgLight dark:bg-fluent-bgDark shadow-2xl overflow-hidden relative transition-layout';
+      } else {
+        viewport.classList.remove('p-3');
+        appShell.className = 'w-full h-full flex flex-col bg-fluent-bgLight dark:bg-fluent-bgDark shadow-2xl overflow-hidden relative transition-layout';
+      }
+
+      // 3. Трей
+      document.getElementById('tray-overlay').classList.toggle('hidden', !state.minimizedToTray);
+      document.getElementById('header-active-modem').textContent = `${m.name} (${m.portAt}) • ${m.signal}%`;
+
+      // 4. Левый сайдбар и мобильная шторка
+      const sidebar = document.getElementById('sidebar');
+      const backdrop = document.getElementById('mobile-backdrop');
+      if (isMobile) {
+        sidebar.className = `absolute top-0 bottom-0 left-0 w-64 bg-fluent-surfaceLight dark:bg-fluent-surfaceDark border-r border-fluent-borderLight dark:border-fluent-borderDark flex flex-col justify-between z-40 transition-layout ${state.mobileDrawerOpen ? 'translate-x-0' : '-translate-x-full'}`;
+        backdrop.classList.toggle('hidden', !state.mobileDrawerOpen);
+      } else {
+        backdrop.classList.add('hidden');
+        const hideSidebar = state.activeTab === 'builder' && state.builderFullscreen;
+        sidebar.className = `${hideSidebar ? 'w-0 border-r-0' : (state.sidebarCollapsed ? 'w-14' : 'w-56')} shrink-0 bg-fluent-surfaceLight dark:bg-fluent-surfaceDark border-r border-fluent-borderLight dark:border-fluent-borderDark flex flex-col justify-between z-40 transition-layout overflow-hidden`;
+      }
+
+      // Пункты меню
+      const navHtml = NAV_ITEMS.map(item => {
+        const active = state.activeTab === item.id;
+        return `
+          <div class="group flex items-center justify-between rounded-md ${active ? 'bg-fluent-accent/15 text-fluent-accent font-semibold' : 'hover:bg-neutral-200/60 dark:hover:bg-neutral-800'}">
+            <button data-action="select-tab" data-value="${item.id}"
+              class="flex-1 flex items-center gap-2.5 px-2.5 py-2 text-xs text-left truncate">
+              <span class="text-sm shrink-0">${item.icon}</span>
+              ${(!state.sidebarCollapsed || isMobile) ? `<span class="truncate">${item.title}</span>` : ''}
+            </button>
+            ${(!isMobile && !state.sidebarCollapsed) ? `
+              <button data-action="detach-window" data-value="${item.id}" title="Открыть «${item.title}» в отдельном окне"
+                class="opacity-0 group-hover:opacity-100 mr-1.5 w-6 h-6 rounded hover:bg-neutral-300 dark:hover:bg-neutral-700 flex items-center justify-center text-[11px] transition-opacity">
+                ↗
+              </button>
+            ` : ''}
+          </div>
+        `;
+      }).join('');
+      document.getElementById('sidebar-nav').innerHTML = navHtml;
+
+      // Кнопка Конструктора внизу меню
+      const builderActive = state.activeTab === 'builder';
+      document.getElementById('builder-nav-item').innerHTML = `
+        <div class="group flex items-center justify-between rounded-lg ${builderActive ? 'bg-fluent-accent text-white' : 'bg-fluent-accent/15 text-sky-600 dark:text-sky-400 hover:bg-fluent-accent/25'}">
+          <button data-action="select-tab" data-value="builder"
+            class="flex-1 flex items-center gap-2.5 px-2.5 py-2 text-xs font-semibold text-left truncate">
+            <span class="text-sm shrink-0">🧩</span>
+            ${(!state.sidebarCollapsed || isMobile) ? '<span class="truncate">Конструктор</span>' : ''}
+          </button>
+          ${(!isMobile && !state.sidebarCollapsed) ? `
+            <button data-action="detach-window" data-value="builder" title="Открыть Конструктор в отдельном окне"
+              class="mr-1.5 w-6 h-6 rounded hover:bg-black/15 flex items-center justify-center text-[11px]">
+              ↗
+            </button>
+          ` : ''}
+        </div>
+      `;
+
+      // 5. Основной контент
+      document.getElementById('main-content').innerHTML = renderModuleContent(state.activeTab);
+
+      // 6. Постоянный нижний статус-бар
+      document.getElementById('status-bar').innerHTML = isMobile
+        ? `
+          <div class="flex items-center gap-2 truncate">
+            <span class="w-2 h-2 rounded-full ${m.simOk ? 'bg-emerald-500' : 'bg-rose-500'}"></span>
+            <span class="font-medium">${m.name}</span>
+            <span>${m.signal}%</span>
+          </div>
+          <span class="font-mono text-[10px]">v1.0.0</span>
+        `
+        : `
+          <div class="flex items-center gap-3 truncate">
+            <span class="flex items-center gap-1.5 font-medium text-neutral-800 dark:text-neutral-200">
+              <span class="w-2 h-2 rounded-full ${m.simOk ? 'bg-emerald-500' : 'bg-rose-500'}"></span>
+              ${m.name} (${m.portAt})
+            </span>
+            <span>${m.operator} • ${m.netType} • ${m.signal}%</span>
+            <span class="text-emerald-500">☁️ WebDAV OK</span>
+          </div>
+          <div class="flex items-center gap-3 shrink-0">
+            <span class="px-1.5 py-0.5 rounded bg-neutral-200 dark:bg-neutral-800 font-mono text-[10px]">Portable (UserData/)</span>
+            <span class="font-mono text-[10px]">v1.0.0</span>
+          </div>
+        `;
+
+      // 7. Откреплённые окна (только на ПК)
+      renderDetachedWindows();
+
+      // 8. Всплывающие уведомления
+      renderPopups();
+    }
+
+    function renderDetachedWindows() {
+      const layer = document.getElementById('detached-layer');
+      if (state.deviceMode === 'mobile') {
+        layer.innerHTML = '';
+        return;
+      }
+      layer.innerHTML = state.detachedWindows.map(w => `
+        <div data-win-id="${w.id}" style="left:${w.x}px; top:${w.y}px; width:${w.w}px; height:${w.h}px; z-index:${w.z};"
+          class="pointer-events-auto absolute rounded-xl bg-fluent-bgLight dark:bg-fluent-bgDark border border-fluent-borderLight dark:border-neutral-600 shadow-2xl flex flex-col overflow-hidden resize">
+          <div data-drag-win="${w.id}"
+            class="h-9 shrink-0 bg-fluent-surfaceLight dark:bg-fluent-surfaceDark border-b border-fluent-borderLight dark:border-fluent-borderDark px-3 flex items-center justify-between cursor-move no-select">
+            <span class="text-xs font-semibold flex items-center gap-1.5">
+              <span>${w.icon}</span> ${w.title} <span class="text-[10px] text-neutral-500 font-normal">(Отдельное окно)</span>
+            </span>
+            <button data-action="close-detached" data-value="${w.id}"
+              class="w-6 h-6 rounded hover:bg-red-600 hover:text-white text-xs flex items-center justify-center">✕</button>
+          </div>
+          <div class="flex-1 overflow-y-auto p-3">
+            ${renderModuleContent(w.id)}
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function renderPopups() {
+      const layer = document.getElementById('popups-layer');
+      let html = '';
+      if (state.popups.call) {
+        html += `
+          <div class="pointer-events-auto p-3.5 rounded-xl bg-neutral-900 text-white border border-emerald-500/50 shadow-2xl space-y-2.5">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-semibold text-emerald-400 flex items-center gap-1.5">
+                <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span> Входящий вызов (+CLIP)
+              </span>
+              <span class="text-[10px] text-neutral-400">МТС-1 (COM3)</span>
+            </div>
+            <div>
+              <div class="text-sm font-bold">+7 (918) 555-01-92</div>
+              <div class="text-[11px] text-neutral-400">Аудиомост 8 кГц PCM готов</div>
+            </div>
+            <div class="flex gap-1.5 pt-1">
+              <button data-action="popup-call-accept" class="flex-1 py-1.5 rounded-md bg-emerald-600 hover:bg-emerald-700 text-xs font-medium">Принять</button>
+              <button data-action="popup-call-mute" class="px-2.5 py-1.5 rounded-md bg-neutral-700 hover:bg-neutral-600 text-xs">Тише</button>
+              <button data-action="popup-call-close" class="px-2.5 py-1.5 rounded-md bg-rose-600 hover:bg-rose-700 text-xs">Сбросить</button>
+            </div>
+          </div>
+        `;
+      }
+      if (state.popups.sms) {
+        html += `
+          <div class="pointer-events-auto p-3.5 rounded-xl bg-neutral-900 text-white border border-indigo-500/50 shadow-2xl space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-semibold text-indigo-400">💬 Новое SMS (+CMTI)</span>
+              <span class="text-[10px] text-neutral-400">Только что</span>
+            </div>
+            <div class="text-xs font-semibold">MTS</div>
+            <div class="text-[11px] text-neutral-300">Поступил платёж 200.00 руб. Баланс: 650.00 руб.</div>
+            <div class="flex gap-1.5 pt-1">
+              <button data-action="popup-sms-open" class="flex-1 py-1.5 rounded-md bg-indigo-600 hover:bg-indigo-700 text-xs font-medium">Открыть</button>
+              <button data-action="popup-sms-close" class="px-2.5 py-1.5 rounded-md bg-neutral-700 hover:bg-neutral-600 text-xs">Прочитано</button>
+              <button data-action="popup-sms-close" class="px-2 py-1.5 rounded-md bg-neutral-800 hover:bg-neutral-700 text-xs">✕</button>
+            </div>
+          </div>
+        `;
+      }
+      layer.innerHTML = html;
+    }
+
+    // =========================================================================
+    // ОБРАБОТКА СОБЫТИЙ (ДЕЛЕГИРОВАНИЕ)
+    // =========================================================================
+    document.addEventListener('click', (e) => {
+      const el = e.target.closest('[data-action]');
+      if (!el) return;
+      const action = el.dataset.action;
+      const val = el.dataset.value;
+
+      if (action === 'set-device') {
+        state.deviceMode = val;
+        state.mobileDrawerOpen = false;
+        render();
+      } else if (action === 'toggle-theme') {
+        state.theme = state.theme === 'dark' ? 'light' : 'dark';
+        render();
+      } else if (action === 'minimize-tray') {
+        state.minimizedToTray = true;
+        render();
+      } else if (action === 'restore-tray') {
+        state.minimizedToTray = false;
+        render();
+      } else if (action === 'toggle-sidebar') {
+        if (state.deviceMode === 'mobile') {
+          state.mobileDrawerOpen = !state.mobileDrawerOpen;
+        } else {
+          state.sidebarCollapsed = !state.sidebarCollapsed;
+        }
+        render();
+      } else if (action === 'close-mobile-drawer') {
+        state.mobileDrawerOpen = false;
+        render();
+      } else if (action === 'select-tab') {
+        state.activeTab = val;
+        state.mobileDrawerOpen = false;
+        render();
+      } else if (action === 'detach-window') {
+        const existing = state.detachedWindows.find(w => w.id === val);
+        if (existing) {
+          existing.z = ++state.nextZ;
+        } else {
+          const meta = val === 'builder' ? { icon: '🧩', title: 'Конструктор рабочего стола' } : NAV_ITEMS.find(n => n.id === val);
+          const offset = (state.detachedWindows.length % 5) * 28;
+          state.detachedWindows.push({
+            id: val,
+            icon: meta.icon,
+            title: meta.title,
+            x: 240 + offset,
+            y: 55 + offset,
+            w: val === 'builder' ? 680 : 460,
+            h: val === 'builder' ? 480 : 360,
+            z: ++state.nextZ
+          });
+        }
+        render();
+      } else if (action === 'close-detached') {
+        state.detachedWindows = state.detachedWindows.filter(w => w.id !== val);
+        render();
+      } else if (action === 'select-modem') {
+        if (e.target.tagName === 'INPUT') return;
+        state.activeModemId = val;
+        render();
+      } else if (action === 'toggle-modem-check') {
+        const mod = state.modems.find(m => m.id === val);
+        if (mod) mod.selected = !mod.selected;
+      } else if (action === 'run-batch') {
+        if (state.batchRunning) return;
+        state.batchRunning = true;
+        state.modems.forEach(m => { if (m.selected && m.simOk) { m.progress = 15; m.statusText = 'Шаг 1/3: USSD...'; } });
+        render();
+        setTimeout(() => {
+          state.modems.forEach(m => { if (m.selected && m.simOk) { m.progress = 65; m.statusText = 'Шаг 2/3: Сверка баланса...'; } });
+          render();
+        }, 700);
+        setTimeout(() => {
+          state.batchRunning = false;
+          state.modems.forEach(m => { if (m.selected && m.simOk) { m.progress = 100; m.statusText = 'Готово (Excel обновлён)'; } });
+          render();
+          showToast('Групповой сценарий завершён. Результаты записаны в scenario_results.xlsx');
+        }, 1500);
+      } else if (action === 'set-net-mode') {
+        state.netMode = val;
+        render();
+        showToast('Команда AT^SYSCFG отправлена в модем');
+      } else if (action === 'toggle-ras') {
+        state.rasConnected = !state.rasConnected;
+        render();
+      } else if (action === 'set-sms-folder') {
+        state.smsFolder = val;
+        render();
+      } else if (action === 'quick-ussd') {
+        state.ussdInput = val;
+        render();
+      } else if (action === 'send-ussd') {
+        const inp = document.getElementById('ussd-input-field');
+        const cmd = inp ? inp.value : state.ussdInput;
+        state.ussdInput = cmd;
+        state.ussdLog.push(`> AT+CUSD=1,"${cmd}",${state.ussdDcs}`);
+        state.ussdLog.push(`< Ответ (${getActiveModem().name}): Операция выполнена успешно.`);
+        render();
+      } else if (action === 'toggle-call') {
+        state.callActive = !state.callActive;
+        render();
+      } else if (action === 'toggle-mute-mic') {
+        state.muteMic = !state.muteMic;
+        render();
+      } else if (action === 'toggle-mute-spk') {
+        state.muteSpk = !state.muteSpk;
+        render();
+      } else if (action === 'save-contact') {
+        const c = state.callHistory.find(x => x.id === Number(val));
+        if (c) {
+          c.saved = true;
+          c.name = 'Контакт (SIM)';
+          state.contacts.unshift({ name: 'Новый контакт', number: c.number, storage: 'SIM + SQLite' });
+          render();
+          showToast(`Номер ${c.number} сохранён в контакты`);
+        }
+      } else if (action === 'run-scenario') {
+        state.scenarioRunning = true;
+        render();
+        setTimeout(() => {
+          state.scenarioRunning = false;
+          state.scenarioRuns.unshift({
+            id: Date.now(),
+            time: new Date().toTimeString().slice(0, 5),
+            modem: getActiveModem().name,
+            balStart: '450.00',
+            balEnd: '450.00',
+            diff: '0.00',
+            status: 'СОВПАЛ'
+          });
+          render();
+          showToast('Прогон завершён: Баланс СОВПАЛ');
+        }, 800);
+      } else if (action === 'send-at') {
+        state.atLog.push(`[${new Date().toTimeString().slice(0,8)}] TX: ${val}`);
+        state.atLog.push(`[${new Date().toTimeString().slice(0,8)}] RX: OK`);
+        render();
+      } else if (action === 'toggle-profiler') {
+        state.profilerEnabled = !state.profilerEnabled;
+        render();
+      } else if (action === 'set-webdav-preset') {
+        state.webdavPreset = val;
+        render();
+      } else if (action === 'sync-webdav') {
+        state.webdavStatus = 'Синхронизировано (только что)';
+        render();
+        showToast('Настройки и пресеты синхронизированы через WebDAV');
+      } else if (action === 'toggle-tray-setting') {
+        state.minimizeOnClose = !state.minimizeOnClose;
+      } else if (action === 'apply-preset') {
+        state.builderPreset = val;
+        const map = {
+          operator: ['dashboard', 'ussd', 'sms', 'calls'],
+          automation: ['multimodem', 'scenarios', 'terminal'],
+          all: state.builderModules.map(m => m.id)
+        };
+        state.builderModules.forEach(m => m.enabled = map[val].includes(m.id));
+        render();
+      } else if (action === 'toggle-builder-mod') {
+        const mod = state.builderModules.find(m => m.id === val);
+        if (mod) mod.enabled = !mod.enabled;
+        render();
+      } else if (action === 'toggle-builder-fullscreen') {
+        state.builderFullscreen = !state.builderFullscreen;
+        render();
+      } else if (action === 'builder-span') {
+        const mod = state.builderModules.find(m => m.id === el.dataset.id);
+        if (mod) mod.span = Number(el.dataset.span);
+        render();
+      } else if (action === 'builder-move') {
+        const idx = state.builderModules.findIndex(m => m.id === el.dataset.id);
+        const dir = Number(el.dataset.dir);
+        const target = idx + dir;
+        if (idx >= 0 && target >= 0 && target < state.builderModules.length) {
+          [state.builderModules[idx], state.builderModules[target]] = [state.builderModules[target], state.builderModules[idx]];
+          render();
+        }
+      } else if (action === 'test-call') {
+        state.popups.call = true;
+        renderPopups();
+      } else if (action === 'test-sms') {
+        state.popups.sms = true;
+        renderPopups();
+      } else if (action === 'popup-call-accept') {
+        state.popups.call = false;
+        state.minimizedToTray = false;
+        state.activeTab = 'calls';
+        state.callActive = true;
+        render();
+      } else if (action === 'popup-call-mute') {
+        showToast('Рингтон приглушён');
+      } else if (action === 'popup-call-close') {
+        state.popups.call = false;
+        renderPopups();
+      } else if (action === 'popup-sms-open') {
+        state.popups.sms = false;
+        state.minimizedToTray = false;
+        state.activeTab = 'sms';
+        render();
+      } else if (action === 'popup-sms-close') {
+        state.popups.sms = false;
+        renderPopups();
+      }
+    });
+
+    document.addEventListener('change', (e) => {
+      if (e.target.dataset.action === 'set-ussd-dcs') {
+        state.ussdDcs = e.target.value;
+      }
+    });
+
+    // Перетаскивание откреплённых окон мышью
+    let dragState = null;
+    document.addEventListener('mousedown', (e) => {
+      const header = e.target.closest('[data-drag-win]');
+      if (!header) return;
+      const id = header.dataset.dragWin;
+      const win = state.detachedWindows.find(w => w.id === id);
+      if (!win) return;
+      win.z = ++state.nextZ;
+      dragState = { win, startX: e.clientX, startY: e.clientY, origX: win.x, origY: win.y };
+      renderDetachedWindows();
+    });
+
+    document.addEventListener('mousemove', (e) => {
+      if (!dragState) return;
+      dragState.win.x = Math.max(0, dragState.origX + (e.clientX - dragState.startX));
+      dragState.win.y = Math.max(0, dragState.origY + (e.clientY - dragState.startY));
+      const el = document.querySelector(`[data-win-id="${dragState.win.id}"]`);
+      if (el) {
+        el.style.left = dragState.win.x + 'px';
+        el.style.top = dragState.win.y + 'px';
+      }
+    });
+
+    document.addEventListener('mouseup', () => { dragState = null; });
+
+    // Живые счётчики аудиомоста (8 кГц PCM) и профилировщика
+    setInterval(() => {
+      let needUpdate = false;
+      if (state.callActive) {
+        state.pcmTx += state.muteMic ? 0 : 16000;
+        state.pcmRx += state.muteSpk ? 0 : 16000;
+        needUpdate = true;
+      }
+      if (state.profilerEnabled) {
+        state.profCpu = (0.3 + Math.random() * 0.6).toFixed(1);
+        state.profRam = (18.0 + Math.random() * 0.5).toFixed(1);
+        needUpdate = true;
+      }
+      if (needUpdate && (state.activeTab === 'calls' || state.activeTab === 'profiler' || state.activeTab === 'builder' || state.detachedWindows.length > 0)) {
+        render();
+      }
+    }, 1000);
+
+    // Первый рендер
+    render();
+  </script>
+</body>
+</html>

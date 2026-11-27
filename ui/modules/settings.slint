@@ -1,0 +1,30 @@
+import { CheckBox } from "std-widgets.slint";
+import { FluentTheme } from "../theme.slint";
+
+export component SettingsModule inherits Rectangle {
+    in-out property <bool> dark-theme: true;
+    in-out property <bool> minimize-to-tray: true;
+    in property <string> user-data-path: "./UserData";
+    in property <string> app-version: "1.0.0";
+
+    background: transparent;
+
+    VerticalLayout {
+        spacing: 12px;
+        Text { text: "Настройки, портативность и О программе"; color: FluentTheme.text-primary; font-size: 14px; font-weight: 600; }
+        Rectangle {
+            background: FluentTheme.card;
+            border-width: 1px;
+            border-color: FluentTheme.border;
+            border-radius: FluentTheme.radius;
+            VerticalLayout {
+                padding: 14px;
+                spacing: 10px;
+                CheckBox { text: "Тёмная тема (Windows 11 Fluent Dark)"; checked <=> root.dark-theme; }
+                CheckBox { text: "Сворачивать в системный трей при закрытии [X]"; checked <=> root.minimize-to-tray; }
+                Text { text: "Каталог UserData: " + root.user-data-path; color: FluentTheme.text-muted; font-size: 12px; }
+                Text { text: "Версия сборки: v" + root.app-version + " · История версий: CHANGELOG.md"; color: FluentTheme.text-muted; font-size: 12px; }
+            }
+        }
+    }
+}

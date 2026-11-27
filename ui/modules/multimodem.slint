@@ -1,0 +1,37 @@
+import { Button } from "std-widgets.slint";
+import { FluentTheme } from "../theme.slint";
+
+export component MultimodemModule inherits Rectangle {
+    callback start-batch-parallel();
+    callback start-batch-sequential();
+    callback stop-batch();
+
+    background: transparent;
+
+    VerticalLayout {
+        spacing: 12px;
+        HorizontalLayout {
+            alignment: space-between;
+            Text { text: "Центр управления модемами (Multi-Modem)"; color: FluentTheme.text-primary; font-size: 14px; font-weight: 600; vertical-alignment: center; }
+            HorizontalLayout {
+                spacing: 8px;
+                Button { text: "Запуск параллельно"; primary: true; clicked => { root.start-batch-parallel(); } }
+                Button { text: "По очереди"; clicked => { root.start-batch-sequential(); } }
+                Button { text: "Стоп"; clicked => { root.stop-batch(); } }
+            }
+        }
+        Rectangle {
+            background: FluentTheme.card;
+            border-width: 1px;
+            border-color: FluentTheme.border;
+            border-radius: FluentTheme.radius;
+            VerticalLayout {
+                padding: 12px;
+                spacing: 8px;
+                Text { text: "МТС-1 (COM3 / COM4) · 3G HSPA+ · 84% · 450.00 ₽ · Готов"; color: FluentTheme.text-primary; font-size: 12px; }
+                Text { text: "Билайн-2 (COM7 / COM8) · 3G UMTS · 72% · 180.50 ₽ · Готов"; color: FluentTheme.text-primary; font-size: 12px; }
+                Text { text: "МегаФон-3 (COM11 / COM12) · Нет SIM (опрос 60с)"; color: FluentTheme.text-muted; font-size: 12px; }
+            }
+        }
+    }
+}
