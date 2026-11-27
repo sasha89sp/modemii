@@ -1,35 +1,120 @@
-import { Button, LineEdit } from "std-widgets.slint";
 import { FluentTheme } from "../theme.slint";
+import { FluentButton, FluentCard, FluentInput } from "../widgets.slint";
 
 export component CallsModule inherits Rectangle {
     in-out property <string> dial-number: "+79185550192";
-    in property <bool> call-active: false;
+    in-out property <bool> call-active: false;
+    in-out property <bool> mute-mic: false;
+    in-out property <bool> mute-spk: false;
+    in property <string> pcm-stats: "TX: 0 B · RX: 0 B";
     callback dial-or-hangup(string);
+    callback send-dtmf(string);
     callback enable-cvoice();
+    callback play-wav(string);
 
     background: transparent;
 
     VerticalLayout {
-        spacing: 10px;
-        Text { text: "Голосовые звонки и аудиомост 8 кГц PCM (AT^DDSETEX=2)"; color: FluentTheme.text-primary; font-size: 14px; font-weight: 600; }
+        spacing: 12px;
+        alignment: start;
+
         HorizontalLayout {
-            spacing: 8px;
-            LineEdit { text <=> root.dial-number; placeholder-text: "Номер телефона"; }
-            Button {
-                text: root.call-active ? "Сбросить (CHUP)" : "Позвонить (ATD)";
-                primary: true;
-                clicked => { root.dial-or-hangup(root.dial-number); }
+            spacing: 12px;
+
+            FluentCard {
+                horizontal-stretch: 1;
+                VerticalLayout {
+                    padding: 14px;
+                    spacing: 10px;
+                    alignment: start;
+
+                    HorizontalLayout {
+                        alignment: space-between;
+                        Text { text: "Голосовой вызов и аудиомост (8 кГц PCM)"; color: FluentTheme.text-primary; font-size: 12px; font-weight: 600; vertical-alignment: center; }
+                        FluentButton { compact: true; text: "AT^CVOICE=0"; clicked => { root.enable-cvoice(); } }
+                    }
+
+                    HorizontalLayout {
+                        spacing: 8px;
+                        FluentInput { horizontal-stretch: 1; text <=> root.dial-number; placeholder: "+7..."; }
+                        FluentButton {
+                            primary: !root.call-active;
+                            danger: root.call-active;
+                            text: root.call-active ? "Сбросить (CHUP)" : "Позвонить";
+                            clicked => {
+                                root.call-active = !root.call-active;
+                                root.dial-or-hangup(root.dial-number);
+                            }
+                        }
+                    }
+
+                    HorizontalLayout {
+                        spacing: 6px;
+                        alignment: space-between;
+                        HorizontalLayout {
+                            spacing: 6px;
+                            FluentButton { compact: true; danger: root.mute-mic; text: root.mute-mic ? "Микр. выкл" : "Микр. вкл"; clicked => { root.mute-mic = !root.mute-mic; } }
+                            FluentButton { compact: true; danger: root.mute-spk; text: root.mute-spk ? "Динамик выкл" : "Динамик вкл"; clicked => { root.mute-spk = !root.mute-spk; } }
+                        }
+                        Text { text: root.pcm-stats; color: FluentTheme.text-muted; font-size: 11px; vertical-alignment: center; }
+                    }
+
+                    // DTMF quick row
+                    HorizontalLayout {
+                        spacing: 4px;
+                        for d in ["1", "2", "3", "4", "5", "6", "7", "8", "9", "*", "0", "#"]: FluentButton {
+                            horizontal-stretch: 1;
+                            min-width: 24px;
+                            compact: true;
+                            text: d;
+                            clicked => { root.send-dtmf(d); }
+                        }
+                    }
+                }
             }
-            Button { text: "Включить CVOICE=0"; clicked => { root.enable-cvoice(); } }
+
+            FluentCard {
+                horizontal-stretch: 1;
+                VerticalLayout {
+                    padding: 14px;
+                    spacing: 8px;
+                    alignment: start;
+
+                    Text { text: "История звонков (SQLite)"; color: FluentTheme.text-primary; font-size: 12px; font-weight: 600; }
+
+                    HorizontalLayout {
+                        alignment: space-between;
+                        VerticalLayout {
+                            Text { text: "+7 (918) 555-01-92 (Неизвестный)"; color: FluentTheme.text-primary; font-size: 12px; }
+                            Text { text: "Входящий · 01:24 · 14:10"; color: FluentTheme.text-muted; font-size: 11px; }
+                        }
+                        FluentButton { compact: true; text: "+ В контакты"; }
+                    }
+                    Rectangle { height: 1px; background: FluentTheme.border-subtle; }
+                    HorizontalLayout {
+                        alignment: space-between;
+                        VerticalLayout {
+                            Text { text: "+7 (928) 111-22-33 (Офис · SIM)"; color: FluentTheme.text-primary; font-size: 12px; }
+                            Text { text: "Исходящий · 00:45 · 11:30"; color: FluentTheme.text-muted; font-size: 11px; }
+                        }
+                        Text { text: "✓ В контактах"; color: FluentTheme.success; font-size: 11px; vertical-alignment: center; }
+                    }
+                }
+            }
         }
-        Rectangle {
-            background: FluentTheme.card;
-            border-width: 1px;
-            border-color: FluentTheme.border;
-            border-radius: FluentTheme.radius;
+
+        FluentCard {
             VerticalLayout {
-                padding: 12px;
-                Text { text: "Библиотека WAV-фраз: UserData/Sounds/ (8 кГц 16-бит моно)"; color: FluentTheme.text-muted; font-size: 12px; }
+                padding: 14px;
+                spacing: 8px;
+                alignment: start;
+                Text { text: "Библиотека голосовых WAV-фраз (UserData/Sounds/ · 8 кГц 16-бит моно)"; color: FluentTheme.text-primary; font-size: 12px; font-weight: 600; }
+                HorizontalLayout {
+                    spacing: 8px;
+                    FluentButton { compact: true; text: "▶ greeting_8k.wav"; clicked => { root.play-wav("greeting_8k.wav"); } }
+                    FluentButton { compact: true; text: "▶ confirm_code_8k.wav"; clicked => { root.play-wav("confirm_code_8k.wav"); } }
+                    FluentButton { compact: true; text: "▶ ivr_operator_8k.wav"; clicked => { root.play-wav("ivr_operator_8k.wav"); } }
+                }
             }
         }
     }

@@ -1,36 +1,166 @@
-import { Button } from "std-widgets.slint";
 import { FluentTheme } from "../theme.slint";
+import { FluentButton, FluentCard } from "../widgets.slint";
+
+export struct ModemRowData {
+    id: string,
+    label: string,
+    ports: string,
+    operator: string,
+    net-type: string,
+    signal: int,
+    balance: string,
+    sim-ok: bool,
+    status: string,
+    progress: int,
+}
 
 export component MultimodemModule inherits Rectangle {
-    callback start-batch-parallel();
-    callback start-batch-sequential();
+    in-out property <string> active-modem-id: "m1";
+    in-out property <string> run-mode: "parallel";
+    in-out property <bool> batch-running: false;
+    in property <[ModemRowData]> modems: [
+        { id: "m1", label: "МТС-1", ports: "COM3 / COM4", operator: "МТС (250-01)", net-type: "3G HSPA+", signal: 84, balance: "450.00 ₽", sim-ok: true, status: "Готов", progress: 0 },
+        { id: "m2", label: "Билайн-2", ports: "COM7 / COM8", operator: "Билайн (250-99)", net-type: "3G UMTS", signal: 72, balance: "180.50 ₽", sim-ok: true, status: "Готов", progress: 0 },
+        { id: "m3", label: "МегаФон-3", ports: "COM11 / COM12", operator: "Нет сети", net-type: "—", signal: 0, balance: "—", sim-ok: false, status: "Нет SIM (опрос 60с)", progress: 0 },
+    ];
+
+    callback select-modem(string);
+    callback start-batch(string);
     callback stop-batch();
 
     background: transparent;
 
     VerticalLayout {
         spacing: 12px;
-        HorizontalLayout {
-            alignment: space-between;
-            Text { text: "Центр управления модемами (Multi-Modem)"; color: FluentTheme.text-primary; font-size: 14px; font-weight: 600; vertical-alignment: center; }
+        alignment: start;
+
+        FluentCard {
             HorizontalLayout {
-                spacing: 8px;
-                Button { text: "Запуск параллельно"; primary: true; clicked => { root.start-batch-parallel(); } }
-                Button { text: "По очереди"; clicked => { root.start-batch-sequential(); } }
-                Button { text: "Стоп"; clicked => { root.stop-batch(); } }
+                padding: 14px;
+                alignment: space-between;
+                spacing: 10px;
+
+                VerticalLayout {
+                    spacing: 2px;
+                    Text {
+                        text: "Центр управления модемами (Multi-Modem)";
+                        color: FluentTheme.text-primary;
+                        font-size: 13px;
+                        font-weight: 600;
+                    }
+                    Text {
+                        text: "Клик по модему делает его активным во всех вкладках · Общая SQLite и scenario_results.xlsx";
+                        color: FluentTheme.text-muted;
+                        font-size: 11px;
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 6px;
+                    FluentButton {
+                        compact: true;
+                        text: "Параллельно";
+                        active: root.run-mode == "parallel";
+                        clicked => { root.run-mode = "parallel"; }
+                    }
+                    FluentButton {
+                        compact: true;
+                        text: "По очереди";
+                        active: root.run-mode == "sequential";
+                        clicked => { root.run-mode = "sequential"; }
+                    }
+                    if !root.batch-running: FluentButton {
+                        compact: true;
+                        primary: true;
+                        text: "▶ Запустить на выбранных";
+                        clicked => {
+                            root.batch-running = true;
+                            root.start-batch(root.run-mode);
+                        }
+                    }
+                    if root.batch-running: FluentButton {
+                        compact: true;
+                        danger: true;
+                        text: "■ Остановить";
+                        clicked => {
+                            root.batch-running = false;
+                            root.stop-batch();
+                        }
+                    }
+                }
             }
         }
-        Rectangle {
-            background: FluentTheme.card;
-            border-width: 1px;
-            border-color: FluentTheme.border;
+
+        for m in root.modems: Rectangle {
+            height: 70px;
             border-radius: FluentTheme.radius;
-            VerticalLayout {
-                padding: 12px;
-                spacing: 8px;
-                Text { text: "МТС-1 (COM3 / COM4) · 3G HSPA+ · 84% · 450.00 ₽ · Готов"; color: FluentTheme.text-primary; font-size: 12px; }
-                Text { text: "Билайн-2 (COM7 / COM8) · 3G UMTS · 72% · 180.50 ₽ · Готов"; color: FluentTheme.text-primary; font-size: 12px; }
-                Text { text: "МегаФон-3 (COM11 / COM12) · Нет SIM (опрос 60с)"; color: FluentTheme.text-muted; font-size: 12px; }
+            border-width: 1px;
+            border-color: root.active-modem-id == m.id ? FluentTheme.accent : FluentTheme.border;
+            background: root.active-modem-id == m.id ? FluentTheme.accent-soft : FluentTheme.card;
+
+            TouchArea {
+                mouse-cursor: pointer;
+                clicked => {
+                    root.active-modem-id = m.id;
+                    root.select-modem(m.id);
+                }
+            }
+
+            HorizontalLayout {
+                padding: 14px;
+                alignment: space-between;
+
+                VerticalLayout {
+                    spacing: 4px;
+                    alignment: center;
+                    HorizontalLayout {
+                        spacing: 8px;
+                        alignment: start;
+                        Text {
+                            text: m.label;
+                            color: FluentTheme.text-primary;
+                            font-size: 13px;
+                            font-weight: 600;
+                            vertical-alignment: center;
+                        }
+                        Text {
+                            text: m.ports;
+                            color: FluentTheme.text-muted;
+                            font-size: 11px;
+                            vertical-alignment: center;
+                        }
+                        if root.active-modem-id == m.id: Text {
+                            text: "● Активный";
+                            color: FluentTheme.accent-text;
+                            font-size: 11px;
+                            font-weight: 600;
+                            vertical-alignment: center;
+                        }
+                    }
+                    Text {
+                        text: m.operator + " · " + m.net-type + " · Сигнал: " + m.signal + "%";
+                        color: FluentTheme.text-secondary;
+                        font-size: 11px;
+                    }
+                }
+
+                VerticalLayout {
+                    spacing: 4px;
+                    alignment: center;
+                    Text {
+                        text: m.balance;
+                        color: FluentTheme.text-primary;
+                        font-size: 13px;
+                        font-weight: 600;
+                        horizontal-alignment: right;
+                    }
+                    Text {
+                        text: m.status;
+                        color: m.sim-ok ? FluentTheme.success : FluentTheme.danger;
+                        font-size: 11px;
+                        horizontal-alignment: right;
+                    }
+                }
             }
         }
     }

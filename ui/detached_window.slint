@@ -1,3 +1,4 @@
+import { ScrollView } from "std-widgets.slint";
 import { FluentTheme } from "theme.slint";
 import { NetworkModule } from "modules/network.slint";
 import { MultimodemModule } from "modules/multimodem.slint";
@@ -14,24 +15,28 @@ import { WorkspaceBuilder } from "workspace_builder.slint";
 
 export component DetachedWindow inherits Window {
     in property <string> module-id: "network";
-    title: "Huawei E173 Studio — Отдельное окно";
-    preferred-width: 720px;
-    preferred-height: 520px;
+    in property <string> window-title: "Huawei E173 Studio — Отдельное окно";
+    title: root.window-title;
+    preferred-width: 820px;
+    preferred-height: 560px;
     background: FluentTheme.bg;
 
-    VerticalLayout {
-        padding: 14px;
-        if root.module-id == "network": NetworkModule {}
-        if root.module-id == "multimodem": MultimodemModule {}
-        if root.module-id == "sms": SmsModule {}
-        if root.module-id == "ussd": UssdModule {}
-        if root.module-id == "calls": CallsModule {}
-        if root.module-id == "scenarios": ScenariosModule {}
-        if root.module-id == "contacts": ContactsModule {}
-        if root.module-id == "terminal": TerminalModule {}
-        if root.module-id == "profiler": ProfilerModule {}
-        if root.module-id == "webdav": WebDavModule {}
-        if root.module-id == "settings": SettingsModule {}
-        if root.module-id == "builder": WorkspaceBuilder {}
+    ScrollView {
+        VerticalLayout {
+            padding: 16px;
+            alignment: start;
+            if root.module-id == "network": NetworkModule {}
+            if root.module-id == "multimodem": MultimodemModule {}
+            if root.module-id == "sms": SmsModule {}
+            if root.module-id == "ussd": UssdModule {}
+            if root.module-id == "calls": CallsModule {}
+            if root.module-id == "scenarios": ScenariosModule {}
+            if root.module-id == "contacts": ContactsModule {}
+            if root.module-id == "terminal": TerminalModule {}
+            if root.module-id == "profiler": ProfilerModule {}
+            if root.module-id == "webdav": WebDavModule {}
+            if root.module-id == "settings": SettingsModule {}
+            if root.module-id == "builder": WorkspaceBuilder {}
+        }
     }
 }

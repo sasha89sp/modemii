@@ -1,32 +1,77 @@
-import { Button, CheckBox } from "std-widgets.slint";
 import { FluentTheme } from "../theme.slint";
+import { FluentButton, FluentCard, FluentKpiCard, FluentToggle } from "../widgets.slint";
 
 export component ProfilerModule inherits Rectangle {
     in-out property <bool> profiler-enabled: false;
+    in property <string> ram-ws-text: "18.4 МБ";
+    in property <string> ram-priv-text: "Private: 12.1 МБ";
+    in property <string> handles-text: "142";
+    in property <string> gdi-user-text: "GDI: 28 · USER: 19";
+    callback toggle-profiler(bool);
     callback export-report();
 
     background: transparent;
 
     VerticalLayout {
-        spacing: 10px;
-        HorizontalLayout {
-            alignment: space-between;
-            CheckBox { text: "Включить профилировщик нагрузки (по умолчанию выключен)"; checked <=> root.profiler-enabled; }
-            Button { text: "Экспорт отчёта (.txt)"; clicked => { root.export-report(); } }
+        spacing: 12px;
+        alignment: start;
+
+        FluentCard {
+            HorizontalLayout {
+                padding: 14px;
+                alignment: space-between;
+                spacing: 12px;
+
+                FluentToggle {
+                    horizontal-stretch: 1;
+                    label: "Профилировщик нагрузки Windows (по умолчанию выключен — 0% в простое)";
+                    checked <=> root.profiler-enabled;
+                    toggled(on) => { root.toggle-profiler(on); }
+                }
+
+                FluentButton {
+                    compact: true;
+                    primary: true;
+                    text: "Экспорт отчёта (.txt)";
+                    clicked => { root.export-report(); }
+                }
+            }
         }
-        Rectangle {
-            background: FluentTheme.card;
-            border-width: 1px;
-            border-color: FluentTheme.border;
-            border-radius: FluentTheme.radius;
+
+        if root.profiler-enabled: HorizontalLayout {
+            spacing: 10px;
+            FluentKpiCard {
+                horizontal-stretch: 1;
+                label: "RAM (Working Set)";
+                value: root.ram-ws-text;
+                subtext: root.ram-priv-text;
+                subtext-color: FluentTheme.accent-text;
+            }
+            FluentKpiCard {
+                horizontal-stretch: 1;
+                label: "Win32 Handles";
+                value: root.handles-text;
+                subtext: root.gdi-user-text;
+                subtext-color: FluentTheme.warning;
+            }
+            FluentKpiCard {
+                horizontal-stretch: 1;
+                label: "Анализатор утечек";
+                value: "Аномалий нет";
+                subtext: "Фризы UI: 0 · Рост Handles: 0/мин";
+                subtext-color: FluentTheme.success;
+            }
+        }
+
+        if !root.profiler-enabled: FluentCard {
             VerticalLayout {
-                padding: 12px;
+                padding: 20px;
+                alignment: center;
                 Text {
-                    text: root.profiler-enabled
-                        ? "CPU, Working Set RAM, Handles, GDI/USER и профили подсистем активны"
-                        : "Профилировщик отключён — нулевая нагрузка на систему";
+                    text: "Профилировщик отключён — нулевая нагрузка на CPU и память.";
                     color: FluentTheme.text-muted;
                     font-size: 12px;
+                    horizontal-alignment: center;
                 }
             }
         }

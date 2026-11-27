@@ -1,21 +1,73 @@
-import { Button, LineEdit } from "std-widgets.slint";
 import { FluentTheme } from "../theme.slint";
+import { FluentButton, FluentCard, FluentInput } from "../widgets.slint";
 
 export component TerminalModule inherits Rectangle {
     in-out property <string> at-input: "ATI";
+    in property <string> log-output: "[14:20:01] TX: ATI\n[14:20:01] RX: Manufacturer: huawei | Model: E173 | Revision: 11.126.85.00.209\n[14:20:02] TX: AT+CSQ\n[14:20:02] RX: +CSQ: 26,99 (84%, -65 dBm)";
     callback send-at(string);
+    callback clear-log();
 
     background: transparent;
 
     VerticalLayout {
-        spacing: 10px;
-        Text { text: "AT-терминал, история операций и системный журнал"; color: FluentTheme.text-primary; font-size: 14px; font-weight: 600; }
-        HorizontalLayout {
-            spacing: 8px;
-            LineEdit { text <=> root.at-input; placeholder-text: "Введите AT-команду..."; }
-            Button { text: "Отправить"; primary: true; clicked => { root.send-at(root.at-input); } }
-            Button { text: "AT+CSQ"; clicked => { root.send-at("AT+CSQ"); } }
-            Button { text: "AT+CREG?"; clicked => { root.send-at("AT+CREG?"); } }
+        spacing: 12px;
+        alignment: start;
+
+        FluentCard {
+            VerticalLayout {
+                padding: 14px;
+                spacing: 10px;
+                alignment: start;
+
+                HorizontalLayout {
+                    alignment: space-between;
+                    Text { text: "AT-терминал, история операций и системный журнал"; color: FluentTheme.text-primary; font-size: 13px; font-weight: 600; vertical-alignment: center; }
+                    FluentButton { compact: true; text: "Очистить лог"; clicked => { root.clear-log(); } }
+                }
+
+                HorizontalLayout {
+                    spacing: 6px;
+                    alignment: start;
+                    for cmd in ["ATI", "AT+CPIN?", "AT+CSQ", "AT+CREG?", "AT+COPS?", "AT^SYSINFO", "AT^CARDLOCK?"]: FluentButton {
+                        compact: true;
+                        text: cmd;
+                        clicked => { root.send-at(cmd); }
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    FluentInput {
+                        horizontal-stretch: 1;
+                        text <=> root.at-input;
+                        placeholder: "Введите AT-команду...";
+                        accepted => { root.send-at(root.at-input); }
+                    }
+                    FluentButton {
+                        primary: true;
+                        text: "Отправить";
+                        clicked => { root.send-at(root.at-input); }
+                    }
+                }
+
+                Rectangle {
+                    height: 220px;
+                    border-radius: FluentTheme.radius-sm;
+                    background: FluentTheme.terminal-bg;
+                    border-width: 1px;
+                    border-color: FluentTheme.border;
+                    VerticalLayout {
+                        padding: 12px;
+                        alignment: start;
+                        Text {
+                            text: root.log-output;
+                            color: FluentTheme.accent-text;
+                            font-size: 12px;
+                            wrap: word-wrap;
+                        }
+                    }
+                }
+            }
         }
     }
 }

@@ -1,29 +1,74 @@
-import { CheckBox } from "std-widgets.slint";
 import { FluentTheme } from "../theme.slint";
+import { FluentCard, FluentToggle } from "../widgets.slint";
 
 export component SettingsModule inherits Rectangle {
     in-out property <bool> dark-theme: true;
     in-out property <bool> minimize-to-tray: true;
     in property <string> user-data-path: "./UserData";
     in property <string> app-version: "1.0.0";
+    callback theme-changed(bool);
+    callback tray-changed(bool);
 
     background: transparent;
 
     VerticalLayout {
         spacing: 12px;
-        Text { text: "Настройки, портативность и О программе"; color: FluentTheme.text-primary; font-size: 14px; font-weight: 600; }
-        Rectangle {
-            background: FluentTheme.card;
-            border-width: 1px;
-            border-color: FluentTheme.border;
-            border-radius: FluentTheme.radius;
+        alignment: start;
+
+        FluentCard {
             VerticalLayout {
                 padding: 14px;
-                spacing: 10px;
-                CheckBox { text: "Тёмная тема (Windows 11 Fluent Dark)"; checked <=> root.dark-theme; }
-                CheckBox { text: "Сворачивать в системный трей при закрытии [X]"; checked <=> root.minimize-to-tray; }
-                Text { text: "Каталог UserData: " + root.user-data-path; color: FluentTheme.text-muted; font-size: 12px; }
-                Text { text: "Версия сборки: v" + root.app-version + " · История версий: CHANGELOG.md"; color: FluentTheme.text-muted; font-size: 12px; }
+                spacing: 8px;
+                alignment: start;
+
+                Text { text: "Портативность, тема и системный трей"; color: FluentTheme.text-primary; font-size: 13px; font-weight: 600; }
+
+                FluentToggle {
+                    label: "Тёмная тема (Windows 11 Fluent Dark)";
+                    checked <=> root.dark-theme;
+                    toggled(v) => { root.theme-changed(v); }
+                }
+
+                FluentToggle {
+                    label: "Сворачивать в системный трей при закрытии [X]";
+                    checked <=> root.minimize-to-tray;
+                    toggled(v) => { root.tray-changed(v); }
+                }
+
+                Rectangle {
+                    height: 32px;
+                    border-radius: FluentTheme.radius-sm;
+                    background: FluentTheme.input-bg;
+                    border-width: 1px;
+                    border-color: FluentTheme.border;
+                    HorizontalLayout {
+                        padding-left: 10px;
+                        padding-right: 10px;
+                        Text {
+                            text: "Путь данных: " + root.user-data-path + " (без записи в реестр Windows)";
+                            color: FluentTheme.text-secondary;
+                            font-size: 11px;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+            }
+        }
+
+        FluentCard {
+            VerticalLayout {
+                padding: 14px;
+                spacing: 6px;
+                alignment: start;
+
+                Text { text: "О программе и История версий (CHANGELOG.md)"; color: FluentTheme.text-primary; font-size: 13px; font-weight: 600; }
+                Text { text: "Huawei E173 Studio v" + root.app-version + " · Rust + Slint · Portable x86_64 (+crt-static)"; color: FluentTheme.accent-text; font-size: 11px; }
+                Text {
+                    text: "• v1.0.0 — Портативное ядро (UserData/), Мультимодем, SMS PDU + SQLite tombstones, USSD DCS 15/72, аудиомост 8 кГц PCM, сценарии и Excel, Конструктор рабочего пространства, WebDAV и системный трей.";
+                    color: FluentTheme.text-secondary;
+                    font-size: 12px;
+                    wrap: word-wrap;
+                }
             }
         }
     }

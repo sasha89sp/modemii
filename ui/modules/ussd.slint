@@ -1,32 +1,92 @@
-import { Button, LineEdit } from "std-widgets.slint";
 import { FluentTheme } from "../theme.slint";
+import { FluentButton, FluentCard, FluentInput } from "../widgets.slint";
 
 export component UssdModule inherits Rectangle {
     in-out property <string> ussd-code: "*100#";
-    in property <string> last-response: "Готов к отправке USSD (DCS 15 / DCS 72)";
+    in-out property <int> dcs: 15;
+    in property <string> log-text: "> AT+CUSD=1,\"AA180C3602\",15\n< +CUSD: 0,\"Баланс: 450.00 р. Номер: +79180001122\",72";
     callback send-ussd(string, int);
     callback close-session();
+    callback switch-csps(string);
 
     background: transparent;
 
     VerticalLayout {
-        spacing: 10px;
-        Text { text: "USSD-запросы (DCS 15 GSM-7 / DCS 72 UCS-2)"; color: FluentTheme.text-primary; font-size: 14px; font-weight: 600; }
-        HorizontalLayout {
-            spacing: 8px;
-            LineEdit { text <=> root.ussd-code; placeholder-text: "*100#"; }
-            Button { text: "DCS 15"; primary: true; clicked => { root.send-ussd(root.ussd-code, 15); } }
-            Button { text: "DCS 72"; clicked => { root.send-ussd(root.ussd-code, 72); } }
-            Button { text: "Закрыть (CUSD=2)"; clicked => { root.close-session(); } }
-        }
-        Rectangle {
-            background: FluentTheme.card;
-            border-width: 1px;
-            border-color: FluentTheme.border;
-            border-radius: FluentTheme.radius;
+        spacing: 12px;
+        alignment: start;
+
+        FluentCard {
             VerticalLayout {
-                padding: 12px;
-                Text { text: root.last-response; color: FluentTheme.text-muted; font-size: 12px; wrap: word-wrap; }
+                padding: 14px;
+                spacing: 10px;
+                alignment: start;
+
+                HorizontalLayout {
+                    alignment: space-between;
+                    Text { text: "USSD-запросы (DCS 15 GSM-7 / DCS 72 UCS-2)"; color: FluentTheme.text-primary; font-size: 12px; font-weight: 600; vertical-alignment: center; }
+                    HorizontalLayout {
+                        spacing: 6px;
+                        FluentButton { compact: true; text: "Авто CS+PS"; clicked => { root.switch-csps("auto"); } }
+                        FluentButton { compact: true; text: "Только 2G CS+PS"; clicked => { root.switch-csps("2g_only"); } }
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    FluentInput {
+                        horizontal-stretch: 1;
+                        text <=> root.ussd-code;
+                        placeholder: "*100# или ответ пункта меню";
+                        accepted => { root.send-ussd(root.ussd-code, root.dcs); }
+                    }
+                    FluentButton {
+                        compact: true;
+                        text: "DCS 15";
+                        active: root.dcs == 15;
+                        clicked => { root.dcs = 15; }
+                    }
+                    FluentButton {
+                        compact: true;
+                        text: "DCS 72";
+                        active: root.dcs == 72;
+                        clicked => { root.dcs = 72; }
+                    }
+                    FluentButton {
+                        primary: true;
+                        text: "Отправить";
+                        clicked => { root.send-ussd(root.ussd-code, root.dcs); }
+                    }
+                    FluentButton {
+                        text: "Закрыть (CUSD=2)";
+                        clicked => { root.close-session(); }
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 6px;
+                    alignment: start;
+                    FluentButton { compact: true; text: "*100# Баланс"; clicked => { root.ussd-code = "*100#"; root.send-ussd("*100#", root.dcs); } }
+                    FluentButton { compact: true; text: "*111*0887# Мой номер"; clicked => { root.ussd-code = "*111*0887#"; root.send-ussd("*111*0887#", root.dcs); } }
+                    FluentButton { compact: true; text: "*102# Остатки"; clicked => { root.ussd-code = "*102#"; root.send-ussd("*102#", root.dcs); } }
+                }
+
+                Rectangle {
+                    height: 150px;
+                    border-radius: FluentTheme.radius-sm;
+                    background: FluentTheme.terminal-bg;
+                    border-width: 1px;
+                    border-color: FluentTheme.border;
+                    VerticalLayout {
+                        padding: 12px;
+                        alignment: start;
+                        Text {
+                            text: root.log-text;
+                            color: FluentTheme.success;
+                            font-size: 12px;
+                            wrap: word-wrap;
+                        }
+                    }
+                }
             }
         }
     }

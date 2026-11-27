@@ -4,14 +4,14 @@ export component StatusBar inherits Rectangle {
     in property <string> active-modem: "МТС-1 (COM3)";
     in property <int> connected-count: 3;
     in property <string> operator-net: "МТС (250-01) · 3G HSPA+";
-    in property <string> signal-text: "84% (-65 dBm)";
+    in property <string> signal-text: "84%";
     in property <bool> sim-ok: true;
     in property <string> scenario-status: "Ожидание";
     in property <string> webdav-status: "WebDAV OK";
     in property <string> app-version: "1.0.0";
     in property <bool> compact-mobile: false;
 
-    height: 29px;
+    height: 30px;
     background: FluentTheme.surface;
     clip: true;
 
@@ -36,12 +36,22 @@ export component StatusBar inherits Rectangle {
             alignment: space-between;
 
             HorizontalLayout {
-                spacing: 12px;
+                spacing: 10px;
                 alignment: start;
 
+                VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: 8px;
+                        height: 8px;
+                        border-radius: 4px;
+                        background: root.sim-ok ? FluentTheme.success : FluentTheme.danger;
+                    }
+                }
+
                 Text {
-                    text: root.active-modem + (root.compact-mobile ? "" : " [" + root.connected-count + "]");
-                    color: root.sim-ok ? FluentTheme.text-primary : FluentTheme.danger;
+                    text: root.active-modem;
+                    color: FluentTheme.text-primary;
                     font-size: 11px;
                     font-weight: 600;
                     vertical-alignment: center;
@@ -49,22 +59,23 @@ export component StatusBar inherits Rectangle {
 
                 if !root.compact-mobile: Text {
                     text: root.operator-net + " · " + root.signal-text;
+                    color: FluentTheme.text-secondary;
+                    font-size: 11px;
+                    vertical-alignment: center;
+                }
+
+                if !root.compact-mobile: Text {
+                    text: "Модемов: " + root.connected-count + " · Сценарий: " + root.scenario-status;
                     color: FluentTheme.text-muted;
                     font-size: 11px;
                     vertical-alignment: center;
                 }
 
                 if !root.compact-mobile: Text {
-                    text: "Сценарий: " + root.scenario-status;
-                    color: FluentTheme.text-muted;
-                    font-size: 11px;
-                    vertical-alignment: center;
-                }
-
-                if !root.compact-mobile: Text {
-                    text: root.webdav-status;
+                    text: "☁ " + root.webdav-status;
                     color: FluentTheme.success;
                     font-size: 11px;
+                    font-weight: 500;
                     vertical-alignment: center;
                 }
             }
@@ -73,11 +84,25 @@ export component StatusBar inherits Rectangle {
                 spacing: 10px;
                 alignment: end;
 
-                if !root.compact-mobile: Text {
-                    text: "Portable (UserData/)";
-                    color: FluentTheme.text-muted;
-                    font-size: 11px;
-                    vertical-alignment: center;
+                if !root.compact-mobile: VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        height: 20px;
+                        border-radius: 4px;
+                        background: FluentTheme.card;
+                        border-width: 1px;
+                        border-color: FluentTheme.border;
+                        HorizontalLayout {
+                            padding-left: 8px;
+                            padding-right: 8px;
+                            Text {
+                                text: "Portable (UserData/)";
+                                color: FluentTheme.text-secondary;
+                                font-size: 10px;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
                 }
 
                 Text {

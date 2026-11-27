@@ -1,33 +1,57 @@
-import { Button } from "std-widgets.slint";
 import { FluentTheme } from "../theme.slint";
+import { FluentButton, FluentCard } from "../widgets.slint";
 
 export component ScenariosModule inherits Rectangle {
+    in property <string> last-run-info: "Последний прогон: МТС-1 · 450.00 ₽ → 450.00 ₽ (СОВПАЛ)";
     callback run-scenario();
     callback rebuild-excel();
 
     background: transparent;
 
     VerticalLayout {
-        spacing: 10px;
-        HorizontalLayout {
-            alignment: space-between;
-            Text { text: "Сценарии и экспорт Excel (UserData/Excel/scenario_results.xlsx)"; color: FluentTheme.text-primary; font-size: 14px; font-weight: 600; vertical-alignment: center; }
+        spacing: 12px;
+        alignment: start;
+
+        FluentCard {
             HorizontalLayout {
-                spacing: 8px;
-                Button { text: "Запустить сценарий"; primary: true; clicked => { root.run-scenario(); } }
-                Button { text: "Пересобрать Excel"; clicked => { root.rebuild-excel(); } }
+                padding: 14px;
+                alignment: space-between;
+                VerticalLayout {
+                    spacing: 2px;
+                    Text { text: "Сценарий: «Проверка номера + Баланс + SMS»"; color: FluentTheme.text-primary; font-size: 13px; font-weight: 600; }
+                    Text { text: "Экспорт: UserData/Excel/scenario_results.xlsx · Лист «Результаты» · Защита от блокировки Excel"; color: FluentTheme.text-muted; font-size: 11px; }
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    FluentButton { compact: true; text: "Пересобрать Excel"; clicked => { root.rebuild-excel(); } }
+                    FluentButton { compact: true; primary: true; text: "▶ Тестовый прогон"; clicked => { root.run-scenario(); } }
+                }
             }
         }
-        Rectangle {
-            background: FluentTheme.card;
-            border-width: 1px;
-            border-color: FluentTheme.border;
-            border-radius: FluentTheme.radius;
+
+        FluentCard {
             VerticalLayout {
-                padding: 12px;
-                spacing: 6px;
-                Text { text: "Сверка баланса: сравнение первого и последнего баланса (СОВПАЛ / НЕ СОВПАЛ)"; color: FluentTheme.text-muted; font-size: 12px; }
-                Text { text: "Защита от блокировки открытого файла Excel активна"; color: FluentTheme.success; font-size: 11px; }
+                padding: 14px;
+                spacing: 8px;
+                alignment: start;
+                Text { text: "История прогонов и сверка баланса"; color: FluentTheme.text-primary; font-size: 12px; font-weight: 600; }
+                Text { text: root.last-run-info; color: FluentTheme.success; font-size: 11px; }
+                Rectangle { height: 1px; background: FluentTheme.border-subtle; }
+                HorizontalLayout {
+                    Text { horizontal-stretch: 1; text: "14:05"; color: FluentTheme.text-muted; font-size: 12px; }
+                    Text { horizontal-stretch: 1; text: "МТС-1"; color: FluentTheme.text-primary; font-size: 12px; }
+                    Text { horizontal-stretch: 1; text: "450.00 ₽"; color: FluentTheme.text-primary; font-size: 12px; }
+                    Text { horizontal-stretch: 1; text: "450.00 ₽"; color: FluentTheme.text-primary; font-size: 12px; }
+                    Text { horizontal-stretch: 1; text: "СОВПАЛ"; color: FluentTheme.success; font-size: 12px; font-weight: 600; }
+                }
+                Rectangle { height: 1px; background: FluentTheme.border-subtle; }
+                HorizontalLayout {
+                    Text { horizontal-stretch: 1; text: "12:40"; color: FluentTheme.text-muted; font-size: 12px; }
+                    Text { horizontal-stretch: 1; text: "Билайн-2"; color: FluentTheme.text-primary; font-size: 12px; }
+                    Text { horizontal-stretch: 1; text: "185.50 ₽"; color: FluentTheme.text-primary; font-size: 12px; }
+                    Text { horizontal-stretch: 1; text: "180.50 ₽"; color: FluentTheme.text-primary; font-size: 12px; }
+                    Text { horizontal-stretch: 1; text: "НЕ СОВПАЛ (-5.00 ₽)"; color: FluentTheme.danger; font-size: 12px; font-weight: 600; }
+                }
             }
         }
     }

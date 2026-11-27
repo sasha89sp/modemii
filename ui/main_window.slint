@@ -1,5 +1,6 @@
-import { Button } from "std-widgets.slint";
+import { ScrollView } from "std-widgets.slint";
 import { FluentTheme } from "theme.slint";
+import { FluentButton, FluentNavItem } from "widgets.slint";
 import { StatusBar } from "status_bar.slint";
 import { DetachedWindow } from "detached_window.slint";
 import { WorkspaceBuilder } from "workspace_builder.slint";
@@ -24,20 +25,149 @@ export component MainWindow inherits Window {
     in property <string> user-data-path: "./UserData";
     in-out property <string> active-tab: "network";
     in-out property <bool> sidebar-collapsed: false;
+    in-out property <string> active-modem-label: "МТС-1 (COM3)";
+    in-out property <string> active-operator: "МТС (250-01)";
+    in-out property <string> active-net-type: "3G HSPA+";
+    in-out property <int> active-signal: 84;
+    in-out property <int> active-dbm: -65;
+    in-out property <string> active-balance: "450.00 ₽";
+    in-out property <bool> active-sim-ready: true;
+    in-out property <string> ussd-log: "> AT+CUSD=1,\"AA180C3602\",15\n< +CUSD: 0,\"Баланс: 450.00 р. Номер: +79180001122\",72";
+    in-out property <string> terminal-log: "[14:20:01] TX: ATI\n[14:20:01] RX: Manufacturer: huawei | Model: E173 | Revision: 11.126.85.00.209\n[14:20:02] TX: AT+CSQ\n[14:20:02] RX: +CSQ: 26,99 (84%, -65 dBm)";
+    in-out property <string> prof-ram-ws: "18.4 МБ";
+    in-out property <string> prof-ram-priv: "Private: 12.1 МБ";
+    in-out property <string> prof-handles: "142";
+    in-out property <string> prof-gdi-user: "GDI: 28 · USER: 19";
+
     callback detach-module(string);
+    callback send-at(string);
+    callback send-ussd(string, int);
+    callback toggle-profiler(bool);
+    callback select-modem(string);
 
     title: "Huawei E173 Studio";
     preferred-width: 1280px;
-    preferred-height: 800px;
+    preferred-height: 780px;
     background: FluentTheme.bg;
 
     VerticalLayout {
+        spacing: 0px;
+        padding: 0px;
+
+        // Sleek Windows 11 Fluent Header Bar
+        Rectangle {
+            height: 42px;
+            background: FluentTheme.surface;
+
+            HorizontalLayout {
+                padding-left: 10px;
+                padding-right: 12px;
+                alignment: space-between;
+
+                HorizontalLayout {
+                    spacing: 10px;
+                    alignment: start;
+
+                    VerticalLayout {
+                        alignment: center;
+                        Rectangle {
+                            width: 28px;
+                            height: 28px;
+                            border-radius: 6px;
+                            background: menu-ta.has-hover ? FluentTheme.card-hover : transparent;
+                            menu-ta := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.sidebar-collapsed = !root.sidebar-collapsed; }
+                            }
+                            Text {
+                                text: "☰";
+                                color: FluentTheme.text-primary;
+                                font-size: 13px;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+
+                    VerticalLayout {
+                        alignment: center;
+                        Rectangle {
+                            width: 22px;
+                            height: 22px;
+                            border-radius: 5px;
+                            background: FluentTheme.accent;
+                            Text {
+                                text: "H";
+                                color: #ffffff;
+                                font-size: 12px;
+                                font-weight: 700;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+
+                    Text {
+                        text: "Huawei E173 Studio";
+                        color: FluentTheme.text-primary;
+                        font-size: 13px;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                    }
+
+                    VerticalLayout {
+                        alignment: center;
+                        Rectangle {
+                            height: 20px;
+                            border-radius: 4px;
+                            background: FluentTheme.success-soft;
+                            HorizontalLayout {
+                                padding-left: 6px;
+                                padding-right: 6px;
+                                Text {
+                                    text: "Rust + Slint";
+                                    color: FluentTheme.success;
+                                    font-size: 10px;
+                                    font-weight: 600;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 10px;
+                    alignment: end;
+
+                    Text {
+                        text: root.active-modem-label + " · " + root.active-signal + "%";
+                        color: FluentTheme.text-muted;
+                        font-size: 11px;
+                        vertical-alignment: center;
+                    }
+
+                    VerticalLayout {
+                        alignment: center;
+                        FluentButton {
+                            compact: true;
+                            text: root.dark-theme ? "☀ Светлая тема" : "☾ Тёмная тема";
+                            clicked => { root.dark-theme = !root.dark-theme; }
+                        }
+                    }
+                }
+            }
+        }
+
+        Rectangle { height: 1px; background: FluentTheme.border; }
+
+        // Main Body: Left Navigation Drawer + Scrollable Module Viewport
         HorizontalLayout {
             vertical-stretch: 1;
+            spacing: 0px;
 
-            // Left Navigation Drawer
             Rectangle {
-                width: root.sidebar-collapsed ? 56px : 228px;
+                width: root.sidebar-collapsed ? 56px : 224px;
                 background: FluentTheme.surface;
 
                 VerticalLayout {
@@ -46,71 +176,79 @@ export component MainWindow inherits Window {
                     alignment: space-between;
 
                     VerticalLayout {
-                        spacing: 4px;
-                        for item in [
-                            { id: "network", label: "Модем и сеть" },
-                            { id: "multimodem", label: "Мультимодем" },
-                            { id: "sms", label: "SMS" },
-                            { id: "ussd", label: "USSD" },
-                            { id: "calls", label: "Звонки" },
-                            { id: "scenarios", label: "Сценарии и Excel" },
-                            { id: "contacts", label: "Контакты" },
-                            { id: "terminal", label: "AT-терминал" },
-                            { id: "profiler", label: "Профилировщик" },
-                            { id: "webdav", label: "WebDAV" },
-                            { id: "settings", label: "Настройки" },
-                        ]: HorizontalLayout {
-                            spacing: 4px;
-                            Button {
-                                text: item.label;
-                                primary: root.active-tab == item.id;
-                                clicked => { root.active-tab = item.id; }
-                            }
-                            if !root.sidebar-collapsed: Button {
-                                text: "↗";
-                                width: 32px;
-                                clicked => { root.detach-module(item.id); }
-                            }
-                        }
+                        spacing: 2px;
+                        alignment: start;
+
+                        FluentNavItem { icon: "◈"; label: "Модем и сеть"; active: root.active-tab == "network"; collapsed: root.sidebar-collapsed; selected => { root.active-tab = "network"; } detached => { root.detach-module("network"); } }
+                        FluentNavItem { icon: "⊞"; label: "Мультимодем"; active: root.active-tab == "multimodem"; collapsed: root.sidebar-collapsed; selected => { root.active-tab = "multimodem"; } detached => { root.detach-module("multimodem"); } }
+                        FluentNavItem { icon: "✉"; label: "SMS"; active: root.active-tab == "sms"; collapsed: root.sidebar-collapsed; selected => { root.active-tab = "sms"; } detached => { root.detach-module("sms"); } }
+                        FluentNavItem { icon: "#"; label: "USSD"; active: root.active-tab == "ussd"; collapsed: root.sidebar-collapsed; selected => { root.active-tab = "ussd"; } detached => { root.detach-module("ussd"); } }
+                        FluentNavItem { icon: "☎"; label: "Звонки"; active: root.active-tab == "calls"; collapsed: root.sidebar-collapsed; selected => { root.active-tab = "calls"; } detached => { root.detach-module("calls"); } }
+                        FluentNavItem { icon: "⚡"; label: "Сценарии и Excel"; active: root.active-tab == "scenarios"; collapsed: root.sidebar-collapsed; selected => { root.active-tab = "scenarios"; } detached => { root.detach-module("scenarios"); } }
+                        FluentNavItem { icon: "☺"; label: "Контакты"; active: root.active-tab == "contacts"; collapsed: root.sidebar-collapsed; selected => { root.active-tab = "contacts"; } detached => { root.detach-module("contacts"); } }
+                        FluentNavItem { icon: ">"; label: "AT-терминал"; active: root.active-tab == "terminal"; collapsed: root.sidebar-collapsed; selected => { root.active-tab = "terminal"; } detached => { root.detach-module("terminal"); } }
+                        FluentNavItem { icon: "▤"; label: "Профилировщик"; active: root.active-tab == "profiler"; collapsed: root.sidebar-collapsed; selected => { root.active-tab = "profiler"; } detached => { root.detach-module("profiler"); } }
+                        FluentNavItem { icon: "☁"; label: "WebDAV"; active: root.active-tab == "webdav"; collapsed: root.sidebar-collapsed; selected => { root.active-tab = "webdav"; } detached => { root.detach-module("webdav"); } }
+                        FluentNavItem { icon: "⚙"; label: "Настройки"; active: root.active-tab == "settings"; collapsed: root.sidebar-collapsed; selected => { root.active-tab = "settings"; } detached => { root.detach-module("settings"); } }
                     }
 
-                    HorizontalLayout {
-                        spacing: 4px;
-                        Button {
-                            text: "Конструктор";
-                            primary: root.active-tab == "builder";
-                            clicked => { root.active-tab = "builder"; }
-                        }
-                        if !root.sidebar-collapsed: Button {
-                            text: "↗";
-                            width: 32px;
-                            clicked => { root.detach-module("builder"); }
+                    VerticalLayout {
+                        spacing: 8px;
+                        Rectangle { height: 1px; background: FluentTheme.border; }
+                        FluentNavItem {
+                            icon: "❖";
+                            label: "Конструктор";
+                            accent-style: true;
+                            active: root.active-tab == "builder";
+                            collapsed: root.sidebar-collapsed;
+                            selected => { root.active-tab = "builder"; }
+                            detached => { root.detach-module("builder"); }
                         }
                     }
                 }
             }
 
-            // 1px vertical divider between sidebar and main viewport
-            Rectangle {
-                width: 1px;
-                background: FluentTheme.border;
-            }
+            Rectangle { width: 1px; background: FluentTheme.border; }
 
-            // Main Module Viewport (Single Source of Truth)
-            Rectangle {
+            ScrollView {
                 horizontal-stretch: 1;
-                background: FluentTheme.bg;
+
                 VerticalLayout {
                     padding: 16px;
-                    if root.active-tab == "network": NetworkModule {}
-                    if root.active-tab == "multimodem": MultimodemModule {}
+                    alignment: start;
+
+                    if root.active-tab == "network": NetworkModule {
+                        modem-name: root.active-modem-label;
+                        operator-name: root.active-operator;
+                        network-type: root.active-net-type;
+                        signal-percent: root.active-signal;
+                        signal-dbm: root.active-dbm;
+                        balance-text: root.active-balance;
+                        sim-ready: root.active-sim-ready;
+                    }
+                    if root.active-tab == "multimodem": MultimodemModule {
+                        select-modem(id) => { root.select-modem(id); }
+                    }
                     if root.active-tab == "sms": SmsModule {}
-                    if root.active-tab == "ussd": UssdModule {}
+                    if root.active-tab == "ussd": UssdModule {
+                        log-text: root.ussd-log;
+                        send-ussd(code, dcs) => { root.send-ussd(code, dcs); }
+                    }
                     if root.active-tab == "calls": CallsModule {}
                     if root.active-tab == "scenarios": ScenariosModule {}
                     if root.active-tab == "contacts": ContactsModule {}
-                    if root.active-tab == "terminal": TerminalModule {}
-                    if root.active-tab == "profiler": ProfilerModule {}
+                    if root.active-tab == "terminal": TerminalModule {
+                        log-output: root.terminal-log;
+                        send-at(cmd) => { root.send-at(cmd); }
+                        clear-log => { root.terminal-log = ""; }
+                    }
+                    if root.active-tab == "profiler": ProfilerModule {
+                        ram-ws-text: root.prof-ram-ws;
+                        ram-priv-text: root.prof-ram-priv;
+                        handles-text: root.prof-handles;
+                        gdi-user-text: root.prof-gdi-user;
+                        toggle-profiler(on) => { root.toggle-profiler(on); }
+                    }
                     if root.active-tab == "webdav": WebDavModule {}
                     if root.active-tab == "settings": SettingsModule {
                         dark-theme <=> root.dark-theme;
@@ -125,6 +263,10 @@ export component MainWindow inherits Window {
 
         // Persistent Bottom Status Bar
         StatusBar {
+            active-modem: root.active-modem-label;
+            operator-net: root.active-operator + " · " + root.active-net-type;
+            signal-text: root.active-signal + "%";
+            sim-ok: root.active-sim-ready;
             app-version: root.app-version;
             compact-mobile: root.width < 768px;
         }

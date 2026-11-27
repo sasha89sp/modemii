@@ -1,0 +1,269 @@
+import { FluentTheme } from "theme.slint";
+
+export component FluentCard inherits Rectangle {
+    background: FluentTheme.card;
+    border-width: 1px;
+    border-color: FluentTheme.border;
+    border-radius: FluentTheme.radius;
+}
+
+export component FluentButton inherits Rectangle {
+    in property <string> text: "";
+    in property <bool> primary: false;
+    in property <bool> danger: false;
+    in property <bool> active: false;
+    in property <bool> compact: false;
+    callback clicked();
+
+    height: root.compact ? 28px : 34px;
+    min-width: root.compact ? 64px : 96px;
+    border-radius: FluentTheme.radius-sm;
+    border-width: (root.primary || root.danger || root.active) ? 0px : 1px;
+    border-color: FluentTheme.border;
+    background: root.danger
+        ? (ta.pressed ? #991b1b : (ta.has-hover ? FluentTheme.danger-hover : FluentTheme.danger-bg))
+        : (root.primary || root.active)
+            ? (ta.pressed ? FluentTheme.accent-pressed : (ta.has-hover ? FluentTheme.accent-hover : FluentTheme.accent))
+            : (ta.pressed ? FluentTheme.border : (ta.has-hover ? FluentTheme.card-hover : transparent));
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: root.compact ? 10px : 14px;
+        padding-right: root.compact ? 10px : 14px;
+        alignment: center;
+        Text {
+            text: root.text;
+            color: (root.primary || root.danger || root.active) ? #ffffff : FluentTheme.text-primary;
+            font-size: root.compact ? 11px : 12px;
+            font-weight: (root.primary || root.active) ? 600 : 500;
+            vertical-alignment: center;
+            horizontal-alignment: center;
+        }
+    }
+}
+
+export component FluentKpiCard inherits Rectangle {
+    in property <string> label: "";
+    in property <string> value: "";
+    in property <string> subtext: "";
+    in property <color> subtext-color: FluentTheme.success;
+    in property <bool> show-progress: false;
+    in property <int> progress: 0;
+
+    height: 88px;
+    background: FluentTheme.card;
+    border-width: 1px;
+    border-color: FluentTheme.border;
+    border-radius: FluentTheme.radius;
+
+    VerticalLayout {
+        padding: 12px;
+        spacing: 4px;
+        alignment: center;
+
+        Text {
+            text: root.label;
+            color: FluentTheme.text-muted;
+            font-size: 11px;
+        }
+        Text {
+            text: root.value;
+            color: FluentTheme.text-primary;
+            font-size: 14px;
+            font-weight: 700;
+        }
+        if !root.show-progress: Text {
+            text: root.subtext;
+            color: root.subtext-color;
+            font-size: 11px;
+            font-weight: 500;
+        }
+        if root.show-progress: Rectangle {
+            height: 6px;
+            border-radius: 3px;
+            background: FluentTheme.border;
+            clip: true;
+
+            Rectangle {
+                x: 0px;
+                y: 0px;
+                height: 100%;
+                width: parent.width * Math.min(100, Math.max(0, root.progress)) / 100;
+                border-radius: 3px;
+                background: FluentTheme.success;
+            }
+        }
+    }
+}
+
+export component FluentInput inherits Rectangle {
+    in-out property <string> text: "";
+    in property <string> placeholder: "";
+    callback accepted();
+
+    height: 34px;
+    background: FluentTheme.input-bg;
+    border-width: 1px;
+    border-color: ti.has-focus ? FluentTheme.accent : FluentTheme.border;
+    border-radius: FluentTheme.radius-sm;
+    clip: true;
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        Rectangle {
+            horizontal-stretch: 1;
+            if root.text == "": Text {
+                x: 0px;
+                width: 100%;
+                height: 100%;
+                text: root.placeholder;
+                color: FluentTheme.text-muted;
+                font-size: 12px;
+                vertical-alignment: center;
+            }
+            ti := TextInput {
+                x: 0px;
+                width: 100%;
+                height: 100%;
+                text <=> root.text;
+                color: FluentTheme.text-primary;
+                font-size: 12px;
+                vertical-alignment: center;
+                single-line: true;
+                accepted => { root.accepted(); }
+            }
+        }
+    }
+}
+
+export component FluentToggle inherits Rectangle {
+    in property <string> label: "";
+    in-out property <bool> checked: false;
+    callback toggled(bool);
+
+    height: 32px;
+    background: transparent;
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.checked = !root.checked;
+            root.toggled(root.checked);
+        }
+    }
+
+    HorizontalLayout {
+        spacing: 10px;
+        alignment: space-between;
+
+        Text {
+            text: root.label;
+            color: FluentTheme.text-primary;
+            font-size: 12px;
+            vertical-alignment: center;
+        }
+
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 40px;
+                height: 20px;
+                border-radius: 10px;
+                background: root.checked ? FluentTheme.accent : FluentTheme.border;
+
+                Rectangle {
+                    x: root.checked ? 22px : 2px;
+                    y: 2px;
+                    width: 16px;
+                    height: 16px;
+                    border-radius: 8px;
+                    background: #ffffff;
+                }
+            }
+        }
+    }
+}
+
+export component FluentNavItem inherits Rectangle {
+    in property <string> icon: "";
+    in property <string> label: "";
+    in property <bool> active: false;
+    in property <bool> accent-style: false;
+    in property <bool> collapsed: false;
+    in property <bool> show-detach: true;
+    callback selected();
+    callback detached();
+
+    height: 34px;
+    border-radius: FluentTheme.radius-sm;
+    background: root.accent-style
+        ? (root.active ? FluentTheme.accent : (row-ta.has-hover ? #0078d438 : FluentTheme.accent-soft))
+        : (root.active ? FluentTheme.accent-soft : (row-ta.has-hover ? FluentTheme.card-hover : transparent));
+
+    row-ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.selected(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 6px;
+        spacing: 8px;
+        alignment: space-between;
+
+        HorizontalLayout {
+            spacing: 10px;
+            alignment: start;
+
+            Text {
+                text: root.icon;
+                color: (root.accent-style && root.active)
+                    ? #ffffff
+                    : (root.active || root.accent-style) ? FluentTheme.accent-text : FluentTheme.text-secondary;
+                font-size: 13px;
+                vertical-alignment: center;
+                width: 18px;
+                horizontal-alignment: center;
+            }
+
+            if !root.collapsed: Text {
+                text: root.label;
+                color: (root.accent-style && root.active)
+                    ? #ffffff
+                    : (root.active || root.accent-style) ? FluentTheme.accent-text : FluentTheme.text-primary;
+                font-size: 12px;
+                font-weight: (root.active || root.accent-style) ? 600 : 400;
+                vertical-alignment: center;
+            }
+        }
+
+        if !root.collapsed && root.show-detach: VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 24px;
+                height: 24px;
+                border-radius: 4px;
+                background: det-ta.has-hover ? FluentTheme.border : transparent;
+                opacity: (row-ta.has-hover || det-ta.has-hover || root.accent-style) ? 1.0 : 0.35;
+
+                det-ta := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.detached(); }
+                }
+
+                Text {
+                    text: "↗";
+                    color: (root.accent-style && root.active) ? #ffffff : FluentTheme.text-secondary;
+                    font-size: 11px;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+        }
+    }
+}

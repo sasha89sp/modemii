@@ -49,6 +49,7 @@
 | Файл | Назначение |
 | --- | --- |
 | `ui/theme.slint` | Палитра Windows 11 Fluent Design (светлая/тёмная темы, радиусы 8px, типографика) |
+| `ui/widgets.slint` | Переиспользуемые Fluent-компоненты (`FluentCard`, `FluentButton`, `FluentNavItem`, `FluentInput`, `FluentKpiCard`, `FluentToggle`) |
 | `ui/status_bar.slint` | Постоянный нижний статус-бар (ПК и компактный мобильный) |
 | `ui/main_window.slint` | Главное адаптивное окно, левый Navigation Drawer + кнопки `↗` |
 | `ui/detached_window.slint` | Оболочка открепляемого нативного окна Windows |

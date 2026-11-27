@@ -1,25 +1,64 @@
-import { FluentTheme } from "theme.slint";
+import { FluentTheme } from "../theme.slint";
+import { FluentButton, FluentCard } from "../widgets.slint";
 import { NetworkModule } from "modules/network.slint";
 import { UssdModule } from "modules/ussd.slint";
 import { SmsModule } from "modules/sms.slint";
 import { CallsModule } from "modules/calls.slint";
+import { MultimodemModule } from "modules/multimodem.slint";
+import { ScenariosModule } from "modules/scenarios.slint";
+import { TerminalModule } from "modules/terminal.slint";
 
 export component WorkspaceBuilder inherits Rectangle {
-    in property <bool> compact-mobile: false;
+    in-out property <string> active-preset: "operator";
     background: transparent;
 
     VerticalLayout {
         spacing: 12px;
-        Text { text: "Конструктор рабочего пространства (Single Source of Truth)"; color: FluentTheme.text-primary; font-size: 14px; font-weight: 600; }
-        HorizontalLayout {
-            spacing: 12px;
-            NetworkModule { horizontal-stretch: 1; }
-            UssdModule { horizontal-stretch: 1; }
+        alignment: start;
+
+        FluentCard {
+            HorizontalLayout {
+                padding: 12px;
+                alignment: space-between;
+                spacing: 8px;
+
+                HorizontalLayout {
+                    spacing: 6px;
+                    Text { text: "Пресеты Конструктора:"; color: FluentTheme.text-primary; font-size: 12px; font-weight: 600; vertical-alignment: center; }
+                    FluentButton {
+                        compact: true;
+                        text: "Оператор (Сеть + USSD + SMS + Звонки)";
+                        active: root.active-preset == "operator";
+                        clicked => { root.active-preset = "operator"; }
+                    }
+                    FluentButton {
+                        compact: true;
+                        text: "Автоматизация (Мультимодем + Сценарии + Терминал)";
+                        active: root.active-preset == "automation";
+                        clicked => { root.active-preset = "automation"; }
+                    }
+                }
+            }
         }
-        HorizontalLayout {
+
+        if root.active-preset == "operator": VerticalLayout {
             spacing: 12px;
-            SmsModule { horizontal-stretch: 1; }
-            CallsModule { horizontal-stretch: 2; }
+            alignment: start;
+            NetworkModule {}
+            HorizontalLayout {
+                spacing: 12px;
+                UssdModule { horizontal-stretch: 1; }
+                SmsModule { horizontal-stretch: 1; }
+            }
+            CallsModule {}
+        }
+
+        if root.active-preset == "automation": VerticalLayout {
+            spacing: 12px;
+            alignment: start;
+            MultimodemModule {}
+            ScenariosModule {}
+            TerminalModule {}
         }
     }
 }

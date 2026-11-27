@@ -1,28 +1,77 @@
-import { Button, LineEdit } from "std-widgets.slint";
 import { FluentTheme } from "../theme.slint";
+import { FluentButton, FluentCard, FluentInput } from "../widgets.slint";
 
 export component WebDavModule inherits Rectangle {
+    in-out property <string> preset: "yandex";
     in-out property <string> server-url: "https://webdav.yandex.ru";
+    in-out property <string> remote-dir: "/HuaweiE173Studio";
     in-out property <string> username: "";
+    in property <string> status-text: "Синхронизировано (WebDAV OK)";
     callback test-connection();
     callback sync-now();
 
     background: transparent;
 
     VerticalLayout {
-        spacing: 10px;
-        Text { text: "Синхронизация WebDAV (Яндекс Диск / Облако Mail.ru)"; color: FluentTheme.text-primary; font-size: 14px; font-weight: 600; }
-        HorizontalLayout {
-            spacing: 8px;
-            Button { text: "Яндекс Диск"; clicked => { root.server-url = "https://webdav.yandex.ru"; } }
-            Button { text: "Облако Mail.ru"; clicked => { root.server-url = "https://webdav.cloud.mail.ru"; } }
-        }
-        LineEdit { text <=> root.server-url; placeholder-text: "WebDAV URL"; }
-        LineEdit { text <=> root.username; placeholder-text: "Логин"; }
-        HorizontalLayout {
-            spacing: 8px;
-            Button { text: "Проверить соединение"; clicked => { root.test-connection(); } }
-            Button { text: "Умная синхронизация"; primary: true; clicked => { root.sync-now(); } }
+        spacing: 12px;
+        alignment: start;
+
+        FluentCard {
+            VerticalLayout {
+                padding: 14px;
+                spacing: 10px;
+                alignment: start;
+
+                HorizontalLayout {
+                    alignment: space-between;
+                    Text { text: "Синхронизация WebDAV (Windows ↔ Android)"; color: FluentTheme.text-primary; font-size: 13px; font-weight: 600; vertical-alignment: center; }
+                    Text { text: "● " + root.status-text; color: FluentTheme.success; font-size: 11px; vertical-alignment: center; }
+                }
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: start;
+                    FluentButton {
+                        compact: true;
+                        text: "Яндекс Диск (webdav.yandex.ru)";
+                        active: root.preset == "yandex";
+                        clicked => {
+                            root.preset = "yandex";
+                            root.server-url = "https://webdav.yandex.ru";
+                        }
+                    }
+                    FluentButton {
+                        compact: true;
+                        text: "Облако Mail.ru (webdav.cloud.mail.ru)";
+                        active: root.preset == "mailru";
+                        clicked => {
+                            root.preset = "mailru";
+                            root.server-url = "https://webdav.cloud.mail.ru";
+                        }
+                    }
+                    FluentButton {
+                        compact: true;
+                        text: "Произвольный WebDAV";
+                        active: root.preset == "custom";
+                        clicked => { root.preset = "custom"; }
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    FluentInput { horizontal-stretch: 2; text <=> root.server-url; placeholder: "WebDAV URL"; }
+                    FluentInput { horizontal-stretch: 1; text <=> root.remote-dir; placeholder: "/HuaweiE173Studio"; }
+                }
+
+                FluentInput { text <=> root.username; placeholder: "Логин (например user@yandex.ru)"; }
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: end;
+                    FluentButton { text: "Проверить соединение"; clicked => { root.test-connection(); } }
+                    FluentButton { primary: true; text: "↻ Умная синхронизация"; clicked => { root.sync-now(); } }
+                }
+            }
         }
     }
 }
