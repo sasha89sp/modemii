@@ -1,0 +1,75 @@
+import { FluentTheme } from "theme.slint";
+import { FluentButton } from "widgets.slint";
+
+export component PopupWindow inherits Window {
+    in property <string> kind: "sms"; // "sms" or "call"
+    in property <string> headline: "Новое SMS";
+    in property <string> sender-text: "MTS";
+    in property <string> body-text: "Баланс: 450.00 руб.";
+    in property <string> modem-label: "МТС-1 (COM3)";
+
+    callback accept-call();
+    callback silence-call();
+    callback reject-call();
+    callback open-app();
+    callback mark-read();
+    callback dismiss();
+
+    title: root.kind == "call" ? "Входящий звонок — Huawei E173 Studio" : "Новое SMS — Huawei E173 Studio";
+    always-on-top: true;
+    preferred-width: 390px;
+    preferred-height: 185px;
+    background: FluentTheme.surface;
+
+    VerticalLayout {
+        padding: 16px;
+        spacing: 10px;
+        alignment: space-between;
+
+        VerticalLayout {
+            spacing: 4px;
+            HorizontalLayout {
+                alignment: space-between;
+                Text {
+                    text: root.kind == "call" ? "☎ " + root.headline : "✉ " + root.headline;
+                    color: root.kind == "call" ? FluentTheme.success : FluentTheme.accent-text;
+                    font-size: 13px;
+                    font-weight: 700;
+                }
+                Text {
+                    text: root.modem-label;
+                    color: FluentTheme.text-muted;
+                    font-size: 11px;
+                    vertical-alignment: center;
+                }
+            }
+            Text {
+                text: root.sender-text;
+                color: FluentTheme.text-primary;
+                font-size: 15px;
+                font-weight: 600;
+            }
+            Text {
+                text: root.body-text;
+                color: FluentTheme.text-secondary;
+                font-size: 12px;
+                wrap: word-wrap;
+            }
+        }
+
+        if root.kind == "call": HorizontalLayout {
+            spacing: 6px;
+            FluentButton { horizontal-stretch: 1; compact: true; primary: true; text: "Принять"; clicked => { root.accept-call(); } }
+            FluentButton { horizontal-stretch: 1; compact: true; text: "Тише"; clicked => { root.silence-call(); } }
+            FluentButton { horizontal-stretch: 1; compact: true; danger: true; text: "Сбросить"; clicked => { root.reject-call(); } }
+            FluentButton { compact: true; text: "Открыть"; clicked => { root.open-app(); } }
+        }
+
+        if root.kind != "call": HorizontalLayout {
+            spacing: 6px;
+            FluentButton { horizontal-stretch: 1; compact: true; primary: true; text: "Открыть SMS"; clicked => { root.open-app(); } }
+            FluentButton { horizontal-stretch: 1; compact: true; text: "Прочитано"; clicked => { root.mark-read(); } }
+            FluentButton { compact: true; text: "Закрыть"; clicked => { root.dismiss(); } }
+        }
+    }
+}

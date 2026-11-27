@@ -1,13 +1,30 @@
 import { FluentTheme } from "../theme.slint";
 import { FluentButton, FluentCard, FluentInput } from "../widgets.slint";
 
+export struct SavedUssdRowData {
+    name: string,
+    code: string,
+    dcs: int,
+}
+
 export component UssdModule inherits Rectangle {
     in-out property <string> ussd-code: "*100#";
     in-out property <int> dcs: 15;
-    in property <string> log-text: "> AT+CUSD=1,\"AA180C3602\",15\n< +CUSD: 0,\"Баланс: 450.00 р. Номер: +79180001122\",72";
+    in-out property <string> new-ussd-name: "";
+    in-out property <string> new-ussd-code: "";
+    in-out property <string> batch-pause-sec: "3";
+    in-out property <string> batch-repeats: "1";
+    in-out property <bool> batch-running: false;
+    in property <string> log-text: "Готов к отправке USSD-запросов (DCS 15 / 72).";
+    in property <[SavedUssdRowData]> saved-list: [];
+
     callback send-ussd(string, int);
     callback close-session();
     callback switch-csps(string);
+    callback add-saved-ussd(string, string, int);
+    callback delete-saved-ussd(int);
+    callback start-batch-ussd(string, string);
+    callback stop-batch-ussd();
 
     background: transparent;
 
@@ -39,35 +56,10 @@ export component UssdModule inherits Rectangle {
                         placeholder: "*100# или ответ пункта меню";
                         accepted => { root.send-ussd(root.ussd-code, root.dcs); }
                     }
-                    FluentButton {
-                        compact: true;
-                        text: "DCS 15";
-                        active: root.dcs == 15;
-                        clicked => { root.dcs = 15; }
-                    }
-                    FluentButton {
-                        compact: true;
-                        text: "DCS 72";
-                        active: root.dcs == 72;
-                        clicked => { root.dcs = 72; }
-                    }
-                    FluentButton {
-                        primary: true;
-                        text: "Отправить";
-                        clicked => { root.send-ussd(root.ussd-code, root.dcs); }
-                    }
-                    FluentButton {
-                        text: "Закрыть (CUSD=2)";
-                        clicked => { root.close-session(); }
-                    }
-                }
-
-                HorizontalLayout {
-                    spacing: 6px;
-                    alignment: start;
-                    FluentButton { compact: true; text: "*100# Баланс"; clicked => { root.ussd-code = "*100#"; root.send-ussd("*100#", root.dcs); } }
-                    FluentButton { compact: true; text: "*111*0887# Мой номер"; clicked => { root.ussd-code = "*111*0887#"; root.send-ussd("*111*0887#", root.dcs); } }
-                    FluentButton { compact: true; text: "*102# Остатки"; clicked => { root.ussd-code = "*102#"; root.send-ussd("*102#", root.dcs); } }
+                    FluentButton { compact: true; text: "DCS 15"; active: root.dcs == 15; clicked => { root.dcs = 15; } }
+                    FluentButton { compact: true; text: "DCS 72"; active: root.dcs == 72; clicked => { root.dcs = 72; } }
+                    FluentButton { primary: true; text: "Отправить"; clicked => { root.send-ussd(root.ussd-code, root.dcs); } }
+                    FluentButton { text: "Закрыть (CUSD=2)"; clicked => { root.close-session(); } }
                 }
 
                 Rectangle {
@@ -85,6 +77,75 @@ export component UssdModule inherits Rectangle {
                             font-size: 12px;
                             wrap: word-wrap;
                         }
+                    }
+                }
+            }
+        }
+
+        FluentCard {
+            VerticalLayout {
+                padding: 14px;
+                spacing: 10px;
+                alignment: start;
+
+                HorizontalLayout {
+                    alignment: space-between;
+                    Text { text: "Сохранённые USSD и пакетный запуск (settings.json)"; color: FluentTheme.text-primary; font-size: 12px; font-weight: 600; vertical-alignment: center; }
+                    HorizontalLayout {
+                        spacing: 6px;
+                        FluentInput { width: 70px; text <=> root.batch-pause-sec; placeholder: "Пауза с"; }
+                        FluentInput { width: 65px; text <=> root.batch-repeats; placeholder: "Повт."; }
+                        if !root.batch-running: FluentButton {
+                            compact: true;
+                            primary: true;
+                            text: "▶ Пакетный запуск";
+                            clicked => { root.start-batch-ussd(root.batch-pause-sec, root.batch-repeats); }
+                        }
+                        if root.batch-running: FluentButton {
+                            compact: true;
+                            danger: true;
+                            text: "■ Стоп";
+                            clicked => { root.stop-batch-ussd(); }
+                        }
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    FluentInput { horizontal-stretch: 1; text <=> root.new-ussd-name; placeholder: "Название (например Баланс)"; }
+                    FluentInput { horizontal-stretch: 1; text <=> root.new-ussd-code; placeholder: "Код (*100#)"; }
+                    FluentButton {
+                        compact: true;
+                        text: "+ Добавить";
+                        clicked => {
+                            root.add-saved-ussd(root.new-ussd-name, root.new-ussd-code, root.dcs);
+                            root.new-ussd-name = "";
+                            root.new-ussd-code = "";
+                        }
+                    }
+                }
+
+                for item[idx] in root.saved-list: HorizontalLayout {
+                    spacing: 8px;
+                    alignment: space-between;
+                    HorizontalLayout {
+                        spacing: 8px;
+                        FluentButton {
+                            compact: true;
+                            text: "▶ " + item.code;
+                            clicked => {
+                                root.ussd-code = item.code;
+                                root.dcs = item.dcs;
+                                root.send-ussd(item.code, item.dcs);
+                            }
+                        }
+                        Text { text: item.name + " (DCS " + item.dcs + ")"; color: FluentTheme.text-secondary; font-size: 12px; vertical-alignment: center; }
+                    }
+                    FluentButton {
+                        compact: true;
+                        danger: true;
+                        text: "✕";
+                        clicked => { root.delete-saved-ussd(idx); }
                     }
                 }
             }

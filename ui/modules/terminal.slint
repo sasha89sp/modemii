@@ -2,10 +2,18 @@ import { FluentTheme } from "../theme.slint";
 import { FluentButton, FluentCard, FluentInput } from "../widgets.slint";
 
 export component TerminalModule inherits Rectangle {
+    in-out property <string> sub-tab: "at"; // "at", "ops", "syslog"
+    in-out property <string> log-level: "ALL";
     in-out property <string> at-input: "ATI";
-    in property <string> log-output: "[14:20:01] TX: ATI\n[14:20:01] RX: Manufacturer: huawei | Model: E173 | Revision: 11.126.85.00.209\n[14:20:02] TX: AT+CSQ\n[14:20:02] RX: +CSQ: 26,99 (84%, -65 dBm)";
+    in property <string> log-output: "";
+    in property <string> syslog-output: "";
+    in property <string> export-status: "";
+
     callback send-at(string);
     callback clear-log();
+    callback export-ops-csv();
+    callback filter-syslog(string);
+    callback clear-syslog();
 
     background: transparent;
 
@@ -21,49 +29,117 @@ export component TerminalModule inherits Rectangle {
 
                 HorizontalLayout {
                     alignment: space-between;
-                    Text { text: "AT-терминал, история операций и системный журнал"; color: FluentTheme.text-primary; font-size: 13px; font-weight: 600; vertical-alignment: center; }
-                    FluentButton { compact: true; text: "Очистить лог"; clicked => { root.clear-log(); } }
-                }
+                    HorizontalLayout {
+                        spacing: 6px;
+                        FluentButton { compact: true; text: "AT-терминал"; active: root.sub-tab == "at"; clicked => { root.sub-tab = "at"; } }
+                        FluentButton { compact: true; text: "История операций (CSV)"; active: root.sub-tab == "ops"; clicked => { root.sub-tab = "ops"; } }
+                        FluentButton {
+                            compact: true;
+                            text: "Системный журнал";
+                            active: root.sub-tab == "syslog";
+                            clicked => { root.sub-tab = "syslog"; root.filter-syslog(root.log-level); }
+                        }
+                    }
 
-                HorizontalLayout {
-                    spacing: 6px;
-                    alignment: start;
-                    for cmd in ["ATI", "AT+CPIN?", "AT+CSQ", "AT+CREG?", "AT+COPS?", "AT^SYSINFO", "AT^CARDLOCK?"]: FluentButton {
-                        compact: true;
-                        text: cmd;
-                        clicked => { root.send-at(cmd); }
+                    HorizontalLayout {
+                        spacing: 6px;
+                        if root.sub-tab == "at": FluentButton { compact: true; text: "Очистить лог"; clicked => { root.clear-log(); } }
+                        if root.sub-tab == "ops": FluentButton { compact: true; primary: true; text: "Экспорт CSV"; clicked => { root.export-ops-csv(); } }
+                        if root.sub-tab == "syslog": FluentButton { compact: true; danger: true; text: "Очистить журнал"; clicked => { root.clear-syslog(); } }
                     }
                 }
 
-                HorizontalLayout {
-                    spacing: 8px;
-                    FluentInput {
-                        horizontal-stretch: 1;
-                        text <=> root.at-input;
-                        placeholder: "Введите AT-команду...";
-                        accepted => { root.send-at(root.at-input); }
-                    }
-                    FluentButton {
-                        primary: true;
-                        text: "Отправить";
-                        clicked => { root.send-at(root.at-input); }
-                    }
-                }
-
-                Rectangle {
-                    height: 220px;
-                    border-radius: FluentTheme.radius-sm;
-                    background: FluentTheme.terminal-bg;
-                    border-width: 1px;
-                    border-color: FluentTheme.border;
-                    VerticalLayout {
-                        padding: 12px;
+                if root.sub-tab == "at": VerticalLayout {
+                    spacing: 10px;
+                    HorizontalLayout {
+                        spacing: 6px;
                         alignment: start;
-                        Text {
-                            text: root.log-output;
-                            color: FluentTheme.accent-text;
-                            font-size: 12px;
-                            wrap: word-wrap;
+                        for cmd in ["ATI", "AT+CPIN?", "AT+CSQ", "AT+CREG?", "AT+COPS?", "AT^SYSINFO", "AT^CARDLOCK?"]: FluentButton {
+                            compact: true;
+                            text: cmd;
+                            clicked => { root.send-at(cmd); }
+                        }
+                    }
+
+                    HorizontalLayout {
+                        spacing: 8px;
+                        FluentInput {
+                            horizontal-stretch: 1;
+                            text <=> root.at-input;
+                            placeholder: "Введите AT-команду...";
+                            accepted => { root.send-at(root.at-input); }
+                        }
+                        FluentButton {
+                            primary: true;
+                            text: "Отправить";
+                            clicked => { root.send-at(root.at-input); }
+                        }
+                    }
+
+                    Rectangle {
+                        height: 240px;
+                        border-radius: FluentTheme.radius-sm;
+                        background: FluentTheme.terminal-bg;
+                        border-width: 1px;
+                        border-color: FluentTheme.border;
+                        VerticalLayout {
+                            padding: 12px;
+                            alignment: start;
+                            Text {
+                                text: root.log-output;
+                                color: FluentTheme.accent-text;
+                                font-size: 12px;
+                                wrap: word-wrap;
+                            }
+                        }
+                    }
+                }
+
+                if root.sub-tab == "ops": VerticalLayout {
+                    spacing: 8px;
+                    Text {
+                        text: "Экспорт полной истории операций из SQLite в UserData/Exports/operations_*.csv (UTF-8 BOM для Excel).";
+                        color: FluentTheme.text-secondary;
+                        font-size: 12px;
+                        wrap: word-wrap;
+                    }
+                    if root.export-status != "": Text {
+                        text: root.export-status;
+                        color: FluentTheme.success;
+                        font-size: 12px;
+                    }
+                }
+
+                if root.sub-tab == "syslog": VerticalLayout {
+                    spacing: 8px;
+                    HorizontalLayout {
+                        spacing: 6px;
+                        alignment: start;
+                        for lvl in ["ALL", "TX", "RX", "INFO", "WARN", "ERR", "DIAG"]: FluentButton {
+                            compact: true;
+                            text: lvl;
+                            active: root.log-level == lvl;
+                            clicked => {
+                                root.log-level = lvl;
+                                root.filter-syslog(lvl);
+                            }
+                        }
+                    }
+                    Rectangle {
+                        height: 240px;
+                        border-radius: FluentTheme.radius-sm;
+                        background: FluentTheme.terminal-bg;
+                        border-width: 1px;
+                        border-color: FluentTheme.border;
+                        VerticalLayout {
+                            padding: 12px;
+                            alignment: start;
+                            Text {
+                                text: root.syslog-output;
+                                color: FluentTheme.text-secondary;
+                                font-size: 11px;
+                                wrap: word-wrap;
+                            }
                         }
                     }
                 }

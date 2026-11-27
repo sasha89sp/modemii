@@ -1,10 +1,36 @@
 import { FluentTheme } from "../theme.slint";
-import { FluentButton, FluentCard } from "../widgets.slint";
+import { FluentButton, FluentCard, FluentInput, FluentToggle } from "../widgets.slint";
+
+export struct ScenarioRunRowData {
+    timestamp: string,
+    modem-label: string,
+    own-number: string,
+    balance-start: string,
+    balance-end: string,
+    status-text: string,
+    matched: bool,
+}
+
+export struct ExcelColRowData {
+    key: string,
+    header: string,
+    enabled: bool,
+}
 
 export component ScenariosModule inherits Rectangle {
-    in property <string> last-run-info: "Последний прогон: МТС-1 · 450.00 ₽ → 450.00 ₽ (СОВПАЛ)";
-    callback run-scenario();
+    in-out property <string> scenario-name: "Проверка номера + Баланс + SMS";
+    in-out property <string> step-ussd-number: "*111*0887#";
+    in-out property <string> step-ussd-balance: "*100#";
+    in-out property <string> step-sms-to: "";
+    in-out property <string> step-sms-text: "Проверка модема Huawei E173";
+    in-out property <bool> continue-on-error: true;
+    in property <string> last-run-info: "Готов к запуску сценария. Экспорт в UserData/Excel/scenario_results.xlsx";
+    in property <[ScenarioRunRowData]> runs: [];
+    in property <[ExcelColRowData]> excel-cols: [];
+
+    callback run-scenario(string, string, string, string, string, bool);
     callback rebuild-excel();
+    callback toggle-excel-col(int);
 
     background: transparent;
 
@@ -13,18 +39,55 @@ export component ScenariosModule inherits Rectangle {
         alignment: start;
 
         FluentCard {
-            HorizontalLayout {
+            VerticalLayout {
                 padding: 14px;
-                alignment: space-between;
-                VerticalLayout {
-                    spacing: 2px;
-                    Text { text: "Сценарий: «Проверка номера + Баланс + SMS»"; color: FluentTheme.text-primary; font-size: 13px; font-weight: 600; }
-                    Text { text: "Экспорт: UserData/Excel/scenario_results.xlsx · Лист «Результаты» · Защита от блокировки Excel"; color: FluentTheme.text-muted; font-size: 11px; }
+                spacing: 10px;
+                alignment: start;
+
+                HorizontalLayout {
+                    alignment: space-between;
+                    VerticalLayout {
+                        spacing: 2px;
+                        Text { text: "Конструктор шагов сценария и экспорт Excel"; color: FluentTheme.text-primary; font-size: 13px; font-weight: 600; }
+                        Text { text: root.last-run-info; color: FluentTheme.accent-text; font-size: 11px; wrap: word-wrap; }
+                    }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        FluentButton { compact: true; text: "Пересобрать Excel"; clicked => { root.rebuild-excel(); } }
+                        FluentButton {
+                            compact: true;
+                            primary: true;
+                            text: "▶ Запустить сценарий";
+                            clicked => {
+                                root.run-scenario(
+                                    root.scenario-name,
+                                    root.step-ussd-number,
+                                    root.step-ussd-balance,
+                                    root.step-sms-to,
+                                    root.step-sms-text,
+                                    root.continue-on-error
+                                );
+                            }
+                        }
+                    }
                 }
+
                 HorizontalLayout {
                     spacing: 8px;
-                    FluentButton { compact: true; text: "Пересобрать Excel"; clicked => { root.rebuild-excel(); } }
-                    FluentButton { compact: true; primary: true; text: "▶ Тестовый прогон"; clicked => { root.run-scenario(); } }
+                    FluentInput { horizontal-stretch: 2; text <=> root.scenario-name; placeholder: "Название сценария"; }
+                    FluentInput { horizontal-stretch: 1; text <=> root.step-ussd-number; placeholder: "USSD номера (*111*0887#)"; }
+                    FluentInput { horizontal-stretch: 1; text <=> root.step-ussd-balance; placeholder: "USSD баланса (*100#)"; }
+                }
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    FluentInput { horizontal-stretch: 1; text <=> root.step-sms-to; placeholder: "SMS получатель (опц.)"; }
+                    FluentInput { horizontal-stretch: 2; text <=> root.step-sms-text; placeholder: "Текст SMS шага"; }
+                }
+
+                FluentToggle {
+                    label: "Политика ошибок: продолжать сценарий и логировать (выкл = остановка при ошибке)";
+                    checked <=> root.continue-on-error;
                 }
             }
         }
@@ -34,23 +97,48 @@ export component ScenariosModule inherits Rectangle {
                 padding: 14px;
                 spacing: 8px;
                 alignment: start;
-                Text { text: "История прогонов и сверка баланса"; color: FluentTheme.text-primary; font-size: 12px; font-weight: 600; }
-                Text { text: root.last-run-info; color: FluentTheme.success; font-size: 11px; }
-                Rectangle { height: 1px; background: FluentTheme.border-subtle; }
+                Text { text: "Конструктор колонок Excel (scenario_results.xlsx)"; color: FluentTheme.text-primary; font-size: 12px; font-weight: 600; }
                 HorizontalLayout {
-                    Text { horizontal-stretch: 1; text: "14:05"; color: FluentTheme.text-muted; font-size: 12px; }
-                    Text { horizontal-stretch: 1; text: "МТС-1"; color: FluentTheme.text-primary; font-size: 12px; }
-                    Text { horizontal-stretch: 1; text: "450.00 ₽"; color: FluentTheme.text-primary; font-size: 12px; }
-                    Text { horizontal-stretch: 1; text: "450.00 ₽"; color: FluentTheme.text-primary; font-size: 12px; }
-                    Text { horizontal-stretch: 1; text: "СОВПАЛ"; color: FluentTheme.success; font-size: 12px; font-weight: 600; }
+                    spacing: 6px;
+                    for col[idx] in root.excel-cols: FluentButton {
+                        compact: true;
+                        active: col.enabled;
+                        text: (col.enabled ? "✓ " : "○ ") + col.header;
+                        clicked => { root.toggle-excel-col(idx); }
+                    }
                 }
-                Rectangle { height: 1px; background: FluentTheme.border-subtle; }
-                HorizontalLayout {
-                    Text { horizontal-stretch: 1; text: "12:40"; color: FluentTheme.text-muted; font-size: 12px; }
-                    Text { horizontal-stretch: 1; text: "Билайн-2"; color: FluentTheme.text-primary; font-size: 12px; }
-                    Text { horizontal-stretch: 1; text: "185.50 ₽"; color: FluentTheme.text-primary; font-size: 12px; }
-                    Text { horizontal-stretch: 1; text: "180.50 ₽"; color: FluentTheme.text-primary; font-size: 12px; }
-                    Text { horizontal-stretch: 1; text: "НЕ СОВПАЛ (-5.00 ₽)"; color: FluentTheme.danger; font-size: 12px; font-weight: 600; }
+            }
+        }
+
+        FluentCard {
+            VerticalLayout {
+                padding: 14px;
+                spacing: 8px;
+                alignment: start;
+                Text { text: "История прогонов и сверка баланса (SQLite → Excel)"; color: FluentTheme.text-primary; font-size: 12px; font-weight: 600; }
+
+                if root.runs.length == 0: Text {
+                    text: "Прогоны ещё не выполнялись. Нажмите «▶ Запустить сценарий».";
+                    color: FluentTheme.text-muted;
+                    font-size: 11px;
+                }
+
+                for r in root.runs: VerticalLayout {
+                    spacing: 6px;
+                    HorizontalLayout {
+                        Text { horizontal-stretch: 1; text: r.timestamp; color: FluentTheme.text-muted; font-size: 11px; }
+                        Text { horizontal-stretch: 1; text: r.modem-label; color: FluentTheme.text-primary; font-size: 12px; }
+                        Text { horizontal-stretch: 1; text: r.own-number; color: FluentTheme.text-secondary; font-size: 12px; }
+                        Text { horizontal-stretch: 1; text: r.balance-start + " → " + r.balance-end; color: FluentTheme.text-primary; font-size: 12px; }
+                        Text {
+                            horizontal-stretch: 1;
+                            text: r.status-text;
+                            color: r.matched ? FluentTheme.success : FluentTheme.danger;
+                            font-size: 12px;
+                            font-weight: 600;
+                        }
+                    }
+                    Rectangle { height: 1px; background: FluentTheme.border-subtle; }
                 }
             }
         }

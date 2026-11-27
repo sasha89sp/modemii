@@ -19,6 +19,8 @@ anyhow = "1.0"
 sha2 = "0.10"
 hex = "0.4"
 hound = "3.5"
+cpal = "0.15"
+base64 = "0.22"
 
 [target.'cfg(windows)'.dependencies]
 tray-icon = "0.19"

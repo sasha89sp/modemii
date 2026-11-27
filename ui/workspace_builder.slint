@@ -1,5 +1,5 @@
-import { FluentTheme } from "../theme.slint";
-import { FluentButton, FluentCard } from "../widgets.slint";
+import { FluentTheme } from "theme.slint";
+import { FluentButton, FluentCard, FluentInput } from "widgets.slint";
 import { NetworkModule } from "modules/network.slint";
 import { UssdModule } from "modules/ussd.slint";
 import { SmsModule } from "modules/sms.slint";
@@ -7,9 +7,37 @@ import { CallsModule } from "modules/calls.slint";
 import { MultimodemModule } from "modules/multimodem.slint";
 import { ScenariosModule } from "modules/scenarios.slint";
 import { TerminalModule } from "modules/terminal.slint";
+import { ContactsModule } from "modules/contacts.slint";
+
+export struct BuilderItemData {
+    id: string,
+    title: string,
+    enabled: bool,
+    span: int,
+}
 
 export component WorkspaceBuilder inherits Rectangle {
-    in-out property <string> active-preset: "operator";
+    in-out property <string> active-preset: "Оператор";
+    in-out property <string> new-preset-name: "";
+    in property <string> builder-status: "Настройте видимость и ширину модулей (1/3–3/3), затем сохраните пресет.";
+    in property <[BuilderItemData]> items: [
+        { id: "network", title: "Модем и сеть", enabled: true, span: 3 },
+        { id: "ussd", title: "USSD", enabled: true, span: 1 },
+        { id: "sms", title: "SMS", enabled: true, span: 2 },
+        { id: "calls", title: "Звонки", enabled: true, span: 3 },
+        { id: "multimodem", title: "Мультимодем", enabled: false, span: 3 },
+        { id: "scenarios", title: "Сценарии и Excel", enabled: false, span: 2 },
+        { id: "contacts", title: "Контакты", enabled: false, span: 1 },
+        { id: "terminal", title: "AT-терминал", enabled: false, span: 2 },
+    ];
+    in property <[string]> preset-names: ["Оператор", "Автоматизация"];
+
+    callback select-preset(string);
+    callback save-preset(string);
+    callback toggle-item(int);
+    callback cycle-span(int);
+    callback move-item(int, int);
+
     background: transparent;
 
     VerticalLayout {
@@ -17,48 +45,80 @@ export component WorkspaceBuilder inherits Rectangle {
         alignment: start;
 
         FluentCard {
-            HorizontalLayout {
+            VerticalLayout {
                 padding: 12px;
-                alignment: space-between;
-                spacing: 8px;
+                spacing: 10px;
+                alignment: start;
+
+                HorizontalLayout {
+                    alignment: space-between;
+                    spacing: 8px;
+
+                    HorizontalLayout {
+                        spacing: 6px;
+                        Text { text: "Пресеты:"; color: FluentTheme.text-primary; font-size: 12px; font-weight: 600; vertical-alignment: center; }
+                        for pname in root.preset-names: FluentButton {
+                            compact: true;
+                            text: pname;
+                            active: root.active-preset == pname;
+                            clicked => {
+                                root.active-preset = pname;
+                                root.select-preset(pname);
+                            }
+                        }
+                    }
+
+                    HorizontalLayout {
+                        spacing: 6px;
+                        FluentInput { width: 160px; text <=> root.new-preset-name; placeholder: "Имя нового пресета"; }
+                        FluentButton {
+                            compact: true;
+                            primary: true;
+                            text: "Сохранить пресет";
+                            clicked => {
+                                root.save-preset(root.new-preset-name);
+                                root.new-preset-name = "";
+                            }
+                        }
+                    }
+                }
+
+                Text { text: root.builder-status; color: FluentTheme.text-muted; font-size: 11px; }
 
                 HorizontalLayout {
                     spacing: 6px;
-                    Text { text: "Пресеты Конструктора:"; color: FluentTheme.text-primary; font-size: 12px; font-weight: 600; vertical-alignment: center; }
-                    FluentButton {
-                        compact: true;
-                        text: "Оператор (Сеть + USSD + SMS + Звонки)";
-                        active: root.active-preset == "operator";
-                        clicked => { root.active-preset = "operator"; }
-                    }
-                    FluentButton {
-                        compact: true;
-                        text: "Автоматизация (Мультимодем + Сценарии + Терминал)";
-                        active: root.active-preset == "automation";
-                        clicked => { root.active-preset = "automation"; }
+                    for it[idx] in root.items: HorizontalLayout {
+                        spacing: 2px;
+                        FluentButton {
+                            compact: true;
+                            active: it.enabled;
+                            text: (it.enabled ? "✓ " : "○ ") + it.title + " [" + it.span + "/3]";
+                            clicked => { root.toggle-item(idx); }
+                        }
+                        if it.enabled: FluentButton {
+                            compact: true;
+                            text: "↔";
+                            clicked => { root.cycle-span(idx); }
+                        }
+                        if it.enabled && idx > 0: FluentButton {
+                            compact: true;
+                            text: "↑";
+                            clicked => { root.move-item(idx, -1); }
+                        }
                     }
                 }
             }
         }
 
-        if root.active-preset == "operator": VerticalLayout {
-            spacing: 12px;
-            alignment: start;
-            NetworkModule {}
-            HorizontalLayout {
-                spacing: 12px;
-                UssdModule { horizontal-stretch: 1; }
-                SmsModule { horizontal-stretch: 1; }
-            }
-            CallsModule {}
-        }
-
-        if root.active-preset == "automation": VerticalLayout {
-            spacing: 12px;
-            alignment: start;
-            MultimodemModule {}
-            ScenariosModule {}
-            TerminalModule {}
+        for it in root.items: VerticalLayout {
+            if it.enabled && it.id == "network": NetworkModule {}
+            if it.enabled && it.id == "multimodem": MultimodemModule {}
+            if it.enabled && it.id == "sms": SmsModule {}
+            if it.enabled && it.id == "ussd": UssdModule {}
+            if it.enabled && it.id == "calls": CallsModule {}
+            if it.enabled && it.id == "scenarios": ScenariosModule {}
+            if it.enabled && it.id == "contacts": ContactsModule {}
+            if it.enabled && it.id == "terminal": TerminalModule {}
         }
     }
 }

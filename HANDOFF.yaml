@@ -1,28 +1,29 @@
 project: Huawei E173 Studio
-version: "1.0.0"
+version: "1.1.0"
 stack:
-  desktop_native: "Rust + Slint (Windows x64 portable .exe, Linux/Android ready)"
+  desktop_native: "Rust + Slint (Windows x64 portable .exe, Linux/Android architecture ready)"
 build_targets:
   primary: x86_64-pc-windows-msvc (+crt-static)
   planned: x86_64-unknown-linux-gnu, aarch64-linux-android
 
 modules:
-  network_hotplug: ready
-  multimodem: ready
-  scenarios_engine: ready
-  excel_export: ready
-  sms_pdu_sqlite: ready
-  voice_pcm_bridge: ready
-  ussd_dcs15_72: ready
-  contacts_sim_sqlite: ready
-  at_terminal_logs: ready
-  profiler_diagnostics: ready
-  webdav_sync: ready
-  workspace_builder: ready
-  settings_changelog: ready
-  github_actions_ci: ready
+  network_hotplug: implemented
+  ras_dialup: implemented
+  multimodem: implemented
+  scenarios_engine: implemented
+  excel_export: implemented
+  sms_pdu_sqlite_popup: implemented
+  voice_pcm_bridge_wav: implemented
+  ussd_dcs15_72_batch: implemented
+  contacts_sim_sqlite: implemented
+  at_terminal_csv_syslog: implemented
+  profiler_cpu_diagnostics: implemented
+  webdav_async_sync: implemented
+  workspace_builder_presets: implemented
+  settings_persistence: implemented
+  github_actions_ci_windows: ready
 
 next_session_entrypoint:
-  - "Запустить workflow .github/workflows/build.yml в GitHub Actions для получения портативного HuaweiModemManager-Windows-x64-Portable.zip"
-  - "Протестировать на физическом Huawei E173 приоритет портов PC UI / 3G Application Interface и аудиомост AT^DDSETEX=2"
-  - "Реализовать нативный Android USB Host backend в src/platform/android/mod.rs"
+  - "Запустить workflow .github/workflows/build.yml в GitHub Actions для сборки портативного Windows x64 .exe"
+  - "Проверить на реальном USB-модеме Huawei E173: COM-обнаружение, AT+CMGL=4, USSD DCS 15/72, аудиомост AT^DDSETEX=2 и RAS Dial-Up"
+  - "При появлении тестовой среды Linux/Android активировать соответствующие бэкенды в src/platform/"

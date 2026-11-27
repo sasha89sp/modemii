@@ -1,13 +1,23 @@
 import { FluentTheme } from "../theme.slint";
-import { FluentCard, FluentToggle } from "../widgets.slint";
+import { FluentButton, FluentCard, FluentInput, FluentToggle } from "../widgets.slint";
 
 export component SettingsModule inherits Rectangle {
     in-out property <bool> dark-theme: true;
     in-out property <bool> minimize-to-tray: true;
+    in-out property <bool> auto-connect: true;
+    in-out property <string> baud-rate-text: "115200";
+    in-out property <string> preferred-port: "";
+    in-out property <bool> sms-sound: true;
+    in-out property <bool> sms-popup: true;
+    in-out property <bool> delete-sms-from-modem: false;
+    in-out property <bool> call-ringtone: true;
     in property <string> user-data-path: "./UserData";
     in property <string> app-version: "1.0.0";
-    callback theme-changed(bool);
-    callback tray-changed(bool);
+    in property <string> save-status: "";
+
+    callback save-all-settings(bool, bool, bool, string, string, bool, bool, bool, bool);
+    callback test-sms-popup();
+    callback test-call-popup();
 
     background: transparent;
 
@@ -21,18 +31,53 @@ export component SettingsModule inherits Rectangle {
                 spacing: 8px;
                 alignment: start;
 
-                Text { text: "Портативность, тема и системный трей"; color: FluentTheme.text-primary; font-size: 13px; font-weight: 600; }
-
-                FluentToggle {
-                    label: "Тёмная тема (Windows 11 Fluent Dark)";
-                    checked <=> root.dark-theme;
-                    toggled(v) => { root.theme-changed(v); }
+                HorizontalLayout {
+                    alignment: space-between;
+                    Text { text: "Портативность, COM-порт, уведомления и трей (settings.json)"; color: FluentTheme.text-primary; font-size: 13px; font-weight: 600; vertical-alignment: center; }
+                    FluentButton {
+                        compact: true;
+                        primary: true;
+                        text: "Сохранить в UserData/settings.json";
+                        clicked => {
+                            root.save-all-settings(
+                                root.dark-theme,
+                                root.minimize-to-tray,
+                                root.auto-connect,
+                                root.baud-rate-text,
+                                root.preferred-port,
+                                root.sms-sound,
+                                root.sms-popup,
+                                root.delete-sms-from-modem,
+                                root.call-ringtone
+                            );
+                        }
+                    }
                 }
 
-                FluentToggle {
-                    label: "Сворачивать в системный трей при закрытии [X]";
-                    checked <=> root.minimize-to-tray;
-                    toggled(v) => { root.tray-changed(v); }
+                if root.save-status != "": Text {
+                    text: root.save-status;
+                    color: FluentTheme.success;
+                    font-size: 11px;
+                }
+
+                FluentToggle { label: "Тёмная тема (Windows 11 Fluent Dark)"; checked <=> root.dark-theme; }
+                FluentToggle { label: "Сворачивать в системный трей при закрытии [X]"; checked <=> root.minimize-to-tray; }
+                FluentToggle { label: "Автоподключение COM-портов Huawei при запуске и USB Hotplug"; checked <=> root.auto-connect; }
+                FluentToggle { label: "Звуковой сигнал Windows при входящем SMS"; checked <=> root.sms-sound; }
+                FluentToggle { label: "Всплывающее окно поверх всех окон при новом SMS (+CMTI)"; checked <=> root.sms-popup; }
+                FluentToggle { label: "Удалять SMS из памяти модема после сохранения в SQLite"; checked <=> root.delete-sms-from-modem; }
+                FluentToggle { label: "Сигнал и всплывающее окно при входящем звонке (+CLIP)"; checked <=> root.call-ringtone; }
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    FluentInput { horizontal-stretch: 1; text <=> root.baud-rate-text; placeholder: "Скорость (115200)"; }
+                    FluentInput { horizontal-stretch: 1; text <=> root.preferred-port; placeholder: "Ручной COM-порт (опц., например COM3)"; }
+                }
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    FluentButton { compact: true; text: "Тест всплывающего SMS"; clicked => { root.test-sms-popup(); } }
+                    FluentButton { compact: true; text: "Тест входящего звонка"; clicked => { root.test-call-popup(); } }
                 }
 
                 Rectangle {
@@ -64,7 +109,7 @@ export component SettingsModule inherits Rectangle {
                 Text { text: "О программе и История версий (CHANGELOG.md)"; color: FluentTheme.text-primary; font-size: 13px; font-weight: 600; }
                 Text { text: "Huawei E173 Studio v" + root.app-version + " · Rust + Slint · Portable x86_64 (+crt-static)"; color: FluentTheme.accent-text; font-size: 11px; }
                 Text {
-                    text: "• v1.0.0 — Портативное ядро (UserData/), Мультимодем, SMS PDU + SQLite tombstones, USSD DCS 15/72, аудиомост 8 кГц PCM, сценарии и Excel, Конструктор рабочего пространства, WebDAV и системный трей.";
+                    text: "• v1.1.0 — Полная аппаратная интеграция COM-портов AT/URC, Win32 USB Hotplug (WM_DEVICECHANGE), Windows RAS Dial-Up, SMS PDU + SQLite tombstones + PopupWindow, голосовой аудиомост 8 кГц PCM (cpal + WAV запись), движок 7-шаговых сценариев и Excel, WebDAV, профилировщик CPU GetProcessTimes и динамический Конструктор.";
                     color: FluentTheme.text-secondary;
                     font-size: 12px;
                     wrap: word-wrap;

@@ -1,8 +1,30 @@
+use crate::core::excel::{default_columns, ExcelColumnConfig};
 use anyhow::{Context, Result};
+use base64::Engine;
 use chrono::Local;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SavedUssdEntry {
+    pub name: String,
+    pub code: String,
+    pub dcs: u8,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BuilderModuleConfig {
+    pub id: String,
+    pub enabled: bool,
+    pub span: u8,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BuilderPresetConfig {
+    pub name: String,
+    pub modules: Vec<BuilderModuleConfig>,
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
@@ -13,6 +35,9 @@ pub struct AppSettings {
     pub minimize_to_tray: bool,
     pub baud_rate: u32,
     pub auto_connect: bool,
+    pub preferred_at_port: String,
+    pub ras_apn: String,
+    pub ras_dial: String,
     pub poll_active_sec: u64,
     pub poll_idle_sec: u64,
     pub poll_tray_sec: u64,
@@ -26,18 +51,27 @@ pub struct AppSettings {
     pub profiler_enabled: bool,
     pub webdav_url: String,
     pub webdav_user: String,
+    pub webdav_pass_obf: String,
     pub webdav_remote_dir: String,
+    pub webdav_include_db: bool,
+    pub webdav_auto_sync: bool,
+    pub saved_ussd: Vec<SavedUssdEntry>,
+    pub excel_columns: Vec<ExcelColumnConfig>,
+    pub builder_presets: Vec<BuilderPresetConfig>,
 }
 
 impl Default for AppSettings {
     fn default() -> Self {
         Self {
-            schema_version: 1,
+            schema_version: 2,
             app_version: env!("CARGO_PKG_VERSION").to_string(),
             dark_theme: true,
             minimize_to_tray: true,
             baud_rate: 115200,
             auto_connect: true,
+            preferred_at_port: String::new(),
+            ras_apn: "internet.mts.ru".to_string(),
+            ras_dial: "*99#".to_string(),
             poll_active_sec: 5,
             poll_idle_sec: 15,
             poll_tray_sec: 30,
@@ -51,11 +85,64 @@ impl Default for AppSettings {
             profiler_enabled: false,
             webdav_url: "https://webdav.yandex.ru".to_string(),
             webdav_user: String::new(),
+            webdav_pass_obf: String::new(),
             webdav_remote_dir: "/HuaweiE173Studio".to_string(),
+            webdav_include_db: false,
+            webdav_auto_sync: false,
+            saved_ussd: vec![
+                SavedUssdEntry { name: "Баланс".into(), code: "*100#".into(), dcs: 15 },
+                SavedUssdEntry { name: "Мой номер (МТС)".into(), code: "*111*0887#".into(), dcs: 15 },
+                SavedUssdEntry { name: "Остатки пакетов".into(), code: "*102#".into(), dcs: 15 },
+            ],
+            excel_columns: default_columns(),
+            builder_presets: vec![
+                BuilderPresetConfig {
+                    name: "Оператор".into(),
+                    modules: vec![
+                        BuilderModuleConfig { id: "network".into(), enabled: true, span: 3 },
+                        BuilderModuleConfig { id: "ussd".into(), enabled: true, span: 1 },
+                        BuilderModuleConfig { id: "sms".into(), enabled: true, span: 2 },
+                        BuilderModuleConfig { id: "calls".into(), enabled: true, span: 3 },
+                    ],
+                },
+                BuilderPresetConfig {
+                    name: "Автоматизация".into(),
+                    modules: vec![
+                        BuilderModuleConfig { id: "multimodem".into(), enabled: true, span: 3 },
+                        BuilderModuleConfig { id: "scenarios".into(), enabled: true, span: 2 },
+                        BuilderModuleConfig { id: "terminal".into(), enabled: true, span: 1 },
+                    ],
+                },
+            ],
         }
     }
 }
 
+pub fn encode_secret(plain: &str) -> String {
+    let key = b"HuaweiE173StudioPortableKey!";
+    let xored: Vec<u8> = plain
+        .as_bytes()
+        .iter()
+        .enumerate()
+        .map(|(i, b)| b ^ key[i % key.len()])
+        .collect();
+    base64::engine::general_purpose::STANDARD.encode(xored)
+}
+
+pub fn decode_secret(encoded: &str) -> String {
+    let Ok(bytes) = base64::engine::general_purpose::STANDARD.decode(encoded.trim()) else {
+        return String::new();
+    };
+    let key = b"HuaweiE173StudioPortableKey!";
+    let plain: Vec<u8> = bytes
+        .iter()
+        .enumerate()
+        .map(|(i, b)| b ^ key[i % key.len()])
+        .collect();
+    String::from_utf8(plain).unwrap_or_default()
+}
+
+#[derive(Clone)]
 pub struct PortableStorage {
     root: PathBuf,
 }
@@ -112,9 +199,10 @@ impl PortableStorage {
         let mut settings: AppSettings = serde_json::from_str(&raw).unwrap_or_default();
         let current_ver = env!("CARGO_PKG_VERSION");
 
-        if settings.app_version != current_ver {
+        if settings.app_version != current_ver || settings.schema_version < 2 {
             self.create_migration_backup()?;
             settings.app_version = current_ver.to_string();
+            settings.schema_version = 2;
             self.save_settings(&settings)?;
         }
         Ok(settings)

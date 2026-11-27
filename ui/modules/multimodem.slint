@@ -15,14 +15,10 @@ export struct ModemRowData {
 }
 
 export component MultimodemModule inherits Rectangle {
-    in-out property <string> active-modem-id: "m1";
+    in-out property <string> active-modem-id: "";
     in-out property <string> run-mode: "parallel";
     in-out property <bool> batch-running: false;
-    in property <[ModemRowData]> modems: [
-        { id: "m1", label: "МТС-1", ports: "COM3 / COM4", operator: "МТС (250-01)", net-type: "3G HSPA+", signal: 84, balance: "450.00 ₽", sim-ok: true, status: "Готов", progress: 0 },
-        { id: "m2", label: "Билайн-2", ports: "COM7 / COM8", operator: "Билайн (250-99)", net-type: "3G UMTS", signal: 72, balance: "180.50 ₽", sim-ok: true, status: "Готов", progress: 0 },
-        { id: "m3", label: "МегаФон-3", ports: "COM11 / COM12", operator: "Нет сети", net-type: "—", signal: 0, balance: "—", sim-ok: false, status: "Нет SIM (опрос 60с)", progress: 0 },
-    ];
+    in property <[ModemRowData]> modems: [];
 
     callback select-modem(string);
     callback start-batch(string);
@@ -87,6 +83,18 @@ export component MultimodemModule inherits Rectangle {
                             root.stop-batch();
                         }
                     }
+                }
+            }
+        }
+
+        if root.modems.length == 0: FluentCard {
+            VerticalLayout {
+                padding: 20px;
+                Text {
+                    text: "USB-модемы Huawei не обнаружены. Подключите модем в USB (WM_DEVICECHANGE) или укажите COM-порт вручную в Настройках.";
+                    color: FluentTheme.text-muted;
+                    font-size: 12px;
+                    wrap: word-wrap;
                 }
             }
         }

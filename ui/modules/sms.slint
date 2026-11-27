@@ -1,13 +1,31 @@
 import { FluentTheme } from "../theme.slint";
 import { FluentButton, FluentCard, FluentInput } from "../widgets.slint";
 
+export struct SmsRowData {
+    id: int,
+    sender: string,
+    body: string,
+    timestamp: string,
+    unread: bool,
+    pdu-hash: string,
+}
+
 export component SmsModule inherits Rectangle {
     in-out property <string> folder: "inbox";
     in-out property <string> recipient: "";
     in-out property <string> message-text: "";
-    in property <string> last-status: "PDU (GSM-7 / UCS-2 / UDH) · Tombstones активны";
+    in-out property <string> search-query: "";
+    in property <string> last-status: "PDU (GSM-7 / UCS-2 / UDH) · SQLite + tombstones";
+    in property <int> tombstone-count: 0;
+    in property <[SmsRowData]> messages: [];
+
+    callback change-folder(string);
     callback send-sms(string, string);
     callback sync-sms();
+    callback mark-read(int);
+    callback move-to-trash(int);
+    callback restore-sms(int);
+    callback delete-forever(int, string);
 
     background: transparent;
 
@@ -21,9 +39,24 @@ export component SmsModule inherits Rectangle {
 
             HorizontalLayout {
                 spacing: 6px;
-                FluentButton { compact: true; text: "Входящие (2)"; active: root.folder == "inbox"; clicked => { root.folder = "inbox"; } }
-                FluentButton { compact: true; text: "Отправленные"; active: root.folder == "sent"; clicked => { root.folder = "sent"; } }
-                FluentButton { compact: true; text: "Корзина"; active: root.folder == "trash"; clicked => { root.folder = "trash"; } }
+                FluentButton {
+                    compact: true;
+                    text: "Входящие";
+                    active: root.folder == "inbox";
+                    clicked => { root.folder = "inbox"; root.change-folder("inbox"); }
+                }
+                FluentButton {
+                    compact: true;
+                    text: "Отправленные";
+                    active: root.folder == "sent";
+                    clicked => { root.folder = "sent"; root.change-folder("sent"); }
+                }
+                FluentButton {
+                    compact: true;
+                    text: "Корзина";
+                    active: root.folder == "trash";
+                    clicked => { root.folder = "trash"; root.change-folder("trash"); }
+                }
             }
 
             HorizontalLayout {
@@ -36,66 +69,71 @@ export component SmsModule inherits Rectangle {
         HorizontalLayout {
             spacing: 12px;
 
-            // Messages column
             VerticalLayout {
                 horizontal-stretch: 2;
                 spacing: 8px;
                 alignment: start;
 
-                if root.folder == "inbox": FluentCard {
+                if root.messages.length == 0: FluentCard {
                     VerticalLayout {
-                        padding: 12px;
-                        spacing: 4px;
-                        HorizontalLayout {
-                            alignment: space-between;
-                            Text { text: "● MTS"; color: FluentTheme.text-primary; font-size: 12px; font-weight: 600; }
-                            Text { text: "UCS-2 · 14:22"; color: FluentTheme.text-muted; font-size: 11px; }
+                        padding: 20px;
+                        Text {
+                            text: "В папке нет сообщений. Нажмите «↻ AT+CMGL=4» для синхронизации с модемом.";
+                            color: FluentTheme.text-muted;
+                            font-size: 12px;
                         }
-                        Text { text: "Баланс: 450.00 руб. Тариф: Базовый."; color: FluentTheme.text-secondary; font-size: 12px; wrap: word-wrap; }
                     }
                 }
 
-                if root.folder == "inbox": FluentCard {
+                for msg in root.messages: FluentCard {
                     VerticalLayout {
                         padding: 12px;
-                        spacing: 4px;
+                        spacing: 6px;
                         HorizontalLayout {
                             alignment: space-between;
-                            Text { text: "+7 (918) 555-01-92"; color: FluentTheme.text-primary; font-size: 12px; font-weight: 600; }
-                            Text { text: "UDH 2/2 · 13:40"; color: FluentTheme.text-muted; font-size: 11px; }
+                            Text {
+                                text: (msg.unread ? "● " : "") + msg.sender;
+                                color: FluentTheme.text-primary;
+                                font-size: 12px;
+                                font-weight: 600;
+                                vertical-alignment: center;
+                            }
+                            HorizontalLayout {
+                                spacing: 6px;
+                                Text { text: msg.timestamp; color: FluentTheme.text-muted; font-size: 11px; vertical-alignment: center; }
+                                if msg.unread: FluentButton {
+                                    compact: true;
+                                    text: "✓ Прочитано";
+                                    clicked => { root.mark-read(msg.id); }
+                                }
+                                if root.folder != "trash": FluentButton {
+                                    compact: true;
+                                    text: "В корзину";
+                                    clicked => { root.move-to-trash(msg.id); }
+                                }
+                                if root.folder == "trash": FluentButton {
+                                    compact: true;
+                                    text: "Восстановить";
+                                    clicked => { root.restore-sms(msg.id); }
+                                }
+                                if root.folder == "trash": FluentButton {
+                                    compact: true;
+                                    danger: true;
+                                    text: "Удалить навсегда";
+                                    clicked => { root.delete-forever(msg.id, msg.pdu-hash); }
+                                }
+                            }
                         }
-                        Text { text: "Подтверждение входа: 482910. Склейка составного SMS выполнена."; color: FluentTheme.text-secondary; font-size: 12px; wrap: word-wrap; }
-                    }
-                }
-
-                if root.folder == "sent": FluentCard {
-                    VerticalLayout {
-                        padding: 12px;
-                        spacing: 4px;
-                        HorizontalLayout {
-                            alignment: space-between;
-                            Text { text: "+7 (928) 111-22-33"; color: FluentTheme.text-primary; font-size: 12px; font-weight: 600; }
-                            Text { text: "UCS-2 · +CDS · 12:15"; color: FluentTheme.text-muted; font-size: 11px; }
+                        Text {
+                            text: msg.body;
+                            color: FluentTheme.text-secondary;
+                            font-size: 12px;
+                            wrap: word-wrap;
                         }
-                        Text { text: "Тестовое SMS (отчёт о доставке получен)."; color: FluentTheme.text-secondary; font-size: 12px; wrap: word-wrap; }
-                    }
-                }
-
-                if root.folder == "trash": FluentCard {
-                    VerticalLayout {
-                        padding: 12px;
-                        spacing: 4px;
-                        HorizontalLayout {
-                            alignment: space-between;
-                            Text { text: "Promo"; color: FluentTheme.text-primary; font-size: 12px; font-weight: 600; }
-                            Text { text: "GSM-7 · Вчера"; color: FluentTheme.text-muted; font-size: 11px; }
-                        }
-                        Text { text: "Скидка 20% на услуги связи..."; color: FluentTheme.text-secondary; font-size: 12px; wrap: word-wrap; }
                     }
                 }
             }
 
-            // Compose & Diagnostics column
             VerticalLayout {
                 horizontal-stretch: 1;
                 spacing: 10px;
@@ -111,7 +149,10 @@ export component SmsModule inherits Rectangle {
                         FluentButton {
                             primary: true;
                             text: "Отправить SMS";
-                            clicked => { root.send-sms(root.recipient, root.message-text); }
+                            clicked => {
+                                root.send-sms(root.recipient, root.message-text);
+                                root.message-text = "";
+                            }
                         }
                     }
                 }
@@ -120,9 +161,9 @@ export component SmsModule inherits Rectangle {
                     VerticalLayout {
                         padding: 12px;
                         spacing: 4px;
-                        Text { text: "Диагностика SMS"; color: FluentTheme.text-primary; font-size: 12px; font-weight: 600; }
-                        Text { text: "AT+CNMI?: 2,1,0,0,0 · AT+CPMS?: SM 4/30"; color: FluentTheme.text-muted; font-size: 11px; }
-                        Text { text: "+CMTI событий: 14 · sms_tombstones: 3"; color: FluentTheme.text-muted; font-size: 11px; }
+                        Text { text: "Диагностика SMS и SQLite"; color: FluentTheme.text-primary; font-size: 12px; font-weight: 600; }
+                        Text { text: "Декодер: GSM-7 / UCS-2 / 8-bit / UDH"; color: FluentTheme.text-muted; font-size: 11px; }
+                        Text { text: "Записей в sms_tombstones: " + root.tombstone-count; color: FluentTheme.text-muted; font-size: 11px; }
                     }
                 }
             }

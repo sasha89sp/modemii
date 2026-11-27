@@ -1,3 +1,4 @@
+pub mod alerts;
 pub mod hotplug;
 pub mod metrics;
 pub mod ras;

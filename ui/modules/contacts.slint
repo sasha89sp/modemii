@@ -1,10 +1,22 @@
 import { FluentTheme } from "../theme.slint";
 import { FluentButton, FluentCard, FluentInput } from "../widgets.slint";
 
+export struct ContactRowData {
+    id: int,
+    name: string,
+    number: string,
+    storage: string,
+}
+
 export component ContactsModule inherits Rectangle {
     in-out property <string> new-name: "";
     in-out property <string> new-number: "";
-    callback add-contact(string, string);
+    in-out property <bool> write-to-sim: false;
+    in property <string> status-note: "SIM (AT+CPBR / AT+CPBW UCS-2) + SQLite";
+    in property <[ContactRowData]> contacts: [];
+
+    callback add-contact(string, string, bool);
+    callback delete-contact(int);
     callback refresh-sim();
 
     background: transparent;
@@ -21,19 +33,29 @@ export component ContactsModule inherits Rectangle {
 
                 HorizontalLayout {
                     alignment: space-between;
-                    Text { text: "Контакты SIM (AT+CPBR / UCS-2) и локальная книга SQLite"; color: FluentTheme.text-primary; font-size: 13px; font-weight: 600; vertical-alignment: center; }
-                    FluentButton { compact: true; text: "↻ Обновить SIM"; clicked => { root.refresh-sim(); } }
+                    VerticalLayout {
+                        spacing: 2px;
+                        Text { text: "Контакты SIM (AT+CPBR / UCS-2) и локальная книга SQLite"; color: FluentTheme.text-primary; font-size: 13px; font-weight: 600; }
+                        Text { text: root.status-note; color: FluentTheme.text-muted; font-size: 11px; }
+                    }
+                    FluentButton { compact: true; text: "↻ Обновить с SIM"; clicked => { root.refresh-sim(); } }
                 }
 
                 HorizontalLayout {
                     spacing: 8px;
                     FluentInput { horizontal-stretch: 1; text <=> root.new-name; placeholder: "Имя контакта"; }
-                    FluentInput { horizontal-stretch: 1; text <=> root.new-number; placeholder: "+7 (918) 000-00-00"; }
+                    FluentInput { horizontal-stretch: 1; text <=> root.new-number; placeholder: "+79180000000"; }
+                    FluentButton {
+                        compact: true;
+                        active: root.write-to-sim;
+                        text: root.write-to-sim ? "На SIM (UCS-2)" : "В SQLite";
+                        clicked => { root.write-to-sim = !root.write-to-sim; }
+                    }
                     FluentButton {
                         primary: true;
                         text: "+ Добавить";
                         clicked => {
-                            root.add-contact(root.new-name, root.new-number);
+                            root.add-contact(root.new-name, root.new-number, root.write-to-sim);
                             root.new-name = "";
                             root.new-number = "";
                         }
@@ -46,22 +68,38 @@ export component ContactsModule inherits Rectangle {
             VerticalLayout {
                 padding: 14px;
                 spacing: 8px;
-                HorizontalLayout {
-                    alignment: space-between;
-                    VerticalLayout {
-                        Text { text: "Офис"; color: FluentTheme.text-primary; font-size: 12px; font-weight: 600; }
-                        Text { text: "+7 (928) 111-22-33"; color: FluentTheme.text-muted; font-size: 11px; }
-                    }
-                    Text { text: "SIM (AT+CPBR)"; color: FluentTheme.accent-text; font-size: 11px; vertical-alignment: center; }
+
+                if root.contacts.length == 0: Text {
+                    text: "Список контактов пуст. Добавьте контакт или нажмите «↻ Обновить с SIM».";
+                    color: FluentTheme.text-muted;
+                    font-size: 11px;
                 }
-                Rectangle { height: 1px; background: FluentTheme.border-subtle; }
-                HorizontalLayout {
-                    alignment: space-between;
-                    VerticalLayout {
-                        Text { text: "Сервис МТС"; color: FluentTheme.text-primary; font-size: 12px; font-weight: 600; }
-                        Text { text: "+7 (800) 250-08-90"; color: FluentTheme.text-muted; font-size: 11px; }
+
+                for c in root.contacts: VerticalLayout {
+                    spacing: 6px;
+                    HorizontalLayout {
+                        alignment: space-between;
+                        VerticalLayout {
+                            Text { text: c.name; color: FluentTheme.text-primary; font-size: 12px; font-weight: 600; }
+                            Text { text: c.number; color: FluentTheme.text-muted; font-size: 11px; }
+                        }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Text {
+                                text: c.storage;
+                                color: c.storage == "SIM" ? FluentTheme.accent-text : FluentTheme.text-secondary;
+                                font-size: 11px;
+                                vertical-alignment: center;
+                            }
+                            FluentButton {
+                                compact: true;
+                                danger: true;
+                                text: "Удалить";
+                                clicked => { root.delete-contact(c.id); }
+                            }
+                        }
                     }
-                    Text { text: "Локально (SQLite)"; color: FluentTheme.text-secondary; font-size: 11px; vertical-alignment: center; }
+                    Rectangle { height: 1px; background: FluentTheme.border-subtle; }
                 }
             }
         }

@@ -18,6 +18,9 @@ pub struct DiscoveredModemPorts {
 #[derive(Debug, Clone, Default)]
 pub struct ProcessMetrics {
     pub cpu_percent: f32,
+    pub cpu_user_percent: f32,
+    pub cpu_kernel_percent: f32,
+    pub cpu_peak_percent: f32,
     pub working_set_mb: f32,
     pub private_bytes_mb: f32,
     pub handle_count: u32,
@@ -28,4 +31,9 @@ pub struct ProcessMetrics {
 pub trait PlatformBackend: Send + Sync {
     fn discover_huawei_modems(&self) -> Vec<DiscoveredModemPorts>;
     fn sample_process_metrics(&self) -> ProcessMetrics;
+}
+
+pub fn play_alert_beep() {
+    #[cfg(target_os = "windows")]
+    windows::alerts::play_alert_beep();
 }

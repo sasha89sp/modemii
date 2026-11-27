@@ -1,4 +1,8 @@
-use anyhow::Result;
+use anyhow::{anyhow, Result};
+use std::os::windows::process::CommandExt;
+use std::process::Command;
+
+const CREATE_NO_WINDOW: u32 = 0x08000000;
 
 #[derive(Debug, Clone)]
 pub struct RasProfile {
@@ -21,11 +25,53 @@ impl Default for RasProfile {
     }
 }
 
-/// Windows RAS Dial-Up controller (`rasapi32.dll` wrapper).
-pub fn dial(_profile: &RasProfile) -> Result<()> {
-    Ok(())
+/// Windows RAS Dial-Up controller invoking `rasdial.exe` silently (zero console window).
+pub fn dial(profile: &RasProfile) -> Result<String> {
+    let mut cmd = Command::new("rasdial.exe");
+    cmd.creation_flags(CREATE_NO_WINDOW);
+    cmd.arg(&profile.entry_name);
+    if !profile.username.trim().is_empty() {
+        cmd.arg(&profile.username);
+        cmd.arg(&profile.password);
+    }
+    if !profile.dial_number.trim().is_empty() {
+        cmd.arg(format!("/PHONE:{}", profile.dial_number.trim()));
+    }
+
+    let output = cmd.output()?;
+    let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+
+    if output.status.success() {
+        Ok(if stdout.is_empty() {
+            format!("RAS подключено ({})", profile.entry_name)
+        } else {
+            stdout
+        })
+    } else {
+        let detail = if !stderr.is_empty() { stderr } else { stdout };
+        Err(anyhow!(
+            "RAS ошибка ({}): {}. Убедитесь, что профиль '{}' создан в Сетевых подключениях Windows.",
+            output.status,
+            detail,
+            profile.entry_name
+        ))
+    }
 }
 
-pub fn hangup(_entry_name: &str) -> Result<()> {
-    Ok(())
+pub fn hangup(entry_name: &str) -> Result<String> {
+    let mut cmd = Command::new("rasdial.exe");
+    cmd.creation_flags(CREATE_NO_WINDOW);
+    cmd.arg(entry_name).arg("/DISCONNECT");
+    let output = cmd.output()?;
+    let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    if output.status.success() {
+        Ok(if stdout.is_empty() {
+            "RAS отключено".into()
+        } else {
+            stdout
+        })
+    } else {
+        Err(anyhow!("RAS отключение: {}", stdout))
+    }
 }

@@ -1,53 +1,35 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod app_state;
 mod core;
 mod platform;
+mod wiring_modem;
+mod wiring_tools;
 
 use anyhow::Result;
-use chrono::Local;
+use app_state::{module_title, AppRuntime};
 use slint::ComponentHandle;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
+use std::sync::atomic::Ordering;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 slint::include_modules!();
-
-fn module_title(id: &str) -> &'static str {
-    match id {
-        "network" => "Модем и сеть",
-        "multimodem" => "Мультимодем",
-        "sms" => "SMS",
-        "ussd" => "USSD",
-        "calls" => "Звонки",
-        "scenarios" => "Сценарии и Excel",
-        "contacts" => "Контакты",
-        "terminal" => "AT-терминал",
-        "profiler" => "Профилировщик",
-        "webdav" => "WebDAV",
-        "settings" => "Настройки",
-        "builder" => "Конструктор рабочего стола",
-        _ => "Модуль",
-    }
-}
 
 fn main() -> Result<()> {
     let storage = core::storage::PortableStorage::initialize()?;
     let settings = storage.load_or_migrate_settings()?;
     let db = Arc::new(core::db::Database::open_and_migrate(&storage.db_path())?);
-    let event_bus = Arc::new(core::events::EventBus::new(256));
-    let _manager = Arc::new(core::modem_manager::ModemManager::new(
-        event_bus.clone(),
-        db.clone(),
-    ));
+    let runtime = AppRuntime::new(storage, settings, db)?;
 
     let main_window = MainWindow::new()?;
-    main_window.set_dark_theme(settings.dark_theme);
     main_window.set_app_version(env!("CARGO_PKG_VERSION").into());
-    main_window.set_user_data_path(storage.root_dir().display().to_string().into());
-    main_window.set_minimize_to_tray(settings.minimize_to_tray);
+    main_window.set_user_data_path(runtime.storage.root_dir().display().to_string().into());
+    runtime.refresh_all_ui(&main_window);
 
-    // Wire real detachable native windows (↗)
+    // Wire detachable native windows (↗)
     let detached_windows: Rc<RefCell<HashMap<String, DetachedWindow>>> =
         Rc::new(RefCell::new(HashMap::new()));
     {
@@ -61,102 +43,142 @@ fn main() -> Result<()> {
             }
             if let Ok(win) = DetachedWindow::new() {
                 win.set_module_id(module_id.clone());
-                win.set_window_title(
-                    format!("Huawei E173 Studio — {}", module_title(&key)).into(),
-                );
+                win.set_window_title(format!("Huawei E173 Studio — {}", module_title(&key)).into());
                 let _ = win.show();
                 map.insert(key, win);
             }
         });
     }
 
-    // Wire active modem switching from Multi-Modem tab
+    // Wire all 12 modules to real hardware/storage/service backends
+    wiring_modem::wire_modem_callbacks(&main_window, &runtime);
+    wiring_tools::wire_tools_callbacks(&main_window, &runtime);
+
+    // Windows real USB Hotplug watcher (WM_DEVICECHANGE)
+    #[cfg(target_os = "windows")]
     {
-        let weak = main_window.as_weak();
-        main_window.on_select_modem(move |id| {
-            let Some(w) = weak.upgrade() else { return };
-            match id.as_str() {
-                "m2" => {
-                    w.set_active_modem_label("Билайн-2 (COM7)".into());
-                    w.set_active_operator("Билайн (250-99)".into());
-                    w.set_active_net_type("3G UMTS".into());
-                    w.set_active_signal(72);
-                    w.set_active_dbm(-73);
-                    w.set_active_balance("180.50 ₽".into());
-                    w.set_active_sim_ready(true);
+        let flag = runtime.rescan_flag.clone();
+        platform::windows::hotplug::UsbHotplugWatcher::spawn(move || {
+            flag.store(true, Ordering::SeqCst);
+        });
+    }
+
+    // Background COM-port discovery + adaptive telemetry polling (5s active / 60s when SIM missing)
+    {
+        let st_bg = runtime.clone();
+        let wm_bg = main_window.as_weak();
+        std::thread::spawn(move || {
+            let mut last_poll = Instant::now() - Duration::from_secs(120);
+            loop {
+                let auto_conn = st_bg.settings.lock().map(|s| s.auto_connect).unwrap_or(true);
+                let forced = st_bg.rescan_flag.swap(false, Ordering::SeqCst);
+                let sim_ready = st_bg.active_modem().map(|m| m.sim_ready).unwrap_or(false);
+                let interval_sec = st_bg
+                    .settings
+                    .lock()
+                    .map(|s| {
+                        if sim_ready {
+                            s.poll_active_sec.max(3)
+                        } else {
+                            s.poll_no_sim_sec.max(15)
+                        }
+                    })
+                    .unwrap_or(15);
+
+                if auto_conn && (forced || last_poll.elapsed() >= Duration::from_secs(interval_sec)) {
+                    let _ = st_bg.rescan_hardware_modems();
+                    last_poll = Instant::now();
+                    let st_ui = st_bg.clone();
+                    let wm_ui = wm_bg.clone();
+                    let _ = slint::invoke_from_event_loop(move || {
+                        if let Some(w) = wm_ui.upgrade() {
+                            st_ui.refresh_modems_ui(&w);
+                        }
+                    });
                 }
-                "m3" => {
-                    w.set_active_modem_label("МегаФон-3 (COM11)".into());
-                    w.set_active_operator("Нет сети".into());
-                    w.set_active_net_type("—".into());
-                    w.set_active_signal(0);
-                    w.set_active_dbm(-113);
-                    w.set_active_balance("—".into());
-                    w.set_active_sim_ready(false);
+
+                // Quick URC check (+CLIP / +CMTI) on active modem when idle
+                if let Some(modem) = st_bg.active_modem() {
+                    if !st_bg.voice.state.active.load(Ordering::Relaxed) {
+                        if let Ok(mut sess) = core::serial_session::SerialSession::open(&modem.port_at, st_bg.baud_rate()) {
+                            for urc in sess.poll_urcs() {
+                                match urc {
+                                    core::events::UrcEvent::CallerId { number } => {
+                                        let st_u = st_bg.clone();
+                                        let wm_u = wm_bg.clone();
+                                        let m_lbl = modem.label.clone();
+                                        let _ = slint::invoke_from_event_loop(move || {
+                                            let cname = st_u.db.lookup_contact_name(&number).unwrap_or_default();
+                                            let display = if cname.is_empty() { number } else { format!("{cname} ({number})") };
+                                            st_u.show_popup(wm_u, "call", "Входящий звонок (+CLIP)", &display, "Голосовой вызов по линии модема", &m_lbl);
+                                        });
+                                    }
+                                    core::events::UrcEvent::IncomingSms { .. } => {
+                                        let st_u = st_bg.clone();
+                                        let wm_u = wm_bg.clone();
+                                        let m_lbl = modem.label.clone();
+                                        let _ = slint::invoke_from_event_loop(move || {
+                                            if let Some(w) = wm_u.upgrade() {
+                                                w.invoke_sync_sms();
+                                                st_u.db.log_system("INFO", &m_lbl, "Получено событие +CMTI — автосинхронизация SMS");
+                                            }
+                                        });
+                                    }
+                                    _ => {}
+                                }
+                            }
+                        }
+                    }
                 }
-                _ => {
-                    w.set_active_modem_label("МТС-1 (COM3)".into());
-                    w.set_active_operator("МТС (250-01)".into());
-                    w.set_active_net_type("3G HSPA+".into());
-                    w.set_active_signal(84);
-                    w.set_active_dbm(-65);
-                    w.set_active_balance("450.00 ₽".into());
-                    w.set_active_sim_ready(true);
-                }
+
+                std::thread::sleep(Duration::from_millis(750));
             }
         });
     }
 
-    // Wire AT-Terminal command handler
+    // 1-second UI telemetry timer (zero-cost no-op when Profiler and Voice Bridge are both OFF)
+    let telemetry_timer = slint::Timer::default();
     {
-        let weak = main_window.as_weak();
-        main_window.on_send_at(move |cmd| {
-            let Some(w) = weak.upgrade() else { return };
-            let now = Local::now().format("%H:%M:%S");
-            let current = w.get_terminal_log();
-            let next = format!("{current}\n[{now}] TX: {cmd}\n[{now}] RX: OK");
-            w.set_terminal_log(next.into());
-        });
+        let st_t = runtime.clone();
+        let wm_t = main_window.as_weak();
+        telemetry_timer.start(
+            slint::TimerMode::Repeated,
+            Duration::from_secs(1),
+            move || {
+                let Some(w) = wm_t.upgrade() else { return };
+
+                if st_t.voice.state.active.load(Ordering::Relaxed) {
+                    let tx = st_t.voice.state.tx_bytes.load(Ordering::Relaxed);
+                    let rx = st_t.voice.state.rx_bytes.load(Ordering::Relaxed);
+                    w.set_pcm_stats(format!("TX: {tx} B · RX: {rx} B").into());
+                }
+
+                if st_t.profiler.is_enabled() {
+                    #[cfg(target_os = "windows")]
+                    {
+                        let m = platform::windows::metrics::read_windows_process_metrics();
+                        w.set_prof_cpu_total(format!("{:.1}%", m.cpu_percent).into());
+                        w.set_prof_cpu_detail(
+                            format!(
+                                "User: {:.1}% · Kernel: {:.1}% · Пик: {:.1}%",
+                                m.cpu_user_percent, m.cpu_kernel_percent, m.cpu_peak_percent
+                            )
+                            .into(),
+                        );
+                        w.set_prof_ram_ws(format!("{:.1} МБ", m.working_set_mb).into());
+                        w.set_prof_ram_priv(format!("Private: {:.1} МБ", m.private_bytes_mb).into());
+                        w.set_prof_handles(format!("{}", m.handle_count).into());
+                        w.set_prof_gdi_user(
+                            format!("GDI: {} · USER: {}", m.gdi_objects, m.user_objects).into(),
+                        );
+                        w.set_prof_subsystems(st_t.profiler.format_subsystems_summary().into());
+                    }
+                }
+            },
+        );
     }
 
-    // Wire USSD command handler
-    {
-        let weak = main_window.as_weak();
-        main_window.on_send_ussd(move |code, dcs| {
-            let Some(w) = weak.upgrade() else { return };
-            let current = w.get_ussd_log();
-            let encoded = if dcs == 72 {
-                core::pdu::encode_ucs2_hex(code.as_str())
-            } else {
-                core::pdu::encode_gsm7_packed(code.as_str())
-            };
-            let next = format!(
-                "{current}\n> AT+CUSD=1,\"{encoded}\",{dcs}\n< +CUSD: 0,\"Запрос {code} выполнен (DCS {dcs})\",{dcs}"
-            );
-            w.set_ussd_log(next.into());
-        });
-    }
-
-    // Wire real Win32 process metrics sampling when Profiler is enabled
-    {
-        let weak = main_window.as_weak();
-        main_window.on_toggle_profiler(move |enabled| {
-            if !enabled {
-                return;
-            }
-            let Some(w) = weak.upgrade() else { return };
-            #[cfg(target_os = "windows")]
-            {
-                let m = platform::windows::metrics::read_windows_process_metrics();
-                w.set_prof_ram_ws(format!("{:.1} МБ", m.working_set_mb).into());
-                w.set_prof_ram_priv(format!("Private: {:.1} МБ", m.private_bytes_mb).into());
-                w.set_prof_handles(format!("{}", m.handle_count).into());
-                w.set_prof_gdi_user(format!("GDI: {} · USER: {}", m.gdi_objects, m.user_objects).into());
-            }
-        });
-    }
-
-    // Windows system tray (Показать / Выход)
+    // Windows System Tray (Показать / Выход)
     #[cfg(target_os = "windows")]
     let _tray_guard = {
         let tray = platform::windows::tray::SystemTrayController::init().ok();
@@ -167,7 +189,7 @@ fn main() -> Result<()> {
             let weak_for_tray = main_window.as_weak();
             tray_timer.start(
                 slint::TimerMode::Repeated,
-                std::time::Duration::from_millis(200),
+                Duration::from_millis(200),
                 move || {
                     while let Ok(ev) = tray_icon::menu::MenuEvent::receiver().try_recv() {
                         if ev.id() == &show_id {

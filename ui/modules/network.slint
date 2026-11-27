@@ -2,30 +2,33 @@ import { FluentTheme } from "../theme.slint";
 import { FluentButton, FluentCard, FluentInput, FluentKpiCard } from "../widgets.slint";
 
 export component NetworkModule inherits Rectangle {
-    in property <string> modem-name: "МТС-1 (COM3)";
+    in property <string> modem-name: "Поиск USB-модема...";
     in property <string> modem-sub: "Huawei E173 · USB Hotplug";
-    in property <string> operator-name: "МТС (250-01)";
-    in property <string> network-type: "3G HSPA+";
-    in property <int> signal-percent: 84;
-    in property <int> signal-dbm: -65;
-    in property <string> balance-text: "450.00 ₽";
-    in property <bool> sim-ready: true;
+    in property <string> operator-name: "Нет подключения";
+    in property <string> network-type: "—";
+    in property <int> signal-percent: 0;
+    in property <int> signal-dbm: -113;
+    in property <string> balance-text: "—";
+    in property <bool> sim-ready: false;
     in-out property <string> net-mode: "auto";
     in-out property <string> usb-comp: "modem_sd";
     in-out property <bool> ras-connected: false;
     in-out property <string> ras-apn: "internet.mts.ru";
     in-out property <string> ras-dial: "*99#";
     in-out property <string> nck-code: "";
-    in property <string> imei: "861234010011223";
-    in property <string> imsi: "250019801122334";
-    in property <string> firmware: "11.126.85.00.209";
-    in property <string> cardlock: "UNLOCKED (2,10,0)";
+    in property <string> imei: "—";
+    in property <string> imsi: "—";
+    in property <string> firmware: "—";
+    in property <string> cardlock: "—";
+    in property <string> ports-summary: "COM-порты не обнаружены";
+    in property <string> ras-status-note: "";
 
     callback set-network-mode(string);
     callback set-usb-comp(string);
-    callback toggle-ras();
+    callback toggle-ras(string, string);
     callback send-nck(string);
     callback reboot-modem();
+    callback rescan-modems();
 
     background: transparent;
 
@@ -33,7 +36,6 @@ export component NetworkModule inherits Rectangle {
         spacing: 12px;
         alignment: start;
 
-        // 4 KPI Cards (exact layout from Windows 11 Fluent prototype)
         HorizontalLayout {
             spacing: 10px;
             FluentKpiCard {
@@ -66,7 +68,6 @@ export component NetworkModule inherits Rectangle {
             }
         }
 
-        // 2 side-by-side control cards: AT^SYSCFG + Windows RAS Dial-Up
         HorizontalLayout {
             spacing: 12px;
 
@@ -146,9 +147,10 @@ export component NetworkModule inherits Rectangle {
                             font-weight: 600;
                         }
                         Text {
-                            text: "APN: " + root.ras-apn + " · Номер: " + root.ras-dial;
+                            text: root.ras-status-note != "" ? root.ras-status-note : ("APN: " + root.ras-apn + " · Номер: " + root.ras-dial);
                             color: FluentTheme.text-muted;
                             font-size: 11px;
+                            wrap: word-wrap;
                         }
                     }
 
@@ -180,8 +182,7 @@ export component NetworkModule inherits Rectangle {
                             primary: !root.ras-connected;
                             danger: root.ras-connected;
                             clicked => {
-                                root.ras-connected = !root.ras-connected;
-                                root.toggle-ras();
+                                root.toggle-ras(root.ras-apn, root.ras-dial);
                             }
                         }
                     }
@@ -189,7 +190,6 @@ export component NetworkModule inherits Rectangle {
             }
         }
 
-        // Hardware Info, USB Composition (AT^U2DIAG), NCK & Reboot
         FluentCard {
             VerticalLayout {
                 padding: 14px;
@@ -203,11 +203,21 @@ export component NetworkModule inherits Rectangle {
                         color: FluentTheme.text-primary;
                         font-size: 12px;
                         font-weight: 600;
+                        vertical-alignment: center;
                     }
-                    Text {
-                        text: "PC UI: COM3 · Voice PCM: COM4 · RAS: COM5";
-                        color: FluentTheme.text-muted;
-                        font-size: 11px;
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Text {
+                            text: root.ports-summary;
+                            color: FluentTheme.text-muted;
+                            font-size: 11px;
+                            vertical-alignment: center;
+                        }
+                        FluentButton {
+                            compact: true;
+                            text: "↻ Поиск COM";
+                            clicked => { root.rescan-modems(); }
+                        }
                     }
                 }
 
@@ -270,7 +280,7 @@ export component NetworkModule inherits Rectangle {
                     HorizontalLayout {
                         spacing: 6px;
                         FluentInput {
-                            width: 170px;
+                            width: 165px;
                             text <=> root.nck-code;
                             placeholder: "NCK-код (8 цифр)";
                         }

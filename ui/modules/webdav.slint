@@ -1,14 +1,21 @@
 import { FluentTheme } from "../theme.slint";
-import { FluentButton, FluentCard, FluentInput } from "../widgets.slint";
+import { FluentButton, FluentCard, FluentInput, FluentToggle } from "../widgets.slint";
 
 export component WebDavModule inherits Rectangle {
     in-out property <string> preset: "yandex";
     in-out property <string> server-url: "https://webdav.yandex.ru";
     in-out property <string> remote-dir: "/HuaweiE173Studio";
     in-out property <string> username: "";
-    in property <string> status-text: "Синхронизировано (WebDAV OK)";
-    callback test-connection();
-    callback sync-now();
+    in-out property <string> app-password: "";
+    in-out property <bool> include-db: false;
+    in-out property <bool> auto-sync: false;
+    in property <string> status-text: "Готов к синхронизации";
+
+    callback test-connection(string, string, string, string);
+    callback upload-now(string, string, string, string, bool);
+    callback download-now(string, string, string, string, bool);
+    callback smart-sync(string, string, string, string, bool);
+    callback save-webdav-config(string, string, string, string, bool, bool);
 
     background: transparent;
 
@@ -63,13 +70,46 @@ export component WebDavModule inherits Rectangle {
                     FluentInput { horizontal-stretch: 1; text <=> root.remote-dir; placeholder: "/HuaweiE173Studio"; }
                 }
 
-                FluentInput { text <=> root.username; placeholder: "Логин (например user@yandex.ru)"; }
+                HorizontalLayout {
+                    spacing: 8px;
+                    FluentInput { horizontal-stretch: 1; text <=> root.username; placeholder: "Логин (например user@yandex.ru)"; }
+                    FluentInput { horizontal-stretch: 1; text <=> root.app-password; placeholder: "Пароль приложения (обфусцируется в settings.json)"; }
+                }
+
+                FluentToggle {
+                    label: "Включать базу данных SQLite (modem_data.db) в синхронизацию";
+                    checked <=> root.include-db;
+                }
+
+                FluentToggle {
+                    label: "Автосинхронизация при сохранении результатов сценариев";
+                    checked <=> root.auto-sync;
+                }
 
                 HorizontalLayout {
                     spacing: 8px;
                     alignment: end;
-                    FluentButton { text: "Проверить соединение"; clicked => { root.test-connection(); } }
-                    FluentButton { primary: true; text: "↻ Умная синхронизация"; clicked => { root.sync-now(); } }
+                    FluentButton {
+                        text: "Сохранить параметры";
+                        clicked => { root.save-webdav-config(root.server-url, root.remote-dir, root.username, root.app-password, root.include-db, root.auto-sync); }
+                    }
+                    FluentButton {
+                        text: "Проверить соединение";
+                        clicked => { root.test-connection(root.server-url, root.remote-dir, root.username, root.app-password); }
+                    }
+                    FluentButton {
+                        text: "↑ Выгрузить";
+                        clicked => { root.upload-now(root.server-url, root.remote-dir, root.username, root.app-password, root.include-db); }
+                    }
+                    FluentButton {
+                        text: "↓ Загрузить";
+                        clicked => { root.download-now(root.server-url, root.remote-dir, root.username, root.app-password, root.include-db); }
+                    }
+                    FluentButton {
+                        primary: true;
+                        text: "↻ Умная синхронизация";
+                        clicked => { root.smart-sync(root.server-url, root.remote-dir, root.username, root.app-password, root.include-db); }
+                    }
                 }
             }
         }
