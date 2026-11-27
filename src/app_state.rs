@@ -411,10 +411,10 @@ impl AppRuntime {
         if let Ok(u) = self.ussd_log_state.lock() {
             s_ui.set_ussd_log(u.clone().into());
         }
-        if let Ok((cnmi, cpms, cds)) = self.sms_diag_state.lock() {
-            s_ui.set_sms_diag_cnmi(cnmi.clone().into());
-            s_ui.set_sms_diag_cpms(cpms.clone().into());
-            s_ui.set_sms_diag_cds(cds.clone().into());
+        if let Ok(d) = self.sms_diag_state.lock() {
+            s_ui.set_sms_diag_cnmi(d.0.clone().into());
+            s_ui.set_sms_diag_cpms(d.1.clone().into());
+            s_ui.set_sms_diag_cds(d.2.clone().into());
         }
     }
 
