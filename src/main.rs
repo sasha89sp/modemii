@@ -4,6 +4,7 @@ mod core;
 mod platform;
 
 use anyhow::Result;
+use slint::ComponentHandle;
 use std::sync::Arc;
 
 slint::include_modules!();

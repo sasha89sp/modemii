@@ -39,8 +39,6 @@ export component MainWindow inherits Window {
             Rectangle {
                 width: root.sidebar-collapsed ? 56px : 228px;
                 background: FluentTheme.surface;
-                border-right-width: 1px;
-                border-color: FluentTheme.border;
 
                 VerticalLayout {
                     padding: 8px;
@@ -90,6 +88,12 @@ export component MainWindow inherits Window {
                         }
                     }
                 }
+            }
+
+            // 1px vertical divider between sidebar and main viewport
+            Rectangle {
+                width: 1px;
+                background: FluentTheme.border;
             }
 
             // Main Module Viewport (Single Source of Truth)

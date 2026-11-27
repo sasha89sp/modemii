@@ -13,7 +13,7 @@
 | `CHANGELOG.md` | История версий программы |
 | `Cargo.toml` | Конфигурация Rust-крейта и зависимостей (`slint`, `rusqlite`, `rust_xlsxwriter`, и др.) |
 | `build.rs` | Скрипт компиляции Slint UI (`slint-build`) |
-| `.github/workflows/build.yml` | CI/CD сборка портативного Windows x64 `.exe` (`+crt-static`) и Linux check |
+| `.github/workflows/build.yml` | CI/CD сборка портативного Windows x64 `.exe` (`+crt-static`) |
 
 ## Слой Core (`src/core/` — чистый Rust)
 | Файл | Назначение |
@@ -54,12 +54,3 @@
 | `ui/detached_window.slint` | Оболочка открепляемого нативного окна Windows |
 | `ui/workspace_builder.slint` | Конструктор рабочего пространства (3-колоночная сетка, 1/3–3/3, пресеты) |
 | `ui/modules/*.slint` | 11 изолированных полноценных модулей (`network`, `multimodem`, `sms`, `ussd`, `calls`, `scenarios`, `contacts`, `terminal`, `profiler`, `webdav`, `settings`) |
-
-## Веб-предпросмотр в Google AI Studio (`src/web/` + `src/App.tsx`)
-| Файл | Назначение |
-| --- | --- |
-| `src/App.tsx` | Интерактивная веб-версия Huawei E173 Studio (все 12 модулей, Конструктор, открепляемые окна `↗`, трей, Android-режим) |
-| `src/web/types.ts` | Типы состояния, модемов, SMS, USSD, звонков, сценариев, Excel, WebDAV и профилировщика |
-| `src/web/initialState.ts` | Начальные данные и встроенные пресеты Конструктора и колонок Excel |
-| `src/web/ModuleRenderer.tsx` | Единый рендерер всех модулей (Single Source of Truth для главного окна, окон `↗` и Конструктора) |
-| `src/web/modules/*.tsx` | Изолированные React-компоненты модулей (`NetworkModule`, `MultimodemModule`, `SmsModule`, `UssdModule`, `CallsModule`, `ScenariosModule`, `ContactsModule`, `TerminalModule`, `ProfilerModule`, `WebDavModule`, `SettingsModule`, `WorkspaceBuilderModule`) |

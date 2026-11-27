@@ -2,11 +2,9 @@ project: Huawei E173 Studio
 version: "1.0.0"
 stack:
   desktop_native: "Rust + Slint (Windows x64 portable .exe, Linux/Android ready)"
-  web_preview: "React 19 + TypeScript + Tailwind CSS v4 (Windows 11 Fluent Design)"
 build_targets:
   primary: x86_64-pc-windows-msvc (+crt-static)
-  cross_check: x86_64-unknown-linux-gnu
-  planned: aarch64-linux-android
+  planned: x86_64-unknown-linux-gnu, aarch64-linux-android
 
 modules:
   network_hotplug: ready

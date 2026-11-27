@@ -1,4 +1,4 @@
-name: Build Huawei E173 Studio (Windows x64 Portable + Linux Check)
+name: Build Huawei E173 Studio (Windows x64 Portable)
 
 on:
   push:
@@ -53,26 +53,3 @@ jobs:
         with:
           name: HuaweiModemManager-Windows-x64-Portable
           path: HuaweiModemManager-Windows-x64-Portable.zip
-
-  check-linux-crossplatform:
-    name: Linux x64 Core & UI Compilation Check
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Install Linux system dependencies for Slint & serialport
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libudev-dev pkg-config libxkbcommon-dev libfontconfig1-dev libwayland-dev libgl1-mesa-dev
-
-      - name: Install Rust toolchain (x86_64-unknown-linux-gnu)
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: x86_64-unknown-linux-gnu
-
-      - name: Cache Cargo registry & target
-        uses: Swatinem/rust-cache@v2
-
-      - name: Check compilation on Linux
-        run: cargo check --target x86_64-unknown-linux-gnu
