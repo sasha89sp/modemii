@@ -28,3 +28,11 @@
 ### UI-001: Односторонние границы в Slint (`Rectangle`)
 - **Проблема:** В Slint элемент `Rectangle` поддерживает только общую рамку `border-width` и не поддерживает CSS-свойства `border-top-width` / `border-right-width`.
 - **Решение (исправлено):** Разделители в `ui/status_bar.slint` и `ui/main_window.slint` реализованы отдельными 1px элементами `Rectangle` с `background: FluentTheme.border`.
+
+### UI-002: Цикл привязки `compact-mobile` в `StatusBar`
+- **Проблема:** Привязка `compact-mobile: root.width < 768px` вызывала цикл расчёта ширины `StatusBar -> Text.text -> VerticalLayout -> root.width`.
+- **Решение (исправлено):** Для внутреннего `VerticalLayout` в `ui/status_bar.slint` заданы явные `x: 0px; y: 0px; width: 100%; height: 100%;` и `clip: true`.
+
+### WIN-001: Импорт `GetGuiResources` в `windows-sys` 0.59
+- **Проблема:** В `windows-sys` 0.59 функция `GetGuiResources` отсутствует в `Win32::UI::WindowsAndMessaging`.
+- **Решение (исправлено):** В `src/platform/windows/metrics.rs` объявлен прямой `#[link(name = "user32")] extern "system"` вызов `GetGuiResources` с константами `GR_GDIOBJECTS = 0` и `GR_USEROBJECTS = 1`.

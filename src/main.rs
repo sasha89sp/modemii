@@ -25,6 +25,33 @@ fn main() -> Result<()> {
     main_window.set_user_data_path(storage.root_dir().display().to_string().into());
     main_window.set_minimize_to_tray(settings.minimize_to_tray);
 
+    #[cfg(target_os = "windows")]
+    let _tray_guard = {
+        let tray = platform::windows::tray::SystemTrayController::init().ok();
+        let tray_timer = slint::Timer::default();
+        if let Some(ref ctrl) = tray {
+            let show_id = ctrl.show_id.clone();
+            let quit_id = ctrl.quit_id.clone();
+            let weak_for_tray = main_window.as_weak();
+            tray_timer.start(
+                slint::TimerMode::Repeated,
+                std::time::Duration::from_millis(200),
+                move || {
+                    while let Ok(ev) = tray_icon::menu::MenuEvent::receiver().try_recv() {
+                        if ev.id() == &show_id {
+                            if let Some(w) = weak_for_tray.upgrade() {
+                                let _ = w.show();
+                            }
+                        } else if ev.id() == &quit_id {
+                            let _ = slint::quit_event_loop();
+                        }
+                    }
+                },
+            );
+        }
+        (tray, tray_timer)
+    };
+
     let weak_win = main_window.as_weak();
     let minimize_on_close = settings.minimize_to_tray;
     main_window.window().on_close_requested(move || {
