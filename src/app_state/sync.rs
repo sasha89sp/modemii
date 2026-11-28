@@ -15,6 +15,12 @@ impl AppRuntime {
         s_ui.set_app_version(env!("CARGO_PKG_VERSION").into());
         s_ui.set_app_build_date(env!("BUILD_DATE").into());
         s_ui.set_user_data_path(self.storage.root_dir().display().to_string().into());
+        s_ui.set_storage_warning_banner(self.storage.warning_banner().unwrap_or_default().into());
+        s_ui.set_crash_log_notice(
+            crate::core::logging::crash_log_notice(&self.storage.crash_log_path())
+                .unwrap_or_default()
+                .into(),
+        );
         s_ui.set_changelog_text(include_str!("../../CHANGELOG.md").into());
         if let Ok(s) = self.settings.lock() {
             s_ui.set_dark_theme(s.dark_theme);

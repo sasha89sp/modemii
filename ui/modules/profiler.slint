@@ -45,6 +45,19 @@ export component ProfilerModule inherits Rectangle {
             font-size: 11px;
         }
 
+        if AppStore.crash-log-notice != "": FluentCard {
+            VerticalLayout {
+                padding: 10px;
+                Text {
+                    text: AppStore.crash-log-notice;
+                    color: FluentTheme.warning;
+                    font-size: 11px;
+                    font-weight: 600;
+                    wrap: word-wrap;
+                }
+            }
+        }
+
         if AppStore.profiler-enabled: VerticalLayout {
             spacing: 12px;
             HorizontalLayout {

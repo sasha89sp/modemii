@@ -1,34 +1,35 @@
 project: Huawei E173 Studio
-version: "1.3.0"
+version: "1.4.0"
+license: "MIT + Slint Royalty-Free (Made with Slint)"
 stack:
-  desktop_native: "Rust + Slint (Windows x64 portable .exe, Linux/Android architecture ready)"
+  desktop_native: "Rust + Slint ~1.8 fluent (Windows x64 portable .exe, lib.rs ready for future ports)"
 build_targets:
   primary: x86_64-pc-windows-msvc (+crt-static)
-  planned: x86_64-unknown-linux-gnu, aarch64-linux-android
+  planned: x86_64-unknown-linux-gnu, aarch64-linux-android, aarch64-apple-darwin
+
+current_task: "Этап 1 (v1.4.0) завершён; готов к Этапу 2 (SecretStore DPAPI/Argon2, автозапуск Windows, WebDAV SyncProvider + конфликты, @tr i18n, системная тема WinRT, мобильная шторка, ручная проверка обновлений GitHub Releases)"
+last_green_commit: "pending GitHub Actions CI run on v1.4.0"
+
+known_issues:
+  - "Неподписанный .exe вызывает предупреждение Windows SmartScreen (сверка по SHA256SUMS.txt описана в README.md и BUGS.md)"
+  - "В Slint нет нативного Mica/Acrylic (см. BUGS.md UI-006)"
+  - "Этап 2 (SecretStore DPAPI/Argon2, автозапуск Windows, WebDAV SyncProvider + слияние/lock/диалог БД, @tr ru/en, WinRT UISettings тема, мобильная свайп-шторка и проверка обновлений GitHub Releases) запланирован следующим шагом"
 
 modules:
-  appstore_detached_sync_and_window_geometry: implemented
-  workspace_builder_3col_grid: implemented
-  network_hotplug_cardlock_serialcomm_2click_reboot: implemented
-  ras_portable_pbk_masked_auth: implemented
-  multimodem_select_rename_progress: implemented
-  scenarios_multi_7step_imsi_cache_sender_filter_clcc_wait_autorun: implemented
-  excel_export_column_builder_presets_reorder_rename_reset: implemented
-  sms_live_search_contact_names_unread_badge_bulk_cnmi_cpms_cds: implemented
-  voice_pcm_f32_i16_cvoice_probe_clcc_conn_devices_wav_import_preview_delete: implemented
-  ussd_dcs15_72_selective_batch_cusd_fallback_selectable_log: implemented
-  contacts_sim_sqlite_live_search_2click_sim_delete: implemented
-  at_terminal_csv_syslog_selectable_log_2click_clear: implemented
-  debug_diagnostics_export_selectable_log_2click_clear: implemented
-  vector_svg_icons_fluent_animations_exe_ico_responsive_sidebar: implemented
-  power_saving_4tier_eventbus_modem_manager_zero_redraw: implemented
-  modular_decomposition_app_state_wiring: implemented
-  profiler_cpu_ram_peak_selectable_log_clipboard_bottleneck_analyzer: implemented
-  webdav_async_sync_masked_password_eventbus: implemented
-  settings_wav_ringtones_volume_intervals_build_date_diag_selectable_changelog: implemented
-  github_actions_ci_windows: ready
+  crate_lib_and_thin_main: implemented
+  single_instance_mutex_ipc: implemented
+  portable_readonly_downgrade_atomic_settings: implemented
+  sqlite_wal_user_version_migrations_checkpoint_vacuum: implemented
+  tracing_rotating_logs_and_crash_hook: implemented
+  windows_manifest_dpiv2_and_monitor_bounds: implemented
+  tray_run_event_loop_until_quit_and_cli_flags: implemented
+  license_royalty_free_slint_attribution_and_docs: implemented
+  github_actions_ci_tests_sha256_release: implemented
+  secret_store_dpapi_argon2: planned_stage_2
+  windows_autostart_registry_and_lnk: planned_stage_2
+  webdav_sync_provider_conflicts_lock_vacuum_dialog: planned_stage_2
+  i18n_tr_ru_en_and_system_theme_and_mobile_drawer: planned_stage_2
+  github_releases_manual_update_check: planned_stage_2
 
-next_session_entrypoint:
-  - "Запустить workflow .github/workflows/build.yml в GitHub Actions для сборки портативного Windows x64 .exe (v1.3.0)"
-  - "Проверить на Windows и реальном USB-модеме Huawei E173: иконку .exe и окон, выделение/Ctrl+C в FluentLogBox, маскирование паролей RAS/WebDAV, анимации Fluent и автосворачивание <768px, сохранение геометрии окон, двухкликовые подтверждения, 4-уровневое энергосбережение, живую проверку AT^CVOICE? и аудиомост F32/I16"
-  - "При появлении тестовой среды Linux/Android активировать соответствующие бэкенды в src/platform/"
+next_step: "Проверить зелёный CI на v1.4.0 (cargo check, cargo test, release .exe + SHA256SUMS.txt) и перейти к Этапу 2."
+entry_point: "src/lib.rs::run()"

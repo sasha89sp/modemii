@@ -1,11 +1,7 @@
 #[cfg(target_os = "windows")]
 pub mod windows;
 
-#[cfg(target_os = "linux")]
-pub mod linux;
-
-#[cfg(target_os = "android")]
-pub mod android;
+use std::path::PathBuf;
 
 #[derive(Debug, Clone)]
 pub struct DiscoveredModemPorts {
@@ -27,6 +23,45 @@ pub struct ProcessMetrics {
     pub handle_count: u32,
     pub gdi_objects: u32,
     pub user_objects: u32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SystemColorScheme {
+    Light,
+    Dark,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AutostartMode {
+    Disabled,
+    RegistryRun,
+    StartupShortcut,
+}
+
+/// Platform abstraction traits designed for future Linux / Android / macOS ports.
+pub trait PathsProvider: Send + Sync {
+    fn default_data_dir(&self) -> PathBuf;
+}
+
+pub trait TrayService {
+    fn is_supported(&self) -> bool;
+}
+
+pub trait SingleInstance: Send {
+    fn is_primary(&self) -> bool;
+}
+
+pub trait ProcessMetricsProvider: Send + Sync {
+    fn sample(&self) -> ProcessMetrics;
+}
+
+pub trait Autostart: Send + Sync {
+    fn current_mode(&self) -> AutostartMode;
+    fn apply(&self, mode: AutostartMode, exe_path: &std::path::Path) -> anyhow::Result<()>;
+}
+
+pub trait SystemTheme: Send + Sync {
+    fn current_scheme(&self) -> SystemColorScheme;
 }
 
 pub trait PlatformBackend: Send + Sync {
@@ -51,7 +86,7 @@ pub fn copy_to_clipboard(text: &str) -> anyhow::Result<()> {
     }
 }
 
-pub fn pick_wav_file() -> Option<std::path::PathBuf> {
+pub fn pick_wav_file() -> Option<PathBuf> {
     #[cfg(target_os = "windows")]
     {
         windows::alerts::pick_wav_file_dialog()
@@ -59,5 +94,22 @@ pub fn pick_wav_file() -> Option<std::path::PathBuf> {
     #[cfg(not(target_os = "windows"))]
     {
         None
+    }
+}
+
+/// Validates saved window coordinates against currently connected displays; returns safe fallback if off-screen.
+pub fn ensure_window_on_visible_monitor(x: i32, y: i32, w: u32, h: u32) -> (i32, i32) {
+    #[cfg(target_os = "windows")]
+    {
+        windows::monitors::ensure_visible_on_monitor(x, y, w, h)
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = (w, h);
+        if (-10_000..=10_000).contains(&x) && (-10_000..=10_000).contains(&y) {
+            (x, y)
+        } else {
+            (80, 60)
+        }
     }
 }

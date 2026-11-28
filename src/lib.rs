@@ -1,0 +1,313 @@
+pub mod app_state;
+pub mod background;
+pub mod core;
+pub mod platform;
+pub mod wiring_modem;
+pub mod wiring_tools;
+
+use anyhow::Result;
+use app_state::{module_title, AppRuntime};
+use slint::ComponentHandle;
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::rc::Rc;
+use std::sync::atomic::Ordering;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+slint::include_modules!();
+
+fn wire_all_store(store: &AppStore<'_>, runtime: &AppRuntime) {
+    wiring_modem::wire_modem_callbacks(store, runtime);
+    wiring_tools::wire_tools_callbacks(store, runtime);
+}
+
+/// Primary library entry point (keeps `main.rs` thin and ready for future Android/Linux ports).
+pub fn run() -> Result<()> {
+    let launch = core::storage::parse_launch_args(std::env::args());
+    let storage = core::storage::PortableStorage::initialize_with_dir(launch.custom_data_dir)?;
+
+    // Install panic crash.log hook before any runtime work
+    core::logging::install_panic_hook(storage.crash_log_path());
+
+    // Enforce Single Instance BEFORE opening SQLite
+    let main_weak_slot: Arc<Mutex<Option<slint::Weak<MainWindow>>>> = Arc::new(Mutex::new(None));
+    #[cfg(target_os = "windows")]
+    let _single_instance_guard = {
+        let slot = main_weak_slot.clone();
+        match platform::windows::single_instance::acquire_single_instance(
+            storage.root_dir(),
+            storage.is_read_only(),
+            move || {
+                let slot_ui = slot.clone();
+                let _ = slint::invoke_from_event_loop(move || {
+                    if let Ok(guard) = slot_ui.lock() {
+                        if let Some(ref weak) = *guard {
+                            if let Some(w) = weak.upgrade() {
+                                let _ = w.show();
+                            }
+                        }
+                    }
+                });
+            },
+        ) {
+            platform::windows::single_instance::SingleInstanceOutcome::Primary(guard) => guard,
+            platform::windows::single_instance::SingleInstanceOutcome::SecondaryNotified => {
+                return Ok(());
+            }
+        }
+    };
+
+    let settings = storage.load_or_migrate_settings()?;
+    core::logging::init_tracing(
+        storage.logs_dir(),
+        &settings.log_level,
+        storage.is_read_only(),
+    );
+    tracing::info!(
+        version = env!("CARGO_PKG_VERSION"),
+        data_dir = %storage.root_dir().display(),
+        read_only = storage.is_read_only(),
+        "Starting Huawei E173 Studio"
+    );
+
+    let initial_dark = settings.dark_theme;
+    let initial_geo = settings.main_window_geo.clone();
+
+    let (db_raw, db_warn) =
+        core::db::Database::open_checked(&storage.db_path(), storage.is_read_only())?;
+    if let Some(warn) = db_warn {
+        storage.mark_read_only(warn);
+    }
+    let db = Arc::new(db_raw);
+    let runtime = AppRuntime::new(storage, settings, db)?;
+
+    let main_window = MainWindow::new()?;
+    if let Ok(mut slot) = main_weak_slot.lock() {
+        *slot = Some(main_window.as_weak());
+    }
+
+    if let Some(geo) = initial_geo {
+        if geo.width >= 480 && geo.height >= 360 {
+            main_window
+                .window()
+                .set_size(slint::PhysicalSize::new(geo.width, geo.height));
+        }
+        if let (Some(x), Some(y)) = (geo.x, geo.y) {
+            let (vx, vy) =
+                platform::ensure_window_on_visible_monitor(x, y, geo.width, geo.height);
+            main_window
+                .window()
+                .set_position(slint::PhysicalPosition::new(vx, vy));
+        }
+    }
+
+    runtime.register_main_window(&main_window);
+    wire_all_store(&main_window.global::<AppStore>(), &runtime);
+    main_window.set_dark_theme(initial_dark);
+    runtime.sync_all_stores();
+
+    // Wire detachable native windows (↗) with shared AppStore sync + monitor-checked geometry
+    let detached_windows: Rc<RefCell<HashMap<String, DetachedWindow>>> =
+        Rc::new(RefCell::new(HashMap::new()));
+    {
+        let detached_ref = detached_windows.clone();
+        let rt_det = runtime.clone();
+        main_window.on_detach_module(move |module_id| {
+            rt_det.touch_activity();
+            let key = module_id.to_string();
+            let mut map = detached_ref.borrow_mut();
+            if let Some(existing) = map.get(&key) {
+                let _ = existing.show();
+                return;
+            }
+            if let Ok(win) = DetachedWindow::new() {
+                win.set_module_id(module_id.clone());
+                win.set_window_title(format!("Huawei E173 Studio — {}", module_title(&key)).into());
+                let (is_dark, saved_geo) = rt_det
+                    .settings
+                    .lock()
+                    .map(|s| (s.dark_theme, s.detached_window_geos.get(&key).cloned()))
+                    .unwrap_or((true, None));
+                win.set_dark_theme(is_dark);
+                if let Some(geo) = saved_geo {
+                    if geo.width >= 360 && geo.height >= 260 {
+                        win.window()
+                            .set_size(slint::PhysicalSize::new(geo.width, geo.height));
+                    }
+                    if let (Some(x), Some(y)) = (geo.x, geo.y) {
+                        let (vx, vy) = platform::ensure_window_on_visible_monitor(
+                            x,
+                            y,
+                            geo.width,
+                            geo.height,
+                        );
+                        win.window()
+                            .set_position(slint::PhysicalPosition::new(vx, vy));
+                    }
+                }
+                wire_all_store(&win.global::<AppStore>(), &rt_det);
+                rt_det.register_detached_window(&win);
+                rt_det.sync_store(&win.global::<AppStore>());
+
+                let weak_dw = win.as_weak();
+                let rt_save = rt_det.clone();
+                let key_save = key.clone();
+                win.window().on_close_requested(move || {
+                    if let Some(dw) = weak_dw.upgrade() {
+                        let sz = dw.window().size();
+                        let pos = dw.window().position();
+                        if sz.width >= 360 && sz.height >= 260 {
+                            if let Ok(mut s) = rt_save.settings.lock() {
+                                s.detached_window_geos.insert(
+                                    key_save.clone(),
+                                    core::storage::WindowGeometry {
+                                        width: sz.width,
+                                        height: sz.height,
+                                        x: Some(pos.x),
+                                        y: Some(pos.y),
+                                    },
+                                );
+                            }
+                            let _ = rt_save.save_settings_now();
+                        }
+                    }
+                    slint::CloseRequestResponse::HideWindow
+                });
+
+                let _ = win.show();
+                map.insert(key, win);
+            }
+        });
+    }
+
+    // Windows real USB Hotplug watcher (WM_DEVICECHANGE)
+    #[cfg(target_os = "windows")]
+    {
+        let flag = runtime.rescan_flag.clone();
+        platform::windows::hotplug::UsbHotplugWatcher::spawn(move || {
+            flag.store(true, Ordering::SeqCst);
+        });
+    }
+
+    background::spawn_background_modem_worker(runtime.clone(), main_window.as_weak());
+
+    // 1-second UI telemetry timer (zero-cost no-op when Profiler and Voice Bridge are OFF)
+    let telemetry_timer = slint::Timer::default();
+    {
+        let st_t = runtime.clone();
+        telemetry_timer.start(
+            slint::TimerMode::Repeated,
+            Duration::from_secs(1),
+            move || {
+                if st_t.voice.state.active.load(Ordering::Relaxed) {
+                    let tx = st_t.voice.state.tx_bytes.load(Ordering::Relaxed);
+                    let rx = st_t.voice.state.rx_bytes.load(Ordering::Relaxed);
+                    let txt = format!("TX: {tx} B · RX: {rx} B");
+                    st_t.for_each_store(|s| s.set_pcm_stats(txt.clone().into()));
+                }
+
+                if st_t.profiler.is_enabled() {
+                    #[cfg(target_os = "windows")]
+                    {
+                        let m = platform::windows::metrics::read_windows_process_metrics();
+                        let cpu_t = format!("{:.1}%", m.cpu_percent);
+                        let cpu_d = format!(
+                            "User: {:.1}% · Kernel: {:.1}% · Пик: {:.1}%",
+                            m.cpu_user_percent, m.cpu_kernel_percent, m.cpu_peak_percent
+                        );
+                        let ram_w = format!("{:.1} МБ", m.working_set_mb);
+                        let ram_p = format!(
+                            "Private: {:.1} МБ · Пик: {:.1} МБ",
+                            m.private_bytes_mb, m.peak_working_set_mb
+                        );
+                        let handles = format!("{}", m.handle_count);
+                        let gdi = format!("GDI: {} · USER: {}", m.gdi_objects, m.user_objects);
+                        let subs = st_t.profiler.format_subsystems_summary();
+                        let bottlenecks = st_t.profiler.analyze_bottlenecks(&m);
+                        st_t.for_each_store(|s| {
+                            s.set_prof_cpu_total(cpu_t.clone().into());
+                            s.set_prof_cpu_detail(cpu_d.clone().into());
+                            s.set_prof_ram_ws(ram_w.clone().into());
+                            s.set_prof_ram_priv(ram_p.clone().into());
+                            s.set_prof_handles(handles.clone().into());
+                            s.set_prof_gdi_user(gdi.clone().into());
+                            s.set_prof_subsystems(subs.clone().into());
+                            s.set_prof_bottlenecks(bottlenecks.clone().into());
+                        });
+                    }
+                }
+            },
+        );
+    }
+
+    // Windows System Tray (Показать / Выход)
+    #[cfg(target_os = "windows")]
+    let _tray_guard = {
+        let tray = platform::windows::tray::SystemTrayController::init().ok();
+        let tray_timer = slint::Timer::default();
+        if let Some(ref ctrl) = tray {
+            let show_id = ctrl.show_id.clone();
+            let quit_id = ctrl.quit_id.clone();
+            let weak_for_tray = main_window.as_weak();
+            let rt_tray = runtime.clone();
+            tray_timer.start(
+                slint::TimerMode::Repeated,
+                Duration::from_millis(200),
+                move || {
+                    while let Ok(ev) = tray_icon::menu::MenuEvent::receiver().try_recv() {
+                        if ev.id() == &show_id {
+                            rt_tray.in_tray.store(false, Ordering::Relaxed);
+                            rt_tray.touch_activity();
+                            if let Some(w) = weak_for_tray.upgrade() {
+                                let _ = w.show();
+                            }
+                        } else if ev.id() == &quit_id {
+                            rt_tray.db.checkpoint_truncate();
+                            let _ = slint::quit_event_loop();
+                        }
+                    }
+                },
+            );
+        }
+        (tray, tray_timer)
+    };
+
+    let weak_win = main_window.as_weak();
+    let rt_close = runtime.clone();
+    main_window.window().on_close_requested(move || {
+        if let Some(w) = weak_win.upgrade() {
+            let sz = w.window().size();
+            let pos = w.window().position();
+            if sz.width >= 480 && sz.height >= 360 {
+                if let Ok(mut s) = rt_close.settings.lock() {
+                    s.main_window_geo = Some(core::storage::WindowGeometry {
+                        width: sz.width,
+                        height: sz.height,
+                        x: Some(pos.x),
+                        y: Some(pos.y),
+                    });
+                }
+                let _ = rt_close.save_settings_now();
+            }
+            if w.global::<AppStore>().get_minimize_to_tray() {
+                rt_close.in_tray.store(true, Ordering::Relaxed);
+                let _ = w.hide();
+                return slint::CloseRequestResponse::KeepWindowShown;
+            }
+        }
+        rt_close.db.checkpoint_truncate();
+        let _ = slint::quit_event_loop();
+        slint::CloseRequestResponse::HideWindow
+    });
+
+    if launch.start_minimized {
+        runtime.in_tray.store(true, Ordering::Relaxed);
+    } else {
+        main_window.show()?;
+    }
+
+    slint::run_event_loop_until_quit()?;
+    runtime.db.checkpoint_truncate();
+    Ok(())
+}

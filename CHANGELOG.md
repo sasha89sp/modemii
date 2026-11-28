@@ -1,5 +1,15 @@
 # CHANGELOG.md — История версий Huawei E173 Studio
 
+## [1.4.0] — 2026-11-28 (Этап 1: Надёжность, Single Instance, миграции, CI и лицензия)
+### Добавлено и улучшено
+- **Архитектура крейта (`src/lib.rs` + `src/background.rs`):** основная точка входа перенесена в `src/lib.rs` (`pub fn run()`), `src/main.rs` сокращён до тонкой обёртки, фоновый воркер модема вынесен в `src/background.rs`; удалены преждевременные заглушки `src/platform/linux/` и `src/platform/android/`.
+- **Single Instance + трей (`run_event_loop_until_quit`):** добавлен именованный Win32 Mutex (с хэшем каталога `UserData`) и локальный IPC `SHOW` до открытия SQLite — второй экземпляр активирует первое окно и завершается без конфликта с БД. Цикл событий переведён на `slint::run_event_loop_until_quit()`, поддерживаются флаги `--data-dir <путь>` и `--minimized`.
+- **Портативность, атомарность и защита от даунгрейда:** `settings.json` (схема v7) пишется атомарно (`temp` + `sync_all` + `rename`) с сохранением неизвестных полей (`#[serde(flatten)]`); служебные подпапки (`Excel`, `Sounds`, `Exports`, `Backups`, `Logs`) создаются по требованию; при недоступности папки для записи или более новой схеме данных включается безопасный режим «только чтение» (`mode=ro&immutable=1`) с предупреждением в UI.
+- **SQLite (`db_migrations.rs`):** включены `PRAGMA foreign_keys = ON` и `PRAGMA busy_timeout = 5000`, транзакционные миграции по `PRAGMA user_version`, финализация `PRAGMA wal_checkpoint(TRUNCATE)` при выходе и консистентные снапшоты через `VACUUM INTO`.
+- **Диагностика сбоев и логирование (`logging.rs`, `errors.rs`):** подключены `thiserror`, `tracing` / `tracing-subscriber` (ротация 3×1 МБ в `UserData/Logs/`), `std::panic::set_hook` с записью backtrace в `UserData/crash.log` и индикация наличия `crash.log` в Профилировщике.
+- **Windows-ресурсы и мониторы:** добавлен `assets/app.manifest` (Per-Monitor DPI v2, `longPathAware`, `asInvoker`), проверка подключения мониторов (`MonitorFromPoint`) при восстановлении координат окон, явный стиль `fluent` в `build.rs` и фиксация `slint` / `slint-build = "~1.8"`.
+- **Лицензия, документация и CI:** добавлены `rust-toolchain.toml`, `LICENSE` (MIT + Slint Royalty-Free), `README.md`, `BRIEF.md` и атрибуция **«Made with Slint»** в «О программе»; в `.github/workflows/build.yml` добавлены жёсткие `cargo check` и `cargo test` (6 unit-тестов), информационные `fmt`/`clippy`/`audit`, чистый `.zip` только с `.exe`, `SHA256SUMS.txt`, артефакт `Cargo.lock` и авторелиз GitHub по тегу `v*`.
+
 ## [1.3.0] — 2026-11-28
 ### Исправлено (сборка CI и стабильность)
 - **Исправлена сборка Slint (`FluentInput.edited`):** в `ui/widgets.slint` добавлен колбэк `callback edited(string);` (проброс из `TextInput::edited`), устранивший ошибку сборки в `ui/modules/contacts.slint:58`, и подключён живой поиск при вводе также в `ui/modules/sms.slint`.

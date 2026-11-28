@@ -248,7 +248,23 @@ export component MainWindow inherits Window {
 
                 VerticalLayout {
                     padding: 16px;
+                    spacing: 10px;
                     alignment: start;
+
+                    if AppStore.storage-warning-banner != "": Rectangle {
+                        border-radius: FluentTheme.radius-sm;
+                        background: FluentTheme.danger-bg;
+                        VerticalLayout {
+                            padding: 10px;
+                            Text {
+                                text: AppStore.storage-warning-banner;
+                                color: #ffffff;
+                                font-size: 12px;
+                                font-weight: 600;
+                                wrap: word-wrap;
+                            }
+                        }
+                    }
 
                     if root.active-tab == "network": NetworkModule {}
                     if root.active-tab == "multimodem": MultimodemModule {}

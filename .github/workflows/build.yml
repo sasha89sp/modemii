@@ -3,9 +3,13 @@ name: Build Huawei E173 Studio (Windows x64 Portable)
 on:
   push:
     branches: [ main, master ]
+    tags: [ 'v*' ]
   pull_request:
     branches: [ main, master ]
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build-windows-portable:
@@ -15,32 +19,73 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install Rust toolchain (x86_64-pc-windows-msvc)
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: x86_64-pc-windows-msvc
+      - name: Install Rust toolchain (from rust-toolchain.toml)
+        uses: dtolnay/rust-toolchain@master
 
       - name: Cache Cargo registry & target
         uses: Swatinem/rust-cache@v2
+
+      - name: Verify Cargo.toml version matches tag (on tag push)
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        run: |
+          $tag = "${{ github.ref_name }}".TrimStart('v')
+          $cargo = (Select-String -Path Cargo.toml -Pattern '^version\s*=\s*"([^"]+)"').Matches[0].Groups[1].Value
+          if ($tag -ne $cargo) {
+            Write-Error "Tag v$tag does not match Cargo.toml version $cargo"
+            exit 1
+          }
+
+      - name: Check compilation (hard)
+        shell: pwsh
+        run: cargo check --target x86_64-pc-windows-msvc
+
+      - name: Run unit tests (hard)
+        shell: pwsh
+        run: cargo test --target x86_64-pc-windows-msvc
+
+      - name: Check formatting (informational)
+        continue-on-error: true
+        shell: pwsh
+        run: cargo fmt --all -- --check
+
+      - name: Run Clippy (informational)
+        continue-on-error: true
+        shell: pwsh
+        run: cargo clippy --target x86_64-pc-windows-msvc
+
+      - name: Install cargo-audit (informational)
+        continue-on-error: true
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-audit
+
+      - name: Run security audit (informational)
+        continue-on-error: true
+        shell: pwsh
+        run: cargo audit
 
       - name: Build release binary with static CRT
         shell: pwsh
         env:
           RUSTFLAGS: "-C target-feature=+crt-static"
-        run: |
-          cargo build --release --target x86_64-pc-windows-msvc
+        run: cargo build --release --target x86_64-pc-windows-msvc
 
-      - name: Assemble portable package
+      - name: Assemble clean portable package and SHA256SUMS.txt
         shell: pwsh
         run: |
           $stage = "dist-portable"
-          New-Item -ItemType Directory -Force -Path "$stage/UserData/Excel"
-          New-Item -ItemType Directory -Force -Path "$stage/UserData/Sounds"
-          New-Item -ItemType Directory -Force -Path "$stage/UserData/Exports"
-          New-Item -ItemType Directory -Force -Path "$stage/UserData/Backups"
+          Remove-Item -Recurse -Force $stage -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
           Copy-Item "target/x86_64-pc-windows-msvc/release/huawei_e173_studio.exe" "$stage/HuaweiE173Studio.exe"
-          Copy-Item "CHANGELOG.md" "$stage/CHANGELOG.md"
-          Compress-Archive -Path "$stage/*" -DestinationPath "HuaweiModemManager-Windows-x64-Portable.zip" -Force
+          Compress-Archive -Path "$stage/HuaweiE173Studio.exe" -DestinationPath "HuaweiE173Studio-Windows-x64-Portable.zip" -Force
+
+          $hExe = (Get-FileHash "$stage/HuaweiE173Studio.exe" -Algorithm SHA256).Hash.ToLower()
+          $hZip = (Get-FileHash "HuaweiE173Studio-Windows-x64-Portable.zip" -Algorithm SHA256).Hash.ToLower()
+          @(
+            "$hExe  HuaweiE173Studio.exe"
+            "$hZip  HuaweiE173Studio-Windows-x64-Portable.zip"
+          ) | Set-Content -Path "SHA256SUMS.txt" -Encoding ascii
 
       - name: Upload portable Windows x64 executable
         uses: actions/upload-artifact@v4
@@ -51,5 +96,27 @@ jobs:
       - name: Upload portable archive (.zip)
         uses: actions/upload-artifact@v4
         with:
-          name: HuaweiModemManager-Windows-x64-Portable
-          path: HuaweiModemManager-Windows-x64-Portable.zip
+          name: HuaweiE173Studio-Windows-x64-Portable
+          path: HuaweiE173Studio-Windows-x64-Portable.zip
+
+      - name: Upload SHA256SUMS.txt
+        uses: actions/upload-artifact@v4
+        with:
+          name: SHA256SUMS
+          path: SHA256SUMS.txt
+
+      - name: Upload generated Cargo.lock
+        uses: actions/upload-artifact@v4
+        with:
+          name: Cargo-lock
+          path: Cargo.lock
+
+      - name: Create GitHub Release (on v* tag)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            dist-portable/HuaweiE173Studio.exe
+            HuaweiE173Studio-Windows-x64-Portable.zip
+            SHA256SUMS.txt

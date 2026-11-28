@@ -1,8 +1,10 @@
 pub mod alerts;
 pub mod hotplug;
 pub mod metrics;
+pub mod monitors;
 pub mod ras;
 pub mod serial_pnp;
+pub mod single_instance;
 pub mod tray;
 
 use crate::platform::{DiscoveredModemPorts, PlatformBackend, ProcessMetrics};

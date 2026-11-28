@@ -3,25 +3,31 @@
 ## Корень репозитория и проектная память
 | Файл | Назначение |
 | --- | --- |
-| `AGENTS.md` | Регламент модульности, портативности и сопровождения документации |
+| `AGENTS.md` | Регламент модульности, портативности, стартовая фраза и сопровождение документации |
+| `BRIEF.md` | Паспорт проекта (сводка утверждённых требований и модулей) |
+| `README.md` | Руководство пользователя: портативность (WAL), `--data-dir`, `--minimized`, SmartScreen и `SHA256SUMS.txt` |
+| `LICENSE` | Лицензия MIT + атрибуция Slint Royalty-Free («Made with Slint») |
 | `SPEC.md` | Полная функциональная спецификация 12 модулей |
 | `ARCHITECTURE.md` | Трёхслойная архитектура, EventBus, схема SQLite и миграции |
 | `ATLAS.md` | Данная карта файлов и ответственности каждого модуля |
-| `DECISIONS.md` | Журнал архитектурных решений (ADR) |
+| `DECISIONS.md` | Журнал архитектурных решений (ADR-001..ADR-011) |
 | `HANDOFF.yaml` | Машиночитаемый статус проекта и точка входа |
-| `BUGS.md` | Трекер багов и особенностей прошивок Huawei E173 |
-| `CHANGELOG.md` | История версий программы |
-| `Cargo.toml` | Конфигурация Rust-крейта и зависимостей (`slint`, `rusqlite`, `rust_xlsxwriter`, `cpal`, `serialport`, `reqwest`, `tray-icon`, `winres` для Windows) |
-| `build.rs` | Скрипт компиляции Slint UI (`slint-build`), генерация `BUILD_DATE` и встраивание `assets/app_icon.ico` в Windows `.exe` (`winres`) |
-| `assets/app_icon.png` / `assets/app_icon.ico` | Иконка приложения для окон Slint (`Window.icon`) и исполняемого файла Windows Explorer |
-| `.github/workflows/build.yml` | CI/CD сборка портативного Windows x64 `.exe` (`+crt-static`) |
+| `BUGS.md` | Трекер багов, особенностей Huawei E173 и ограничений Windows/Slint |
+| `CHANGELOG.md` | История версий программы (вшивается в UI через `include_str!`) |
+| `rust-toolchain.toml` | Фиксация канала Rust (`stable`, `rustfmt`, `clippy`, `x86_64-pc-windows-msvc`) |
+| `Cargo.toml` | Конфигурация Rust-крейта (`slint ~1.8`, `rusqlite bundled`, `tracing`, `thiserror`, `windows-sys`, `winres` и др.) |
+| `build.rs` | Сборка Slint UI (`fluent`), `BUILD_DATE`, встраивание `assets/app_icon.ico` и `assets/app.manifest` |
+| `assets/app_icon.png` / `assets/app_icon.ico` / `assets/app.manifest` | Иконка окон/бинарника и Windows-манифест (Per-Monitor DPI v2, `longPathAware`, `asInvoker`) |
+| `.github/workflows/build.yml` | CI/CD Windows x64: `check`/`test` (жёсткие), `fmt`/`clippy`/`audit`, `+crt-static`, чистый `.zip`, `SHA256SUMS.txt`, `Cargo.lock`, Release по `v*` |
 
 ## Слой приложения и связки UI ↔ Core (`src/`)
 | Файл | Назначение |
 | --- | --- |
-| `src/main.rs` | Точка входа, инициализация `UserData/`, восстановление и сохранение геометрии `MainWindow` и `DetachedWindow`, 4-уровневый энергосберегающий опрос (`compute_poll_interval`), пропуск перерисовки при неизменном снимке (`sync_snapshots`), публикация URC в `EventBus`, `UsbHotplugWatcher`, автозапуск сценариев, трей |
-| `src/app_state/mod.rs` | `AppRuntime`: единый реестр окон (`MainWindow` + `DetachedWindow`), `EventBus`, `ModemManager`, `com_lock`, отслеживание активности/трея (`PowerState`), сканирование модемов с диффингом (`sync_snapshots`), аудиоустройства и кастомные WAV-оповещения |
-| `src/app_state/sync.rs` | Вещание состояния `AppStore` во все открытые окна, синхронизация `active-cvoice-status`, встроенный `CHANGELOG.md`, упаковка 3-колоночной сетки Конструктора (`pack_builder_rows`), форматирование `format_system_log` |
+| `src/main.rs` | Тонкая обёртка (`windows_subsystem = "windows"`), вызывает `huawei_e173_studio::run()` |
+| `src/lib.rs` | Главная точка входа `pub fn run()`: CLI-флаги (`--data-dir`, `--minimized`), `install_panic_hook`, `SingleInstance` до открытия БД, `init_tracing`, проверка мониторов, `slint::run_event_loop_until_quit()`, трей, `wal_checkpoint(TRUNCATE)` |
+| `src/background.rs` | Фоновый поток: 4-уровневый опрос COM/телеметрии, URC (`+CLIP`/`+CMTI`/`+CDS`/`+CUSD`/`^CONN:`/`^CEND:`), `AT+CLCC`, автозапуск сценариев по оператору |
+| `src/app_state/mod.rs` | `AppRuntime`: единый реестр окон (`MainWindow` + `DetachedWindow`), `EventBus`, `ModemManager`, `com_lock`, отслеживание активности/трея (`PowerState`), сканирование модемов с диффингом, аудиоустройства и WAV-оповещения |
+| `src/app_state/sync.rs` | Вещание состояния `AppStore` во все открытые окна, `storage-warning-banner`, `crash-log-notice`, `active-cvoice-status`, встроенный `CHANGELOG.md`, 3-колоночный Конструктор, `format_system_log` |
 | `src/app_state/popups.rs` | Всплывающие окна `PopupWindow` (`+CLIP` входящий звонок с подстановкой контакта и `+CMTI` новое SMS) |
 | `src/wiring_modem/mod.rs` | Композитор привязок модемных модулей (`network`, `sms`, `ussd_voice`) |
 | `src/wiring_modem/network.rs` | Обработчики сети (`AT^SYSCFG`, `AT^U2DIAG`, `AT+CFUN=1,1`, портативный RAS `.pbk`) и Мультимодема |
@@ -36,15 +42,17 @@
 | Файл | Назначение |
 | --- | --- |
 | `src/core/mod.rs` | Экспорт подмодулей ядра |
+| `src/core/errors.rs` | Структурированные ошибки `AppError` на `thiserror` + `user_message()` для UI |
+| `src/core/logging.rs` | Ротируемый файловый логгер `tracing` (`UserData/Logs/`, 3×1 МБ), `install_panic_hook` (`crash.log`) и `crash_log_notice()` |
 | `src/core/events.rs` | Шина событий `EventBus` и типы событий (`ModemEvent`, `UrcEvent`, `ModemSnapshot` с `cardlock` и `cvoice_status`) |
-| `src/core/storage.rs` | Портативное хранилище `UserData/`, ротация бэкапов (3 копии), `settings.json` (v6: `WindowGeometry` для `main_window_geo` и `detached_window_geos`, `excel_presets`, `SavedUssdEntry.enabled`, WAV-оповещения, аудиоустройства, 4 интервала опроса, `scenarios`, `modem_labels`, `ras_pbk_path()`) |
+| `src/core/storage.rs` / `storage_tests.rs` | Портативное хранилище `UserData/`, `--data-dir`/`--minimized`, ленивые каталоги, режим «только чтение» и защита от даунгрейда, атомарная запись `settings.json` (v7, сохранение неизвестных полей `#[serde(flatten)]`), ротация бэкапов (3 копии) и unit-тесты |
 | `src/core/at_parser.rs` | Парсер AT-ответов, URC-диспетчер (`+CMTI`, `+CDS`, `+CLIP`, `^CONN`, `^CEND`, `+CUSD`, `^RSSI`), приоритетная очередь |
 | `src/core/serial_session.rs` | Живая COM-сессия `SerialSession`: зондирование телеметрии + `AT^CARDLOCK?` + `AT^CVOICE?`, `AT+CNMI?`/`AT+CPMS?`, полная AT-диагностика, `AT+CMGL=4`, `AT+CMGS` UCS-2, многострочный USSD `+CUSD:`, `AT+CLCC`, SIM `AT+CPBR`/`AT+CPBW` |
 | `src/core/modem_manager.rs` | `ModemManager`, `ModemInstance`, 4-уровневое энергосбережение (`compute_poll_interval`) и диффинг снимков (`sync_snapshots`) для пропуска лишних UI-обновлений и публикации событий в `EventBus` |
 | `src/core/pdu.rs` | Полный PDU-кодек (GSM-7, UCS-2, 8-bit, UDH multipart склейка, SMS-SUBMIT UCS-2, USSD DCS 15/72) |
 | `src/core/scenarios.rs` | Структуры 7 типов шагов сценариев, `ScenarioRunResult`, `AutoRunGuard` |
 | `src/core/scenario_runner.rs` | Исполнитель пошаговых и мультимодемных сценариев с IMSI-кэшем номера, учётом `sender_filter` в SMS-фолбэке баланса, ожиданием ответа `AT+CLCC`/`^CONN:` в голосовом шаге, живым прогрессом (`ProgressCallback`), отменой (`stop_flag`), сверкой баланса и автоэкспортом Excel |
-| `src/core/db.rs` | Слой SQLite (`rusqlite` bundled): CRUD для SMS + `sms_tombstones` + `unread_sms_count`, `imsi_number_cache`, звонков, контактов (с `sim_index` и `get_contact`), сценариев, истории операций CSV и системного журнала |
+| `src/core/db.rs` / `db_migrations.rs` | Слой SQLite (`rusqlite` bundled): `WAL`, `foreign_keys=ON`, `busy_timeout`, транзакционные миграции `PRAGMA user_version`, read-only `mode=ro&immutable=1`, `wal_checkpoint(TRUNCATE)`, `VACUUM INTO` снапшоты, CRUD SMS/звонков/контактов/сценариев/логов и unit-тесты |
 | `src/core/excel.rs` | Генератор `UserData/Excel/scenario_results.xlsx` (`rust_xlsxwriter`), конструктор колонок и пресеты, защита от блокировки Excel |
 | `src/core/audio_bridge.rs` | Параметры PCM 8 кГц 16-бит моно (320 байт/20 мс) и ресэмплинг WAV (`hound`) |
 | `src/core/voice_service.rs` | Аудиомост `cpal` (`SampleFormat::F32` и `SampleFormat::I16`) + COM-порт голоса, выбор микрофона/динамика (`list_audio_devices`), импорт `.wav` с ресэмплингом (`import_wav_file`), запись с микрофона, воспроизведение с громкостью `0–100%` (`play_wav_on_speaker`) и удаление WAV |
@@ -54,16 +62,16 @@
 ## Слой Platform (`src/platform/`)
 | Файл | Назначение |
 | --- | --- |
-| `src/platform/mod.rs` | Трейт `PlatformBackend`, `ProcessMetrics` (CPU Total/User/Kernel/Peak + RAM/Handles/GDI/USER), `play_alert_beep()`, `copy_to_clipboard()`, `pick_wav_file()` |
+| `src/platform/mod.rs` | Кроссплатформенные трейты (`PathsProvider`, `TrayService`, `SingleInstance`, `ProcessMetricsProvider`, `Autostart`, `SystemTheme`, `PlatformBackend`), `ProcessMetrics`, `ensure_window_on_visible_monitor()` |
 | `src/platform/windows/mod.rs` | Сборка Windows-реализации `WindowsPlatform` |
+| `src/platform/windows/single_instance.rs` | Именованный Win32 Mutex (с хэшем `UserData`) + локальный loopback IPC `SHOW` для защиты от двойного запуска |
+| `src/platform/windows/monitors.rs` | Проверка видимости окна на активных мониторах (`MonitorFromPoint` / `GetSystemMetrics`) с возвратом на основной экран |
 | `src/platform/windows/serial_pnp.rs` | Поиск COM-портов с группировкой Huawei VID `0x12D1` (`PC UI`, `Application`, `Modem`), общие COM-порты и Read-Only резервное чтение реестра `HKLM\HARDWARE\DEVICEMAP\SERIALCOMM` |
 | `src/platform/windows/hotplug.rs` | Невидимое Win32-окно `WM_DEVICECHANGE` (`DBT_DEVICEARRIVAL` / `DBT_DEVICEREMOVECOMPLETE` / `DBT_DEVNODES_CHANGED`) |
 | `src/platform/windows/ras.rs` | Автогенерация портативного `UserData/rasphone.pbk` и подключение/отключение Windows RAS Dial-Up через `rasdial.exe /PHONEBOOK:` с логином/паролем (`CREATE_NO_WINDOW`) |
 | `src/platform/windows/tray.rs` | Системный трей Windows (`tray-icon`), пункты «Показать» / «Выход» |
 | `src/platform/windows/alerts.rs` | Win32 FFI утилиты: звуковое уведомление (`MessageBeep`), копирование текста в буфер обмена (`CF_UNICODETEXT`) и системный диалог выбора `.wav` (`comdlg32::GetOpenFileNameW`) |
 | `src/platform/windows/metrics.rs` | Метрики процесса Windows: `GetProcessTimes` (CPU Total/User/Kernel/Peak), Working Set, PeakWorkingSetSize, Private Bytes, Handles, GDI/USER |
-| `src/platform/linux/mod.rs` | Интерфейс и задел для будущей сборки под Linux |
-| `src/platform/android/mod.rs` | Интерфейс и задел для будущей сборки под Android |
 
 ## Слой Slint UI (`ui/`)
 | Файл | Назначение |

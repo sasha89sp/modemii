@@ -56,3 +56,11 @@
 ### BUG-001: Вызовы `poll_urc_once()` и `list_system_log().join()` (исправлено в v1.3.0)
 - **Проблема:** При аудите выявлены две скрытые ошибки компиляции: несуществующий метод `s.poll_urc_once()` в `src/core/scenario_runner.rs` (фактический метод — `s.poll_urcs()`) и попытка вызвать `.join("\n")` на `Vec<SystemLogRecord>` в обработчике фильтра лога Профилировщика.
 - **Решение (исправлено):** Вызов в `scenario_runner.rs` переведён на `s.poll_urcs()`, а форматирование системного журнала унифицировано через `AppRuntime::format_system_log(&self, level)` в `src/app_state/sync.rs`.
+
+### OS-001: Предупреждения Windows SmartScreen и антивирусов для неподписанного `.exe`
+- **Проблема:** Портативный бинарник `HuaweiE173Studio.exe` собирается в GitHub Actions без коммерческого сертификата EV Code Signing, поэтому Windows SmartScreen или сторонние антивирусы могут выдавать предупреждение «Защита системы Windows».
+- **Решение:** В CI генерируется `SHA256SUMS.txt` для проверки целостности файла; инструкция по сверке хэша (`Get-FileHash`) добавлена в `README.md`.
+
+### UI-006: Отсутствие нативного эффекта Windows 11 Mica / Acrylic в Slint
+- **Проблема:** Slint (бэкенд `winit` + рендерер `femtovg` / `software`) не предоставляет нативный кроссплатформенный API для композитных материалов Windows 11 Mica/Acrylic.
+- **Решение:** Визуальный стиль Windows 11 Fluent воспроизведён через палитру `ui/theme.slint`, 8px скругления, контрастные поверхности карточек и явный стиль `fluent` в `build.rs`.

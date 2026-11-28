@@ -23,17 +23,23 @@ fn main() {
     println!("cargo:rustc-env=BUILD_DATE={}", utc_date_string());
     println!("cargo:rerun-if-changed=assets/app_icon.ico");
     println!("cargo:rerun-if-changed=assets/app_icon.png");
+    println!("cargo:rerun-if-changed=assets/app.manifest");
 
     #[cfg(windows)]
     {
+        let mut res = winres::WindowsResource::new();
         if std::path::Path::new("assets/app_icon.ico").exists() {
-            let mut res = winres::WindowsResource::new();
             res.set_icon("assets/app_icon.ico");
-            res.set("ProductName", "Huawei E173 Studio");
-            res.set("FileDescription", "Huawei E173 Studio — USB Modem Manager");
-            let _ = res.compile();
         }
+        if std::path::Path::new("assets/app.manifest").exists() {
+            res.set_manifest_file("assets/app.manifest");
+        }
+        res.set("ProductName", "Huawei E173 Studio");
+        res.set("FileDescription", "Huawei E173 Studio — Portable USB Modem Manager");
+        let _ = res.compile();
     }
 
-    slint_build::compile("ui/main_window.slint").expect("Failed to compile Slint UI");
+    let config = slint_build::CompilerConfiguration::new().with_style("fluent".into());
+    slint_build::compile_with_config("ui/main_window.slint", config)
+        .expect("Failed to compile Slint UI");
 }

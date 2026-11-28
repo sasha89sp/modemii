@@ -1,8 +1,11 @@
 pub mod at_parser;
 pub mod audio_bridge;
 pub mod db;
+pub mod db_migrations;
+pub mod errors;
 pub mod events;
 pub mod excel;
+pub mod logging;
 pub mod modem_manager;
 pub mod pdu;
 pub mod profiler;

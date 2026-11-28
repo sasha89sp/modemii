@@ -48,88 +48,54 @@ pub struct LogRecord {
 
 pub struct Database {
     conn: Mutex<Connection>,
+    read_only: bool,
 }
 
 impl Database {
     pub fn open_and_migrate(path: &Path) -> Result<Self> {
-        let conn = Connection::open(path)?;
-        conn.execute_batch(
-            "
-            PRAGMA journal_mode = WAL;
-            CREATE TABLE IF NOT EXISTS schema_meta (
-                version INTEGER PRIMARY KEY,
-                applied_at TEXT NOT NULL
-            );
-            CREATE TABLE IF NOT EXISTS sms_messages (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                modem_imei TEXT NOT NULL,
-                folder TEXT NOT NULL,
-                sender TEXT NOT NULL,
-                body TEXT NOT NULL,
-                timestamp TEXT NOT NULL,
-                unread INTEGER NOT NULL DEFAULT 1,
-                status_report TEXT,
-                pdu_hash TEXT UNIQUE
-            );
-            CREATE TABLE IF NOT EXISTS sms_tombstones (
-                pdu_hash TEXT PRIMARY KEY,
-                deleted_at TEXT NOT NULL
-            );
-            CREATE TABLE IF NOT EXISTS call_history (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                modem_imei TEXT NOT NULL,
-                modem_label TEXT NOT NULL,
-                number TEXT NOT NULL,
-                contact_name TEXT,
-                direction TEXT NOT NULL,
-                duration_sec INTEGER NOT NULL,
-                timestamp TEXT NOT NULL
-            );
-            CREATE TABLE IF NOT EXISTS contacts (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                name TEXT NOT NULL,
-                number TEXT NOT NULL,
-                storage TEXT NOT NULL,
-                sim_index INTEGER
-            );
-            CREATE TABLE IF NOT EXISTS scenario_runs (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                timestamp TEXT NOT NULL,
-                modem_label TEXT NOT NULL,
-                imei TEXT NOT NULL,
-                imsi TEXT NOT NULL,
-                scenario_name TEXT NOT NULL,
-                own_number TEXT,
-                balance_start REAL,
-                balance_end REAL,
-                balance_diff REAL,
-                balance_status TEXT NOT NULL
-            );
-            CREATE TABLE IF NOT EXISTS operation_log (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                timestamp TEXT NOT NULL,
-                modem_label TEXT NOT NULL,
-                action TEXT NOT NULL,
-                result TEXT NOT NULL
-            );
-            CREATE TABLE IF NOT EXISTS system_log (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                timestamp TEXT NOT NULL,
-                level TEXT NOT NULL,
-                modem_label TEXT NOT NULL,
-                message TEXT NOT NULL
-            );
-            CREATE TABLE IF NOT EXISTS imsi_number_cache (
-                imsi TEXT PRIMARY KEY,
-                phone_number TEXT NOT NULL,
-                updated_at TEXT NOT NULL
-            );
-            INSERT OR IGNORE INTO schema_meta(version, applied_at) VALUES (1, datetime('now'));
-            ",
-        )?;
-        Ok(Self {
-            conn: Mutex::new(conn),
-        })
+        let (db, _) = Self::open_checked(path, false)?;
+        Ok(db)
+    }
+
+    /// Opens SQLite with transactional `PRAGMA user_version` migrations and downgrade/read-only protection.
+    pub fn open_checked(path: &Path, force_read_only: bool) -> Result<(Self, Option<String>)> {
+        let (conn, ro, warning) =
+            crate::core::db_migrations::open_and_migrate_connection(path, force_read_only)?;
+        Ok((
+            Self {
+                conn: Mutex::new(conn),
+                read_only: ro,
+            },
+            warning,
+        ))
+    }
+
+    pub fn is_read_only(&self) -> bool {
+        self.read_only
+    }
+
+    pub fn schema_user_version(&self) -> i32 {
+        self.conn
+            .lock()
+            .ok()
+            .and_then(|c| c.query_row("PRAGMA user_version;", [], |r| r.get(0)).ok())
+            .unwrap_or(0)
+    }
+
+    /// Flushes and truncates the WAL journal cleanly on application exit.
+    pub fn checkpoint_truncate(&self) {
+        if self.read_only {
+            return;
+        }
+        if let Ok(conn) = self.conn.lock() {
+            let _ = conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);");
+        }
+    }
+
+    /// Creates a consistent standalone snapshot via `VACUUM INTO` (safe for backups and WebDAV sync).
+    pub fn snapshot_to(&self, dest: &Path) -> Result<()> {
+        let conn = self.conn.lock().expect("db lock");
+        crate::core::db_migrations::vacuum_into_snapshot(&conn, dest)
     }
 
     // ---- SMS + Tombstones ----
