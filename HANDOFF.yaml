@@ -7,7 +7,7 @@ build_targets:
   primary: x86_64-pc-windows-msvc (+crt-static)
   planned: x86_64-unknown-linux-gnu, aarch64-linux-android, aarch64-apple-darwin
 
-current_task: "Этап 2 (v1.5.0) полностью завершён — все требования мастер-промпта и паспорта проекта реализованы и покрыты unit-тестами (9 тестов)."
+current_task: "Этап 2 (v1.5.0) завершён; выполнена радикальная оптимизация кодогенерации Slint (FluentIconButton, удаление дубля WorkspaceBuilder из DetachedWindow) и CI (build-override opt-level=2, cargo test/clippy --lib)."
 last_green_commit: "pending GitHub Actions CI run on v1.5.0"
 
 known_issues:
@@ -30,5 +30,5 @@ modules:
   i18n_tr_ru_en_and_system_theme_and_mobile_drawer: implemented
   github_releases_manual_update_check: implemented
 
-next_step: "Запушить изменения v1.5.0 в GitHub и дождаться зелёного прогона GitHub Actions (cargo check, cargo test [9 тестов], release .exe + .zip + SHA256SUMS.txt)."
+next_step: "Запушить изменения в GitHub и проверить ускоренный прогон GitHub Actions (test --lib + параллельный lint-and-audit; release на теге v1.5.0)."
 entry_point: "src/lib.rs::run()"

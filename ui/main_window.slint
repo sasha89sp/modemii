@@ -1,7 +1,7 @@
 import { ScrollView } from "std-widgets.slint";
 import { FluentTheme } from "theme.slint";
 import { FluentIcon } from "icons.slint";
-import { FluentButton, FluentNavItem } from "widgets.slint";
+import { FluentIconButton, FluentNavItem } from "widgets.slint";
 import { StatusBar } from "status_bar.slint";
 import { DetachedWindow } from "detached_window.slint";
 import { PopupWindow } from "popup_window.slint";
@@ -181,7 +181,7 @@ export component MainWindow inherits Window {
 
                     VerticalLayout {
                         alignment: center;
-                        FluentButton {
+                        FluentIconButton {
                             compact: true;
                             icon-name: AppStore.dark-theme ? "sun" : "moon";
                             text: root.is-narrow ? "" : (
@@ -241,8 +241,8 @@ export component MainWindow inherits Window {
                             accent-style: true;
                             active: root.active-tab == "builder";
                             collapsed: root.sidebar-collapsed;
+                            show-detach: false;
                             selected => { root.active-tab = "builder"; }
-                            detached => { root.detach-module("builder"); }
                         }
                     }
                 }

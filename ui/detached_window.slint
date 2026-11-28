@@ -13,7 +13,6 @@ import { DebugModule } from "modules/debug.slint";
 import { ProfilerModule } from "modules/profiler.slint";
 import { WebDavModule } from "modules/webdav.slint";
 import { SettingsModule } from "modules/settings.slint";
-import { WorkspaceBuilder } from "workspace_builder.slint";
 
 export component DetachedWindow inherits Window {
     in-out property <bool> dark-theme <=> FluentTheme.dark;
@@ -41,7 +40,6 @@ export component DetachedWindow inherits Window {
             if root.module-id == "profiler": ProfilerModule {}
             if root.module-id == "webdav": WebDavModule {}
             if root.module-id == "settings": SettingsModule {}
-            if root.module-id == "builder": WorkspaceBuilder {}
         }
     }
 }

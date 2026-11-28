@@ -1,5 +1,5 @@
 import { FluentTheme } from "../theme.slint";
-import { FluentButton, FluentCard, FluentInput } from "../widgets.slint";
+import { FluentButton, FluentCard, FluentIconButton, FluentInput } from "../widgets.slint";
 import { AppStore } from "../app_store.slint";
 
 export component CallsModule inherits Rectangle {
@@ -150,7 +150,7 @@ export component CallsModule inherits Rectangle {
                             }
                             HorizontalLayout {
                                 spacing: 4px;
-                                FluentButton {
+                                FluentIconButton {
                                     icon-only: true;
                                     primary: true;
                                     icon-name: "calls";

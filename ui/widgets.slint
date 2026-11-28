@@ -11,7 +11,6 @@ export component FluentCard inherits Rectangle {
 
 export component FluentButton inherits Rectangle {
     in property <string> text: "";
-    in property <string> icon-name: "";
     in property <bool> primary: false;
     in property <bool> danger: false;
     in property <bool> active: false;
@@ -42,20 +41,60 @@ export component FluentButton inherits Rectangle {
         spacing: 6px;
         alignment: center;
 
-        if root.icon-name != "": VerticalLayout {
-            alignment: center;
-            FluentIcon {
-                name: root.icon-name;
-                icon-size: 13px;
-                icon-color: (root.primary || root.danger || root.active) ? #ffffff : FluentTheme.text-primary;
-            }
-        }
-
         if root.text != "": Text {
             text: root.text;
             color: (root.primary || root.danger || root.active) ? #ffffff : FluentTheme.text-primary;
             font-size: root.icon-only ? 13px : (root.compact ? 11px : 12px);
             font-weight: (root.primary || root.active || root.icon-only) ? 600 : 500;
+            vertical-alignment: center;
+            horizontal-alignment: center;
+        }
+    }
+}
+
+export component FluentIconButton inherits Rectangle {
+    in property <string> text: "";
+    in property <string> icon-name: "";
+    in property <bool> primary: false;
+    in property <bool> compact: false;
+    in property <bool> icon-only: false;
+    callback clicked();
+
+    height: (root.compact || root.icon-only) ? 28px : 34px;
+    min-width: root.icon-only ? 28px : (root.compact ? 42px : 96px);
+    border-radius: FluentTheme.radius-sm;
+    border-width: root.primary ? 0px : 1px;
+    border-color: FluentTheme.border;
+    background: root.primary
+        ? (ta.pressed ? FluentTheme.accent-pressed : (ta.has-hover ? FluentTheme.accent-hover : FluentTheme.accent))
+        : (ta.pressed ? FluentTheme.border : (ta.has-hover ? FluentTheme.card-hover : transparent));
+    animate background { duration: 120ms; }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: root.icon-only ? 6px : (root.compact ? 10px : 14px);
+        padding-right: root.icon-only ? 6px : (root.compact ? 10px : 14px);
+        spacing: 6px;
+        alignment: center;
+
+        VerticalLayout {
+            alignment: center;
+            FluentIcon {
+                name: root.icon-name;
+                icon-size: 13px;
+                icon-color: root.primary ? #ffffff : FluentTheme.text-primary;
+            }
+        }
+
+        if root.text != "": Text {
+            text: root.text;
+            color: root.primary ? #ffffff : FluentTheme.text-primary;
+            font-size: root.compact ? 11px : 12px;
+            font-weight: root.primary ? 600 : 500;
             vertical-alignment: center;
             horizontal-alignment: center;
         }
@@ -367,10 +406,17 @@ export component FluentNavItem inherits Rectangle {
                     alignment: center;
                     VerticalLayout {
                         alignment: center;
-                        FluentIcon {
-                            name: "detach";
-                            icon-size: 12px;
-                            icon-color: (root.accent-style && root.active) ? #ffffff : FluentTheme.text-secondary;
+                        Path {
+                            width: 12px;
+                            height: 12px;
+                            viewbox-x: 0;
+                            viewbox-y: 0;
+                            viewbox-width: 24;
+                            viewbox-height: 24;
+                            stroke: (root.accent-style && root.active) ? #ffffff : FluentTheme.text-secondary;
+                            stroke-width: 2px;
+                            fill: transparent;
+                            commands: "M 7 17 L 17 7 M 9 7 H 17 V 15";
                         }
                     }
                 }

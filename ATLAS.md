@@ -15,11 +15,11 @@
 | `BUGS.md` | Трекер багов, особенностей Huawei E173 и ограничений Windows/Slint |
 | `CHANGELOG.md` | История версий программы (вшивается в UI через `include_str!`) |
 | `rust-toolchain.toml` | Фиксация канала Rust (`stable`, `rustfmt`, `clippy`, `x86_64-pc-windows-msvc`) |
-| `Cargo.toml` | Конфигурация Rust-крейта (`slint ~1.8`, `rusqlite bundled`, `argon2`, `chacha20poly1305`, `tracing`, `thiserror`, `windows-sys`, `winres` и др.) |
+| `Cargo.toml` | Конфигурация Rust-крейта (`slint ~1.8`, `rusqlite bundled`, `argon2`, `chacha20poly1305`, `tracing`, `thiserror`, `windows-sys`, `winres`, `build-override` `opt-level = 2` для ускорения `slint-build`) |
 | `build.rs` | Сборка Slint UI (`fluent`), `BUILD_DATE`, встраивание `assets/app_icon.ico` и `assets/app.manifest` |
 | `assets/app_icon.png` / `assets/app_icon.ico` / `assets/app.manifest` | Иконка окон/бинарника и Windows-манифест (Per-Monitor DPI v2, `longPathAware`, `asInvoker`) |
 | `assets/i18n/ru.json` / `assets/i18n/en.json` | Словари локализации RU / EN для интерфейса |
-| `.github/workflows/build.yml` | CI/CD Windows x64 (`CARGO_INCREMENTAL=0`): на push — `cargo test` (9 тестов) + параллельный `lint-and-audit` (`fmt`/`clippy`/`cargo-audit` через `taiki-e/install-action`); на `v*`/`workflow_dispatch` — `release` (`+crt-static`, `lto="thin"`), чистый `.zip`, `SHA256SUMS.txt`, `Cargo.lock`, GitHub Release |
+| `.github/workflows/build.yml` | CI/CD Windows x64 (`CARGO_INCREMENTAL=0`): на push — `cargo test --lib` (9 тестов) + параллельный `lint-and-audit` (`fmt`/`clippy --lib`/`cargo-audit` через `taiki-e/install-action`); на `v*`/`workflow_dispatch` — `release` (`+crt-static`, `lto="thin"`, `codegen-units=16`), чистый `.zip`, `SHA256SUMS.txt`, `Cargo.lock`, GitHub Release |
 
 ## Слой приложения и связки UI ↔ Core (`src/`)
 | Файл | Назначение |
@@ -86,10 +86,10 @@
 | `ui/app_store.slint` | Глобальное хранилище `global AppStore` и общие структуры данных/колбэки (Single Source of Truth для `MainWindow`, `DetachedWindow` и `WorkspaceBuilder`) |
 | `ui/theme.slint` | Палитра Windows 11 Fluent Design (светлая/тёмная темы) |
 | `ui/icons.slint` | Полный набор векторных SVG `Path`-иконок (`FluentIcon` с `icon-color`, включая `"sun"`, `"moon"`, `"calls"`, `"webdav"`) без зависимости от системных шрифтов |
-| `ui/widgets.slint` | Переиспользуемые Fluent-компоненты с плавными `animate`-переходами (`FluentCard`, `FluentButton` с `icon-name`, `FluentNavItem` с бейджем непрочитанных, `FluentInput` с `edited(string)` и маскированием пароля `password`, `FluentLogBox` с выделением/`Ctrl+C`, `FluentKpiCard`, `FluentToggle`) |
+| `ui/widgets.slint` | Переиспользуемые Fluent-компоненты с плавными `animate`-переходами (`FluentCard`, `FluentButton` без тяжелого `FluentIcon`, отдельный `FluentIconButton` для кнопок с SVG-иконками, `FluentNavItem` с бейджем и inline `Path` открепления, `FluentInput` с `edited(string)` и `password`, `FluentLogBox` с `Ctrl+C`, `FluentKpiCard`, `FluentToggle`) |
 | `ui/status_bar.slint` | Постоянный нижний статус-бар (ПК и компактный мобильный, векторная иконка WebDAV) |
 | `ui/main_window.slint` | Главное адаптивное окно с `Window.icon`, `@tr(...)` RU/EN, десктопным меню (`↗`) и мобильной overlay-шторкой `< 768px` (затемнение + свайп-жесты, скрытые `↗`) |
-| `ui/detached_window.slint` | Оболочка открепляемого нативного окна Windows с `Window.icon`, запоминанием геометрии и синхронизацией `AppStore` |
+| `ui/detached_window.slint` | Оболочка открепляемого нативного окна Windows для 12 модулей (без дублирования `WorkspaceBuilder`) с `Window.icon`, запоминанием геометрии и синхронизацией `AppStore` |
 | `ui/popup_window.slint` | Всплывающее окно поверх всех окон (`always-on-top`) с `Window.icon` и векторными SVG-иконками для `+CLIP` и `+CMTI` |
 | `ui/workspace_builder.slint` | Динамический 3-колоночный Конструктор рабочего пространства (сетка 1/3–3/3 на ПК и 1-колоночный режим на узких экранах `< 768px`) |
 | `ui/modules/*.slint` | 12 самодостаточных модулей (`network`, `multimodem`, `sms`, `ussd`, `calls`, `scenarios`, `contacts`, `terminal`, `debug`, `profiler`, `webdav` с 3-вариантной карточкой конфликта БД, `settings` с темой/языком/логами/SecretStore/автозапуском/обновлениями) |
