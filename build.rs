@@ -25,8 +25,10 @@ fn main() {
     println!("cargo:rerun-if-changed=assets/app_icon.png");
     println!("cargo:rerun-if-changed=assets/app.manifest");
 
+    let has_ui = std::env::var_os("CARGO_FEATURE_UI").is_some();
+
     #[cfg(windows)]
-    {
+    if has_ui {
         println!("cargo:rustc-link-arg=/STACK:8388608");
         let mut res = winres::WindowsResource::new();
         if std::path::Path::new("assets/app_icon.ico").exists() {
@@ -40,7 +42,9 @@ fn main() {
         let _ = res.compile();
     }
 
-    let config = slint_build::CompilerConfiguration::new().with_style("fluent".into());
-    slint_build::compile_with_config("ui/main_window.slint", config)
-        .expect("Failed to compile Slint UI");
+    if has_ui {
+        let config = slint_build::CompilerConfiguration::new().with_style("fluent".into());
+        slint_build::compile_with_config("ui/main_window.slint", config)
+            .expect("Failed to compile Slint UI");
+    }
 }

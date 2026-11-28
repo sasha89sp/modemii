@@ -280,7 +280,7 @@ pub fn pack_builder_rows(items: &[BuilderModuleConfig]) -> Vec<BuilderRowData> {
 
     for it in items.iter().filter(|m| m.enabled) {
         let sp = (it.span as i32).clamp(1, 3);
-        if !cur.is_empty() && (cur_span + sp > 3 || cur.len() >= 3) {
+        if !cur.is_empty() && (cur_span + sp > 3 || cur.len() >= 2) {
             flush(&mut cur, &mut rows);
             cur_span = 0;
         }

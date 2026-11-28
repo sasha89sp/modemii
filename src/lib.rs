@@ -1,28 +1,45 @@
-pub mod app_state;
-pub mod background;
 pub mod core;
 pub mod platform;
+
+#[cfg(feature = "ui")]
+pub mod app_state;
+#[cfg(feature = "ui")]
+pub mod background;
+#[cfg(feature = "ui")]
 pub mod wiring_modem;
+#[cfg(feature = "ui")]
 pub mod wiring_tools;
 
+#[cfg(feature = "ui")]
 use anyhow::Result;
+#[cfg(feature = "ui")]
 use app_state::{module_title, AppRuntime};
+#[cfg(feature = "ui")]
 use slint::ComponentHandle;
+#[cfg(feature = "ui")]
 use std::cell::RefCell;
+#[cfg(feature = "ui")]
 use std::collections::HashMap;
+#[cfg(feature = "ui")]
 use std::rc::Rc;
+#[cfg(feature = "ui")]
 use std::sync::atomic::Ordering;
+#[cfg(feature = "ui")]
 use std::sync::{Arc, Mutex};
+#[cfg(feature = "ui")]
 use std::time::Duration;
 
+#[cfg(feature = "ui")]
 slint::include_modules!();
 
+#[cfg(feature = "ui")]
 fn wire_all_store(store: &AppStore<'_>, runtime: &AppRuntime) {
     wiring_modem::wire_modem_callbacks(store, runtime);
     wiring_tools::wire_tools_callbacks(store, runtime);
 }
 
 /// Primary library entry point (keeps `main.rs` thin and ready for future Android/Linux ports).
+#[cfg(feature = "ui")]
 pub fn run() -> Result<()> {
     let launch = core::storage::parse_launch_args(std::env::args());
     let storage = core::storage::PortableStorage::initialize_with_dir(launch.custom_data_dir)?;

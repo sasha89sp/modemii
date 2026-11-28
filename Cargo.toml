@@ -4,8 +4,17 @@ version = "1.5.0"
 edition = "2021"
 description = "Portable cross-platform USB modem manager for Huawei E173 (Rust + Slint)"
 
+[[bin]]
+name = "huawei_e173_studio"
+path = "src/main.rs"
+required-features = ["ui"]
+
+[features]
+default = ["ui"]
+ui = ["dep:slint"]
+
 [dependencies]
-slint = "~1.8"
+slint = { version = "~1.8", optional = true }
 tokio = { version = "1.40", features = ["rt-multi-thread", "sync", "time", "fs"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"

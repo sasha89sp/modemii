@@ -7,7 +7,7 @@ build_targets:
   primary: x86_64-pc-windows-msvc (+crt-static)
   planned: x86_64-unknown-linux-gnu, aarch64-linux-android, aarch64-apple-darwin
 
-current_task: "Исправлен вылет «Конструктора» (UI-007: Slint Recursion detected в WorkspaceBuilder), добавлена работа с памятью SMS SIM (SM) + модем (ME) и увеличен стек Windows до 8 МБ."
+current_task: "Устранена двойная компиляция Slint в CI (фича ui + cargo test --no-default-features, cache-on-failure: true), вдвое сжат WorkspaceBuilder (2 BuilderCell вместо 4), исправлен краш UI-007 и добавлена работа с SMS на SIM."
 last_green_commit: "1c317c3 (GitHub Actions Success)"
 
 known_issues:

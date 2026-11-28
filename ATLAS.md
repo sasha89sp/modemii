@@ -15,11 +15,11 @@
 | `BUGS.md` | Трекер багов, особенностей Huawei E173 и ограничений Windows/Slint |
 | `CHANGELOG.md` | История версий программы (вшивается в UI через `include_str!`) |
 | `rust-toolchain.toml` | Фиксация канала Rust (`stable`, `rustfmt`, `clippy`, `x86_64-pc-windows-msvc`) |
-| `Cargo.toml` | Конфигурация Rust-крейта (`slint ~1.8`, `rusqlite bundled`, `argon2`, `chacha20poly1305`, `tracing`, `thiserror`, `windows-sys`, `winres`, быстрый release-профиль `opt-level = 2`, `lto = false`, `codegen-units = 16`, `strip = true`) |
-| `build.rs` | Сборка Slint UI (`fluent`), `BUILD_DATE`, встраивание `assets/app_icon.ico` и `assets/app.manifest` |
+| `Cargo.toml` | Конфигурация Rust-крейта (`slint ~1.8` за фичей `ui` по умолчанию для мгновенных `core`-тестов без пересборки Slint, `rusqlite bundled`, `argon2`, `chacha20poly1305`, `tracing`, `thiserror`, `windows-sys`, `winres`, быстрый release-профиль `opt-level = 2`, `lto = false`, `codegen-units = 16`, `strip = true`) |
+| `build.rs` | Условная сборка Slint UI (`fluent`) и Windows-ресурсов (`app_icon.ico`, `app.manifest`, `/STACK:8388608`) при включённой фиче `ui`, плюс `BUILD_DATE` |
 | `assets/app_icon.png` / `assets/app_icon.ico` / `assets/app.manifest` | Иконка окон/бинарника и Windows-манифест (Per-Monitor DPI v2, `longPathAware`, `asInvoker`) |
 | `assets/i18n/ru.json` / `assets/i18n/en.json` | Словари локализации RU / EN для интерфейса |
-| `.github/workflows/build.yml` | CI/CD Windows x64 (`CARGO_INCREMENTAL=0`, `+crt-static`): единый проход `build-and-test` (`cargo test --lib --release` → `cargo build --release` с переиспользованием артефактов, `.exe`, `.zip`, `SHA256SUMS.txt`, `Cargo.lock`, GitHub Release на `v*`); `lint-and-audit` (`fmt`/`clippy`/`cargo-audit`) — на PR и ручной запуск |
+| `.github/workflows/build.yml` | CI/CD Windows x64 (`CARGO_INCREMENTAL=0`, `+crt-static`, `cache-on-failure: true`): `build-and-test` сначала прогоняет 9 unit-тестов ядра без Slint (`cargo test --lib --release --no-default-features`), затем 1 раз собирает Slint UI (`cargo build --release`), выкладывает `.exe`, `.zip`, `SHA256SUMS.txt`, `Cargo.lock` и GitHub Release на `v*`; `lint-and-audit` — на PR/ручной запуск |
 
 ## Слой приложения и связки UI ↔ Core (`src/`)
 | Файл | Назначение |
@@ -91,5 +91,5 @@
 | `ui/main_window.slint` | Главное адаптивное окно с `Window.icon`, `@tr(...)` RU/EN, десктопным меню (`↗`) и мобильной overlay-шторкой `< 768px` (затемнение + свайп-жесты, скрытые `↗`) |
 | `ui/detached_window.slint` | Оболочка открепляемого нативного окна Windows для 12 модулей (без дублирования `WorkspaceBuilder`) с `Window.icon`, запоминанием геометрии и синхронизацией `AppStore` |
 | `ui/popup_window.slint` | Всплывающее окно поверх всех окон (`always-on-top`) с `Window.icon` и векторными SVG-иконками для `+CLIP` и `+CMTI` |
-| `ui/workspace_builder.slint` | Динамический 3-колоночный Конструктор рабочего пространства (сетка 1/3–3/3 на ПК и 1-колоночный режим на узких экранах `< 768px`) |
+| `ui/workspace_builder.slint` | Динамический 1/2-колоночный Конструктор рабочего пространства (сетка 1/3+2/3, 1/2+1/2, 3/3; оптимизирован до 2 `BuilderCell` без дублирующих веток и без рекурсии ширины) |
 | `ui/modules/*.slint` | 12 самодостаточных модулей (`network`, `multimodem`, `sms`, `ussd`, `calls`, `scenarios`, `contacts`, `terminal`, `debug`, `profiler`, `webdav` с 3-вариантной карточкой конфликта БД, `settings` с темой/языком/логами/SecretStore/автозапуском/обновлениями) |
