@@ -27,6 +27,7 @@ fn main() {
 
     #[cfg(windows)]
     {
+        println!("cargo:rustc-link-arg=/STACK:8388608");
         let mut res = winres::WindowsResource::new();
         if std::path::Path::new("assets/app_icon.ico").exists() {
             res.set_icon("assets/app_icon.ico");

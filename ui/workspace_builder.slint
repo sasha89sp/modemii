@@ -30,8 +30,8 @@ component BuilderCell inherits Rectangle {
 }
 
 export component WorkspaceBuilder inherits Rectangle {
+    in property <bool> is-narrow: false;
     in-out property <string> new-preset-name: "";
-    private property <bool> is-narrow: root.width < 700px;
     background: transparent;
 
     VerticalLayout {

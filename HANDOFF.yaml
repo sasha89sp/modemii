@@ -7,7 +7,7 @@ build_targets:
   primary: x86_64-pc-windows-msvc (+crt-static)
   planned: x86_64-unknown-linux-gnu, aarch64-linux-android, aarch64-apple-darwin
 
-current_task: "Этап 2 (v1.5.0) завершён и прошёл зелёную сборку CI; добавлена полная работа с памятью SIM (SM) + модем (ME) для SMS (загрузка и безопасная очистка SIM)."
+current_task: "Исправлен вылет «Конструктора» (UI-007: Slint Recursion detected в WorkspaceBuilder), добавлена работа с памятью SMS SIM (SM) + модем (ME) и увеличен стек Windows до 8 МБ."
 last_green_commit: "1c317c3 (GitHub Actions Success)"
 
 known_issues:

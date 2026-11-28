@@ -285,7 +285,7 @@ export component MainWindow inherits Window {
                     if root.active-tab == "profiler": ProfilerModule {}
                     if root.active-tab == "webdav": WebDavModule {}
                     if root.active-tab == "settings": SettingsModule {}
-                    if root.active-tab == "builder": WorkspaceBuilder {}
+                    if root.active-tab == "builder": WorkspaceBuilder { is-narrow: root.is-narrow; }
                 }
             }
         }

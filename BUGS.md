@@ -64,3 +64,7 @@
 ### UI-006: Отсутствие нативного эффекта Windows 11 Mica / Acrylic в Slint
 - **Проблема:** Slint (бэкенд `winit` + рендерер `femtovg` / `software`) не предоставляет нативный кроссплатформенный API для композитных материалов Windows 11 Mica/Acrylic.
 - **Решение:** Визуальный стиль Windows 11 Fluent воспроизведён через палитру `ui/theme.slint`, 8px скругления, контрастные поверхности карточек и явный стиль `fluent` в `build.rs`.
+
+### UI-007: Вылет `Recursion detected` при открытии «Конструктора» (исправлено в v1.5.0)
+- **Проблема:** По данным `UserData/crash.log` (`i-slint-core-1.8.0/properties.rs:523:9 — Recursion detected`), в `ui/workspace_builder.slint` привязка `private property <bool> is-narrow: root.width < 700px` управляла условными ветками `if !root.is-narrow` / `if root.is-narrow` внутри `ScrollView`, вызывая рекурсивный расчёт `root.width ↔ layout_info` и аварийное завершение процесса внутри `CallWindowProcW`.
+- **Решение (исправлено):** В `WorkspaceBuilder` свойство переведено на входное `in property <bool> is-narrow: false` и передаётся сверху от `MainWindow` (`WorkspaceBuilder { is-narrow: root.is-narrow; }`), где ширина задаётся самим окном Windows без цикла. Дополнительно в `build.rs` увеличен стек главного потока Windows до 8 МБ (`/STACK:8388608`).
