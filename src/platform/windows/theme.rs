@@ -1,5 +1,5 @@
 use crate::platform::SystemColorScheme;
-use std::ptr::null_mut;
+use std::ptr::{null, null_mut};
 use windows_sys::Win32::System::Registry::{
     RegCloseKey, RegOpenKeyExW, RegQueryValueExW, HKEY, HKEY_CURRENT_USER, KEY_READ,
 };
@@ -18,7 +18,7 @@ fn read_hkcu_dword(subkey: &str, value_name: &str) -> Option<u32> {
         let rc = RegQueryValueExW(
             hkey,
             val.as_ptr(),
-            null_mut(),
+            null(),
             &mut kind,
             &mut data as *mut u32 as *mut u8,
             &mut len,

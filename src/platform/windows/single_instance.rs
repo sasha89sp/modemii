@@ -3,7 +3,7 @@ use std::fs;
 use std::io::{BufRead, BufReader, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
-use std::ptr::null_mut;
+use std::ptr::null;
 use std::time::Duration;
 use windows_sys::Win32::Foundation::{CloseHandle, GetLastError, ERROR_ALREADY_EXISTS, HANDLE};
 use windows_sys::Win32::System::Threading::CreateMutexW;
@@ -60,7 +60,7 @@ where
     let wide: Vec<u16> = mutex_name.encode_utf16().collect();
 
     let (handle, already_exists) = unsafe {
-        let h = CreateMutexW(null_mut(), 0, wide.as_ptr());
+        let h = CreateMutexW(null(), 0, wide.as_ptr());
         let err = GetLastError();
         (h, err == ERROR_ALREADY_EXISTS)
     };

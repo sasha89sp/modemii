@@ -60,7 +60,7 @@ fn read_registry_run_value() -> Option<String> {
         let res = RegQueryValueExW(
             hkey,
             val_name.as_ptr(),
-            null_mut(),
+            null(),
             &mut kind,
             buf.as_mut_ptr() as *mut u8,
             &mut bytes,
