@@ -1,5 +1,10 @@
 export global FluentTheme {
     in-out property <bool> dark: true;
+    in-out property <bool> touch-mode: false;
+
+    // Responsive touch target heights (44px on narrow/mobile screens < 768px)
+    out property <length> control-height: touch-mode ? 44px : 34px;
+    out property <length> compact-height: touch-mode ? 44px : 28px;
 
     // Exact Windows 11 Fluent Design palette matching prototype
     out property <color> bg: dark ? #1c1c1c : #f3f3f3;
@@ -15,11 +20,16 @@ export global FluentTheme {
     out property <color> text-secondary: dark ? #b4b4b4 : #525252;
     out property <color> text-muted: dark ? #8c8c8c : #737373;
 
-    out property <color> accent: #0078d4;
-    out property <color> accent-hover: #1084d8;
-    out property <color> accent-pressed: #006cbe;
-    out property <color> accent-soft: dark ? #0078d42b : #0078d41f;
-    out property <color> accent-text: dark ? #4cc2ff : #0067c0;
+    // Dynamic accent color (defaults to Fluent Blue, overridden by Windows system accent on startup)
+    in-out property <color> accent: #0078d4;
+    in-out property <color> accent-hover: #1084d8;
+    in-out property <color> accent-pressed: #006cbe;
+    in-out property <color> accent-soft-dark: #0078d42b;
+    in-out property <color> accent-soft-light: #0078d41f;
+    out property <color> accent-soft: dark ? accent-soft-dark : accent-soft-light;
+    in-out property <color> accent-text-dark: #4cc2ff;
+    in-out property <color> accent-text-light: #0067c0;
+    out property <color> accent-text: dark ? accent-text-dark : accent-text-light;
 
     out property <color> success: dark ? #34d399 : #16a34a;
     out property <color> success-soft: dark ? #10b98126 : #16a34a1a;

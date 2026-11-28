@@ -16,7 +16,7 @@ export component PopupWindow inherits Window {
     callback mark-read();
     callback dismiss();
 
-    title: root.kind == "call" ? "Входящий звонок — Huawei E173 Studio" : "Новое SMS — Huawei E173 Studio";
+    title: root.kind == "call" ? @tr("Входящий звонок — Huawei E173 Studio") : @tr("Новое SMS — Huawei E173 Studio");
     icon: @image-url("../assets/app_icon.png");
     always-on-top: true;
     preferred-width: 390px;
@@ -73,17 +73,17 @@ export component PopupWindow inherits Window {
 
         if root.kind == "call": HorizontalLayout {
             spacing: 6px;
-            FluentButton { horizontal-stretch: 1; compact: true; primary: true; text: "Принять"; clicked => { root.accept-call(); } }
-            FluentButton { horizontal-stretch: 1; compact: true; text: "Тише"; clicked => { root.silence-call(); } }
-            FluentButton { horizontal-stretch: 1; compact: true; danger: true; text: "Сбросить"; clicked => { root.reject-call(); } }
-            FluentButton { compact: true; text: "Открыть"; clicked => { root.open-app(); } }
+            FluentButton { horizontal-stretch: 1; compact: true; primary: true; text: @tr("Принять"); clicked => { root.accept-call(); } }
+            FluentButton { horizontal-stretch: 1; compact: true; text: @tr("Тише"); clicked => { root.silence-call(); } }
+            FluentButton { horizontal-stretch: 1; compact: true; danger: true; text: @tr("Сбросить"); clicked => { root.reject-call(); } }
+            FluentButton { compact: true; text: @tr("Открыть"); clicked => { root.open-app(); } }
         }
 
         if root.kind != "call": HorizontalLayout {
             spacing: 6px;
-            FluentButton { horizontal-stretch: 1; compact: true; primary: true; text: "Открыть SMS"; clicked => { root.open-app(); } }
-            FluentButton { horizontal-stretch: 1; compact: true; text: "Прочитано"; clicked => { root.mark-read(); } }
-            FluentButton { compact: true; text: "Закрыть"; clicked => { root.dismiss(); } }
+            FluentButton { horizontal-stretch: 1; compact: true; primary: true; text: @tr("Открыть SMS"); clicked => { root.open-app(); } }
+            FluentButton { horizontal-stretch: 1; compact: true; text: @tr("Прочитано"); clicked => { root.mark-read(); } }
+            FluentButton { compact: true; text: @tr("Закрыть"); clicked => { root.dismiss(); } }
         }
     }
 }

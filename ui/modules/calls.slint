@@ -22,11 +22,11 @@ export component CallsModule inherits Rectangle {
 
                     HorizontalLayout {
                         alignment: space-between;
-                        Text { text: "Голосовой вызов и аудиомост (8 кГц PCM)"; color: FluentTheme.text-primary; font-size: 12px; font-weight: 600; vertical-alignment: center; }
+                        Text { text: @tr("Голосовой вызов и аудиомост (8 кГц PCM)"); color: FluentTheme.text-primary; font-size: 12px; font-weight: 600; vertical-alignment: center; }
                         HorizontalLayout {
                             spacing: 6px;
                             Text {
-                                text: "Линия: " + AppStore.call-clcc-state;
+                                text: @tr("Линия: ") + AppStore.call-clcc-state;
                                 color: AppStore.call-active ? FluentTheme.success : FluentTheme.text-muted;
                                 font-size: 11px;
                                 vertical-alignment: center;
@@ -48,7 +48,7 @@ export component CallsModule inherits Rectangle {
                         FluentButton {
                             primary: !AppStore.call-active;
                             danger: AppStore.call-active;
-                            text: AppStore.call-active ? "Сбросить (CHUP)" : "Позвонить";
+                            text: AppStore.call-active ? @tr("Сбросить (CHUP)") : @tr("Позвонить");
                             clicked => { AppStore.dial-or-hangup(AppStore.dial-number); }
                         }
                     }
@@ -61,7 +61,7 @@ export component CallsModule inherits Rectangle {
                             FluentButton {
                                 compact: true;
                                 danger: AppStore.mute-mic;
-                                text: AppStore.mute-mic ? "Микр. выкл" : "Микр. вкл";
+                                text: AppStore.mute-mic ? @tr("Микр. выкл") : @tr("Микр. вкл");
                                 clicked => {
                                     AppStore.mute-mic = !AppStore.mute-mic;
                                     AppStore.toggle-mute-mic(AppStore.mute-mic);
@@ -70,7 +70,7 @@ export component CallsModule inherits Rectangle {
                             FluentButton {
                                 compact: true;
                                 danger: AppStore.mute-spk;
-                                text: AppStore.mute-spk ? "Динамик выкл" : "Динамик вкл";
+                                text: AppStore.mute-spk ? @tr("Динамик выкл") : @tr("Динамик вкл");
                                 clicked => {
                                     AppStore.mute-spk = !AppStore.mute-spk;
                                     AppStore.toggle-mute-spk(AppStore.mute-spk);
@@ -86,18 +86,18 @@ export component CallsModule inherits Rectangle {
                         FluentButton {
                             horizontal-stretch: 1;
                             compact: true;
-                            text: "Микрофон: " + AppStore.selected-mic-device;
+                            text: @tr("Микрофон: ") + AppStore.selected-mic-device;
                             clicked => { AppStore.cycle-mic-device(); }
                         }
                         FluentButton {
                             horizontal-stretch: 1;
                             compact: true;
-                            text: "Динамик: " + AppStore.selected-spk-device;
+                            text: @tr("Динамик: ") + AppStore.selected-spk-device;
                             clicked => { AppStore.cycle-spk-device(); }
                         }
                         FluentButton {
                             compact: true;
-                            text: "Обн. аудио";
+                            text: @tr("Обн. аудио");
                             clicked => { AppStore.refresh-audio-devices(); }
                         }
                     }
@@ -124,10 +124,10 @@ export component CallsModule inherits Rectangle {
                     spacing: 8px;
                     alignment: start;
 
-                    Text { text: "История звонков (SQLite)"; color: FluentTheme.text-primary; font-size: 12px; font-weight: 600; }
+                    Text { text: @tr("История звонков (SQLite)"); color: FluentTheme.text-primary; font-size: 12px; font-weight: 600; }
 
                     if AppStore.calls-model.length == 0: Text {
-                        text: "История звонков пока пуста.";
+                        text: @tr("История звонков пока пуста.");
                         color: FluentTheme.text-muted;
                         font-size: 11px;
                     }
@@ -159,7 +159,7 @@ export component CallsModule inherits Rectangle {
                                 }
                                 if row.contact-name == "": FluentButton {
                                     compact: true;
-                                    text: "+ Контакт";
+                                    text: @tr("+ Контакт");
                                     clicked => { AppStore.add-call-contact(row.number); }
                                 }
                             }
@@ -178,18 +178,18 @@ export component CallsModule inherits Rectangle {
 
                 HorizontalLayout {
                     alignment: space-between;
-                    Text { text: "Библиотека WAV-фраз (UserData/Sounds/ · 8 кГц 16-бит моно)"; color: FluentTheme.text-primary; font-size: 12px; font-weight: 600; vertical-alignment: center; }
+                    Text { text: @tr("Библиотека WAV-фраз (UserData/Sounds/ · 8 кГц 16-бит моно)"); color: FluentTheme.text-primary; font-size: 12px; font-weight: 600; vertical-alignment: center; }
                     HorizontalLayout {
                         spacing: 6px;
-                        FluentInput { width: 130px; text <=> root.record-name; placeholder: "Имя файла"; }
-                        FluentButton { compact: true; primary: true; text: "● Записать 5с"; clicked => { AppStore.record-wav(root.record-name); } }
-                        FluentButton { compact: true; text: "Импорт .wav"; clicked => { AppStore.import-wav(); } }
-                        FluentButton { compact: true; text: "Обновить"; clicked => { AppStore.refresh-wavs(); } }
+                        FluentInput { width: 130px; text <=> root.record-name; placeholder: @tr("Имя файла"); }
+                        FluentButton { compact: true; primary: true; text: @tr("● Записать 5с"); clicked => { AppStore.record-wav(root.record-name); } }
+                        FluentButton { compact: true; text: @tr("Импорт .wav"); clicked => { AppStore.import-wav(); } }
+                        FluentButton { compact: true; text: @tr("Обновить"); clicked => { AppStore.refresh-wavs(); } }
                     }
                 }
 
                 if AppStore.wav-files-model.length == 0: Text {
-                    text: "В папке UserData/Sounds/ пока нет .wav файлов. Запишите с микрофона или нажмите «Импорт .wav».";
+                    text: @tr("В папке UserData/Sounds/ пока нет .wav файлов. Запишите с микрофона или нажмите «Импорт .wav».");
                     color: FluentTheme.text-muted;
                     font-size: 11px;
                 }
@@ -199,8 +199,8 @@ export component CallsModule inherits Rectangle {
                     Text { text: wav; color: FluentTheme.text-secondary; font-size: 12px; vertical-alignment: center; }
                     HorizontalLayout {
                         spacing: 6px;
-                        FluentButton { compact: true; text: "Прослушать"; clicked => { AppStore.preview-wav(wav); } }
-                        FluentButton { compact: true; primary: true; text: "▶ В линию"; clicked => { AppStore.play-wav(wav); } }
+                        FluentButton { compact: true; text: @tr("Прослушать"); clicked => { AppStore.preview-wav(wav); } }
+                        FluentButton { compact: true; primary: true; text: @tr("▶ В линию"); clicked => { AppStore.play-wav(wav); } }
                         FluentButton { icon-only: true; danger: true; text: "×"; clicked => { AppStore.delete-wav(wav); } }
                     }
                 }

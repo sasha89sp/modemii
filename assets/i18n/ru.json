@@ -1,19 +1,114 @@
 {
   "lang": "ru",
-  "nav_network": "Модем и сеть",
-  "nav_multimodem": "Мультимодем",
-  "nav_sms": "SMS",
-  "nav_ussd": "USSD",
-  "nav_calls": "Звонки",
-  "nav_scenarios": "Сценарии и Excel",
-  "nav_contacts": "Контакты",
-  "nav_terminal": "AT-терминал",
-  "nav_debug": "Отладка",
-  "nav_profiler": "Профилировщик",
-  "nav_webdav": "WebDAV",
-  "nav_settings": "Настройки",
-  "nav_builder": "Конструктор",
-  "theme_system": "Как в системе",
-  "theme_light": "Светлая",
-  "theme_dark": "Тёмная"
+  "nav": {
+    "network": "Модем и сеть",
+    "multimodem": "Мультимодем",
+    "sms": "SMS",
+    "ussd": "USSD",
+    "calls": "Звонки",
+    "scenarios": "Сценарии и Excel",
+    "contacts": "Контакты",
+    "terminal": "AT-терминал",
+    "debug": "Отладка",
+    "profiler": "Профилировщик",
+    "webdav": "WebDAV",
+    "settings": "Настройки",
+    "builder": "Конструктор"
+  },
+  "theme": {
+    "system": "Как в системе",
+    "light": "Светлая",
+    "dark": "Тёмная"
+  },
+  "builder": {
+    "presets": "Пресеты:",
+    "delete": "Удалить",
+    "single_column": "1 колонка",
+    "grid": "Сетка 1–3",
+    "new_preset_placeholder": "Имя нового пресета",
+    "save_preset": "Сохранить пресет"
+  },
+  "network": {
+    "modem_port": "Модем / Порт",
+    "operator_net": "Оператор и сеть",
+    "signal": "Сигнал (AT+CSQ)",
+    "balance_sim": "Баланс / SIM",
+    "net_mode": "Режим сети (AT^SYSCFG)",
+    "ras_title": "Мобильный интернет (Windows RAS · портативный .pbk)",
+    "service_title": "Сервис Huawei E173 (U2DIAG / CARDLOCK / NCK)"
+  },
+  "multimodem": {
+    "title": "Центр управления модемами (Multi-Modem)",
+    "parallel": "Параллельно",
+    "sequential": "По очереди",
+    "run_selected": "▶ Запустить на выбранных",
+    "stop": "■ Остановить"
+  },
+  "sms": {
+    "inbox": "Входящие",
+    "sent": "Отправленные",
+    "trash": "Корзина",
+    "sync_all": "Синхр. SIM+Модем",
+    "load_sim": "Загрузить с SIM",
+    "clear_sim": "Очистить SIM",
+    "send_title": "Отправить SMS (UCS-2 +CDS)"
+  },
+  "ussd": {
+    "title": "USSD-запросы (DCS 15 GSM-7 / DCS 72 UCS-2)",
+    "send": "Отправить",
+    "saved_title": "Сохранённые USSD и пакетный запуск"
+  },
+  "calls": {
+    "title": "Голосовой вызов и аудиомост (8 кГц PCM)",
+    "history_title": "История звонков (SQLite)",
+    "wav_title": "Библиотека WAV-фраз (UserData/Sounds/ · 8 кГц 16-бит моно)"
+  },
+  "scenarios": {
+    "title": "Сценарии:",
+    "steps_title": "Шаги сценария (7 типов: Номер, USSD, Баланс, SMS, Пауза, Звонок + WAV/DTMF, DTMF)",
+    "excel_title": "Конструктор колонок Excel (пресеты, порядок, заголовки, вкл/выкл)",
+    "runs_title": "История прогонов и сверка баланса (SQLite → Excel)"
+  },
+  "contacts": {
+    "title": "Контакты SIM (AT+CPBR / AT+CPBW UCS-2)",
+    "save_sim": "На SIM (UCS-2)",
+    "save_db": "В БД"
+  },
+  "terminal": {
+    "at_tab": "AT-терминал",
+    "ops_tab": "История операций (CSV)",
+    "syslog_tab": "Системный журнал",
+    "send": "Отправить"
+  },
+  "debug": {
+    "title": "Диагностика модема и журнал отладки",
+    "full_diag": "Полная диагностика",
+    "export_dump": "Экспорт дампа (.txt)"
+  },
+  "profiler": {
+    "toggle": "Профилировщик нагрузки Windows (по умолчанию выключен — 0% в простое)",
+    "copy": "Копировать в буфер",
+    "export": "Экспорт отчёта (.txt)"
+  },
+  "webdav": {
+    "title": "Синхронизация WebDAV (Windows ↔ Android)",
+    "include_db": "Включать базу данных SQLite (modem_data.db) в синхронизацию",
+    "auto_sync": "Автосинхронизация при сохранении результатов сценариев"
+  },
+  "settings": {
+    "title": "Портативность, тема, язык, COM-порт и уведомления (settings.json)",
+    "save_all": "Сохранить все настройки",
+    "secrets_title": "Безопасность секретов (SecretStore)",
+    "autostart_title": "Автозапуск Windows (--minimized)",
+    "about_title": "О программе и История изменений (CHANGELOG.md)"
+  },
+  "popup": {
+    "accept": "Принять",
+    "silence": "Тише",
+    "reject": "Сбросить",
+    "open": "Открыть",
+    "open_sms": "Открыть SMS",
+    "mark_read": "Прочитано",
+    "close": "Закрыть"
+  }
 }

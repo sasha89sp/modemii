@@ -13,7 +13,7 @@ pub mod wiring_tools;
 #[cfg(feature = "ui")]
 use anyhow::Result;
 #[cfg(feature = "ui")]
-use app_state::{module_title, AppRuntime};
+use app_state::{apply_system_accent_to_theme, module_title, AppRuntime};
 #[cfg(feature = "ui")]
 use slint::ComponentHandle;
 #[cfg(feature = "ui")]
@@ -109,6 +109,10 @@ pub fn run() -> Result<()> {
             main_window
                 .window()
                 .set_size(slint::PhysicalSize::new(geo.width, geo.height));
+            if geo.width < 768 {
+                main_window.global::<FluentTheme>().set_touch_mode(true);
+                runtime.builder_single_column.store(true, Ordering::Relaxed);
+            }
         }
         if let (Some(x), Some(y)) = (geo.x, geo.y) {
             let (vx, vy) =
@@ -119,6 +123,7 @@ pub fn run() -> Result<()> {
         }
     }
 
+    apply_system_accent_to_theme(&main_window.global::<FluentTheme>());
     runtime.register_main_window(&main_window);
     wire_all_store(&main_window.global::<AppStore>(), &runtime);
     main_window.set_dark_theme(initial_dark);
@@ -147,6 +152,7 @@ pub fn run() -> Result<()> {
                     .lock()
                     .ok()
                     .and_then(|s| s.detached_window_geos.get(&key).cloned());
+                apply_system_accent_to_theme(&win.global::<FluentTheme>());
                 win.set_dark_theme(is_dark);
                 if let Some(geo) = saved_geo {
                     if geo.width >= 360 && geo.height >= 260 {

@@ -18,8 +18,8 @@ export component FluentButton inherits Rectangle {
     in property <bool> icon-only: false;
     callback clicked();
 
-    height: (root.compact || root.icon-only) ? 28px : 34px;
-    min-width: root.icon-only ? 28px : (root.compact ? 64px : 96px);
+    height: (root.compact || root.icon-only) ? FluentTheme.compact-height : FluentTheme.control-height;
+    min-width: root.icon-only ? FluentTheme.compact-height : (root.compact ? 64px : 96px);
     border-radius: FluentTheme.radius-sm;
     border-width: (root.primary || root.danger || root.active) ? 0px : 1px;
     border-color: FluentTheme.border;
@@ -60,8 +60,8 @@ export component FluentIconButton inherits Rectangle {
     in property <bool> icon-only: false;
     callback clicked();
 
-    height: (root.compact || root.icon-only) ? 28px : 34px;
-    min-width: root.icon-only ? 28px : (root.compact ? 42px : 96px);
+    height: (root.compact || root.icon-only) ? FluentTheme.compact-height : FluentTheme.control-height;
+    min-width: root.icon-only ? FluentTheme.compact-height : (root.compact ? 42px : 96px);
     border-radius: FluentTheme.radius-sm;
     border-width: root.primary ? 0px : 1px;
     border-color: FluentTheme.border;
@@ -164,7 +164,7 @@ export component FluentInput inherits Rectangle {
     callback accepted();
     callback edited(string);
 
-    height: 34px;
+    height: FluentTheme.control-height;
     background: FluentTheme.input-bg;
     border-width: 1px;
     border-color: ti.has-focus ? FluentTheme.accent : FluentTheme.border;
@@ -214,7 +214,7 @@ export component FluentInput inherits Rectangle {
                     clicked => { root.reveal = !root.reveal; }
                 }
                 Text {
-                    text: root.reveal ? "Скр." : "Пок.";
+                    text: root.reveal ? @tr("Скр.") : @tr("Пок.");
                     color: FluentTheme.text-muted;
                     font-size: 10px;
                     font-weight: 600;
@@ -266,7 +266,7 @@ export component FluentToggle inherits Rectangle {
     in-out property <bool> checked: false;
     callback toggled(bool);
 
-    height: 32px;
+    height: FluentTheme.touch-mode ? 44px : 32px;
     background: transparent;
 
     ta := TouchArea {
@@ -322,10 +322,10 @@ export component FluentNavItem inherits Rectangle {
     callback selected();
     callback detached();
 
-    height: 34px;
+    height: FluentTheme.control-height;
     border-radius: FluentTheme.radius-sm;
     background: root.accent-style
-        ? (root.active ? FluentTheme.accent : (row-ta.has-hover ? #0078d438 : FluentTheme.accent-soft))
+        ? (root.active ? FluentTheme.accent : (row-ta.has-hover ? FluentTheme.card-hover : FluentTheme.accent-soft))
         : (root.active ? FluentTheme.accent-soft : (row-ta.has-hover ? FluentTheme.card-hover : transparent));
     animate background { duration: 120ms; }
 

@@ -23,13 +23,13 @@ export component DebugModule inherits Rectangle {
                     VerticalLayout {
                         spacing: 2px;
                         Text {
-                            text: "Отладка, сырые AT/USSD/URC потоки и диагностика модема";
+                            text: @tr("Отладка, сырые AT/USSD/URC потоки и диагностика модема");
                             color: FluentTheme.text-primary;
                             font-size: 13px;
                             font-weight: 600;
                         }
                         Text {
-                            text: "Активный порт: " + AppStore.active-ports-summary + " · Скорость: " + AppStore.baud-rate-text + " бод";
+                            text: @tr("Активный порт: ") + AppStore.active-ports-summary + @tr(" · Скорость: ") + AppStore.baud-rate-text + @tr(" бод");
                             color: FluentTheme.text-muted;
                             font-size: 11px;
                         }
@@ -40,23 +40,23 @@ export component DebugModule inherits Rectangle {
                         FluentButton {
                             compact: true;
                             primary: true;
-                            text: "▶ Полная диагностика";
+                            text: @tr("▶ Полная диагностика");
                             clicked => { AppStore.run-full-diagnostics(); }
                         }
                         FluentButton {
                             compact: true;
-                            text: "Обновить";
+                            text: @tr("Обновить");
                             clicked => { AppStore.refresh-debug-log(AppStore.debug-log-filter); }
                         }
                         FluentButton {
                             compact: true;
-                            text: "Экспорт .txt";
+                            text: @tr("Экспорт .txt");
                             clicked => { AppStore.export-debug-dump(); }
                         }
                         FluentButton {
                             compact: true;
                             danger: true;
-                            text: root.confirm-clear ? "Подтвердить?" : "Очистить";
+                            text: root.confirm-clear ? @tr("Подтвердить?") : @tr("Очистить");
                             clicked => {
                                 if root.confirm-clear {
                                     root.confirm-clear = false;
@@ -92,7 +92,7 @@ export component DebugModule inherits Rectangle {
 
                 FluentLogBox {
                     height: 360px;
-                    text: AppStore.syslog-output != "" ? AppStore.syslog-output : "Журнал отладки пуст. Отправьте USSD/AT-команду или нажмите «▶ Полная диагностика».";
+                    text: AppStore.syslog-output != "" ? AppStore.syslog-output : @tr("Журнал отладки пуст. Отправьте USSD/AT-команду или нажмите «▶ Полная диагностика».");
                     text-color: FluentTheme.text-secondary;
                     font-size: 11px;
                 }

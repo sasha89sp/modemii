@@ -30,13 +30,13 @@ component ExcelColEditorRow inherits HorizontalLayout {
     FluentInput {
         horizontal-stretch: 1;
         text <=> root.draft;
-        placeholder: "Заголовок колонки";
+        placeholder: @tr("Заголовок колонки");
         accepted => { AppStore.rename-excel-col(root.idx, root.draft); }
     }
 
     FluentButton {
         compact: true;
-        text: "Ок";
+        text: @tr("Ок");
         clicked => { AppStore.rename-excel-col(root.idx, root.draft); }
     }
 
@@ -73,7 +73,7 @@ export component ScenariosModule inherits Rectangle {
                     spacing: 8px;
                     HorizontalLayout {
                         spacing: 6px;
-                        Text { text: "Сценарии:"; color: FluentTheme.text-primary; font-size: 12px; font-weight: 600; vertical-alignment: center; }
+                        Text { text: @tr("Сценарии:"); color: FluentTheme.text-primary; font-size: 12px; font-weight: 600; vertical-alignment: center; }
                         for sc[idx] in AppStore.scenarios-list-model: FluentButton {
                             compact: true;
                             active: AppStore.active-scenario-idx == idx;
@@ -83,19 +83,19 @@ export component ScenariosModule inherits Rectangle {
                     }
                     HorizontalLayout {
                         spacing: 6px;
-                        FluentButton { compact: true; text: "+ Новый"; clicked => { AppStore.create-scenario(); } }
-                        FluentButton { compact: true; text: "Дублировать"; clicked => { AppStore.duplicate-scenario(); } }
-                        FluentButton { compact: true; danger: true; text: "Удалить"; clicked => { AppStore.delete-scenario(); } }
+                        FluentButton { compact: true; text: @tr("+ Новый"); clicked => { AppStore.create-scenario(); } }
+                        FluentButton { compact: true; text: @tr("Дублировать"); clicked => { AppStore.duplicate-scenario(); } }
+                        FluentButton { compact: true; danger: true; text: @tr("Удалить"); clicked => { AppStore.delete-scenario(); } }
                     }
                 }
 
                 HorizontalLayout {
                     spacing: 8px;
-                    FluentInput { horizontal-stretch: 2; text <=> AppStore.edit-scenario-name; placeholder: "Название сценария"; }
-                    FluentInput { horizontal-stretch: 1; text <=> AppStore.edit-scenario-op; placeholder: "Оператор для автозапуска (МТС / пусто = любой)"; }
+                    FluentInput { horizontal-stretch: 2; text <=> AppStore.edit-scenario-name; placeholder: @tr("Название сценария"); }
+                    FluentInput { horizontal-stretch: 1; text <=> AppStore.edit-scenario-op; placeholder: @tr("Оператор для автозапуска (МТС / пусто = любой)"); }
                     FluentButton {
                         compact: true;
-                        text: "Сохранить шапку";
+                        text: @tr("Сохранить шапку");
                         clicked => {
                             AppStore.save-scenario-meta(
                                 AppStore.edit-scenario-name,
@@ -108,7 +108,7 @@ export component ScenariosModule inherits Rectangle {
                     FluentButton {
                         compact: true;
                         primary: true;
-                        text: "▶ Запустить";
+                        text: @tr("▶ Запустить");
                         clicked => { AppStore.run-active-scenario(); }
                     }
                 }
@@ -117,7 +117,7 @@ export component ScenariosModule inherits Rectangle {
                     spacing: 12px;
                     FluentToggle {
                         horizontal-stretch: 1;
-                        label: "Автозапуск при регистрации SIM (1 раз за сессию IMEI+IMSI)";
+                        label: @tr("Автозапуск при регистрации SIM (1 раз за сессию IMEI+IMSI)");
                         checked <=> AppStore.edit-scenario-autorun;
                         toggled(v) => {
                             AppStore.save-scenario-meta(
@@ -127,7 +127,7 @@ export component ScenariosModule inherits Rectangle {
                     }
                     FluentToggle {
                         horizontal-stretch: 1;
-                        label: "Продолжать при ошибке шага";
+                        label: @tr("Продолжать при ошибке шага");
                         checked <=> AppStore.edit-scenario-continue-err;
                         toggled(v) => {
                             AppStore.save-scenario-meta(
@@ -148,7 +148,7 @@ export component ScenariosModule inherits Rectangle {
                 spacing: 8px;
                 alignment: start;
 
-                Text { text: "Шаги сценария (7 типов: Номер, USSD, Баланс, SMS, Пауза, Звонок + WAV/DTMF, DTMF)"; color: FluentTheme.text-primary; font-size: 12px; font-weight: 600; }
+                Text { text: @tr("Шаги сценария (7 типов: Номер, USSD, Баланс, SMS, Пауза, Звонок + WAV/DTMF, DTMF)"); color: FluentTheme.text-primary; font-size: 12px; font-weight: 600; }
 
                 for st[idx] in AppStore.scenario-steps-model: HorizontalLayout {
                     spacing: 6px;
@@ -164,7 +164,7 @@ export component ScenariosModule inherits Rectangle {
                         FluentButton {
                             compact: true;
                             active: AppStore.editing-step-idx == idx;
-                            text: "Ред.";
+                            text: @tr("Ред.");
                             clicked => { AppStore.begin-edit-scenario-step(idx); }
                         }
                         if idx > 0: FluentButton { icon-only: true; text: "↑"; clicked => { AppStore.move-scenario-step(idx, -1); } }
@@ -176,32 +176,32 @@ export component ScenariosModule inherits Rectangle {
                 Rectangle { height: 1px; background: FluentTheme.border-subtle; }
 
                 if AppStore.editing-step-idx >= 0: Text {
-                    text: "Редактирование шага #" + (AppStore.editing-step-idx + 1) + " — измените параметры и нажмите «Сохранить шаг».";
+                    text: @tr("Редактирование шага #") + (AppStore.editing-step-idx + 1) + @tr(" — измените параметры и нажмите «Сохранить шаг».");
                     color: FluentTheme.warning;
                     font-size: 11px;
                 }
 
                 HorizontalLayout {
                     spacing: 4px;
-                    FluentButton { compact: true; active: AppStore.step-editor-type == "own_num"; text: "Номер USSD"; clicked => { AppStore.step-editor-type = "own_num"; AppStore.step-editor-arg1 = "*111*0887#"; AppStore.step-editor-arg2 = ""; AppStore.step-editor-arg3 = ""; AppStore.step-editor-arg4 = ""; } }
-                    FluentButton { compact: true; active: AppStore.step-editor-type == "ussd"; text: "Произв. USSD"; clicked => { AppStore.step-editor-type = "ussd"; AppStore.step-editor-arg1 = "*102#"; AppStore.step-editor-arg2 = "15"; AppStore.step-editor-arg3 = ""; AppStore.step-editor-arg4 = ""; } }
-                    FluentButton { compact: true; active: AppStore.step-editor-type == "balance"; text: "Баланс"; clicked => { AppStore.step-editor-type = "balance"; AppStore.step-editor-arg1 = "*100#"; AppStore.step-editor-arg2 = "3"; AppStore.step-editor-arg3 = ""; AppStore.step-editor-arg4 = ""; } }
-                    FluentButton { compact: true; active: AppStore.step-editor-type == "sms"; text: "Отпр. SMS"; clicked => { AppStore.step-editor-type = "sms"; AppStore.step-editor-arg1 = "+79180000000"; AppStore.step-editor-arg2 = "Текст SMS"; AppStore.step-editor-arg3 = "10"; AppStore.step-editor-arg4 = ""; } }
-                    FluentButton { compact: true; active: AppStore.step-editor-type == "pause"; text: "Пауза (с)"; clicked => { AppStore.step-editor-type = "pause"; AppStore.step-editor-arg1 = "5"; AppStore.step-editor-arg2 = ""; AppStore.step-editor-arg3 = ""; AppStore.step-editor-arg4 = ""; } }
-                    FluentButton { compact: true; active: AppStore.step-editor-type == "call"; text: "Звонок+WAV/DTMF"; clicked => { AppStore.step-editor-type = "call"; AppStore.step-editor-arg1 = "0890"; AppStore.step-editor-arg2 = "12"; AppStore.step-editor-arg3 = "3:1"; AppStore.step-editor-arg4 = "5:phrase_1.wav"; } }
+                    FluentButton { compact: true; active: AppStore.step-editor-type == "own_num"; text: @tr("Номер USSD"); clicked => { AppStore.step-editor-type = "own_num"; AppStore.step-editor-arg1 = "*111*0887#"; AppStore.step-editor-arg2 = ""; AppStore.step-editor-arg3 = ""; AppStore.step-editor-arg4 = ""; } }
+                    FluentButton { compact: true; active: AppStore.step-editor-type == "ussd"; text: @tr("Произв. USSD"); clicked => { AppStore.step-editor-type = "ussd"; AppStore.step-editor-arg1 = "*102#"; AppStore.step-editor-arg2 = "15"; AppStore.step-editor-arg3 = ""; AppStore.step-editor-arg4 = ""; } }
+                    FluentButton { compact: true; active: AppStore.step-editor-type == "balance"; text: @tr("Баланс"); clicked => { AppStore.step-editor-type = "balance"; AppStore.step-editor-arg1 = "*100#"; AppStore.step-editor-arg2 = "3"; AppStore.step-editor-arg3 = ""; AppStore.step-editor-arg4 = ""; } }
+                    FluentButton { compact: true; active: AppStore.step-editor-type == "sms"; text: @tr("Отпр. SMS"); clicked => { AppStore.step-editor-type = "sms"; AppStore.step-editor-arg1 = "+79180000000"; AppStore.step-editor-arg2 = "Текст SMS"; AppStore.step-editor-arg3 = "10"; AppStore.step-editor-arg4 = ""; } }
+                    FluentButton { compact: true; active: AppStore.step-editor-type == "pause"; text: @tr("Пауза (с)"); clicked => { AppStore.step-editor-type = "pause"; AppStore.step-editor-arg1 = "5"; AppStore.step-editor-arg2 = ""; AppStore.step-editor-arg3 = ""; AppStore.step-editor-arg4 = ""; } }
+                    FluentButton { compact: true; active: AppStore.step-editor-type == "call"; text: @tr("Звонок+WAV/DTMF"); clicked => { AppStore.step-editor-type = "call"; AppStore.step-editor-arg1 = "0890"; AppStore.step-editor-arg2 = "12"; AppStore.step-editor-arg3 = "3:1"; AppStore.step-editor-arg4 = "5:phrase_1.wav"; } }
                     FluentButton { compact: true; active: AppStore.step-editor-type == "dtmf"; text: "DTMF"; clicked => { AppStore.step-editor-type = "dtmf"; AppStore.step-editor-arg1 = "123#"; AppStore.step-editor-arg2 = ""; AppStore.step-editor-arg3 = ""; AppStore.step-editor-arg4 = ""; } }
                 }
 
                 HorizontalLayout {
                     spacing: 6px;
-                    FluentInput { horizontal-stretch: 1; text <=> AppStore.step-editor-arg1; placeholder: "Параметр 1 (код / номер / сек / DTMF)"; }
-                    FluentInput { horizontal-stretch: 1; text <=> AppStore.step-editor-arg2; placeholder: "Параметр 2 (DCS / текст SMS / длит. с)"; }
-                    FluentInput { horizontal-stretch: 1; text <=> AppStore.step-editor-arg3; placeholder: "Параметр 3 (порог ₽ / DTMF сек:цифры)"; }
-                    FluentInput { horizontal-stretch: 1; text <=> AppStore.step-editor-arg4; placeholder: "Параметр 4 (WAV сек:файл.wav)"; }
+                    FluentInput { horizontal-stretch: 1; text <=> AppStore.step-editor-arg1; placeholder: @tr("Параметр 1 (код / номер / сек / DTMF)"); }
+                    FluentInput { horizontal-stretch: 1; text <=> AppStore.step-editor-arg2; placeholder: @tr("Параметр 2 (DCS / текст SMS / длит. с)"); }
+                    FluentInput { horizontal-stretch: 1; text <=> AppStore.step-editor-arg3; placeholder: @tr("Параметр 3 (порог ₽ / DTMF сек:цифры)"); }
+                    FluentInput { horizontal-stretch: 1; text <=> AppStore.step-editor-arg4; placeholder: @tr("Параметр 4 (WAV сек:файл.wav)"); }
                     FluentButton {
                         compact: true;
                         primary: true;
-                        text: AppStore.editing-step-idx >= 0 ? ("Сохранить шаг #" + (AppStore.editing-step-idx + 1)) : "+ Добавить шаг";
+                        text: AppStore.editing-step-idx >= 0 ? (@tr("Сохранить шаг #") + (AppStore.editing-step-idx + 1)) : @tr("+ Добавить шаг");
                         clicked => {
                             AppStore.save-scenario-step(
                                 AppStore.editing-step-idx,
@@ -215,7 +215,7 @@ export component ScenariosModule inherits Rectangle {
                     }
                     if AppStore.editing-step-idx >= 0: FluentButton {
                         compact: true;
-                        text: "Отмена";
+                        text: @tr("Отмена");
                         clicked => { AppStore.cancel-edit-scenario-step(); }
                     }
                 }
@@ -230,17 +230,17 @@ export component ScenariosModule inherits Rectangle {
                 alignment: start;
                 HorizontalLayout {
                     alignment: space-between;
-                    Text { text: "Конструктор колонок Excel (пресеты, порядок, заголовки, вкл/выкл)"; color: FluentTheme.text-primary; font-size: 12px; font-weight: 600; vertical-alignment: center; }
+                    Text { text: @tr("Конструктор колонок Excel (пресеты, порядок, заголовки, вкл/выкл)"); color: FluentTheme.text-primary; font-size: 12px; font-weight: 600; vertical-alignment: center; }
                     HorizontalLayout {
                         spacing: 6px;
-                        FluentButton { compact: true; text: "Сбросить колонки"; clicked => { AppStore.reset-excel-cols(); } }
-                        FluentButton { compact: true; primary: true; text: "Пересобрать Excel"; clicked => { AppStore.rebuild-excel(); } }
+                        FluentButton { compact: true; text: @tr("Сбросить колонки"); clicked => { AppStore.reset-excel-cols(); } }
+                        FluentButton { compact: true; primary: true; text: @tr("Пересобрать Excel"); clicked => { AppStore.rebuild-excel(); } }
                     }
                 }
 
                 HorizontalLayout {
                     spacing: 6px;
-                    Text { text: "Пресеты:"; color: FluentTheme.text-muted; font-size: 11px; vertical-alignment: center; }
+                    Text { text: @tr("Пресеты:"); color: FluentTheme.text-muted; font-size: 11px; vertical-alignment: center; }
                     for p in AppStore.excel-presets-model: FluentButton {
                         compact: true;
                         active: AppStore.active-excel-preset == p;
@@ -250,11 +250,11 @@ export component ScenariosModule inherits Rectangle {
                     FluentInput {
                         horizontal-stretch: 1;
                         text <=> root.new-excel-preset-name;
-                        placeholder: "Имя нового пресета...";
+                        placeholder: @tr("Имя нового пресета...");
                     }
                     FluentButton {
                         compact: true;
-                        text: "+ Пресет";
+                        text: @tr("+ Пресет");
                         clicked => {
                             if (root.new-excel-preset-name != "") {
                                 AppStore.save-excel-preset(root.new-excel-preset-name);
@@ -265,7 +265,7 @@ export component ScenariosModule inherits Rectangle {
                     FluentButton {
                         compact: true;
                         danger: true;
-                        text: "× Пресет";
+                        text: @tr("× Пресет");
                         clicked => { AppStore.delete-excel-preset(AppStore.active-excel-preset); }
                     }
                 }
@@ -286,10 +286,10 @@ export component ScenariosModule inherits Rectangle {
                 padding: 14px;
                 spacing: 8px;
                 alignment: start;
-                Text { text: "История прогонов и сверка баланса (SQLite → Excel)"; color: FluentTheme.text-primary; font-size: 12px; font-weight: 600; }
+                Text { text: @tr("История прогонов и сверка баланса (SQLite → Excel)"); color: FluentTheme.text-primary; font-size: 12px; font-weight: 600; }
 
                 if AppStore.scenario-runs-model.length == 0: Text {
-                    text: "Прогоны ещё не выполнялись.";
+                    text: @tr("Прогоны ещё не выполнялись.");
                     color: FluentTheme.text-muted;
                     font-size: 11px;
                 }

@@ -35,6 +35,7 @@ import { WebDavModule } from "modules/webdav.slint";
 import { SettingsModule } from "modules/settings.slint";
 
 export {
+    FluentTheme,
     AppStore,
     DetachedWindow,
     PopupWindow,
@@ -57,7 +58,11 @@ export component MainWindow inherits Window {
     in-out property <string> active-tab: "network";
     in-out property <bool> sidebar-collapsed: false;
     in-out property <bool> mobile-drawer-open: false;
-    private property <bool> is-narrow: root.width < 768px;
+    out property <bool> is-narrow: root.width < 768px;
+    changed is-narrow => {
+        FluentTheme.touch-mode = root.is-narrow;
+        AppStore.set-builder-single-column(root.is-narrow);
+    }
     private property <bool> is-en: AppStore.app-language == "en";
     callback detach-module(string);
 
@@ -243,8 +248,9 @@ export component MainWindow inherits Window {
                             accent-style: true;
                             active: root.active-tab == "builder";
                             collapsed: root.sidebar-collapsed;
-                            show-detach: false;
+                            show-detach: true;
                             selected => { root.active-tab = "builder"; }
+                            detached => { root.detach-module("builder"); }
                         }
                     }
                 }

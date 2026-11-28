@@ -3,7 +3,7 @@ use crate::core::events::ModemEvent;
 use crate::core::storage::BuilderModuleConfig;
 use crate::core::voice_service::VoiceService;
 use crate::core::webdav::{SyncMode, WebDavClient, WebDavConfig};
-use crate::{BuilderCellData, BuilderRowData, PopupWindow};
+use crate::{BuilderCellData, BuilderRowData, FluentTheme, PopupWindow};
 use chrono::Local;
 use slint::{ComponentHandle, ModelRc, VecModel};
 use std::cell::RefCell;
@@ -105,6 +105,8 @@ impl AppRuntime {
         self.play_notification_sound(kind == "call", false);
 
         let Ok(popup) = PopupWindow::new() else { return };
+        apply_system_accent_to_theme(&popup.global::<FluentTheme>());
+        popup.global::<FluentTheme>().set_dark(self.effective_dark_theme());
         popup.set_kind(kind.into());
         popup.set_headline(headline.into());
         popup.set_sender_text(sender.into());
@@ -249,8 +251,55 @@ pub fn merge_builder_with_defaults(saved: &[BuilderModuleConfig]) -> Vec<Builder
     out
 }
 
-/// Packs enabled builder modules into true 1/2/3-column horizontal grid rows (sum of spans <= 3).
-pub fn pack_builder_rows(items: &[BuilderModuleConfig]) -> Vec<BuilderRowData> {
+/// Applies the Windows system accent color (DWM AccentColor / ColorizationColor) to FluentTheme.
+pub fn apply_system_accent_to_theme(theme: &FluentTheme<'_>) {
+    if let Some((r, g, b)) = crate::platform::read_system_accent_rgb() {
+        let brighten = |c: u8, d: u8| c.saturating_add(d);
+        let darken = |c: u8, d: u8| c.saturating_sub(d);
+        theme.set_accent(slint::Color::from_rgb_u8(r, g, b));
+        theme.set_accent_hover(slint::Color::from_rgb_u8(
+            brighten(r, 16),
+            brighten(g, 16),
+            brighten(b, 16),
+        ));
+        theme.set_accent_pressed(slint::Color::from_rgb_u8(
+            darken(r, 16),
+            darken(g, 16),
+            darken(b, 16),
+        ));
+        theme.set_accent_soft_dark(slint::Color::from_argb_u8(45, r, g, b));
+        theme.set_accent_soft_light(slint::Color::from_argb_u8(32, r, g, b));
+        theme.set_accent_text_dark(slint::Color::from_rgb_u8(
+            brighten(r, 64),
+            brighten(g, 64),
+            brighten(b, 64),
+        ));
+        theme.set_accent_text_light(slint::Color::from_rgb_u8(
+            darken(r, 18),
+            darken(g, 18),
+            darken(b, 18),
+        ));
+    }
+}
+
+/// Packs enabled builder modules into 1/2/3-column horizontal grid rows (or 1-column on narrow screens).
+pub fn pack_builder_rows(
+    items: &[BuilderModuleConfig],
+    single_column: bool,
+) -> Vec<BuilderRowData> {
+    if single_column {
+        return items
+            .iter()
+            .filter(|m| m.enabled)
+            .map(|it| BuilderRowData {
+                cells: ModelRc::new(VecModel::from(vec![BuilderCellData {
+                    id: it.id.clone().into(),
+                    span: 3,
+                }])),
+            })
+            .collect();
+    }
+
     let mut rows = Vec::new();
     let mut cur: Vec<BuilderCellData> = Vec::new();
     let mut cur_span = 0i32;

@@ -23,11 +23,11 @@ export component TerminalModule inherits Rectangle {
                     alignment: space-between;
                     HorizontalLayout {
                         spacing: 6px;
-                        FluentButton { compact: true; text: "AT-терминал"; active: root.sub-tab == "at"; clicked => { root.sub-tab = "at"; } }
-                        FluentButton { compact: true; text: "История операций (CSV)"; active: root.sub-tab == "ops"; clicked => { root.sub-tab = "ops"; } }
+                        FluentButton { compact: true; text: @tr("AT-терминал"); active: root.sub-tab == "at"; clicked => { root.sub-tab = "at"; } }
+                        FluentButton { compact: true; text: @tr("История операций (CSV)"); active: root.sub-tab == "ops"; clicked => { root.sub-tab = "ops"; } }
                         FluentButton {
                             compact: true;
-                            text: "Системный журнал";
+                            text: @tr("Системный журнал");
                             active: root.sub-tab == "syslog";
                             clicked => { root.sub-tab = "syslog"; AppStore.filter-syslog(root.log-level); }
                         }
@@ -35,12 +35,12 @@ export component TerminalModule inherits Rectangle {
 
                     HorizontalLayout {
                         spacing: 6px;
-                        if root.sub-tab == "at": FluentButton { compact: true; text: "Очистить лог"; clicked => { AppStore.clear-terminal-log(); } }
-                        if root.sub-tab == "ops": FluentButton { compact: true; primary: true; text: "Экспорт CSV"; clicked => { AppStore.export-ops-csv(); } }
+                        if root.sub-tab == "at": FluentButton { compact: true; text: @tr("Очистить лог"); clicked => { AppStore.clear-terminal-log(); } }
+                        if root.sub-tab == "ops": FluentButton { compact: true; primary: true; text: @tr("Экспорт CSV"); clicked => { AppStore.export-ops-csv(); } }
                         if root.sub-tab == "syslog": FluentButton {
                             compact: true;
                             danger: true;
-                            text: root.confirm-clear-syslog ? "Подтвердить?" : "Очистить журнал";
+                            text: root.confirm-clear-syslog ? @tr("Подтвердить?") : @tr("Очистить журнал");
                             clicked => {
                                 if root.confirm-clear-syslog {
                                     root.confirm-clear-syslog = false;
@@ -70,10 +70,10 @@ export component TerminalModule inherits Rectangle {
                         FluentInput {
                             horizontal-stretch: 1;
                             text <=> root.at-input;
-                            placeholder: "Введите AT-команду...";
+                            placeholder: @tr("Введите AT-команду...");
                             accepted => { AppStore.send-at(root.at-input); }
                         }
-                        FluentButton { primary: true; text: "Отправить"; clicked => { AppStore.send-at(root.at-input); } }
+                        FluentButton { primary: true; text: @tr("Отправить"); clicked => { AppStore.send-at(root.at-input); } }
                     }
 
                     FluentLogBox {
@@ -87,7 +87,7 @@ export component TerminalModule inherits Rectangle {
                 if root.sub-tab == "ops": VerticalLayout {
                     spacing: 8px;
                     Text {
-                        text: "Экспорт полной истории операций из SQLite в UserData/Exports/operations_*.csv (UTF-8 BOM для Excel).";
+                        text: @tr("Экспорт полной истории операций из SQLite в UserData/Exports/operations_*.csv (UTF-8 BOM для Excel).");
                         color: FluentTheme.text-secondary;
                         font-size: 12px;
                         wrap: word-wrap;

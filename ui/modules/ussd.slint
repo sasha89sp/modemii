@@ -23,12 +23,12 @@ export component UssdModule inherits Rectangle {
 
                 HorizontalLayout {
                     alignment: space-between;
-                    Text { text: "USSD-запросы (DCS 15 GSM-7 / DCS 72 UCS-2)"; color: FluentTheme.text-primary; font-size: 12px; font-weight: 600; vertical-alignment: center; }
+                    Text { text: @tr("USSD-запросы (DCS 15 GSM-7 / DCS 72 UCS-2)"); color: FluentTheme.text-primary; font-size: 12px; font-weight: 600; vertical-alignment: center; }
                     HorizontalLayout {
                         spacing: 6px;
-                        FluentButton { compact: true; text: "Авто CS+PS"; clicked => { AppStore.set-network-mode("auto"); } }
-                        FluentButton { compact: true; text: "Только 2G CS+PS"; clicked => { AppStore.set-network-mode("2g_only"); } }
-                        FluentButton { compact: true; text: "Очистить"; clicked => { AppStore.clear-ussd-log(); } }
+                        FluentButton { compact: true; text: @tr("Авто CS+PS"); clicked => { AppStore.set-network-mode("auto"); } }
+                        FluentButton { compact: true; text: @tr("Только 2G CS+PS"); clicked => { AppStore.set-network-mode("2g_only"); } }
+                        FluentButton { compact: true; text: @tr("Очистить"); clicked => { AppStore.clear-ussd-log(); } }
                     }
                 }
 
@@ -37,12 +37,12 @@ export component UssdModule inherits Rectangle {
                     FluentInput {
                         horizontal-stretch: 1;
                         text <=> root.ussd-code;
-                        placeholder: "*100# или ответ пункта меню";
+                        placeholder: @tr("*100# или ответ пункта меню");
                         accepted => { AppStore.send-ussd(root.ussd-code, root.dcs); }
                     }
                     FluentButton { compact: true; text: "DCS 15"; active: root.dcs == 15; clicked => { root.dcs = 15; } }
                     FluentButton { compact: true; text: "DCS 72"; active: root.dcs == 72; clicked => { root.dcs = 72; } }
-                    FluentButton { primary: true; text: "Отправить"; clicked => { AppStore.send-ussd(root.ussd-code, root.dcs); } }
+                    FluentButton { primary: true; text: @tr("Отправить"); clicked => { AppStore.send-ussd(root.ussd-code, root.dcs); } }
                     FluentButton { text: "CUSD=2"; clicked => { AppStore.close-ussd(); } }
                 }
 
@@ -63,23 +63,23 @@ export component UssdModule inherits Rectangle {
 
                 HorizontalLayout {
                     alignment: space-between;
-                    Text { text: "Сохранённые USSD и пакетный запуск"; color: FluentTheme.text-primary; font-size: 12px; font-weight: 600; vertical-alignment: center; }
+                    Text { text: @tr("Сохранённые USSD и пакетный запуск"); color: FluentTheme.text-primary; font-size: 12px; font-weight: 600; vertical-alignment: center; }
                     HorizontalLayout {
                         spacing: 6px;
-                        Text { text: "Пауза (с):"; color: FluentTheme.text-muted; font-size: 11px; vertical-alignment: center; }
+                        Text { text: @tr("Пауза (с):"); color: FluentTheme.text-muted; font-size: 11px; vertical-alignment: center; }
                         FluentInput { width: 52px; text <=> root.batch-pause-sec; placeholder: "3"; }
-                        Text { text: "Повторы:"; color: FluentTheme.text-muted; font-size: 11px; vertical-alignment: center; }
+                        Text { text: @tr("Повторы:"); color: FluentTheme.text-muted; font-size: 11px; vertical-alignment: center; }
                         FluentInput { width: 48px; text <=> root.batch-repeats; placeholder: "1"; }
                         if !AppStore.ussd-batch-running: FluentButton {
                             compact: true;
                             primary: true;
-                            text: "▶ Пакетный запуск";
+                            text: @tr("▶ Пакетный запуск");
                             clicked => { AppStore.start-batch-ussd(root.batch-pause-sec, root.batch-repeats); }
                         }
                         if AppStore.ussd-batch-running: FluentButton {
                             compact: true;
                             danger: true;
-                            text: "■ Стоп";
+                            text: @tr("■ Стоп");
                             clicked => { AppStore.stop-batch-ussd(); }
                         }
                     }
@@ -87,11 +87,11 @@ export component UssdModule inherits Rectangle {
 
                 HorizontalLayout {
                     spacing: 8px;
-                    FluentInput { horizontal-stretch: 1; text <=> root.new-ussd-name; placeholder: "Название"; }
-                    FluentInput { horizontal-stretch: 1; text <=> root.new-ussd-code; placeholder: "Код (*100#)"; }
+                    FluentInput { horizontal-stretch: 1; text <=> root.new-ussd-name; placeholder: @tr("Название"); }
+                    FluentInput { horizontal-stretch: 1; text <=> root.new-ussd-code; placeholder: @tr("Код (*100#)"); }
                     FluentButton {
                         compact: true;
-                        text: "+ Добавить";
+                        text: @tr("+ Добавить");
                         clicked => {
                             AppStore.add-saved-ussd(root.new-ussd-name, root.new-ussd-code, root.dcs);
                             root.new-ussd-name = "";

@@ -248,6 +248,7 @@ export global AppStore {
 
     // Workspace Builder
     in-out property <string> builder-active-preset: "Оператор";
+    in-out property <bool> builder-single-column: false;
     in-out property <[BuilderItemData]> builder-items-model: [];
     in-out property <[BuilderRowData]> builder-rows-model: [];
     in-out property <[string]> builder-presets-model: [];
@@ -376,6 +377,8 @@ export global AppStore {
 
     callback select-builder-preset(string);
     callback save-builder-preset(string);
+    callback delete-builder-preset(string);
+    callback set-builder-single-column(bool);
     callback toggle-builder-item(int);
     callback cycle-builder-span(int);
     callback move-builder-item(int, int);

@@ -1,7 +1,10 @@
 mod popups;
 mod sync;
+mod sync_models;
 
-pub use popups::{merge_builder_with_defaults, module_title, pack_builder_rows};
+pub use popups::{
+    apply_system_accent_to_theme, merge_builder_with_defaults, module_title, pack_builder_rows,
+};
 
 use crate::core::db::Database;
 use crate::core::events::{EventBus, ModemSnapshot};
@@ -65,6 +68,7 @@ pub struct AppRuntime {
     pub active_call_start: Arc<Mutex<Option<(Instant, String)>>>,
     pub builder_items: Arc<Mutex<Vec<BuilderModuleConfig>>>,
     pub builder_active_preset: Arc<Mutex<String>>,
+    pub builder_single_column: Arc<AtomicBool>,
     pub com_lock: Arc<Mutex<()>>,
     pub debug_filter_state: Arc<Mutex<String>>,
     pub master_password: Arc<Mutex<Option<String>>>,
@@ -146,6 +150,7 @@ impl AppRuntime {
             active_call_start: Arc::new(Mutex::new(None)),
             builder_items: Arc::new(Mutex::new(initial_builder)),
             builder_active_preset: Arc::new(Mutex::new(initial_preset_name)),
+            builder_single_column: Arc::new(AtomicBool::new(false)),
             com_lock: Arc::new(Mutex::new(())),
             debug_filter_state: Arc::new(Mutex::new("ALL".into())),
             master_password: Arc::new(Mutex::new(None)),

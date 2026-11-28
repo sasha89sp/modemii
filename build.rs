@@ -21,6 +21,7 @@ fn utc_date_string() -> String {
 
 fn main() {
     println!("cargo:rustc-env=BUILD_DATE={}", utc_date_string());
+    println!("cargo:rerun-if-changed=assets/app.ico");
     println!("cargo:rerun-if-changed=assets/app_icon.ico");
     println!("cargo:rerun-if-changed=assets/app_icon.png");
     println!("cargo:rerun-if-changed=assets/app.manifest");
@@ -31,7 +32,9 @@ fn main() {
     if has_ui {
         println!("cargo:rustc-link-arg=/STACK:8388608");
         let mut res = winres::WindowsResource::new();
-        if std::path::Path::new("assets/app_icon.ico").exists() {
+        if std::path::Path::new("assets/app.ico").exists() {
+            res.set_icon("assets/app.ico");
+        } else if std::path::Path::new("assets/app_icon.ico").exists() {
             res.set_icon("assets/app_icon.ico");
         }
         if std::path::Path::new("assets/app.manifest").exists() {

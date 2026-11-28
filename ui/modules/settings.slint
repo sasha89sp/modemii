@@ -18,11 +18,11 @@ export component SettingsModule inherits Rectangle {
 
                 HorizontalLayout {
                     alignment: space-between;
-                    Text { text: "Портативность, тема, язык, COM-порт и уведомления (settings.json)"; color: FluentTheme.text-primary; font-size: 13px; font-weight: 600; vertical-alignment: center; }
+                    Text { text: @tr("Портативность, тема, язык, COM-порт и уведомления (settings.json)"); color: FluentTheme.text-primary; font-size: 13px; font-weight: 600; vertical-alignment: center; }
                     FluentButton {
                         compact: true;
                         primary: true;
-                        text: "Сохранить все настройки";
+                        text: @tr("Сохранить все настройки");
                         clicked => {
                             AppStore.save-all-settings(
                                 AppStore.dark-theme,
@@ -58,20 +58,20 @@ export component SettingsModule inherits Rectangle {
                 HorizontalLayout {
                     spacing: 8px;
                     alignment: start;
-                    Text { text: "Тема:"; color: FluentTheme.text-muted; font-size: 11px; vertical-alignment: center; }
-                    FluentButton { compact: true; text: "Как в системе"; active: AppStore.theme-mode == "system"; clicked => { AppStore.set-theme-mode("system"); } }
-                    FluentButton { compact: true; text: "Светлая"; active: AppStore.theme-mode == "light"; clicked => { AppStore.set-theme-mode("light"); } }
-                    FluentButton { compact: true; text: "Тёмная"; active: AppStore.theme-mode == "dark"; clicked => { AppStore.set-theme-mode("dark"); } }
+                    Text { text: @tr("Тема:"); color: FluentTheme.text-muted; font-size: 11px; vertical-alignment: center; }
+                    FluentButton { compact: true; text: @tr("Как в системе"); active: AppStore.theme-mode == "system"; clicked => { AppStore.set-theme-mode("system"); } }
+                    FluentButton { compact: true; text: @tr("Светлая"); active: AppStore.theme-mode == "light"; clicked => { AppStore.set-theme-mode("light"); } }
+                    FluentButton { compact: true; text: @tr("Тёмная"); active: AppStore.theme-mode == "dark"; clicked => { AppStore.set-theme-mode("dark"); } }
 
-                    Text { text: "Язык:"; color: FluentTheme.text-muted; font-size: 11px; vertical-alignment: center; }
-                    FluentButton { compact: true; text: "Русский"; active: AppStore.app-language != "en"; clicked => { AppStore.set-language("ru"); } }
+                    Text { text: @tr("Язык:"); color: FluentTheme.text-muted; font-size: 11px; vertical-alignment: center; }
+                    FluentButton { compact: true; text: @tr("Русский"); active: AppStore.app-language != "en"; clicked => { AppStore.set-language("ru"); } }
                     FluentButton { compact: true; text: "English"; active: AppStore.app-language == "en"; clicked => { AppStore.set-language("en"); } }
                 }
 
                 HorizontalLayout {
                     spacing: 6px;
                     alignment: start;
-                    Text { text: "Уровень логов (UserData/Logs/):"; color: FluentTheme.text-muted; font-size: 11px; vertical-alignment: center; }
+                    Text { text: @tr("Уровень логов (UserData/Logs/):"); color: FluentTheme.text-muted; font-size: 11px; vertical-alignment: center; }
                     FluentButton { compact: true; text: "ERROR"; active: AppStore.log-level == "error"; clicked => { AppStore.set-log-level("error"); } }
                     FluentButton { compact: true; text: "WARN"; active: AppStore.log-level == "warn"; clicked => { AppStore.set-log-level("warn"); } }
                     FluentButton { compact: true; text: "INFO"; active: AppStore.log-level == "info"; clicked => { AppStore.set-log-level("info"); } }
@@ -80,71 +80,71 @@ export component SettingsModule inherits Rectangle {
 
                 Rectangle { height: 1px; background: FluentTheme.border-subtle; }
 
-                FluentToggle { label: "Сворачивать в системный трей при закрытии [X]"; checked <=> AppStore.minimize-to-tray; }
-                FluentToggle { label: "Автоподключение COM-портов Huawei при запуске и USB Hotplug"; checked <=> AppStore.auto-connect; }
-                FluentToggle { label: "Звуковой сигнал при входящем SMS"; checked <=> AppStore.sms-sound; }
-                FluentToggle { label: "Всплывающее окно поверх всех окон при новом SMS (+CMTI)"; checked <=> AppStore.sms-popup; }
-                FluentToggle { label: "Удалять SMS из памяти модема после сохранения в SQLite"; checked <=> AppStore.delete-sms-from-modem; }
-                FluentToggle { label: "Рингтон и всплывающее окно при входящем звонке (+CLIP)"; checked <=> AppStore.call-ringtone; }
+                FluentToggle { label: @tr("Сворачивать в системный трей при закрытии [X]"); checked <=> AppStore.minimize-to-tray; }
+                FluentToggle { label: @tr("Автоподключение COM-портов Huawei при запуске и USB Hotplug"); checked <=> AppStore.auto-connect; }
+                FluentToggle { label: @tr("Звуковой сигнал при входящем SMS"); checked <=> AppStore.sms-sound; }
+                FluentToggle { label: @tr("Всплывающее окно поверх всех окон при новом SMS (+CMTI)"); checked <=> AppStore.sms-popup; }
+                FluentToggle { label: @tr("Удалять SMS из памяти модема после сохранения в SQLite"); checked <=> AppStore.delete-sms-from-modem; }
+                FluentToggle { label: @tr("Рингтон и всплывающее окно при входящем звонке (+CLIP)"); checked <=> AppStore.call-ringtone; }
 
                 HorizontalLayout {
                     spacing: 8px;
-                    FluentInput { horizontal-stretch: 1; text <=> AppStore.baud-rate-text; placeholder: "Скорость (115200)"; }
-                    FluentInput { horizontal-stretch: 1; text <=> AppStore.preferred-port; placeholder: "Ручной COM-порт (опц., например COM3)"; }
+                    FluentInput { horizontal-stretch: 1; text <=> AppStore.baud-rate-text; placeholder: @tr("Скорость (115200)"); }
+                    FluentInput { horizontal-stretch: 1; text <=> AppStore.preferred-port; placeholder: @tr("Ручной COM-порт (опц., например COM3)"); }
                 }
 
                 // Custom WAV Alerts & Volume (0..100%)
                 Rectangle { height: 1px; background: FluentTheme.border-subtle; }
-                Text { text: "Звуки оповещений (WAV из UserData/Sounds/ и громкость 0–100%)"; color: FluentTheme.text-primary; font-size: 12px; font-weight: 600; }
+                Text { text: @tr("Звуки оповещений (WAV из UserData/Sounds/ и громкость 0–100%)"); color: FluentTheme.text-primary; font-size: 12px; font-weight: 600; }
 
                 HorizontalLayout {
                     spacing: 6px;
-                    Text { text: "SMS звук:"; color: FluentTheme.text-muted; font-size: 11px; vertical-alignment: center; }
+                    Text { text: @tr("SMS звук:"); color: FluentTheme.text-muted; font-size: 11px; vertical-alignment: center; }
                     FluentButton {
                         horizontal-stretch: 1;
                         compact: true;
-                        text: AppStore.sms-sound-file != "" ? AppStore.sms-sound-file : "Системный звук Windows";
+                        text: AppStore.sms-sound-file != "" ? AppStore.sms-sound-file : @tr("Системный звук Windows");
                         clicked => { AppStore.cycle-sms-sound-file(); }
                     }
-                    Text { text: "Громк. %:"; color: FluentTheme.text-muted; font-size: 11px; vertical-alignment: center; }
+                    Text { text: @tr("Громк. %:"); color: FluentTheme.text-muted; font-size: 11px; vertical-alignment: center; }
                     FluentInput { width: 56px; text <=> AppStore.sms-sound-volume-text; placeholder: "80"; }
-                    FluentButton { compact: true; text: "▶ Тест SMS"; clicked => { AppStore.test-sms-sound(); } }
+                    FluentButton { compact: true; text: @tr("▶ Тест SMS"); clicked => { AppStore.test-sms-sound(); } }
                 }
 
                 HorizontalLayout {
                     spacing: 6px;
-                    Text { text: "Рингтон:"; color: FluentTheme.text-muted; font-size: 11px; vertical-alignment: center; }
+                    Text { text: @tr("Рингтон:"); color: FluentTheme.text-muted; font-size: 11px; vertical-alignment: center; }
                     FluentButton {
                         horizontal-stretch: 1;
                         compact: true;
-                        text: AppStore.call-ringtone-file != "" ? AppStore.call-ringtone-file : "Системный звук Windows";
+                        text: AppStore.call-ringtone-file != "" ? AppStore.call-ringtone-file : @tr("Системный звук Windows");
                         clicked => { AppStore.cycle-call-ringtone-file(); }
                     }
-                    Text { text: "Громк. %:"; color: FluentTheme.text-muted; font-size: 11px; vertical-alignment: center; }
+                    Text { text: @tr("Громк. %:"); color: FluentTheme.text-muted; font-size: 11px; vertical-alignment: center; }
                     FluentInput { width: 56px; text <=> AppStore.call-ringtone-volume-text; placeholder: "85"; }
-                    FluentButton { compact: true; text: "▶ Тест звонка"; clicked => { AppStore.test-call-ringtone(); } }
+                    FluentButton { compact: true; text: @tr("▶ Тест звонка"); clicked => { AppStore.test-call-ringtone(); } }
                 }
 
                 // Power-Saving Polling Intervals
                 Rectangle { height: 1px; background: FluentTheme.border-subtle; }
-                Text { text: "Интервалы энергосбережения и опроса модема (сек)"; color: FluentTheme.text-primary; font-size: 12px; font-weight: 600; }
+                Text { text: @tr("Интервалы энергосбережения и опроса модема (сек)"); color: FluentTheme.text-primary; font-size: 12px; font-weight: 600; }
 
                 HorizontalLayout {
                     spacing: 8px;
-                    Text { text: "Активный:"; color: FluentTheme.text-muted; font-size: 11px; vertical-alignment: center; }
+                    Text { text: @tr("Активный:"); color: FluentTheme.text-muted; font-size: 11px; vertical-alignment: center; }
                     FluentInput { width: 56px; text <=> AppStore.poll-active-sec-text; placeholder: "5"; }
-                    Text { text: "Простой:"; color: FluentTheme.text-muted; font-size: 11px; vertical-alignment: center; }
+                    Text { text: @tr("Простой:"); color: FluentTheme.text-muted; font-size: 11px; vertical-alignment: center; }
                     FluentInput { width: 56px; text <=> AppStore.poll-idle-sec-text; placeholder: "15"; }
-                    Text { text: "В трее:"; color: FluentTheme.text-muted; font-size: 11px; vertical-alignment: center; }
+                    Text { text: @tr("В трее:"); color: FluentTheme.text-muted; font-size: 11px; vertical-alignment: center; }
                     FluentInput { width: 56px; text <=> AppStore.poll-tray-sec-text; placeholder: "30"; }
-                    Text { text: "Без SIM:"; color: FluentTheme.text-muted; font-size: 11px; vertical-alignment: center; }
+                    Text { text: @tr("Без SIM:"); color: FluentTheme.text-muted; font-size: 11px; vertical-alignment: center; }
                     FluentInput { width: 56px; text <=> AppStore.poll-no-sim-sec-text; placeholder: "60"; }
                 }
 
                 HorizontalLayout {
                     spacing: 8px;
-                    FluentButton { compact: true; text: "Тест всплывающего SMS"; clicked => { AppStore.test-sms-popup(); } }
-                    FluentButton { compact: true; text: "Тест входящего звонка"; clicked => { AppStore.test-call-popup(); } }
+                    FluentButton { compact: true; text: @tr("Тест всплывающего SMS"); clicked => { AppStore.test-sms-popup(); } }
+                    FluentButton { compact: true; text: @tr("Тест входящего звонка"); clicked => { AppStore.test-call-popup(); } }
                 }
 
                 Rectangle {
@@ -157,7 +157,7 @@ export component SettingsModule inherits Rectangle {
                         padding-left: 10px;
                         padding-right: 10px;
                         Text {
-                            text: "Путь данных: " + AppStore.user-data-path + " (портативный режим)";
+                            text: @tr("Путь данных: ") + AppStore.user-data-path + @tr(" (портативный режим)");
                             color: FluentTheme.text-secondary;
                             font-size: 11px;
                             vertical-alignment: center;
@@ -174,13 +174,13 @@ export component SettingsModule inherits Rectangle {
                 spacing: 8px;
                 alignment: start;
 
-                Text { text: "Безопасность секретов (SecretStore), автозапуск Windows и обновления"; color: FluentTheme.text-primary; font-size: 13px; font-weight: 600; }
+                Text { text: @tr("Безопасность секретов (SecretStore), автозапуск Windows и обновления"); color: FluentTheme.text-primary; font-size: 13px; font-weight: 600; }
 
                 // SecretStore
                 HorizontalLayout {
                     spacing: 6px;
                     alignment: start;
-                    Text { text: "Шифрование паролей (RAS/WebDAV):"; color: FluentTheme.text-muted; font-size: 11px; vertical-alignment: center; }
+                    Text { text: @tr("Шифрование паролей (RAS/WebDAV):"); color: FluentTheme.text-muted; font-size: 11px; vertical-alignment: center; }
                     FluentButton {
                         compact: true;
                         text: "Windows DPAPI";
@@ -189,7 +189,7 @@ export component SettingsModule inherits Rectangle {
                     }
                     FluentButton {
                         compact: true;
-                        text: "Мастер-пароль (Argon2 + ChaCha20)";
+                        text: @tr("Мастер-пароль (Argon2 + ChaCha20)");
                         active: AppStore.secret-mode == "master_password";
                         clicked => { AppStore.set-secret-mode("master_password", root.master-pass-input); }
                     }
@@ -201,12 +201,12 @@ export component SettingsModule inherits Rectangle {
                         horizontal-stretch: 1;
                         password: true;
                         text <=> root.master-pass-input;
-                        placeholder: "Мастер-пароль (для портативного шифрования между ПК или разблокировки)";
+                        placeholder: @tr("Мастер-пароль (для портативного шифрования между ПК или разблокировки)");
                     }
                     FluentButton {
                         compact: true;
                         primary: true;
-                        text: "Применить / Разблокировать";
+                        text: @tr("Применить / Разблокировать");
                         clicked => {
                             AppStore.set-secret-mode("master_password", root.master-pass-input);
                         }
@@ -225,10 +225,10 @@ export component SettingsModule inherits Rectangle {
                 HorizontalLayout {
                     spacing: 6px;
                     alignment: start;
-                    Text { text: "Автозапуск Windows (--minimized):"; color: FluentTheme.text-muted; font-size: 11px; vertical-alignment: center; }
-                    FluentButton { compact: true; text: "Выкл"; active: AppStore.autostart-mode == "disabled"; clicked => { AppStore.set-autostart-mode("disabled"); } }
-                    FluentButton { compact: true; text: "Реестр (HKCU\\Run)"; active: AppStore.autostart-mode == "registry"; clicked => { AppStore.set-autostart-mode("registry"); } }
-                    FluentButton { compact: true; text: "Ярлык (shell:startup)"; active: AppStore.autostart-mode == "shortcut"; clicked => { AppStore.set-autostart-mode("shortcut"); } }
+                    Text { text: @tr("Автозапуск Windows (--minimized):"); color: FluentTheme.text-muted; font-size: 11px; vertical-alignment: center; }
+                    FluentButton { compact: true; text: @tr("Выкл"); active: AppStore.autostart-mode == "disabled"; clicked => { AppStore.set-autostart-mode("disabled"); } }
+                    FluentButton { compact: true; text: @tr("Реестр (HKCU\\Run)"); active: AppStore.autostart-mode == "registry"; clicked => { AppStore.set-autostart-mode("registry"); } }
+                    FluentButton { compact: true; text: @tr("Ярлык (shell:startup)"); active: AppStore.autostart-mode == "shortcut"; clicked => { AppStore.set-autostart-mode("shortcut"); } }
                 }
 
                 HorizontalLayout {
@@ -244,7 +244,7 @@ export component SettingsModule inherits Rectangle {
                     if AppStore.autostart-needs-repair: FluentButton {
                         compact: true;
                         primary: true;
-                        text: "Починить путь (.exe перемещён)";
+                        text: @tr("Починить путь (.exe перемещён)");
                         clicked => { AppStore.repair-autostart(); }
                     }
                 }
@@ -252,7 +252,7 @@ export component SettingsModule inherits Rectangle {
                 // Manual GitHub Releases Update Check
                 Rectangle { height: 1px; background: FluentTheme.border-subtle; }
                 FluentToggle {
-                    label: "Разрешить ручную проверку релизов GitHub (никогда не скачивает .exe автоматически)";
+                    label: @tr("Разрешить ручную проверку релизов GitHub (никогда не скачивает .exe автоматически)");
                     checked <=> AppStore.check-updates-enabled;
                     toggled(v) => { AppStore.toggle-check-updates(v); }
                 }
@@ -262,17 +262,17 @@ export component SettingsModule inherits Rectangle {
                     FluentInput {
                         horizontal-stretch: 1;
                         text <=> AppStore.github-repo;
-                        placeholder: "owner/repo (например sasha89sp/modemii)";
+                        placeholder: @tr("owner/repo (например sasha89sp/modemii)");
                     }
                     FluentButton {
                         compact: true;
                         primary: true;
-                        text: "Проверить обновления";
+                        text: @tr("Проверить обновления");
                         clicked => { AppStore.check-github-updates(AppStore.github-repo); }
                     }
                     if AppStore.update-url != "": FluentButton {
                         compact: true;
-                        text: "Копировать ссылку";
+                        text: @tr("Копировать ссылку");
                         clicked => { AppStore.copy-update-url(AppStore.update-url); }
                     }
                 }
@@ -296,14 +296,14 @@ export component SettingsModule inherits Rectangle {
                     alignment: space-between;
                     VerticalLayout {
                         spacing: 2px;
-                        Text { text: "О программе и История изменений (CHANGELOG.md)"; color: FluentTheme.text-primary; font-size: 13px; font-weight: 600; }
+                        Text { text: @tr("О программе и История изменений (CHANGELOG.md)"); color: FluentTheme.text-primary; font-size: 13px; font-weight: 600; }
                         Text {
-                            text: "Huawei E173 Studio v" + AppStore.app-version + " · сборка " + AppStore.app-build-date + " · Rust + Slint · Portable x86_64 (+crt-static)";
+                            text: "Huawei E173 Studio v" + AppStore.app-version + @tr(" · сборка ") + AppStore.app-build-date + " · Rust + Slint · Portable x86_64 (+crt-static)";
                             color: FluentTheme.accent-text;
                             font-size: 11px;
                         }
                         Text {
-                            text: "Made with Slint (Royalty-Free License) · Код проекта: MIT License (см. LICENSE)";
+                            text: @tr("Made with Slint (Royalty-Free License) · Код проекта: MIT License (см. LICENSE)");
                             color: FluentTheme.text-muted;
                             font-size: 11px;
                         }
@@ -311,7 +311,7 @@ export component SettingsModule inherits Rectangle {
                     FluentButton {
                         compact: true;
                         primary: true;
-                        text: "Собрать диагностику";
+                        text: @tr("Собрать диагностику");
                         clicked => { AppStore.collect-about-diagnostics(); }
                     }
                 }

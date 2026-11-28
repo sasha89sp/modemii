@@ -17,7 +17,7 @@ export component ProfilerModule inherits Rectangle {
 
                 FluentToggle {
                     horizontal-stretch: 1;
-                    label: "Профилировщик нагрузки Windows (по умолчанию выключен — 0% в простое)";
+                    label: @tr("Профилировщик нагрузки Windows (по умолчанию выключен — 0% в простое)");
                     checked <=> AppStore.profiler-enabled;
                     toggled(on) => { AppStore.toggle-profiler(on); }
                 }
@@ -26,13 +26,13 @@ export component ProfilerModule inherits Rectangle {
                     spacing: 6px;
                     FluentButton {
                         compact: true;
-                        text: "Копировать в буфер";
+                        text: @tr("Копировать в буфер");
                         clicked => { AppStore.copy-profiler-report(); }
                     }
                     FluentButton {
                         compact: true;
                         primary: true;
-                        text: "Экспорт отчёта (.txt)";
+                        text: @tr("Экспорт отчёта (.txt)");
                         clicked => { AppStore.export-profiler-report(); }
                     }
                 }
@@ -71,7 +71,7 @@ export component ProfilerModule inherits Rectangle {
                 }
                 FluentKpiCard {
                     horizontal-stretch: 1;
-                    label: "RAM (Working Set / Пик)";
+                    label: @tr("RAM (Working Set / Пик)");
                     value: AppStore.prof-ram-ws;
                     subtext: AppStore.prof-ram-priv;
                     subtext-color: FluentTheme.accent-text;
@@ -89,7 +89,7 @@ export component ProfilerModule inherits Rectangle {
                 VerticalLayout {
                     padding: 14px;
                     spacing: 6px;
-                    Text { text: "Профиль подсистем (вызовы, среднее/макс. время, доля нагрузки)"; color: FluentTheme.text-primary; font-size: 12px; font-weight: 600; }
+                    Text { text: @tr("Профиль подсистем (вызовы, среднее/макс. время, доля нагрузки)"); color: FluentTheme.text-primary; font-size: 12px; font-weight: 600; }
                     Text { text: AppStore.prof-subsystems; color: FluentTheme.text-secondary; font-size: 11px; wrap: word-wrap; }
                 }
             }
@@ -98,7 +98,7 @@ export component ProfilerModule inherits Rectangle {
                 VerticalLayout {
                     padding: 14px;
                     spacing: 6px;
-                    Text { text: "Анализатор узких мест (CPU / RAM / Handles / медленные вызовы >100 мс)"; color: FluentTheme.text-primary; font-size: 12px; font-weight: 600; }
+                    Text { text: @tr("Анализатор узких мест (CPU / RAM / Handles / медленные вызовы >100 мс)"); color: FluentTheme.text-primary; font-size: 12px; font-weight: 600; }
                     Text { text: AppStore.prof-bottlenecks; color: FluentTheme.warning; font-size: 11px; wrap: word-wrap; }
                 }
             }
@@ -111,10 +111,10 @@ export component ProfilerModule inherits Rectangle {
 
                     HorizontalLayout {
                         alignment: space-between;
-                        Text { text: "Фильтруемый журнал событий"; color: FluentTheme.text-primary; font-size: 12px; font-weight: 600; vertical-alignment: center; }
+                        Text { text: @tr("Фильтруемый журнал событий"); color: FluentTheme.text-primary; font-size: 12px; font-weight: 600; vertical-alignment: center; }
                         HorizontalLayout {
                             spacing: 4px;
-                            FluentButton { compact: true; active: AppStore.prof-log-filter == "ALL"; text: "Все"; clicked => { AppStore.filter-profiler-log("ALL"); } }
+                            FluentButton { compact: true; active: AppStore.prof-log-filter == "ALL"; text: @tr("Все"); clicked => { AppStore.filter-profiler-log("ALL"); } }
                             FluentButton { compact: true; active: AppStore.prof-log-filter == "TX"; text: "TX"; clicked => { AppStore.filter-profiler-log("TX"); } }
                             FluentButton { compact: true; active: AppStore.prof-log-filter == "RX"; text: "RX"; clicked => { AppStore.filter-profiler-log("RX"); } }
                             FluentButton { compact: true; active: AppStore.prof-log-filter == "URC"; text: "URC"; clicked => { AppStore.filter-profiler-log("URC"); } }
@@ -139,7 +139,7 @@ export component ProfilerModule inherits Rectangle {
                 padding: 20px;
                 alignment: center;
                 Text {
-                    text: "Профилировщик отключён — нулевая нагрузка на CPU и память.";
+                    text: @tr("Профилировщик отключён — нулевая нагрузка на CPU и память.");
                     color: FluentTheme.text-muted;
                     font-size: 12px;
                     horizontal-alignment: center;

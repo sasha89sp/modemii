@@ -49,7 +49,7 @@ export component WorkspaceBuilder inherits Rectangle {
 
                     HorizontalLayout {
                         spacing: 6px;
-                        Text { text: "Пресеты:"; color: FluentTheme.text-primary; font-size: 12px; font-weight: 600; vertical-alignment: center; }
+                        Text { text: @tr("Пресеты:"); color: FluentTheme.text-primary; font-size: 12px; font-weight: 600; vertical-alignment: center; }
                         for pname in AppStore.builder-presets-model: FluentButton {
                             compact: true;
                             text: pname;
@@ -59,15 +59,27 @@ export component WorkspaceBuilder inherits Rectangle {
                                 AppStore.select-builder-preset(pname);
                             }
                         }
+                        FluentButton {
+                            compact: true;
+                            danger: true;
+                            text: @tr("Удалить");
+                            clicked => { AppStore.delete-builder-preset(AppStore.builder-active-preset); }
+                        }
                     }
 
                     HorizontalLayout {
                         spacing: 6px;
-                        FluentInput { width: 160px; text <=> root.new-preset-name; placeholder: "Имя нового пресета"; }
+                        FluentButton {
+                            compact: true;
+                            active: AppStore.builder-single-column;
+                            text: AppStore.builder-single-column ? @tr("1 колонка") : @tr("Сетка 1–3");
+                            clicked => { AppStore.set-builder-single-column(!AppStore.builder-single-column); }
+                        }
+                        FluentInput { width: 150px; text <=> root.new-preset-name; placeholder: @tr("Имя нового пресета"); }
                         FluentButton {
                             compact: true;
                             primary: true;
-                            text: "Сохранить пресет";
+                            text: @tr("Сохранить пресет");
                             clicked => {
                                 AppStore.save-builder-preset(root.new-preset-name);
                                 root.new-preset-name = "";
@@ -95,15 +107,30 @@ export component WorkspaceBuilder inherits Rectangle {
                         }
                         if it.enabled && idx > 0: FluentButton {
                             icon-only: true;
-                            text: "↑";
+                            text: "←";
                             clicked => { AppStore.move-builder-item(idx, -1); }
+                        }
+                        if it.enabled && idx < AppStore.builder-items-model.length - 1: FluentButton {
+                            icon-only: true;
+                            text: "→";
+                            clicked => { AppStore.move-builder-item(idx, 1); }
+                        }
+                        if it.enabled && idx > 1: FluentButton {
+                            icon-only: true;
+                            text: "↑";
+                            clicked => { AppStore.move-builder-item(idx, -2); }
+                        }
+                        if it.enabled && idx < AppStore.builder-items-model.length - 2: FluentButton {
+                            icon-only: true;
+                            text: "↓";
+                            clicked => { AppStore.move-builder-item(idx, 2); }
                         }
                     }
                 }
             }
         }
 
-        // Dynamic 1/2/3-column grid packed by span using a single BuilderCell template (9 modules total)
+        // Dynamic 1/2/3-column grid (or auto 1-column on <768px) using a single BuilderCell template
         VerticalLayout {
             spacing: 12px;
             for row in AppStore.builder-rows-model: HorizontalLayout {

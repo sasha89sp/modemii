@@ -70,8 +70,9 @@ impl Database {
         ))
     }
 
-    pub fn is_read_only(&self) -> bool {
-        self.read_only
+    pub fn is_read_only(&self) -> bool { self.read_only }
+    fn lock_conn(&self) -> std::sync::MutexGuard<'_, Connection> {
+        self.conn.lock().unwrap_or_else(|e| e.into_inner())
     }
 
     pub fn schema_user_version(&self) -> i32 {
@@ -94,7 +95,7 @@ impl Database {
 
     /// Creates a consistent standalone snapshot via `VACUUM INTO` (safe for backups and WebDAV sync).
     pub fn snapshot_to(&self, dest: &Path) -> Result<()> {
-        let conn = self.conn.lock().expect("db lock");
+        let conn = self.lock_conn();
         crate::core::db_migrations::vacuum_into_snapshot(&conn, dest)
     }
 
@@ -109,7 +110,7 @@ impl Database {
         unread: bool,
         pdu_hash: &str,
     ) -> Result<bool> {
-        let conn = self.conn.lock().expect("db lock");
+        let conn = self.lock_conn();
         let tomb: i64 = conn.query_row(
             "SELECT COUNT(1) FROM sms_tombstones WHERE pdu_hash = ?1",
             params![pdu_hash],
@@ -127,7 +128,7 @@ impl Database {
     }
 
     pub fn list_sms(&self, folder: &str) -> Result<Vec<SmsRecord>> {
-        let conn = self.conn.lock().expect("db lock");
+        let conn = self.lock_conn();
         let mut stmt = conn.prepare(
             "SELECT id, modem_imei, folder, sender, body, timestamp, unread, COALESCE(pdu_hash, '')
              FROM sms_messages WHERE folder = ?1 ORDER BY id DESC LIMIT 200",
@@ -151,19 +152,19 @@ impl Database {
     }
 
     pub fn move_sms_folder(&self, id: i64, folder: &str) -> Result<()> {
-        let conn = self.conn.lock().expect("db lock");
+        let conn = self.lock_conn();
         conn.execute("UPDATE sms_messages SET folder = ?1 WHERE id = ?2", params![folder, id])?;
         Ok(())
     }
 
     pub fn mark_sms_read(&self, id: i64) -> Result<()> {
-        let conn = self.conn.lock().expect("db lock");
+        let conn = self.lock_conn();
         conn.execute("UPDATE sms_messages SET unread = 0 WHERE id = ?1", params![id])?;
         Ok(())
     }
 
     pub fn permanently_delete_sms(&self, id: i64, pdu_hash: &str) -> Result<()> {
-        let conn = self.conn.lock().expect("db lock");
+        let conn = self.lock_conn();
         if !pdu_hash.is_empty() {
             conn.execute(
                 "INSERT OR IGNORE INTO sms_tombstones(pdu_hash, deleted_at) VALUES (?1, datetime('now'))",
@@ -175,13 +176,13 @@ impl Database {
     }
 
     pub fn tombstone_count(&self) -> i64 {
-        let conn = self.conn.lock().expect("db lock");
+        let conn = self.lock_conn();
         conn.query_row("SELECT COUNT(1) FROM sms_tombstones", [], |r| r.get(0))
             .unwrap_or(0)
     }
 
     pub fn unread_sms_count(&self) -> i64 {
-        let conn = self.conn.lock().expect("db lock");
+        let conn = self.lock_conn();
         conn.query_row(
             "SELECT COUNT(1) FROM sms_messages WHERE folder = 'inbox' AND unread = 1",
             [],
@@ -196,7 +197,7 @@ impl Database {
         if key.is_empty() || key == "—" {
             return None;
         }
-        let conn = self.conn.lock().expect("db lock");
+        let conn = self.lock_conn();
         conn.query_row(
             "SELECT phone_number FROM imsi_number_cache WHERE imsi = ?1",
             params![key],
@@ -212,7 +213,7 @@ impl Database {
         if key.is_empty() || key == "—" || num.is_empty() || num == "—" {
             return;
         }
-        let conn = self.conn.lock().expect("db lock");
+        let conn = self.lock_conn();
         let ts = Local::now().format("%Y-%m-%d %H:%M:%S").to_string();
         let _ = conn.execute(
             "INSERT INTO imsi_number_cache(imsi, phone_number, updated_at)
@@ -233,7 +234,7 @@ impl Database {
     ) -> Result<()> {
         let contact = self.lookup_contact_name(number).unwrap_or_default();
         let ts = Local::now().format("%Y-%m-%d %H:%M:%S").to_string();
-        let conn = self.conn.lock().expect("db lock");
+        let conn = self.lock_conn();
         conn.execute(
             "INSERT INTO call_history(modem_imei, modem_label, number, contact_name, direction, duration_sec, timestamp)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
@@ -243,7 +244,7 @@ impl Database {
     }
 
     pub fn list_calls(&self) -> Result<Vec<CallHistoryRecord>> {
-        let conn = self.conn.lock().expect("db lock");
+        let conn = self.lock_conn();
         let mut stmt = conn.prepare(
             "SELECT id, modem_label, number, COALESCE(contact_name, ''), direction, duration_sec, timestamp
              FROM call_history ORDER BY id DESC LIMIT 100",
@@ -277,7 +278,7 @@ impl Database {
         storage: &str,
         sim_index: Option<u32>,
     ) -> Result<()> {
-        let conn = self.conn.lock().expect("db lock");
+        let conn = self.lock_conn();
         if let Some(idx) = sim_index {
             let updated = conn.execute(
                 "UPDATE contacts SET name = ?1, number = ?2 WHERE storage = 'SIM' AND sim_index = ?3",
@@ -328,7 +329,7 @@ impl Database {
     }
 
     pub fn list_contacts(&self) -> Result<Vec<ContactRecord>> {
-        let conn = self.conn.lock().expect("db lock");
+        let conn = self.lock_conn();
         let mut stmt =
             conn.prepare("SELECT id, name, number, storage, sim_index FROM contacts ORDER BY name ASC")?;
         let rows = stmt
@@ -348,7 +349,7 @@ impl Database {
     }
 
     pub fn delete_contact(&self, id: i64) -> Result<()> {
-        let conn = self.conn.lock().expect("db lock");
+        let conn = self.lock_conn();
         conn.execute("DELETE FROM contacts WHERE id = ?1", params![id])?;
         Ok(())
     }
@@ -368,7 +369,7 @@ impl Database {
 
     // ---- Scenarios ----
     pub fn insert_scenario_run(&self, r: &ScenarioRunResult) -> Result<()> {
-        let conn = self.conn.lock().expect("db lock");
+        let conn = self.lock_conn();
         let status = if r.balance_matched { "СОВПАЛ" } else { "НЕ СОВПАЛ" };
         conn.execute(
             "INSERT INTO scenario_runs(timestamp, modem_label, imei, imsi, scenario_name, own_number, balance_start, balance_end, balance_diff, balance_status)
@@ -382,7 +383,7 @@ impl Database {
     }
 
     pub fn list_scenario_runs(&self) -> Result<Vec<ScenarioRunResult>> {
-        let conn = self.conn.lock().expect("db lock");
+        let conn = self.lock_conn();
         let mut stmt = conn.prepare(
             "SELECT timestamp, modem_label, imei, imsi, scenario_name, COALESCE(own_number,''),
                     COALESCE(balance_start,0), COALESCE(balance_end,0), COALESCE(balance_diff,0), balance_status
@@ -421,7 +422,7 @@ impl Database {
     }
 
     pub fn export_operations_csv(&self, target_path: &Path) -> Result<usize> {
-        let conn = self.conn.lock().expect("db lock");
+        let conn = self.lock_conn();
         let mut stmt = conn.prepare(
             "SELECT timestamp, modem_label, action, result FROM operation_log ORDER BY id DESC",
         )?;
@@ -454,7 +455,7 @@ impl Database {
     }
 
     pub fn list_system_log(&self, level_filter: &str) -> Result<Vec<LogRecord>> {
-        let conn = self.conn.lock().expect("db lock");
+        let conn = self.lock_conn();
         let sql = if level_filter == "ALL" {
             "SELECT id, timestamp, level, modem_label, message FROM system_log ORDER BY id DESC LIMIT 150"
         } else {
@@ -490,7 +491,7 @@ impl Database {
     }
 
     pub fn clear_system_log(&self) -> Result<()> {
-        let conn = self.conn.lock().expect("db lock");
+        let conn = self.lock_conn();
         conn.execute("DELETE FROM system_log", [])?;
         Ok(())
     }

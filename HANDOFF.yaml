@@ -7,7 +7,7 @@ build_targets:
   primary: x86_64-pc-windows-msvc (+crt-static)
   planned: x86_64-unknown-linux-gnu, aarch64-linux-android, aarch64-apple-darwin
 
-current_task: "WorkspaceBuilder сжат до 1 шаблона BuilderCell (for cell in row.cells — 9 копий модулей вместо 36 с возвратом 1/2/3 колонок), а в Cargo.toml задан opt-level=1 для локального крейта и opt-level=2 для всех зависимостей."
+current_task: "Закрыты все хвосты аудита Мастер-промпта: полная разметка @tr() во всех 12 модулях/Конструкторе/попапах + словари RU/EN, возврат открепления Конструктора ↗ + удаление пресетов + 4-кнопочное перемещение + авто-1 колонка <768px, системный акцент Windows DWM в FluentTheme, 44px touch-mode <768px, 17 SVG в assets/icons/ + assets/app.ico, удалены все 21 рабочий .unwrap()/.expect(), все .rs/.slint <= 500 строк."
 last_green_commit: "1c317c3 (GitHub Actions Success)"
 
 known_issues:
@@ -27,8 +27,10 @@ modules:
   secret_store_dpapi_argon2: implemented
   windows_autostart_registry_and_lnk: implemented
   webdav_sync_provider_conflicts_lock_vacuum_dialog: implemented
-  i18n_tr_ru_en_and_system_theme_and_mobile_drawer: implemented
+  i18n_tr_all_modules_system_accent_touch44_and_mobile_drawer: implemented
+  workspace_builder_detach_presets_4way_move_and_narrow_1col: implemented
+  strict_500_line_limit_and_zero_unwrap_codebase: implemented
   github_releases_manual_update_check: implemented
 
-next_step: "Запушить изменения в GitHub, дождаться зелёного прогона build-and-test (тесты + готовый .exe), закоммитить Cargo.lock из артефакта Cargo-lock для стабильного кэша CI."
+next_step: "Запушить изменения в GitHub, дождаться зелёного прогона build-and-test (unit-тесты ядра + готовый .exe), при желании закоммитить Cargo.lock из артефакта Cargo-lock."
 entry_point: "src/lib.rs::run()"

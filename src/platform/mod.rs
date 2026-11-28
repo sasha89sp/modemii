@@ -125,6 +125,17 @@ pub fn read_system_color_scheme() -> SystemColorScheme {
     }
 }
 
+pub fn read_system_accent_rgb() -> Option<(u8, u8, u8)> {
+    #[cfg(target_os = "windows")]
+    {
+        windows::theme::read_system_accent_rgb()
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        None
+    }
+}
+
 pub fn inspect_autostart_status() -> (AutostartMode, bool, String) {
     #[cfg(target_os = "windows")]
     {

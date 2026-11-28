@@ -1,19 +1,114 @@
 {
   "lang": "en",
-  "nav_network": "Modem & Network",
-  "nav_multimodem": "Multi-Modem",
-  "nav_sms": "SMS",
-  "nav_ussd": "USSD",
-  "nav_calls": "Voice Calls",
-  "nav_scenarios": "Scenarios & Excel",
-  "nav_contacts": "Contacts",
-  "nav_terminal": "AT Terminal",
-  "nav_debug": "Debug",
-  "nav_profiler": "Profiler",
-  "nav_webdav": "WebDAV Sync",
-  "nav_settings": "Settings",
-  "nav_builder": "Workspace Builder",
-  "theme_system": "System",
-  "theme_light": "Light",
-  "theme_dark": "Dark"
+  "nav": {
+    "network": "Modem & Network",
+    "multimodem": "Multi-Modem",
+    "sms": "SMS",
+    "ussd": "USSD",
+    "calls": "Voice Calls",
+    "scenarios": "Scenarios & Excel",
+    "contacts": "Contacts",
+    "terminal": "AT Terminal",
+    "debug": "Debug",
+    "profiler": "Profiler",
+    "webdav": "WebDAV",
+    "settings": "Settings",
+    "builder": "Workspace Builder"
+  },
+  "theme": {
+    "system": "System",
+    "light": "Light",
+    "dark": "Dark"
+  },
+  "builder": {
+    "presets": "Presets:",
+    "delete": "Delete",
+    "single_column": "1 Column",
+    "grid": "Grid 1–3",
+    "new_preset_placeholder": "New preset name",
+    "save_preset": "Save preset"
+  },
+  "network": {
+    "modem_port": "Modem / Port",
+    "operator_net": "Operator & Network",
+    "signal": "Signal (AT+CSQ)",
+    "balance_sim": "Balance / SIM",
+    "net_mode": "Network Mode (AT^SYSCFG)",
+    "ras_title": "Mobile Internet (Windows RAS · portable .pbk)",
+    "service_title": "Huawei E173 Service (U2DIAG / CARDLOCK / NCK)"
+  },
+  "multimodem": {
+    "title": "Multi-Modem Control Center",
+    "parallel": "Parallel",
+    "sequential": "Sequential",
+    "run_selected": "▶ Run on selected",
+    "stop": "■ Stop"
+  },
+  "sms": {
+    "inbox": "Inbox",
+    "sent": "Sent",
+    "trash": "Trash",
+    "sync_all": "Sync SIM+Modem",
+    "load_sim": "Load from SIM",
+    "clear_sim": "Clear SIM",
+    "send_title": "Send SMS (UCS-2 +CDS)"
+  },
+  "ussd": {
+    "title": "USSD Queries (DCS 15 GSM-7 / DCS 72 UCS-2)",
+    "send": "Send",
+    "saved_title": "Saved USSD & Batch Runner"
+  },
+  "calls": {
+    "title": "Voice Call & Audio Bridge (8 kHz PCM)",
+    "history_title": "Call History (SQLite)",
+    "wav_title": "WAV Phrase Library (UserData/Sounds/ · 8 kHz 16-bit mono)"
+  },
+  "scenarios": {
+    "title": "Scenarios:",
+    "steps_title": "Scenario Steps (7 types: Number, USSD, Balance, SMS, Pause, Call + WAV/DTMF, DTMF)",
+    "excel_title": "Excel Column Builder (presets, order, headers, on/off)",
+    "runs_title": "Run History & Balance Reconciliation (SQLite → Excel)"
+  },
+  "contacts": {
+    "title": "SIM Contacts (AT+CPBR / AT+CPBW UCS-2)",
+    "save_sim": "Save to SIM (UCS-2)",
+    "save_db": "Save to DB"
+  },
+  "terminal": {
+    "at_tab": "AT Terminal",
+    "ops_tab": "Operations History (CSV)",
+    "syslog_tab": "System Log",
+    "send": "Send"
+  },
+  "debug": {
+    "title": "Modem Diagnostics & Debug Log",
+    "full_diag": "Full Diagnostics",
+    "export_dump": "Export Dump (.txt)"
+  },
+  "profiler": {
+    "toggle": "Windows Load Profiler (off by default — 0% idle overhead)",
+    "copy": "Copy to Clipboard",
+    "export": "Export Report (.txt)"
+  },
+  "webdav": {
+    "title": "WebDAV Sync (Windows ↔ Android)",
+    "include_db": "Include SQLite database (modem_data.db) in sync",
+    "auto_sync": "Auto-sync after saving scenario results"
+  },
+  "settings": {
+    "title": "Portability, Theme, Language, COM Port & Alerts (settings.json)",
+    "save_all": "Save All Settings",
+    "secrets_title": "Secret Storage Security (SecretStore)",
+    "autostart_title": "Windows Autostart (--minimized)",
+    "about_title": "About & Changelog (CHANGELOG.md)"
+  },
+  "popup": {
+    "accept": "Accept",
+    "silence": "Silence",
+    "reject": "Reject",
+    "open": "Open",
+    "open_sms": "Open SMS",
+    "mark_read": "Mark Read",
+    "close": "Close"
+  }
 }

@@ -23,25 +23,25 @@ export component ContactsModule inherits Rectangle {
                     alignment: space-between;
                     VerticalLayout {
                         spacing: 2px;
-                        Text { text: "Контакты SIM (AT+CPBR / AT+CPBW UCS-2) и локальная книга SQLite"; color: FluentTheme.text-primary; font-size: 13px; font-weight: 600; }
+                        Text { text: @tr("Контакты SIM (AT+CPBR / AT+CPBW UCS-2) и локальная книга SQLite"); color: FluentTheme.text-primary; font-size: 13px; font-weight: 600; }
                         Text { text: AppStore.contacts-status; color: FluentTheme.text-muted; font-size: 11px; }
                     }
-                    FluentButton { compact: true; text: "Обновить с SIM"; clicked => { AppStore.refresh-sim-contacts(); } }
+                    FluentButton { compact: true; text: @tr("Обновить с SIM"); clicked => { AppStore.refresh-sim-contacts(); } }
                 }
 
                 HorizontalLayout {
                     spacing: 8px;
-                    FluentInput { horizontal-stretch: 1; text <=> root.new-name; placeholder: "Имя контакта"; }
+                    FluentInput { horizontal-stretch: 1; text <=> root.new-name; placeholder: @tr("Имя контакта"); }
                     FluentInput { horizontal-stretch: 1; text <=> root.new-number; placeholder: "+79180000000"; }
                     FluentButton {
                         compact: true;
                         active: root.write-to-sim;
-                        text: root.write-to-sim ? "На SIM (UCS-2)" : "В SQLite";
+                        text: root.write-to-sim ? @tr("На SIM (UCS-2)") : @tr("В SQLite");
                         clicked => { root.write-to-sim = !root.write-to-sim; }
                     }
                     FluentButton {
                         primary: true;
-                        text: "+ Добавить";
+                        text: @tr("+ Добавить");
                         clicked => {
                             AppStore.add-contact(root.new-name, root.new-number, root.write-to-sim);
                             root.new-name = "";
@@ -55,13 +55,13 @@ export component ContactsModule inherits Rectangle {
                     FluentInput {
                         horizontal-stretch: 1;
                         text <=> AppStore.contacts-search;
-                        placeholder: "Поиск контактов по имени или номеру...";
+                        placeholder: @tr("Поиск контактов по имени или номеру...");
                         edited(q) => { AppStore.search-contacts(q); }
                         accepted => { AppStore.search-contacts(AppStore.contacts-search); }
                     }
                     if AppStore.contacts-search != "": FluentButton {
                         compact: true;
-                        text: "Сбросить";
+                        text: @tr("Сбросить");
                         clicked => {
                             AppStore.contacts-search = "";
                             AppStore.search-contacts("");
@@ -77,7 +77,7 @@ export component ContactsModule inherits Rectangle {
                 spacing: 8px;
 
                 if AppStore.contacts-model.length == 0: Text {
-                    text: AppStore.contacts-search != "" ? "По запросу ничего не найдено." : "Список контактов пуст.";
+                    text: AppStore.contacts-search != "" ? @tr("По запросу ничего не найдено.") : @tr("Список контактов пуст.");
                     color: FluentTheme.text-muted;
                     font-size: 11px;
                 }
@@ -102,8 +102,8 @@ export component ContactsModule inherits Rectangle {
                                 compact: true;
                                 danger: true;
                                 text: root.confirm-delete-id == c.id
-                                    ? "Подтвердить?"
-                                    : (c.sim-index > 0 ? "Удалить (SIM+БД)" : "Удалить");
+                                    ? @tr("Подтвердить?")
+                                    : (c.sim-index > 0 ? @tr("Удалить (SIM+БД)") : @tr("Удалить"));
                                 clicked => {
                                     if root.confirm-delete-id == c.id {
                                         root.confirm-delete-id = -1;
