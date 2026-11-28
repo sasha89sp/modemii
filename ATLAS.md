@@ -19,7 +19,7 @@
 | `build.rs` | Сборка Slint UI (`fluent`), `BUILD_DATE`, встраивание `assets/app_icon.ico` и `assets/app.manifest` |
 | `assets/app_icon.png` / `assets/app_icon.ico` / `assets/app.manifest` | Иконка окон/бинарника и Windows-манифест (Per-Monitor DPI v2, `longPathAware`, `asInvoker`) |
 | `assets/i18n/ru.json` / `assets/i18n/en.json` | Словари локализации RU / EN для интерфейса |
-| `.github/workflows/build.yml` | CI/CD Windows x64: `check`/`test` (жёсткие, 9 unit-тестов), `fmt`/`clippy`/`audit`, `+crt-static`, чистый `.zip`, `SHA256SUMS.txt`, `Cargo.lock`, Release по `v*` |
+| `.github/workflows/build.yml` | CI/CD Windows x64 (`CARGO_INCREMENTAL=0`): на push — `cargo test` (9 тестов) + параллельный `lint-and-audit` (`fmt`/`clippy`/`cargo-audit` через `taiki-e/install-action`); на `v*`/`workflow_dispatch` — `release` (`+crt-static`, `lto="thin"`), чистый `.zip`, `SHA256SUMS.txt`, `Cargo.lock`, GitHub Release |
 
 ## Слой приложения и связки UI ↔ Core (`src/`)
 | Файл | Назначение |
