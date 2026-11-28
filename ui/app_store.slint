@@ -109,13 +109,25 @@ export global AppStore {
     in-out property <string> poll-idle-sec-text: "15";
     in-out property <string> poll-tray-sec-text: "30";
     in-out property <string> poll-no-sim-sec-text: "60";
-    in-out property <string> app-version: "1.4.0";
+    in-out property <string> app-version: "1.5.0";
     in-out property <string> app-build-date: "";
     in-out property <string> user-data-path: "./UserData";
     in-out property <string> storage-warning-banner: "";
     in-out property <string> crash-log-notice: "";
     in-out property <string> settings-save-status: "";
     in-out property <string> changelog-text: "";
+    in-out property <string> theme-mode: "system";
+    in-out property <string> app-language: "ru";
+    in-out property <string> log-level: "info";
+    in-out property <string> secret-mode: "dpapi";
+    in-out property <string> secret-status: "Windows DPAPI: ключи привязаны к текущему пользователю Windows";
+    in-out property <string> autostart-mode: "disabled";
+    in-out property <bool> autostart-needs-repair: false;
+    in-out property <string> autostart-status: "Автозапуск отключён";
+    in-out property <bool> check-updates-enabled: false;
+    in-out property <string> github-repo: "sasha89sp/modemii";
+    in-out property <string> update-status: "";
+    in-out property <string> update-url: "";
 
     // Active modem & Network / RAS
     in-out property <string> active-modem-id: "";
@@ -232,6 +244,7 @@ export global AppStore {
     in-out property <bool> webdav-include-db: false;
     in-out property <bool> webdav-auto-sync: false;
     in-out property <string> webdav-status: "WebDAV готов";
+    in-out property <bool> webdav-db-conflict: false;
 
     // Workspace Builder
     in-out property <string> builder-active-preset: "Оператор";
@@ -339,6 +352,7 @@ export global AppStore {
     callback download-webdav(string, string, string, string, bool);
     callback smart-sync-webdav(string, string, string, string, bool);
     callback save-webdav-config(string, string, string, string, bool, bool);
+    callback resolve-webdav-db-conflict(string);
 
     callback save-all-settings(bool, bool, bool, string, string, bool, bool, bool, bool);
     callback save-advanced-settings(string, string, string, string, string, string);
@@ -348,6 +362,15 @@ export global AppStore {
     callback test-call-ringtone();
     callback test-sms-popup();
     callback test-call-popup();
+    callback set-theme-mode(string);
+    callback set-language(string);
+    callback set-log-level(string);
+    callback set-secret-mode(string, string);
+    callback set-autostart-mode(string);
+    callback repair-autostart();
+    callback toggle-check-updates(bool);
+    callback check-github-updates(string);
+    callback copy-update-url(string);
 
     callback select-builder-preset(string);
     callback save-builder-preset(string);

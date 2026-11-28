@@ -71,7 +71,6 @@ pub fn run() -> Result<()> {
         "Starting Huawei E173 Studio"
     );
 
-    let initial_dark = settings.dark_theme;
     let initial_geo = settings.main_window_geo.clone();
 
     let (db_raw, db_warn) =
@@ -81,6 +80,7 @@ pub fn run() -> Result<()> {
     }
     let db = Arc::new(db_raw);
     let runtime = AppRuntime::new(storage, settings, db)?;
+    let initial_dark = runtime.effective_dark_theme();
 
     let main_window = MainWindow::new()?;
     if let Ok(mut slot) = main_weak_slot.lock() {
@@ -124,11 +124,12 @@ pub fn run() -> Result<()> {
             if let Ok(win) = DetachedWindow::new() {
                 win.set_module_id(module_id.clone());
                 win.set_window_title(format!("Huawei E173 Studio — {}", module_title(&key)).into());
-                let (is_dark, saved_geo) = rt_det
+                let is_dark = rt_det.effective_dark_theme();
+                let saved_geo = rt_det
                     .settings
                     .lock()
-                    .map(|s| (s.dark_theme, s.detached_window_geos.get(&key).cloned()))
-                    .unwrap_or((true, None));
+                    .ok()
+                    .and_then(|s| s.detached_window_geos.get(&key).cloned());
                 win.set_dark_theme(is_dark);
                 if let Some(geo) = saved_geo {
                     if geo.width >= 360 && geo.height >= 260 {

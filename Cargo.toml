@@ -1,6 +1,6 @@
 [package]
 name = "huawei_e173_studio"
-version = "1.4.0"
+version = "1.5.0"
 edition = "2021"
 description = "Portable cross-platform USB modem manager for Huawei E173 (Rust + Slint)"
 
@@ -18,6 +18,9 @@ thiserror = "2.0"
 anyhow = "1.0"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+argon2 = "0.5"
+chacha20poly1305 = "0.10"
+getrandom = "0.2"
 sha2 = "0.10"
 hex = "0.4"
 hound = "3.5"

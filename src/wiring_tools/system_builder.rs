@@ -1,6 +1,6 @@
 use crate::app_state::{merge_builder_with_defaults, AppRuntime};
 use crate::core::events::ModemEvent;
-use crate::core::storage::{encode_secret, BuilderPresetConfig};
+use crate::core::storage::BuilderPresetConfig;
 use crate::core::voice_service::VoiceService;
 use crate::core::webdav::{SyncMode, WebDavClient, WebDavConfig};
 use crate::AppStore;
@@ -128,17 +128,25 @@ pub fn wire_system_and_builder(store: &AppStore<'_>, state: &AppRuntime) {
         let st = state.clone();
         store.on_save_webdav_config(move |url, dir, user, pass, inc_db, auto_sync| {
             st.touch_activity();
+            let protected_pass = match st.protect_setting_secret(pass.as_str()) {
+                Ok(p) => p,
+                Err(e) => {
+                    let msg = format!("Ошибка шифрования пароля WebDAV: {e}");
+                    st.for_each_store(|s| s.set_webdav_status(msg.clone().into()));
+                    return;
+                }
+            };
             if let Ok(mut s) = st.settings.lock() {
                 s.webdav_url = url.to_string();
                 s.webdav_remote_dir = dir.to_string();
                 s.webdav_user = user.to_string();
-                s.webdav_pass_obf = encode_secret(pass.as_str());
+                s.webdav_pass_obf = protected_pass;
                 s.webdav_include_db = inc_db;
                 s.webdav_auto_sync = auto_sync;
             }
             let ok = st.save_settings_now().is_ok();
             let msg = if ok {
-                "Настройки WebDAV сохранены в settings.json"
+                "Настройки WebDAV сохранены в settings.json (пароль зашифрован)"
             } else {
                 "Ошибка сохранения settings.json"
             };
@@ -228,6 +236,9 @@ pub fn wire_system_and_builder(store: &AppStore<'_>, state: &AppRuntime) {
             st.touch_activity();
             if let Ok(mut s) = st.settings.lock() {
                 s.dark_theme = dt;
+                if s.theme_mode != "system" {
+                    s.theme_mode = if dt { "dark".into() } else { "light".into() };
+                }
                 s.minimize_to_tray = mt;
                 s.auto_connect = ac;
                 s.baud_rate = br.trim().parse::<u32>().unwrap_or(115200).clamp(9600, 921600);
@@ -238,7 +249,8 @@ pub fn wire_system_and_builder(store: &AppStore<'_>, state: &AppRuntime) {
                 s.call_ringtone_enabled = cr;
             }
             let res = st.save_settings_now();
-            st.set_all_dark_theme(dt);
+            let eff_dark = st.effective_dark_theme();
+            st.set_all_dark_theme(eff_dark);
             st.apply_settings_all();
             let msg = match res {
                 Ok(()) => "Настройки сохранены в UserData/settings.json".into(),
@@ -489,7 +501,15 @@ fn spawn_webdav_sync(
     pass: String,
     inc_db: bool,
 ) {
-    st.for_each_store(|s| s.set_webdav_status("Синхронизация WebDAV...".into()));
+    st.for_each_store(|s| {
+        s.set_webdav_status("Синхронизация WebDAV (lock + VACUUM INTO)...".into());
+        s.set_webdav_db_conflict(false);
+    });
+    let local_s = st
+        .settings
+        .lock()
+        .map(|s| s.clone())
+        .unwrap_or_default();
     let cfg = WebDavConfig {
         base_url: url,
         remote_dir: dir,
@@ -499,14 +519,21 @@ fn spawn_webdav_sync(
     let st_bg = st.clone();
     st.rt.spawn(async move {
         let client = WebDavClient::new(cfg);
-        let msg = match client.sync_bundle(&st_bg.storage, inc_db, mode).await {
-            Ok(ok) => {
-                st_bg.db.log_operation("WebDAV", "Синхронизация", &ok);
-                ok
+        let (msg, merged_opt, has_conflict) = match client
+            .sync_bundle_safe(&st_bg.storage, &st_bg.db, &local_s, inc_db, mode)
+            .await
+        {
+            Ok(outcome) => {
+                st_bg.db.log_operation("WebDAV", "Синхронизация", &outcome.message);
+                (
+                    outcome.message,
+                    outcome.merged_settings,
+                    outcome.db_conflict_detected,
+                )
             }
             Err(e) => {
                 st_bg.db.log_system("ERR", "WebDAV", &e.to_string());
-                format!("Ошибка WebDAV: {e}")
+                (format!("Ошибка WebDAV: {e}"), None, false)
             }
         };
         st_bg.event_bus.publish(ModemEvent::WebDavSynced {
@@ -514,7 +541,20 @@ fn spawn_webdav_sync(
             status: msg.clone(),
         });
         let _ = slint::invoke_from_event_loop(move || {
-            st_bg.for_each_store(|s| s.set_webdav_status(msg.clone().into()));
+            if let Some(merged) = merged_opt {
+                if let Ok(mut guard) = st_bg.settings.lock() {
+                    *guard = merged;
+                }
+                let eff_dark = st_bg.effective_dark_theme();
+                st_bg.set_all_dark_theme(eff_dark);
+                st_bg.apply_settings_all();
+                st_bg.refresh_scenarios_all();
+                st_bg.refresh_builder_all();
+            }
+            st_bg.for_each_store(|s| {
+                s.set_webdav_status(msg.clone().into());
+                s.set_webdav_db_conflict(has_conflict);
+            });
         });
     });
 }

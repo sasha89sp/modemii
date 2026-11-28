@@ -10,15 +10,16 @@
 | `SPEC.md` | Полная функциональная спецификация 12 модулей |
 | `ARCHITECTURE.md` | Трёхслойная архитектура, EventBus, схема SQLite и миграции |
 | `ATLAS.md` | Данная карта файлов и ответственности каждого модуля |
-| `DECISIONS.md` | Журнал архитектурных решений (ADR-001..ADR-011) |
+| `DECISIONS.md` | Журнал архитектурных решений (ADR-001..ADR-014) |
 | `HANDOFF.yaml` | Машиночитаемый статус проекта и точка входа |
 | `BUGS.md` | Трекер багов, особенностей Huawei E173 и ограничений Windows/Slint |
 | `CHANGELOG.md` | История версий программы (вшивается в UI через `include_str!`) |
 | `rust-toolchain.toml` | Фиксация канала Rust (`stable`, `rustfmt`, `clippy`, `x86_64-pc-windows-msvc`) |
-| `Cargo.toml` | Конфигурация Rust-крейта (`slint ~1.8`, `rusqlite bundled`, `tracing`, `thiserror`, `windows-sys`, `winres` и др.) |
+| `Cargo.toml` | Конфигурация Rust-крейта (`slint ~1.8`, `rusqlite bundled`, `argon2`, `chacha20poly1305`, `tracing`, `thiserror`, `windows-sys`, `winres` и др.) |
 | `build.rs` | Сборка Slint UI (`fluent`), `BUILD_DATE`, встраивание `assets/app_icon.ico` и `assets/app.manifest` |
 | `assets/app_icon.png` / `assets/app_icon.ico` / `assets/app.manifest` | Иконка окон/бинарника и Windows-манифест (Per-Monitor DPI v2, `longPathAware`, `asInvoker`) |
-| `.github/workflows/build.yml` | CI/CD Windows x64: `check`/`test` (жёсткие), `fmt`/`clippy`/`audit`, `+crt-static`, чистый `.zip`, `SHA256SUMS.txt`, `Cargo.lock`, Release по `v*` |
+| `assets/i18n/ru.json` / `assets/i18n/en.json` | Словари локализации RU / EN для интерфейса |
+| `.github/workflows/build.yml` | CI/CD Windows x64: `check`/`test` (жёсткие, 9 unit-тестов), `fmt`/`clippy`/`audit`, `+crt-static`, чистый `.zip`, `SHA256SUMS.txt`, `Cargo.lock`, Release по `v*` |
 
 ## Слой приложения и связки UI ↔ Core (`src/`)
 | Файл | Назначение |
@@ -33,10 +34,11 @@
 | `src/wiring_modem/network.rs` | Обработчики сети (`AT^SYSCFG`, `AT^U2DIAG`, `AT+CFUN=1,1`, портативный RAS `.pbk`) и Мультимодема |
 | `src/wiring_modem/sms.rs` | Обработчики SMS (живой поиск, папки, массовое удаление, отправка UCS-2, диагностика `AT+CNMI?`/`AT+CPMS?` и `+CDS:`) |
 | `src/wiring_modem/ussd_voice.rs` | Обработчики USSD (выборочный пакетный запуск, ожидание `+CUSD:`, автобаланс) и звонков (`AT^CVOICE?`, `AT^CVOICE=0`, импорт `.wav`, выбор микрофона/динамика, `AT+CLCC`, перезвон, прослушивание/удаление WAV) |
-| `src/wiring_tools/mod.rs` | Композитор привязок инструментальных модулей (`scenarios_excel`, `contacts_debug`, `system_builder`) |
+| `src/wiring_tools/mod.rs` | Композитор привязок инструментальных модулей (`scenarios_excel`, `contacts_debug`, `system_builder`, `settings_sync`) |
 | `src/wiring_tools/scenarios_excel.rs` | Обработчики редактора сценариев (7 типов шагов, редактирование на месте, автозапуск, публикация прогресса в `EventBus`) и конструктора колонок Excel (порядок, переименование, сброс, пресеты) |
 | `src/wiring_tools/contacts_debug.rs` | Обработчики Контактов (живой поиск, синхронизация SIM, удаление с SIM `AT+CPBW=<индекс>`), AT-терминала/CSV/Syslog и модуля Отладки (полная AT-диагностика + экспорт дампа) |
-| `src/wiring_tools/system_builder.rs` | Обработчики Профилировщика (пик RAM, буфер обмена, анализатор узких мест, фильтруемый журнал), WebDAV (с публикацией `WebDavSynced` в `EventBus`), Настроек (интервалы, WAV-рингтоны) и Конструктора |
+| `src/wiring_tools/system_builder.rs` | Обработчики Профилировщика (пик RAM, буфер обмена, анализатор узких мест, фильтруемый журнал), WebDAV (`sync_bundle_safe`), Настроек (интервалы, WAV-рингтоны) и Конструктора |
+| `src/wiring_tools/settings_sync.rs` | Обработчики Этапа 2: режим темы (`system`/`light`/`dark`), язык RU/EN, уровень логов, `SecretStore` (DPAPI / мастер-пароль Argon2), автозапуск Windows + починка пути, ручная проверка GitHub Releases и 3-вариантное разрешение конфликта БД WebDAV |
 
 ## Слой Core (`src/core/` — чистый Rust)
 | Файл | Назначение |
@@ -56,7 +58,10 @@
 | `src/core/excel.rs` | Генератор `UserData/Excel/scenario_results.xlsx` (`rust_xlsxwriter`), конструктор колонок и пресеты, защита от блокировки Excel |
 | `src/core/audio_bridge.rs` | Параметры PCM 8 кГц 16-бит моно (320 байт/20 мс) и ресэмплинг WAV (`hound`) |
 | `src/core/voice_service.rs` | Аудиомост `cpal` (`SampleFormat::F32` и `SampleFormat::I16`) + COM-порт голоса, выбор микрофона/динамика (`list_audio_devices`), импорт `.wav` с ресэмплингом (`import_wav_file`), запись с микрофона, воспроизведение с громкостью `0–100%` (`play_wav_on_speaker`) и удаление WAV |
-| `src/core/webdav.rs` | Асинхронный WebDAV-клиент (Яндекс Диск, Mail.ru, Custom URL): MKCOL, тест, выгрузка, загрузка и умная синхронизация |
+| `src/core/secrets.rs` | Шифрование секретов `SecretStore`: Windows DPAPI (`CryptProtectData`/`CryptUnprotectData`) и кроссплатформенный `Argon2id` + `ChaCha20Poly1305` (с unit-тестом) |
+| `src/core/sync_provider.rs` | Трейт `SyncProvider`, `DbConflictChoice`, `file_sha256` и конфликт-безопасное слияние `merge_settings_with_conflicts` (с unit-тестом) |
+| `src/core/webdav.rs` | Асинхронный WebDAV-клиент (`SyncProvider`): MKCOL, тест, удалённая блокировка `.sync.lock`, снапшот БД `VACUUM INTO`, полевое слияние настроек и 3-вариантное разрешение конфликта БД |
+| `src/core/updater.rs` | Ручная проверка релизов GitHub API (`check_github_release`, semver-сравнение с unit-тестом; выключена по умолчанию, без автозагрузки `.exe`) |
 | `src/core/profiler.rs` | Выключаемый профилировщик подсистем, анализатор узких мест (с учётом пика RAM), формирование отчёта с `BUILD_DATE` и экспорт `.txt` |
 
 ## Слой Platform (`src/platform/`)
@@ -71,6 +76,8 @@
 | `src/platform/windows/ras.rs` | Автогенерация портативного `UserData/rasphone.pbk` и подключение/отключение Windows RAS Dial-Up через `rasdial.exe /PHONEBOOK:` с логином/паролем (`CREATE_NO_WINDOW`) |
 | `src/platform/windows/tray.rs` | Системный трей Windows (`tray-icon`), пункты «Показать» / «Выход» |
 | `src/platform/windows/alerts.rs` | Win32 FFI утилиты: звуковое уведомление (`MessageBeep`), копирование текста в буфер обмена (`CF_UNICODETEXT`) и системный диалог выбора `.wav` (`comdlg32::GetOpenFileNameW`) |
+| `src/platform/windows/autostart.rs` | Автозапуск Windows (взаимоисключающие `HKCU\Run` или ярлык `.lnk` в `shell:startup` с `--minimized` + диагностика перемещения `.exe`) |
+| `src/platform/windows/theme.rs` | Чтение системной темы Windows (`AppsUseLightTheme`) и акцентного цвета DWM |
 | `src/platform/windows/metrics.rs` | Метрики процесса Windows: `GetProcessTimes` (CPU Total/User/Kernel/Peak), Working Set, PeakWorkingSetSize, Private Bytes, Handles, GDI/USER |
 
 ## Слой Slint UI (`ui/`)
@@ -81,8 +88,8 @@
 | `ui/icons.slint` | Полный набор векторных SVG `Path`-иконок (`FluentIcon` с `icon-color`, включая `"sun"`, `"moon"`, `"calls"`, `"webdav"`) без зависимости от системных шрифтов |
 | `ui/widgets.slint` | Переиспользуемые Fluent-компоненты с плавными `animate`-переходами (`FluentCard`, `FluentButton` с `icon-name`, `FluentNavItem` с бейджем непрочитанных, `FluentInput` с `edited(string)` и маскированием пароля `password`, `FluentLogBox` с выделением/`Ctrl+C`, `FluentKpiCard`, `FluentToggle`) |
 | `ui/status_bar.slint` | Постоянный нижний статус-бар (ПК и компактный мобильный, векторная иконка WebDAV) |
-| `ui/main_window.slint` | Главное адаптивное окно с `Window.icon`, автосворачиванием меню `< 768px` и плавной анимацией, левый Navigation Drawer + кнопки `↗`, живой бейдж модемов |
+| `ui/main_window.slint` | Главное адаптивное окно с `Window.icon`, `@tr(...)` RU/EN, десктопным меню (`↗`) и мобильной overlay-шторкой `< 768px` (затемнение + свайп-жесты, скрытые `↗`) |
 | `ui/detached_window.slint` | Оболочка открепляемого нативного окна Windows с `Window.icon`, запоминанием геометрии и синхронизацией `AppStore` |
 | `ui/popup_window.slint` | Всплывающее окно поверх всех окон (`always-on-top`) с `Window.icon` и векторными SVG-иконками для `+CLIP` и `+CMTI` |
-| `ui/workspace_builder.slint` | Динамический 3-колоночный Конструктор рабочего пространства (сетка 1/3–3/3 рядом в строках, порядок, пресеты в `settings.json`) |
-| `ui/modules/*.slint` | 12 самодостаточных модулей (`network`, `multimodem`, `sms`, `ussd`, `calls`, `scenarios`, `contacts`, `terminal`, `debug`, `profiler`, `webdav`, `settings`) с `FluentLogBox`, маскированием паролей, `AT^CVOICE?` и двухкликовыми подтверждениями |
+| `ui/workspace_builder.slint` | Динамический 3-колоночный Конструктор рабочего пространства (сетка 1/3–3/3 на ПК и 1-колоночный режим на узких экранах `< 768px`) |
+| `ui/modules/*.slint` | 12 самодостаточных модулей (`network`, `multimodem`, `sms`, `ussd`, `calls`, `scenarios`, `contacts`, `terminal`, `debug`, `profiler`, `webdav` с 3-вариантной карточкой конфликта БД, `settings` с темой/языком/логами/SecretStore/автозапуском/обновлениями) |

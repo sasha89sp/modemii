@@ -1,5 +1,5 @@
 project: Huawei E173 Studio
-version: "1.4.0"
+version: "1.5.0"
 license: "MIT + Slint Royalty-Free (Made with Slint)"
 stack:
   desktop_native: "Rust + Slint ~1.8 fluent (Windows x64 portable .exe, lib.rs ready for future ports)"
@@ -7,13 +7,12 @@ build_targets:
   primary: x86_64-pc-windows-msvc (+crt-static)
   planned: x86_64-unknown-linux-gnu, aarch64-linux-android, aarch64-apple-darwin
 
-current_task: "Этап 1 (v1.4.0) завершён; готов к Этапу 2 (SecretStore DPAPI/Argon2, автозапуск Windows, WebDAV SyncProvider + конфликты, @tr i18n, системная тема WinRT, мобильная шторка, ручная проверка обновлений GitHub Releases)"
-last_green_commit: "pending GitHub Actions CI run on v1.4.0"
+current_task: "Этап 2 (v1.5.0) полностью завершён — все требования мастер-промпта и паспорта проекта реализованы и покрыты unit-тестами (9 тестов)."
+last_green_commit: "pending GitHub Actions CI run on v1.5.0"
 
 known_issues:
   - "Неподписанный .exe вызывает предупреждение Windows SmartScreen (сверка по SHA256SUMS.txt описана в README.md и BUGS.md)"
   - "В Slint нет нативного Mica/Acrylic (см. BUGS.md UI-006)"
-  - "Этап 2 (SecretStore DPAPI/Argon2, автозапуск Windows, WebDAV SyncProvider + слияние/lock/диалог БД, @tr ru/en, WinRT UISettings тема, мобильная свайп-шторка и проверка обновлений GitHub Releases) запланирован следующим шагом"
 
 modules:
   crate_lib_and_thin_main: implemented
@@ -25,11 +24,11 @@ modules:
   tray_run_event_loop_until_quit_and_cli_flags: implemented
   license_royalty_free_slint_attribution_and_docs: implemented
   github_actions_ci_tests_sha256_release: implemented
-  secret_store_dpapi_argon2: planned_stage_2
-  windows_autostart_registry_and_lnk: planned_stage_2
-  webdav_sync_provider_conflicts_lock_vacuum_dialog: planned_stage_2
-  i18n_tr_ru_en_and_system_theme_and_mobile_drawer: planned_stage_2
-  github_releases_manual_update_check: planned_stage_2
+  secret_store_dpapi_argon2: implemented
+  windows_autostart_registry_and_lnk: implemented
+  webdav_sync_provider_conflicts_lock_vacuum_dialog: implemented
+  i18n_tr_ru_en_and_system_theme_and_mobile_drawer: implemented
+  github_releases_manual_update_check: implemented
 
-next_step: "Проверить зелёный CI на v1.4.0 (cargo check, cargo test, release .exe + SHA256SUMS.txt) и перейти к Этапу 2."
+next_step: "Запушить изменения v1.5.0 в GitHub и дождаться зелёного прогона GitHub Actions (cargo check, cargo test [9 тестов], release .exe + .zip + SHA256SUMS.txt)."
 entry_point: "src/lib.rs::run()"

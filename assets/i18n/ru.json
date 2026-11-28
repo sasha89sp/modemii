@@ -1,0 +1,19 @@
+{
+  "lang": "ru",
+  "nav_network": "Модем и сеть",
+  "nav_multimodem": "Мультимодем",
+  "nav_sms": "SMS",
+  "nav_ussd": "USSD",
+  "nav_calls": "Звонки",
+  "nav_scenarios": "Сценарии и Excel",
+  "nav_contacts": "Контакты",
+  "nav_terminal": "AT-терминал",
+  "nav_debug": "Отладка",
+  "nav_profiler": "Профилировщик",
+  "nav_webdav": "WebDAV",
+  "nav_settings": "Настройки",
+  "nav_builder": "Конструктор",
+  "theme_system": "Как в системе",
+  "theme_light": "Светлая",
+  "theme_dark": "Тёмная"
+}

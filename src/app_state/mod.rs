@@ -67,6 +67,7 @@ pub struct AppRuntime {
     pub builder_active_preset: Arc<Mutex<String>>,
     pub com_lock: Arc<Mutex<()>>,
     pub debug_filter_state: Arc<Mutex<String>>,
+    pub master_password: Arc<Mutex<Option<String>>>,
     pub main_weak: Arc<Mutex<Option<slint::Weak<MainWindow>>>>,
     pub detached_weaks: Arc<Mutex<Vec<slint::Weak<DetachedWindow>>>>,
 }
@@ -147,6 +148,7 @@ impl AppRuntime {
             builder_active_preset: Arc::new(Mutex::new(initial_preset_name)),
             com_lock: Arc::new(Mutex::new(())),
             debug_filter_state: Arc::new(Mutex::new("ALL".into())),
+            master_password: Arc::new(Mutex::new(None)),
             main_weak: Arc::new(Mutex::new(None)),
             detached_weaks: Arc::new(Mutex::new(Vec::new())),
         })
@@ -238,12 +240,55 @@ impl AppRuntime {
             .unwrap_or(115200)
     }
 
-    pub fn save_settings_now(&self) -> Result<()> {
-        let snap = self
+    /// Resolves effective dark/light theme from `theme_mode` (`"system" | "light" | "dark"`).
+    pub fn effective_dark_theme(&self) -> bool {
+        let mode = self
             .settings
             .lock()
-            .map_err(|_| anyhow!("settings lock poisoned"))?
-            .clone();
+            .map(|s| s.theme_mode.clone())
+            .unwrap_or_else(|_| "system".into());
+        match mode.as_str() {
+            "light" => false,
+            "dark" => true,
+            _ => {
+                crate::platform::read_system_color_scheme()
+                    == crate::platform::SystemColorScheme::Dark
+            }
+        }
+    }
+
+    /// Encrypts a secret (RAS/WebDAV password) via active `SecretMode` (Windows DPAPI or Argon2+ChaCha20).
+    pub fn protect_setting_secret(&self, plain: &str) -> Result<String> {
+        let mode_str = self
+            .settings
+            .lock()
+            .map(|s| s.secret_mode.clone())
+            .unwrap_or_else(|_| "dpapi".into());
+        let mode = crate::core::secrets::SecretMode::from_str_mode(&mode_str);
+        let mp = self.master_password.lock().ok().and_then(|g| g.clone());
+        crate::core::secrets::protect_secret(plain, mode, mp.as_deref())
+    }
+
+    /// Attempts to decrypt a stored secret using DPAPI, active master password, or legacy fallback.
+    pub fn try_unprotect_setting_secret(&self, stored: &str) -> Result<String> {
+        let mp = self.master_password.lock().ok().and_then(|g| g.clone());
+        crate::core::secrets::unprotect_secret(stored, mp.as_deref())
+    }
+
+    /// Decrypts a stored secret for UI display; returns empty string if locked or bound to another PC.
+    pub fn unprotect_setting_secret(&self, stored: &str) -> String {
+        self.try_unprotect_setting_secret(stored).unwrap_or_default()
+    }
+
+    pub fn save_settings_now(&self) -> Result<()> {
+        let snap = {
+            let mut guard = self
+                .settings
+                .lock()
+                .map_err(|_| anyhow!("settings lock poisoned"))?;
+            guard.updated_at = Local::now().to_rfc3339();
+            guard.clone()
+        };
         self.storage.save_settings(&snap)
     }
 

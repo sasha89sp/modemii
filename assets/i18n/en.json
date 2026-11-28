@@ -1,0 +1,19 @@
+{
+  "lang": "en",
+  "nav_network": "Modem & Network",
+  "nav_multimodem": "Multi-Modem",
+  "nav_sms": "SMS",
+  "nav_ussd": "USSD",
+  "nav_calls": "Voice Calls",
+  "nav_scenarios": "Scenarios & Excel",
+  "nav_contacts": "Contacts",
+  "nav_terminal": "AT Terminal",
+  "nav_debug": "Debug",
+  "nav_profiler": "Profiler",
+  "nav_webdav": "WebDAV Sync",
+  "nav_settings": "Settings",
+  "nav_builder": "Workspace Builder",
+  "theme_system": "System",
+  "theme_light": "Light",
+  "theme_dark": "Dark"
+}

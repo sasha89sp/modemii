@@ -1,8 +1,8 @@
 use super::{module_title, pack_builder_rows, AppRuntime};
 use crate::core::scenario_runner::describe_step;
 use crate::core::scenarios::ErrorPolicy;
-use crate::core::storage::decode_secret;
 use crate::core::voice_service::VoiceService;
+use crate::platform::AutostartMode;
 use crate::{
     AppStore, BuilderItemData, CallRowData, ContactRowData, ExcelColRowData, ModemRowData,
     SavedUssdRowData, ScenarioListItemData, ScenarioRunRowData, ScenarioStepRowData, SmsRowData,
@@ -22,8 +22,47 @@ impl AppRuntime {
                 .into(),
         );
         s_ui.set_changelog_text(include_str!("../../CHANGELOG.md").into());
-        if let Ok(s) = self.settings.lock() {
-            s_ui.set_dark_theme(s.dark_theme);
+
+        let effective_dark = self.effective_dark_theme();
+        let (auto_mode, auto_repair, auto_detail) = crate::platform::inspect_autostart_status();
+        let auto_mode_str = match auto_mode {
+            AutostartMode::Disabled => "disabled",
+            AutostartMode::RegistryRun => "registry",
+            AutostartMode::StartupShortcut => "shortcut",
+        };
+        s_ui.set_autostart_mode(auto_mode_str.into());
+        s_ui.set_autostart_needs_repair(auto_repair);
+        s_ui.set_autostart_status(auto_detail.into());
+
+        let snap_opt = self.settings.lock().ok().map(|s| s.clone());
+        if let Some(s) = snap_opt {
+            let ras_plain = self.unprotect_setting_secret(&s.ras_password_obf);
+            let webdav_plain = self.unprotect_setting_secret(&s.webdav_pass_obf);
+            let has_mp = self
+                .master_password
+                .lock()
+                .ok()
+                .and_then(|g| g.clone())
+                .map(|p| !p.trim().is_empty())
+                .unwrap_or(false);
+            let sec_status = if s.secret_mode == "master_password" {
+                if has_mp {
+                    "Argon2id + ChaCha20Poly1305: разблокировано (портативно между ПК)"
+                } else {
+                    "Argon2id + ChaCha20Poly1305: введите мастер-пароль для расшифровки"
+                }
+            } else {
+                "Windows DPAPI: ключи привязаны к текущему пользователю Windows"
+            };
+
+            s_ui.set_dark_theme(effective_dark);
+            s_ui.set_theme_mode(s.theme_mode.clone().into());
+            s_ui.set_app_language(s.language.clone().into());
+            s_ui.set_log_level(s.log_level.clone().into());
+            s_ui.set_secret_mode(s.secret_mode.clone().into());
+            s_ui.set_secret_status(sec_status.into());
+            s_ui.set_check_updates_enabled(s.check_updates_enabled);
+            s_ui.set_github_repo(s.github_repo.clone().into());
             s_ui.set_minimize_to_tray(s.minimize_to_tray);
             s_ui.set_auto_connect(s.auto_connect);
             s_ui.set_baud_rate_text(s.baud_rate.to_string().into());
@@ -31,7 +70,7 @@ impl AppRuntime {
             s_ui.set_ras_apn(s.ras_apn.clone().into());
             s_ui.set_ras_dial(s.ras_dial.clone().into());
             s_ui.set_ras_user(s.ras_username.clone().into());
-            s_ui.set_ras_pass(decode_secret(&s.ras_password_obf).into());
+            s_ui.set_ras_pass(ras_plain.into());
             s_ui.set_sms_sound(s.sms_sound_enabled);
             s_ui.set_sms_sound_volume_text(s.sms_sound_volume.to_string().into());
             s_ui.set_sms_sound_file(s.sms_sound_file.clone().into());
@@ -62,7 +101,7 @@ impl AppRuntime {
             s_ui.set_webdav_url(s.webdav_url.clone().into());
             s_ui.set_webdav_dir(s.webdav_remote_dir.clone().into());
             s_ui.set_webdav_user(s.webdav_user.clone().into());
-            s_ui.set_webdav_pass(decode_secret(&s.webdav_pass_obf).into());
+            s_ui.set_webdav_pass(webdav_plain.into());
             s_ui.set_webdav_include_db(s.webdav_include_db);
             s_ui.set_webdav_auto_sync(s.webdav_auto_sync);
 

@@ -113,3 +113,43 @@ pub fn ensure_window_on_visible_monitor(x: i32, y: i32, w: u32, h: u32) -> (i32,
         }
     }
 }
+
+pub fn read_system_color_scheme() -> SystemColorScheme {
+    #[cfg(target_os = "windows")]
+    {
+        windows::theme::read_system_color_scheme()
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        SystemColorScheme::Dark
+    }
+}
+
+pub fn inspect_autostart_status() -> (AutostartMode, bool, String) {
+    #[cfg(target_os = "windows")]
+    {
+        let st = windows::autostart::inspect_autostart();
+        (st.mode, st.needs_repair, st.detail)
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        (
+            AutostartMode::Disabled,
+            false,
+            "Автозапуск доступен в сборке Windows".into(),
+        )
+    }
+}
+
+pub fn apply_autostart_mode(mode: AutostartMode) -> anyhow::Result<(AutostartMode, bool, String)> {
+    #[cfg(target_os = "windows")]
+    {
+        let st = windows::autostart::apply_autostart(mode)?;
+        Ok((st.mode, st.needs_repair, st.detail))
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = mode;
+        Err(anyhow::anyhow!("Автозапуск доступен в сборке Windows"))
+    }
+}

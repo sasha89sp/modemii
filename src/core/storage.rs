@@ -179,6 +179,8 @@ pub struct AppSettings {
     pub check_updates_enabled: bool,
     pub theme_mode: String,
     pub language: String,
+    pub secret_mode: String,
+    pub github_repo: String,
     pub updated_at: String,
     pub device_id: String,
     #[serde(flatten)]
@@ -314,13 +316,21 @@ impl Default for AppSettings {
             detached_window_geos: HashMap::new(),
             log_level: "info".to_string(),
             check_updates_enabled: false,
-            theme_mode: "dark".to_string(),
+            theme_mode: "system".to_string(),
             language: "ru".to_string(),
-            updated_at: String::new(),
-            device_id: String::new(),
+            secret_mode: "dpapi".to_string(),
+            github_repo: crate::core::updater::DEFAULT_GITHUB_REPO.to_string(),
+            updated_at: Local::now().to_rfc3339(),
+            device_id: default_device_id(),
             extra: HashMap::new(),
         }
     }
+}
+
+fn default_device_id() -> String {
+    std::env::var("COMPUTERNAME")
+        .or_else(|_| std::env::var("HOSTNAME"))
+        .unwrap_or_else(|_| "portable-pc".into())
 }
 
 pub fn encode_secret(plain: &str) -> String {

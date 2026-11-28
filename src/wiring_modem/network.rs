@@ -1,7 +1,7 @@
 use crate::app_state::AppRuntime;
 use crate::core::events::ModemEvent;
 use crate::core::scenario_runner::{run_batch_and_export, ProgressCallback};
-use crate::core::storage::{default_scenarios, encode_secret};
+use crate::core::storage::default_scenarios;
 use crate::AppStore;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
@@ -51,11 +51,12 @@ pub fn wire_network_and_multimodem(store: &AppStore<'_>, state: &AppRuntime) {
         let st = state.clone();
         store.on_toggle_ras(move |apn, dial, user, pass| {
             st.touch_activity();
+            let protected_pass = st.protect_setting_secret(pass.as_str()).unwrap_or_default();
             if let Ok(mut s) = st.settings.lock() {
                 s.ras_apn = apn.to_string();
                 s.ras_dial = dial.to_string();
                 s.ras_username = user.to_string();
-                s.ras_password_obf = encode_secret(pass.as_str());
+                s.ras_password_obf = protected_pass;
             }
             let _ = st.save_settings_now();
 

@@ -31,6 +31,7 @@ component BuilderCell inherits Rectangle {
 
 export component WorkspaceBuilder inherits Rectangle {
     in-out property <string> new-preset-name: "";
+    private property <bool> is-narrow: root.width < 700px;
     background: transparent;
 
     VerticalLayout {
@@ -103,12 +104,23 @@ export component WorkspaceBuilder inherits Rectangle {
             }
         }
 
-        // True 3-column grid packed by span (1/3 + 2/3, 1/3 + 1/3 + 1/3, or 3/3)
-        for row in AppStore.builder-rows-model: HorizontalLayout {
+        // Desktop: 3-column grid packed by span (1/3 + 2/3, 1/3 + 1/3 + 1/3, or 3/3)
+        if !root.is-narrow: VerticalLayout {
             spacing: 12px;
-            if row.col1-id != "": BuilderCell { horizontal-stretch: row.col1-span * 1.0; mod-id: row.col1-id; }
-            if row.col2-id != "": BuilderCell { horizontal-stretch: row.col2-span * 1.0; mod-id: row.col2-id; }
-            if row.col3-id != "": BuilderCell { horizontal-stretch: row.col3-span * 1.0; mod-id: row.col3-id; }
+            for row in AppStore.builder-rows-model: HorizontalLayout {
+                spacing: 12px;
+                if row.col1-id != "": BuilderCell { horizontal-stretch: row.col1-span * 1.0; mod-id: row.col1-id; }
+                if row.col2-id != "": BuilderCell { horizontal-stretch: row.col2-span * 1.0; mod-id: row.col2-id; }
+                if row.col3-id != "": BuilderCell { horizontal-stretch: row.col3-span * 1.0; mod-id: row.col3-id; }
+            }
+        }
+
+        // Narrow/mobile (<768px window): single-column stack of enabled modules
+        if root.is-narrow: VerticalLayout {
+            spacing: 10px;
+            for it in AppStore.builder-items-model: VerticalLayout {
+                if it.enabled: BuilderCell { mod-id: it.id; }
+            }
         }
     }
 }

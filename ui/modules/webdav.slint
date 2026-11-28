@@ -87,5 +87,48 @@ export component WebDavModule inherits Rectangle {
                 }
             }
         }
+
+        if AppStore.webdav-db-conflict: FluentCard {
+            border-color: FluentTheme.warning;
+            VerticalLayout {
+                padding: 14px;
+                spacing: 8px;
+                alignment: start;
+
+                Text {
+                    text: "Обнаружен конфликт базы данных SQLite (modem_data.db)";
+                    color: FluentTheme.warning;
+                    font-size: 13px;
+                    font-weight: 700;
+                }
+                Text {
+                    text: "Локальная и облачная версии modem_data.db отличаются по SHA-256. Перед любым действием создаётся автоматическая резервная копия в UserData/Backups/.";
+                    color: FluentTheme.text-secondary;
+                    font-size: 11px;
+                    wrap: word-wrap;
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: start;
+                    FluentButton {
+                        primary: true;
+                        compact: true;
+                        text: "Оставить локальную (выгрузить в облако)";
+                        clicked => { AppStore.resolve-webdav-db-conflict("local"); }
+                    }
+                    FluentButton {
+                        danger: true;
+                        compact: true;
+                        text: "Взять облачную (с бэкапом)";
+                        clicked => { AppStore.resolve-webdav-db-conflict("cloud"); }
+                    }
+                    FluentButton {
+                        compact: true;
+                        text: "Сохранить обе (облачную в Exports/)";
+                        clicked => { AppStore.resolve-webdav-db-conflict("both"); }
+                    }
+                }
+            }
+        }
     }
 }

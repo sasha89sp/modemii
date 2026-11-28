@@ -1,6 +1,6 @@
 use super::AppRuntime;
 use crate::core::events::ModemEvent;
-use crate::core::storage::{decode_secret, BuilderModuleConfig};
+use crate::core::storage::BuilderModuleConfig;
 use crate::core::voice_service::VoiceService;
 use crate::core::webdav::{SyncMode, WebDavClient, WebDavConfig};
 use crate::{BuilderRowData, PopupWindow};
@@ -15,30 +15,31 @@ thread_local! {
 
 impl AppRuntime {
     pub fn trigger_webdav_auto_sync(&self) {
-        let cfg_opt = self.settings.lock().ok().and_then(|s| {
-            if s.webdav_auto_sync
-                && !s.webdav_url.trim().is_empty()
-                && !s.webdav_user.trim().is_empty()
-            {
-                Some((
-                    WebDavConfig {
-                        base_url: s.webdav_url.clone(),
-                        remote_dir: s.webdav_remote_dir.clone(),
-                        username: s.webdav_user.clone(),
-                        app_password: decode_secret(&s.webdav_pass_obf),
-                    },
-                    s.webdav_include_db,
-                ))
-            } else {
-                None
-            }
-        });
-        let Some((cfg, inc_db)) = cfg_opt else { return };
+        let local_s = match self.settings.lock() {
+            Ok(s) => s.clone(),
+            Err(_) => return,
+        };
+        if !local_s.webdav_auto_sync
+            || local_s.webdav_url.trim().is_empty()
+            || local_s.webdav_user.trim().is_empty()
+        {
+            return;
+        }
+        let cfg = WebDavConfig {
+            base_url: local_s.webdav_url.clone(),
+            remote_dir: local_s.webdav_remote_dir.clone(),
+            username: local_s.webdav_user.clone(),
+            app_password: self.unprotect_setting_secret(&local_s.webdav_pass_obf),
+        };
+        let inc_db = local_s.webdav_include_db;
         let st_bg = self.clone();
         self.rt.spawn(async move {
             let client = WebDavClient::new(cfg);
-            let msg = match client.sync_bundle(&st_bg.storage, inc_db, SyncMode::Upload).await {
-                Ok(ok) => format!("Авто-WebDAV: {ok}"),
+            let msg = match client
+                .sync_bundle_safe(&st_bg.storage, &st_bg.db, &local_s, inc_db, SyncMode::Upload)
+                .await
+            {
+                Ok(outcome) => format!("Авто-WebDAV: {}", outcome.message),
                 Err(e) => format!("Авто-WebDAV ошибка: {e}"),
             };
             st_bg.event_bus.publish(ModemEvent::WebDavSynced {

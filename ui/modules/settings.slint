@@ -3,6 +3,7 @@ import { FluentButton, FluentCard, FluentInput, FluentLogBox, FluentToggle } fro
 import { AppStore } from "../app_store.slint";
 
 export component SettingsModule inherits Rectangle {
+    in-out property <string> master-pass-input: "";
     background: transparent;
 
     VerticalLayout {
@@ -17,7 +18,7 @@ export component SettingsModule inherits Rectangle {
 
                 HorizontalLayout {
                     alignment: space-between;
-                    Text { text: "Портативность, COM-порт, уведомления и трей (settings.json)"; color: FluentTheme.text-primary; font-size: 13px; font-weight: 600; vertical-alignment: center; }
+                    Text { text: "Портативность, тема, язык, COM-порт и уведомления (settings.json)"; color: FluentTheme.text-primary; font-size: 13px; font-weight: 600; vertical-alignment: center; }
                     FluentButton {
                         compact: true;
                         primary: true;
@@ -50,19 +51,35 @@ export component SettingsModule inherits Rectangle {
                     text: AppStore.settings-save-status;
                     color: FluentTheme.success;
                     font-size: 11px;
+                    wrap: word-wrap;
                 }
 
-                FluentToggle {
-                    label: "Тёмная тема (Windows 11 Fluent Dark)";
-                    checked <=> AppStore.dark-theme;
-                    toggled(v) => {
-                        AppStore.save-all-settings(
-                            v, AppStore.minimize-to-tray, AppStore.auto-connect,
-                            AppStore.baud-rate-text, AppStore.preferred-port, AppStore.sms-sound,
-                            AppStore.sms-popup, AppStore.delete-sms-from-modem, AppStore.call-ringtone
-                        );
-                    }
+                // Theme Mode (System / Light / Dark), Language (RU / EN), Log Level
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: start;
+                    Text { text: "Тема:"; color: FluentTheme.text-muted; font-size: 11px; vertical-alignment: center; }
+                    FluentButton { compact: true; text: "Как в системе"; active: AppStore.theme-mode == "system"; clicked => { AppStore.set-theme-mode("system"); } }
+                    FluentButton { compact: true; text: "Светлая"; active: AppStore.theme-mode == "light"; clicked => { AppStore.set-theme-mode("light"); } }
+                    FluentButton { compact: true; text: "Тёмная"; active: AppStore.theme-mode == "dark"; clicked => { AppStore.set-theme-mode("dark"); } }
+
+                    Text { text: "Язык:"; color: FluentTheme.text-muted; font-size: 11px; vertical-alignment: center; }
+                    FluentButton { compact: true; text: "Русский"; active: AppStore.app-language != "en"; clicked => { AppStore.set-language("ru"); } }
+                    FluentButton { compact: true; text: "English"; active: AppStore.app-language == "en"; clicked => { AppStore.set-language("en"); } }
                 }
+
+                HorizontalLayout {
+                    spacing: 6px;
+                    alignment: start;
+                    Text { text: "Уровень логов (UserData/Logs/):"; color: FluentTheme.text-muted; font-size: 11px; vertical-alignment: center; }
+                    FluentButton { compact: true; text: "ERROR"; active: AppStore.log-level == "error"; clicked => { AppStore.set-log-level("error"); } }
+                    FluentButton { compact: true; text: "WARN"; active: AppStore.log-level == "warn"; clicked => { AppStore.set-log-level("warn"); } }
+                    FluentButton { compact: true; text: "INFO"; active: AppStore.log-level == "info"; clicked => { AppStore.set-log-level("info"); } }
+                    FluentButton { compact: true; text: "DEBUG"; active: AppStore.log-level == "debug"; clicked => { AppStore.set-log-level("debug"); } }
+                }
+
+                Rectangle { height: 1px; background: FluentTheme.border-subtle; }
+
                 FluentToggle { label: "Сворачивать в системный трей при закрытии [X]"; checked <=> AppStore.minimize-to-tray; }
                 FluentToggle { label: "Автоподключение COM-портов Huawei при запуске и USB Hotplug"; checked <=> AppStore.auto-connect; }
                 FluentToggle { label: "Звуковой сигнал при входящем SMS"; checked <=> AppStore.sms-sound; }
@@ -140,12 +157,131 @@ export component SettingsModule inherits Rectangle {
                         padding-left: 10px;
                         padding-right: 10px;
                         Text {
-                            text: "Путь данных: " + AppStore.user-data-path + " (без записи в реестр Windows)";
+                            text: "Путь данных: " + AppStore.user-data-path + " (портативный режим)";
                             color: FluentTheme.text-secondary;
                             font-size: 11px;
                             vertical-alignment: center;
                         }
                     }
+                }
+            }
+        }
+
+        // Security (SecretStore DPAPI / Argon2) + Windows Autostart + Manual GitHub Update Check
+        FluentCard {
+            VerticalLayout {
+                padding: 14px;
+                spacing: 8px;
+                alignment: start;
+
+                Text { text: "Безопасность секретов (SecretStore), автозапуск Windows и обновления"; color: FluentTheme.text-primary; font-size: 13px; font-weight: 600; }
+
+                // SecretStore
+                HorizontalLayout {
+                    spacing: 6px;
+                    alignment: start;
+                    Text { text: "Шифрование паролей (RAS/WebDAV):"; color: FluentTheme.text-muted; font-size: 11px; vertical-alignment: center; }
+                    FluentButton {
+                        compact: true;
+                        text: "Windows DPAPI";
+                        active: AppStore.secret-mode != "master_password";
+                        clicked => { AppStore.set-secret-mode("dpapi", root.master-pass-input); }
+                    }
+                    FluentButton {
+                        compact: true;
+                        text: "Мастер-пароль (Argon2 + ChaCha20)";
+                        active: AppStore.secret-mode == "master_password";
+                        clicked => { AppStore.set-secret-mode("master_password", root.master-pass-input); }
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    FluentInput {
+                        horizontal-stretch: 1;
+                        password: true;
+                        text <=> root.master-pass-input;
+                        placeholder: "Мастер-пароль (для портативного шифрования между ПК или разблокировки)";
+                    }
+                    FluentButton {
+                        compact: true;
+                        primary: true;
+                        text: "Применить / Разблокировать";
+                        clicked => {
+                            AppStore.set-secret-mode("master_password", root.master-pass-input);
+                        }
+                    }
+                }
+
+                Text {
+                    text: AppStore.secret-status;
+                    color: FluentTheme.text-secondary;
+                    font-size: 11px;
+                    wrap: word-wrap;
+                }
+
+                // Windows Autostart
+                Rectangle { height: 1px; background: FluentTheme.border-subtle; }
+                HorizontalLayout {
+                    spacing: 6px;
+                    alignment: start;
+                    Text { text: "Автозапуск Windows (--minimized):"; color: FluentTheme.text-muted; font-size: 11px; vertical-alignment: center; }
+                    FluentButton { compact: true; text: "Выкл"; active: AppStore.autostart-mode == "disabled"; clicked => { AppStore.set-autostart-mode("disabled"); } }
+                    FluentButton { compact: true; text: "Реестр (HKCU\\Run)"; active: AppStore.autostart-mode == "registry"; clicked => { AppStore.set-autostart-mode("registry"); } }
+                    FluentButton { compact: true; text: "Ярлык (shell:startup)"; active: AppStore.autostart-mode == "shortcut"; clicked => { AppStore.set-autostart-mode("shortcut"); } }
+                }
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: space-between;
+                    Text {
+                        text: AppStore.autostart-status;
+                        color: AppStore.autostart-needs-repair ? FluentTheme.warning : FluentTheme.text-secondary;
+                        font-size: 11px;
+                        vertical-alignment: center;
+                        wrap: word-wrap;
+                    }
+                    if AppStore.autostart-needs-repair: FluentButton {
+                        compact: true;
+                        primary: true;
+                        text: "Починить путь (.exe перемещён)";
+                        clicked => { AppStore.repair-autostart(); }
+                    }
+                }
+
+                // Manual GitHub Releases Update Check
+                Rectangle { height: 1px; background: FluentTheme.border-subtle; }
+                FluentToggle {
+                    label: "Разрешить ручную проверку релизов GitHub (никогда не скачивает .exe автоматически)";
+                    checked <=> AppStore.check-updates-enabled;
+                    toggled(v) => { AppStore.toggle-check-updates(v); }
+                }
+
+                if AppStore.check-updates-enabled: HorizontalLayout {
+                    spacing: 8px;
+                    FluentInput {
+                        horizontal-stretch: 1;
+                        text <=> AppStore.github-repo;
+                        placeholder: "owner/repo (например sasha89sp/modemii)";
+                    }
+                    FluentButton {
+                        compact: true;
+                        primary: true;
+                        text: "Проверить обновления";
+                        clicked => { AppStore.check-github-updates(AppStore.github-repo); }
+                    }
+                    if AppStore.update-url != "": FluentButton {
+                        compact: true;
+                        text: "Копировать ссылку";
+                        clicked => { AppStore.copy-update-url(AppStore.update-url); }
+                    }
+                }
+
+                if AppStore.update-status != "": Text {
+                    text: AppStore.update-status;
+                    color: FluentTheme.accent-text;
+                    font-size: 11px;
+                    wrap: word-wrap;
                 }
             }
         }
@@ -180,8 +316,15 @@ export component SettingsModule inherits Rectangle {
                     }
                 }
 
+                if AppStore.crash-log-notice != "": Text {
+                    text: AppStore.crash-log-notice;
+                    color: FluentTheme.warning;
+                    font-size: 11px;
+                    wrap: word-wrap;
+                }
+
                 FluentLogBox {
-                    height: 230px;
+                    height: 210px;
                     box-bg: FluentTheme.input-bg;
                     text: AppStore.changelog-text;
                     text-color: FluentTheme.text-secondary;
