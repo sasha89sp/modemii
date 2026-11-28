@@ -15,11 +15,11 @@
 | `BUGS.md` | Трекер багов, особенностей Huawei E173 и ограничений Windows/Slint |
 | `CHANGELOG.md` | История версий программы (вшивается в UI через `include_str!`) |
 | `rust-toolchain.toml` | Фиксация канала Rust (`stable`, `rustfmt`, `clippy`, `x86_64-pc-windows-msvc`) |
-| `Cargo.toml` | Конфигурация Rust-крейта (`slint ~1.8`, `rusqlite bundled`, `argon2`, `chacha20poly1305`, `tracing`, `thiserror`, `windows-sys`, `winres`, `build-override` `opt-level = 2` для ускорения `slint-build`) |
+| `Cargo.toml` | Конфигурация Rust-крейта (`slint ~1.8`, `rusqlite bundled`, `argon2`, `chacha20poly1305`, `tracing`, `thiserror`, `windows-sys`, `winres`, быстрый release-профиль `opt-level = 2`, `lto = false`, `codegen-units = 16`, `strip = true`) |
 | `build.rs` | Сборка Slint UI (`fluent`), `BUILD_DATE`, встраивание `assets/app_icon.ico` и `assets/app.manifest` |
 | `assets/app_icon.png` / `assets/app_icon.ico` / `assets/app.manifest` | Иконка окон/бинарника и Windows-манифест (Per-Monitor DPI v2, `longPathAware`, `asInvoker`) |
 | `assets/i18n/ru.json` / `assets/i18n/en.json` | Словари локализации RU / EN для интерфейса |
-| `.github/workflows/build.yml` | CI/CD Windows x64 (`CARGO_INCREMENTAL=0`): на push — `cargo test --lib` (9 тестов) + параллельный `lint-and-audit` (`fmt`/`clippy --lib`/`cargo-audit` через `taiki-e/install-action`); на `v*`/`workflow_dispatch` — `release` (`+crt-static`, `lto="thin"`, `codegen-units=16`), чистый `.zip`, `SHA256SUMS.txt`, `Cargo.lock`, GitHub Release |
+| `.github/workflows/build.yml` | CI/CD Windows x64 (`CARGO_INCREMENTAL=0`, `+crt-static`): единый проход `build-and-test` (`cargo test --lib --release` → `cargo build --release` с переиспользованием артефактов, `.exe`, `.zip`, `SHA256SUMS.txt`, `Cargo.lock`, GitHub Release на `v*`); `lint-and-audit` (`fmt`/`clippy`/`cargo-audit`) — на PR и ручной запуск |
 
 ## Слой приложения и связки UI ↔ Core (`src/`)
 | Файл | Назначение |

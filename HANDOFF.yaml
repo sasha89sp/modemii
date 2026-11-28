@@ -7,7 +7,7 @@ build_targets:
   primary: x86_64-pc-windows-msvc (+crt-static)
   planned: x86_64-unknown-linux-gnu, aarch64-linux-android, aarch64-apple-darwin
 
-current_task: "Этап 2 (v1.5.0) завершён; выполнена радикальная оптимизация кодогенерации Slint (FluentIconButton, удаление дубля WorkspaceBuilder из DetachedWindow) и CI (build-override opt-level=2, cargo test/clippy --lib)."
+current_task: "Этап 2 (v1.5.0) завершён; CI переведён на быстрый единый проход build-and-test (cargo test --lib --release + cargo build --release с общим +crt-static кэшем, lto=false, opt-level=2)."
 last_green_commit: "pending GitHub Actions CI run on v1.5.0"
 
 known_issues:
@@ -30,5 +30,5 @@ modules:
   i18n_tr_ru_en_and_system_theme_and_mobile_drawer: implemented
   github_releases_manual_update_check: implemented
 
-next_step: "Запушить изменения в GitHub и проверить ускоренный прогон GitHub Actions (test --lib + параллельный lint-and-audit; release на теге v1.5.0)."
+next_step: "Запушить изменения в GitHub, дождаться зелёного прогона build-and-test (тесты + готовый .exe), закоммитить Cargo.lock из артефакта Cargo-lock для стабильного кэша CI."
 entry_point: "src/lib.rs::run()"
