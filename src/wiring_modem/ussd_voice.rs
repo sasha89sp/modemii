@@ -294,6 +294,7 @@ pub fn wire_ussd_and_voice(store: &AppStore<'_>, state: &AppRuntime) {
                 let status = SerialSession::open(&modem.port_at, st_bg.baud_rate())
                     .map(|mut s| s.query_cvoice_status())
                     .unwrap_or_else(|_| "Ошибка COM".into());
+                drop(_com);
                 if let Ok(mut list) = st_bg.modems.lock() {
                     if let Some(m) = list.iter_mut().find(|x| x.modem_id == modem.modem_id) {
                         m.cvoice_status = status.clone();

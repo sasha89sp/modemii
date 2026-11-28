@@ -121,6 +121,7 @@ pub fn wire_sms(store: &AppStore<'_>, state: &AppRuntime) {
                 let _com = st_bg.com_lock.lock();
                 let diag = SerialSession::open(&modem.port_at, st_bg.baud_rate())
                     .map(|mut s| s.query_sms_diagnostics());
+                drop(_com);
                 let _ = slint::invoke_from_event_loop(move || match diag {
                     Ok((cnmi, cpms)) => {
                         if let Ok(mut d) = st_bg.sms_diag_state.lock() {

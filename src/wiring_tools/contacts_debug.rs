@@ -104,6 +104,7 @@ pub fn wire_contacts_and_debug(store: &AppStore<'_>, state: &AppRuntime) {
                 let _com = st_bg.com_lock.lock();
                 let res = SerialSession::open(&modem.port_at, st_bg.baud_rate())
                     .and_then(|mut s| s.read_sim_contacts());
+                drop(_com);
                 let _ = slint::invoke_from_event_loop(move || match res {
                     Ok(list) => {
                         let count = list.len();
