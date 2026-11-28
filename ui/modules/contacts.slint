@@ -25,7 +25,7 @@ export component ContactsModule inherits Rectangle {
                         Text { text: "Контакты SIM (AT+CPBR / UCS-2) и локальная книга SQLite"; color: FluentTheme.text-primary; font-size: 13px; font-weight: 600; }
                         Text { text: AppStore.contacts-status; color: FluentTheme.text-muted; font-size: 11px; }
                     }
-                    FluentButton { compact: true; text: "↻ Обновить с SIM"; clicked => { AppStore.refresh-sim-contacts(); } }
+                    FluentButton { compact: true; text: "Обновить с SIM"; clicked => { AppStore.refresh-sim-contacts(); } }
                 }
 
                 HorizontalLayout {

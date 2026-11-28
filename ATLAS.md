@@ -18,10 +18,10 @@
 ## Слой приложения и связки UI ↔ Core (`src/`)
 | Файл | Назначение |
 | --- | --- |
-| `src/main.rs` | Точка входа, инициализация `UserData/`, синхронизация `AppStore` для `MainWindow` и `DetachedWindow`, `UsbHotplugWatcher`, автозапуск сценариев по оператору, опрос COM/URC (`+CLIP`/`+CMTI`/`+CDS`), 1с таймер профилировщика/PCM, трей |
-| `src/app_state.rs` | `AppRuntime`: единый реестр окон (`MainWindow` + `DetachedWindow`), вещание состояния через `AppStore`, упаковка 3-колоночной сетки Конструктора (`pack_builder_rows`), выбор/прогресс модемов, поиск/выделение SMS, `PopupWindow` |
-| `src/wiring_modem.rs` | Обработчики сети (`AT^SYSCFG`, `AT^U2DIAG`, портативный RAS `.pbk` с логином/паролем, NCK, CFUN), Мультимодема (чекбоксы, переименование, прогресс), SMS (поиск, массовое удаление, CNMI/CPMS/+CDS), USSD и звонков (перезвон, прослушивание/удаление WAV) |
-| `src/wiring_tools.rs` | Обработчики редактора нескольких сценариев (7 типов шагов + автозапуск), Контактов SIM/SQLite, Терминала/CSV/Syslog, Профилировщика, WebDAV, Настроек и 3-колоночного Конструктора |
+| `src/main.rs` | Точка входа, инициализация `UserData/`, синхронизация `AppStore` для `MainWindow` и `DetachedWindow`, `UsbHotplugWatcher`, автозапуск сценариев по оператору, безопасный опрос COM/URC через `com_lock.try_lock()` (`+CLIP`/`+CMTI`/`+CDS`/`+CUSD`), 1с таймер профилировщика/PCM, трей |
+| `src/app_state.rs` | `AppRuntime`: единый реестр окон (`MainWindow` + `DetachedWindow`), мьютекс `com_lock`, вещание состояния через `AppStore`, встроенный `CHANGELOG.md`, упаковка 3-колоночной сетки Конструктора (`pack_builder_rows`), выбор/прогресс модемов, поиск/выделение SMS, `PopupWindow` |
+| `src/wiring_modem.rs` | Обработчики сети (`AT^SYSCFG`, `AT^U2DIAG`, портативный RAS `.pbk` с логином/паролем, NCK, CFUN), Мультимодема, SMS (поиск, массовое удаление, CNMI/CPMS/+CDS), USSD (ожидание `+CUSD:`, автобаланс, трассировка в Отладку, очистка) и звонков (перезвон, прослушивание/удаление WAV) |
+| `src/wiring_tools.rs` | Обработчики редактора нескольких сценариев (7 типов шагов + автозапуск), Контактов SIM/SQLite, Терминала/CSV/Syslog, модуля «Отладка» (полная AT-диагностика + экспорт `.txt`), Профилировщика, WebDAV, Настроек и 3-колоночного Конструктора |
 
 ## Слой Core (`src/core/` — чистый Rust)
 | Файл | Назначение |
@@ -30,7 +30,7 @@
 | `src/core/events.rs` | Шина событий `EventBus` и типы событий (`ModemEvent`, `UrcEvent::DeliveryReport`, `ModemSnapshot` с `cardlock`) |
 | `src/core/storage.rs` | Портативное хранилище `UserData/`, ротация бэкапов (3 копии), `settings.json` (v3: `scenarios`, `modem_labels`, `ras_username`/`ras_password_obf`, `ras_pbk_path()`) |
 | `src/core/at_parser.rs` | Парсер AT-ответов, URC-диспетчер (`+CMTI`, `+CDS`, `+CLIP`, `^CONN`, `+CUSD`, `^RSSI`), приоритетная очередь |
-| `src/core/serial_session.rs` | Живая COM-сессия `SerialSession`: зондирование телеметрии + авточтение `AT^CARDLOCK?`, диагностика `AT+CNMI?`/`AT+CPMS?`, `AT+CMGL=4`, `AT+CMGS` UCS-2, USSD DCS 15/72, SIM `AT+CPBR`/`AT+CPBW` |
+| `src/core/serial_session.rs` | Живая COM-сессия `SerialSession`: зондирование телеметрии + авточтение `AT^CARDLOCK?`, диагностика `AT+CNMI?`/`AT+CPMS?`, полная AT-диагностика (`run_full_diagnostics`), `AT+CMGL=4`, `AT+CMGS` UCS-2, многострочный USSD `+CUSD:` с plain-text fallback, SIM `AT+CPBR`/`AT+CPBW` |
 | `src/core/modem_manager.rs` | `ModemManager`, `ModemInstance`, энергосбережение и пропуск лишних UI-обновлений |
 | `src/core/pdu.rs` | Полный PDU-кодек (GSM-7, UCS-2, 8-bit, UDH multipart склейка, SMS-SUBMIT UCS-2, USSD DCS 15/72) |
 | `src/core/scenarios.rs` | Структуры 7 типов шагов сценариев, `ScenarioRunResult`, `AutoRunGuard` |
@@ -61,10 +61,11 @@
 | --- | --- |
 | `ui/app_store.slint` | Глобальное хранилище `global AppStore` и общие структуры данных/колбэки (Single Source of Truth для `MainWindow`, `DetachedWindow` и `WorkspaceBuilder`) |
 | `ui/theme.slint` | Палитра Windows 11 Fluent Design (светлая/тёмная темы) |
-| `ui/widgets.slint` | Переиспользуемые Fluent-компоненты (`FluentCard`, `FluentButton`, `FluentNavItem`, `FluentInput`, `FluentKpiCard`, `FluentToggle`) |
+| `ui/icons.slint` | Набор векторных SVG `Path`-иконок (`FluentIcon`) без зависимости от системных шрифтов Windows |
+| `ui/widgets.slint` | Переиспользуемые Fluent-компоненты (`FluentCard`, `FluentButton` с `compact`/`icon-only`, `FluentNavItem`, `FluentInput`, `FluentKpiCard`, `FluentToggle`) |
 | `ui/status_bar.slint` | Постоянный нижний статус-бар (ПК и компактный мобильный) |
-| `ui/main_window.slint` | Главное адаптивное окно, левый Navigation Drawer + кнопки `↗`, связка всех 12 модулей через `AppStore` |
-| `ui/detached_window.slint` | Оболочка открепляемого нативного окна Windows с полной синхронизацией `AppStore` и темы |
+| `ui/main_window.slint` | Главное адаптивное окно, левый Navigation Drawer + кнопки `↗`, живой бейдж подключённых модемов, связка всех модулей через `AppStore` |
+| `ui/detached_window.slint` | Оболочка открепляемого нативного окна Windows с полной синхронизацией `AppStore` и темы (включая «Отладку») |
 | `ui/popup_window.slint` | Всплывающее окно поверх всех окон (`always-on-top`) для входящего звонка (`+CLIP`) и нового SMS (`+CMTI`) |
 | `ui/workspace_builder.slint` | Динамический 3-колоночный Конструктор рабочего пространства (сетка 1/3–3/3 рядом в строках, порядок, пресеты в `settings.json`) |
-| `ui/modules/*.slint` | 11 самодостаточных модулей (`network`, `multimodem`, `sms`, `ussd`, `calls`, `scenarios`, `contacts`, `terminal`, `profiler`, `webdav`, `settings`), привязанных к `AppStore` |
+| `ui/modules/*.slint` | 12 самодостаточных модулей (`network`, `multimodem`, `sms`, `ussd`, `calls`, `scenarios`, `contacts`, `terminal`, `debug`, `profiler`, `webdav`, `settings`), привязанных к `AppStore` |

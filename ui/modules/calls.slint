@@ -113,7 +113,7 @@ export component CallsModule inherits Rectangle {
                             HorizontalLayout {
                                 spacing: 4px;
                                 FluentButton {
-                                    compact: true;
+                                    icon-only: true;
                                     primary: true;
                                     text: "☎";
                                     clicked => { AppStore.redial-number(row.number); }
@@ -144,7 +144,7 @@ export component CallsModule inherits Rectangle {
                         spacing: 6px;
                         FluentInput { width: 140px; text <=> root.record-name; placeholder: "Имя файла"; }
                         FluentButton { compact: true; primary: true; text: "● Записать 5с"; clicked => { AppStore.record-wav(root.record-name); } }
-                        FluentButton { compact: true; text: "↻ Обновить"; clicked => { AppStore.refresh-wavs(); } }
+                        FluentButton { compact: true; text: "Обновить"; clicked => { AppStore.refresh-wavs(); } }
                     }
                 }
 
@@ -159,9 +159,9 @@ export component CallsModule inherits Rectangle {
                     Text { text: wav; color: FluentTheme.text-secondary; font-size: 12px; vertical-alignment: center; }
                     HorizontalLayout {
                         spacing: 6px;
-                        FluentButton { compact: true; text: "🔊 Прослушать"; clicked => { AppStore.preview-wav(wav); } }
+                        FluentButton { compact: true; text: "Прослушать"; clicked => { AppStore.preview-wav(wav); } }
                         FluentButton { compact: true; primary: true; text: "▶ В линию"; clicked => { AppStore.play-wav(wav); } }
-                        FluentButton { compact: true; danger: true; text: "✕"; clicked => { AppStore.delete-wav(wav); } }
+                        FluentButton { icon-only: true; danger: true; text: "×"; clicked => { AppStore.delete-wav(wav); } }
                     }
                 }
             }

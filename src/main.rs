@@ -102,77 +102,105 @@ fn main() -> Result<()> {
 
                 if auto_conn && (forced || last_poll.elapsed() >= Duration::from_secs(interval_sec))
                 {
-                    let scanned = st_bg.rescan_hardware_modems();
-                    last_poll = Instant::now();
-                    check_operator_autorun(&st_bg, &scanned);
+                    let scanned_opt = if forced {
+                        Some(st_bg.rescan_hardware_modems())
+                    } else {
+                        st_bg.try_rescan_hardware_modems()
+                    };
+                    if let Some(scanned) = scanned_opt {
+                        last_poll = Instant::now();
+                        check_operator_autorun(&st_bg, &scanned);
 
-                    let st_ui = st_bg.clone();
-                    let _ = slint::invoke_from_event_loop(move || {
-                        st_ui.refresh_modems_all();
-                    });
+                        let st_ui = st_bg.clone();
+                        let _ = slint::invoke_from_event_loop(move || {
+                            st_ui.refresh_modems_all();
+                        });
+                    }
                 }
 
-                // Quick URC check (+CLIP / +CMTI / +CDS) on active modem when idle
+                // Quick URC check (+CLIP / +CMTI / +CDS / +CUSD) on active modem only when COM port is idle
                 if let Some(modem) = st_bg.active_modem() {
                     if !st_bg.voice.state.active.load(Ordering::Relaxed) {
-                        if let Ok(mut sess) =
-                            core::serial_session::SerialSession::open(&modem.port_at, st_bg.baud_rate())
-                        {
-                            for urc in sess.poll_urcs() {
-                                match urc {
-                                    core::events::UrcEvent::CallerId { number } => {
-                                        let st_u = st_bg.clone();
-                                        let m_lbl = modem.label.clone();
-                                        let _ = slint::invoke_from_event_loop(move || {
-                                            let cname =
-                                                st_u.db.lookup_contact_name(&number).unwrap_or_default();
-                                            let display = if cname.is_empty() {
-                                                number
-                                            } else {
-                                                format!("{cname} ({number})")
-                                            };
-                                            st_u.show_popup(
-                                                "call",
-                                                "Входящий звонок (+CLIP)",
-                                                &display,
-                                                "Голосовой вызов по линии модема",
-                                                &m_lbl,
+                        if let Ok(_com) = st_bg.com_lock.try_lock() {
+                            if let Ok(mut sess) =
+                                core::serial_session::SerialSession::open(&modem.port_at, st_bg.baud_rate())
+                            {
+                                for urc in sess.poll_urcs() {
+                                    match urc {
+                                        core::events::UrcEvent::CallerId { number } => {
+                                            st_bg.db.log_system(
+                                                "URC",
+                                                &modem.label,
+                                                &format!("+CLIP: входящий вызов от {number}"),
                                             );
-                                        });
-                                    }
-                                    core::events::UrcEvent::IncomingSms { .. } => {
-                                        let cnt =
-                                            st_bg.sms_cmti_count.fetch_add(1, Ordering::Relaxed) + 1;
-                                        let st_u = st_bg.clone();
-                                        let wm_u = wm_bg.clone();
-                                        let m_lbl = modem.label.clone();
-                                        let _ = slint::invoke_from_event_loop(move || {
-                                            st_u.for_each_store(|s| s.set_sms_cmti_count(cnt as i32));
-                                            if let Some(w) = wm_u.upgrade() {
-                                                w.global::<AppStore>().invoke_sync_sms();
-                                            }
-                                            st_u.db.log_system(
-                                                "INFO",
-                                                &m_lbl,
+                                            let st_u = st_bg.clone();
+                                            let m_lbl = modem.label.clone();
+                                            let _ = slint::invoke_from_event_loop(move || {
+                                                let cname =
+                                                    st_u.db.lookup_contact_name(&number).unwrap_or_default();
+                                                let display = if cname.is_empty() {
+                                                    number
+                                                } else {
+                                                    format!("{cname} ({number})")
+                                                };
+                                                st_u.show_popup(
+                                                    "call",
+                                                    "Входящий звонок (+CLIP)",
+                                                    &display,
+                                                    "Голосовой вызов по линии модема",
+                                                    &m_lbl,
+                                                );
+                                                st_u.refresh_debug_all();
+                                            });
+                                        }
+                                        core::events::UrcEvent::IncomingSms { .. } => {
+                                            let cnt =
+                                                st_bg.sms_cmti_count.fetch_add(1, Ordering::Relaxed) + 1;
+                                            st_bg.db.log_system(
+                                                "URC",
+                                                &modem.label,
                                                 "Получено событие +CMTI — автосинхронизация SMS",
                                             );
-                                        });
-                                    }
-                                    core::events::UrcEvent::DeliveryReport { raw } => {
-                                        let ts = Local::now().format("%H:%M:%S");
-                                        let summary = format!("+CDS [{ts}]: {}", raw.trim());
-                                        if let Ok(mut d) = st_bg.sms_diag_state.lock() {
-                                            d.2 = summary.clone();
-                                        }
-                                        st_bg.db.log_system("INFO", &modem.label, &summary);
-                                        let st_u = st_bg.clone();
-                                        let _ = slint::invoke_from_event_loop(move || {
-                                            st_u.for_each_store(|s| {
-                                                s.set_sms_diag_cds(summary.clone().into());
+                                            let st_u = st_bg.clone();
+                                            let wm_u = wm_bg.clone();
+                                            let _ = slint::invoke_from_event_loop(move || {
+                                                st_u.for_each_store(|s| s.set_sms_cmti_count(cnt as i32));
+                                                if let Some(w) = wm_u.upgrade() {
+                                                    w.global::<AppStore>().invoke_sync_sms();
+                                                }
+                                                st_u.refresh_debug_all();
                                             });
-                                        });
+                                        }
+                                        core::events::UrcEvent::DeliveryReport { raw } => {
+                                            let ts = Local::now().format("%H:%M:%S");
+                                            let summary = format!("+CDS [{ts}]: {}", raw.trim());
+                                            if let Ok(mut d) = st_bg.sms_diag_state.lock() {
+                                                d.2 = summary.clone();
+                                            }
+                                            st_bg.db.log_system("URC", &modem.label, &summary);
+                                            let st_u = st_bg.clone();
+                                            let _ = slint::invoke_from_event_loop(move || {
+                                                st_u.for_each_store(|s| {
+                                                    s.set_sms_diag_cds(summary.clone().into());
+                                                });
+                                                st_u.refresh_debug_all();
+                                            });
+                                        }
+                                        core::events::UrcEvent::UssdResponse { status, text, dcs } => {
+                                            st_bg.db.log_system(
+                                                "URC",
+                                                &modem.label,
+                                                &format!("+CUSD ({status}, DCS {dcs}): {text}"),
+                                            );
+                                            let st_u = st_bg.clone();
+                                            let line = format!("< [URC +CUSD] {text}");
+                                            let _ = slint::invoke_from_event_loop(move || {
+                                                st_u.append_ussd_log(&line);
+                                                st_u.refresh_debug_all();
+                                            });
+                                        }
+                                        _ => {}
                                     }
-                                    _ => {}
                                 }
                             }
                         }

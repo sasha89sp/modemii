@@ -314,6 +314,7 @@ pub fn wire_tools_callbacks(store: &AppStore<'_>, state: &AppRuntime) {
             let mut note = String::from("Контакт сохранён в SQLite");
             if to_sim {
                 if let Some(modem) = st.active_modem() {
+                    let _com = st.com_lock.lock();
                     if let Ok(mut sess) = SerialSession::open(&modem.port_at, st.baud_rate()) {
                         match sess.write_sim_contact(&n, &p) {
                             Ok(_) => note = "Контакт записан на SIM (UCS-2) и в SQLite".into(),
@@ -352,6 +353,7 @@ pub fn wire_tools_callbacks(store: &AppStore<'_>, state: &AppRuntime) {
             };
             let st_bg = st.clone();
             std::thread::spawn(move || {
+                let _com = st_bg.com_lock.lock();
                 let res = SerialSession::open(&modem.port_at, st_bg.baud_rate())
                     .and_then(|mut s| s.read_sim_contacts());
                 let _ = slint::invoke_from_event_loop(move || match res {
@@ -388,6 +390,7 @@ pub fn wire_tools_callbacks(store: &AppStore<'_>, state: &AppRuntime) {
                     .unwrap_or_else(|e| format!("Ошибка: {e}"));
                 let _ = slint::invoke_from_event_loop(move || {
                     st_bg.append_terminal(&cmd_s, &reply);
+                    st_bg.refresh_debug_all();
                 });
             });
         });
@@ -422,7 +425,11 @@ pub fn wire_tools_callbacks(store: &AppStore<'_>, state: &AppRuntime) {
     {
         let st = state.clone();
         store.on_filter_syslog(move |lvl| {
-            st.refresh_syslog_all(lvl.as_str());
+            let level = lvl.to_string();
+            if let Ok(mut f) = st.debug_filter_state.lock() {
+                *f = level.clone();
+            }
+            st.refresh_syslog_all(&level);
         });
     }
 
@@ -430,7 +437,135 @@ pub fn wire_tools_callbacks(store: &AppStore<'_>, state: &AppRuntime) {
         let st = state.clone();
         store.on_clear_syslog(move || {
             let _ = st.db.clear_system_log();
-            st.refresh_syslog_all("ALL");
+            st.for_each_store(|s| s.set_debug_status("Журнал отладки очищен.".into()));
+            st.refresh_debug_all();
+        });
+    }
+
+    {
+        let st = state.clone();
+        store.on_refresh_debug_log(move |lvl| {
+            let level = lvl.to_string();
+            if let Ok(mut f) = st.debug_filter_state.lock() {
+                *f = level.clone();
+            }
+            st.refresh_syslog_all(&level);
+        });
+    }
+
+    {
+        let st = state.clone();
+        store.on_run_full_diagnostics(move || {
+            let Some(modem) = st.active_modem() else {
+                st.for_each_store(|s| {
+                    s.set_debug_status(
+                        "Активный модем не найден — подключите Huawei E173 и повторите.".into(),
+                    );
+                });
+                return;
+            };
+            st.for_each_store(|s| {
+                s.set_debug_status(
+                    format!(
+                        "Выполняется полная диагностика {} ({}) — подождите...",
+                        modem.label, modem.port_at
+                    )
+                    .into(),
+                );
+            });
+            let st_bg = st.clone();
+            std::thread::spawn(move || {
+                let res: anyhow::Result<usize> = (|| {
+                    let _com = st_bg.com_lock.lock();
+                    let mut sess = SerialSession::open(&modem.port_at, st_bg.baud_rate())?;
+                    let report = sess.run_full_diagnostics();
+                    let count = report.len();
+                    st_bg.db.log_system(
+                        "DIAG",
+                        &modem.label,
+                        &format!(
+                            "=== Полная диагностика {} (порт {}, скорость {} бод) ===",
+                            modem.label,
+                            modem.port_at,
+                            st_bg.baud_rate()
+                        ),
+                    );
+                    for (cmd, reply) in report {
+                        st_bg
+                            .db
+                            .log_system("DIAG", &modem.label, &format!("{cmd} → {reply}"));
+                    }
+                    Ok(count)
+                })();
+                let _ = slint::invoke_from_event_loop(move || {
+                    let status = match res {
+                        Ok(n) => format!(
+                            "Полная диагностика {} завершена ({n} AT-команд) — см. журнал ниже.",
+                            modem.label
+                        ),
+                        Err(e) => format!("Ошибка диагностики {}: {e}", modem.port_at),
+                    };
+                    st_bg.for_each_store(|s| s.set_debug_status(status.clone().into()));
+                    st_bg.refresh_debug_all();
+                });
+            });
+        });
+    }
+
+    {
+        let st = state.clone();
+        store.on_export_debug_dump(move || {
+            let stamp = Local::now().format("%Y%m%d_%H%M%S");
+            let path = st
+                .storage
+                .exports_dir()
+                .join(format!("debug_{stamp}.txt"));
+            let mut out = String::new();
+            out.push_str(&format!(
+                "Huawei E173 Studio v{} — Диагностический дамп отладки\nВремя: {}\nКаталог: {}\n\n",
+                env!("CARGO_PKG_VERSION"),
+                Local::now().format("%Y-%m-%d %H:%M:%S"),
+                st.storage.root_dir().display()
+            ));
+            out.push_str("=== Подключённые модемы ===\n");
+            if let Ok(list) = st.modems.lock() {
+                if list.is_empty() {
+                    out.push_str("Модемы не обнаружены.\n");
+                } else {
+                    for m in list.iter() {
+                        out.push_str(&format!(
+                            "- {} | AT={} | Voice={} | RAS={} | IMEI={} | IMSI={} | FW={} | Op={} | Net={} | Sig={}% ({} dBm) | SIM={} | Lock={} | Bal={}\n",
+                            m.label,
+                            m.port_at,
+                            m.port_audio.as_deref().unwrap_or("—"),
+                            m.port_ras.as_deref().unwrap_or("—"),
+                            m.imei,
+                            m.imsi,
+                            m.firmware,
+                            m.operator_name,
+                            m.network_type,
+                            m.signal_percent,
+                            m.signal_dbm,
+                            if m.sim_ready { "READY" } else { "NO_SIM" },
+                            m.cardlock,
+                            m.balance.as_deref().unwrap_or("—")
+                        ));
+                    }
+                }
+            }
+            out.push_str("\n=== Журнал отладки (последние записи) ===\n");
+            for r in st.db.list_system_log("ALL").unwrap_or_default() {
+                out.push_str(&format!(
+                    "[{}] [{}] [{}] {}\n",
+                    r.timestamp, r.level, r.modem_label, r.message
+                ));
+            }
+
+            let msg = match std::fs::write(&path, out) {
+                Ok(()) => format!("Дамп отладки сохранён: {}", path.display()),
+                Err(e) => format!("Ошибка экспорта дампа: {e}"),
+            };
+            st.for_each_store(|s| s.set_debug_status(msg.clone().into()));
         });
     }
 

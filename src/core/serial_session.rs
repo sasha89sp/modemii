@@ -31,6 +31,17 @@ impl SerialSession {
         &self.port_name
     }
 
+    /// Drains stale bytes waiting in the serial RX buffer before sending a fresh command.
+    pub fn drain_rx(&mut self) {
+        let mut buf = [0u8; 512];
+        for _ in 0..4 {
+            match self.port.read(&mut buf) {
+                Ok(n) if n > 0 => continue,
+                _ => break,
+            }
+        }
+    }
+
     /// Sends an AT command terminated with `\r` and collects lines until `OK`, `ERROR`, or timeout.
     pub fn send_at(&mut self, cmd: &str, timeout: Duration) -> Result<String> {
         let mut payload = cmd.trim().to_string();
@@ -78,6 +89,55 @@ impl SerialSession {
         Ok(acc)
     }
 
+    /// Waits specifically for a complete `+CUSD:` network reply, ignoring the immediate `OK` ack.
+    fn read_ussd_response(&mut self, timeout: Duration) -> Result<String> {
+        let deadline = Instant::now() + timeout;
+        let mut buf = [0u8; 512];
+        let mut acc = String::new();
+        let mut cusd_seen_at: Option<Instant> = None;
+
+        while Instant::now() < deadline {
+            match self.port.read(&mut buf) {
+                Ok(n) if n > 0 => {
+                    acc.push_str(&String::from_utf8_lossy(&buf[..n]));
+                    if acc.contains("+CUSD:") {
+                        cusd_seen_at = Some(Instant::now());
+                        if is_cusd_complete(&acc) {
+                            // Small grace wait for trailing CRLF
+                            std::thread::sleep(Duration::from_millis(60));
+                            break;
+                        }
+                    } else if acc.lines().any(|l| {
+                        let t = l.trim();
+                        t == "ERROR"
+                            || t.starts_with("+CME ERROR")
+                            || t.starts_with("+CMS ERROR")
+                    }) {
+                        break;
+                    }
+                }
+                Ok(_) => {
+                    if let Some(seen) = cusd_seen_at {
+                        if seen.elapsed() >= Duration::from_millis(500) {
+                            break;
+                        }
+                    }
+                    std::thread::sleep(Duration::from_millis(20));
+                }
+                Err(ref e) if e.kind() == std::io::ErrorKind::TimedOut => {
+                    if let Some(seen) = cusd_seen_at {
+                        if seen.elapsed() >= Duration::from_millis(500) {
+                            break;
+                        }
+                    }
+                    std::thread::sleep(Duration::from_millis(20));
+                }
+                Err(e) => return Err(e.into()),
+            }
+        }
+        Ok(acc)
+    }
+
     /// Reads any pending unsolicited result codes (URCs) without sending a command.
     pub fn poll_urcs(&mut self) -> Vec<UrcEvent> {
         let mut buf = [0u8; 512];
@@ -98,6 +158,7 @@ impl SerialSession {
         port_ras: Option<String>,
         index: usize,
     ) -> Result<ModemSnapshot> {
+        self.drain_rx();
         let _ = self.send_at("ATE0", Duration::from_millis(500));
         let _ = self.send_at("AT+CMEE=2", Duration::from_millis(500));
         let _ = self.send_at("AT+CLIP=1", Duration::from_millis(500));
@@ -160,6 +221,42 @@ impl SerialSession {
         })
     }
 
+    /// Runs a comprehensive one-click AT diagnostic sweep for the Debug module.
+    pub fn run_full_diagnostics(&mut self) -> Vec<(String, String)> {
+        self.drain_rx();
+        let cmds = [
+            "ATI",
+            "AT+CGMR",
+            "AT+CGSN",
+            "AT+CIMI",
+            "AT+CPIN?",
+            "AT+CSQ",
+            "AT+CREG?",
+            "AT+COPS?",
+            "AT^SYSINFO",
+            "AT+CSCS?",
+            "AT+CUSD?",
+            "AT+CNMI?",
+            "AT+CPMS?",
+            "AT^CARDLOCK?",
+            "AT^CVOICE?",
+        ];
+        let mut results = Vec::with_capacity(cmds.len());
+        for cmd in cmds {
+            let reply = self
+                .send_at(cmd, Duration::from_millis(1200))
+                .unwrap_or_else(|e| format!("ERR: {e}"));
+            let compact = reply
+                .lines()
+                .map(str::trim)
+                .filter(|l| !l.is_empty())
+                .collect::<Vec<_>>()
+                .join(" | ");
+            results.push((cmd.to_string(), compact));
+        }
+        results
+    }
+
     /// Queries `AT+CNMI?` and `AT+CPMS?` for SMS diagnostics card.
     pub fn query_sms_diagnostics(&mut self) -> (String, String) {
         let cnmi = self
@@ -181,6 +278,7 @@ impl SerialSession {
 
     /// Reads all SMS from modem memory via `AT+CMGF=0` + `AT+CMGL=4` and assembles UDH multipart SMS.
     pub fn sync_sms_cmgl(&mut self) -> Result<Vec<(Vec<u32>, DecodedSmsPart)>> {
+        self.drain_rx();
         let _ = self.send_at("AT+CMGF=0", Duration::from_millis(800))?;
         let raw = self.send_at("AT+CMGL=4", Duration::from_secs(4))?;
 
@@ -241,6 +339,7 @@ impl SerialSession {
 
     /// Sends an SMS in UCS-2 PDU mode (`AT+CMGF=0` -> `AT+CMGS=<tpdu_len>` -> `<pdu>\x1A`).
     pub fn send_sms_ucs2(&mut self, recipient: &str, text: &str, status_report: bool) -> Result<String> {
+        self.drain_rx();
         self.send_at("AT+CMGF=0", Duration::from_secs(2))?;
         let (tpdu_len, pdu_hex) = encode_sms_submit_ucs2(recipient, text, status_report);
         let cmd = format!("AT+CMGS={tpdu_len}\r");
@@ -264,28 +363,63 @@ impl SerialSession {
         Ok(resp)
     }
 
-    /// Sends a USSD query on Huawei E173 with GSM-7 (DCS 15) or UCS-2 (DCS 72) encoding.
-    pub fn send_ussd(&mut self, code: &str, dcs: u8) -> Result<String> {
+    /// Sends a USSD query on Huawei E173 with GSM-7 (DCS 15) or UCS-2 (DCS 72), waiting for actual `+CUSD:`.
+    /// Returns `(decoded_text, raw_debug_trace)`.
+    pub fn send_ussd(&mut self, code: &str, dcs: u8) -> Result<(String, String)> {
+        self.drain_rx();
+        let clean_code = code.trim();
         let encoded = if dcs == 72 {
-            encode_ucs2_hex(code.trim())
+            encode_ucs2_hex(clean_code)
         } else {
-            encode_gsm7_packed(code.trim())
+            encode_gsm7_packed(clean_code)
         };
-        let cmd = format!("AT+CUSD=1,\"{encoded}\",{dcs}\r");
-        self.port.write_all(cmd.as_bytes())?;
+
+        let first_cmd = format!("AT+CUSD=1,\"{encoded}\",{dcs}");
+        self.port.write_all(format!("{first_cmd}\r").as_bytes())?;
         let _ = self.port.flush();
 
-        let raw = self.read_until_terminal(Duration::from_secs(12), &["+CUSD:"])?;
-        if let Some(line) = raw.lines().find(|l| l.trim().starts_with("+CUSD:")) {
-            if let Some(UrcEvent::UssdResponse { text, dcs: rdcs, .. }) = parse_urc(line) {
-                return Ok(decode_ussd_payload(&text, rdcs));
+        let mut raw = self.read_ussd_response(Duration::from_secs(15))?;
+        let mut trace = format!("TX: {first_cmd}\nRX: {}", raw.trim());
+
+        // Fallback to plain-text USSD if firmware rejected packed GSM-7 or timed out without +CUSD:
+        if !raw.contains("+CUSD:") && dcs == 15 {
+            let fallback_cmd = format!("AT+CUSD=1,\"{clean_code}\",15");
+            self.drain_rx();
+            self.port.write_all(format!("{fallback_cmd}\r").as_bytes())?;
+            let _ = self.port.flush();
+            let raw_fb = self.read_ussd_response(Duration::from_secs(15))?;
+            trace.push_str(&format!("\nFALLBACK TX: {fallback_cmd}\nRX: {}", raw_fb.trim()));
+            if raw_fb.contains("+CUSD:") || !raw_fb.trim().is_empty() {
+                raw = raw_fb;
             }
         }
-        Ok(raw.trim().to_string())
+
+        if let Some((status, payload, rdcs)) = extract_cusd_from_raw(&raw) {
+            let decoded = if payload.is_empty() {
+                match status {
+                    2 => "Сессия USSD завершена сетью (status 2)".into(),
+                    4 => "Операция не поддерживается сетью (status 4)".into(),
+                    5 => "Таймаут сети USSD (status 5)".into(),
+                    _ => format!("Пустой ответ +CUSD (status {status})"),
+                }
+            } else {
+                decode_ussd_payload(&payload, rdcs)
+            };
+            return Ok((decoded, trace));
+        }
+
+        if raw.contains("ERROR") {
+            return Err(anyhow!("Модем отклонил USSD: {}", raw.trim()));
+        }
+        Err(anyhow!(
+            "Сеть не прислала +CUSD за 15 сек (сырой ответ: {})",
+            raw.trim()
+        ))
     }
 
     /// Reads SIM phonebook entries (`AT+CPBR=1,250`) decoding UCS-2 names.
     pub fn read_sim_contacts(&mut self) -> Result<Vec<(u32, String, String)>> {
+        self.drain_rx();
         let _ = self.send_at("AT+CSCS=\"UCS2\"", Duration::from_secs(1));
         let _ = self.send_at("AT+CPBS=\"SM\"", Duration::from_secs(1));
         let raw = self.send_at("AT+CPBR=1,250", Duration::from_secs(4))?;
@@ -314,6 +448,7 @@ impl SerialSession {
 
     /// Writes a contact to SIM card in UCS-2 encoding (`AT+CPBW`).
     pub fn write_sim_contact(&mut self, name: &str, number: &str) -> Result<String> {
+        self.drain_rx();
         let _ = self.send_at("AT+CSCS=\"UCS2\"", Duration::from_secs(1));
         let _ = self.send_at("AT+CPBS=\"SM\"", Duration::from_secs(1));
         let ucs2_name = encode_ucs2_hex(name.trim());
@@ -323,6 +458,53 @@ impl SerialSession {
             Duration::from_secs(2),
         )
     }
+}
+
+/// Checks if the accumulated buffer already contains a complete `+CUSD:` response.
+fn is_cusd_complete(acc: &str) -> bool {
+    let Some(pos) = acc.find("+CUSD:") else {
+        return false;
+    };
+    let tail = &acc[pos + 6..];
+    if let Some(first_q) = tail.find('"') {
+        let after_first = &tail[first_q + 1..];
+        if let Some(last_q) = after_first.rfind('"') {
+            let after_last = &after_first[last_q + 1..];
+            return after_last.contains('\n') || after_last.contains('\r');
+        }
+        false
+    } else {
+        // Status-only response like "+CUSD: 2\r\n"
+        tail.contains('\n')
+    }
+}
+
+/// Extracts `(status, quoted_payload, dcs)` from a possibly multi-line `+CUSD:` modem buffer.
+fn extract_cusd_from_raw(raw: &str) -> Option<(u8, String, u8)> {
+    let pos = raw.find("+CUSD:")?;
+    let tail = raw[pos + 6..].trim_start();
+    let status = tail
+        .split(|c: char| !c.is_ascii_digit())
+        .next()
+        .and_then(|s| s.parse::<u8>().ok())
+        .unwrap_or(0);
+
+    if let Some(first_q) = tail.find('"') {
+        let after_first = &tail[first_q + 1..];
+        if let Some(last_q) = after_first.rfind('"') {
+            let payload = after_first[..last_q].to_string();
+            let after_last = &after_first[last_q + 1..];
+            let dcs = after_last
+                .trim_start_matches(',')
+                .trim_start()
+                .split(|c: char| !c.is_ascii_digit())
+                .next()
+                .and_then(|s| s.parse::<u8>().ok())
+                .unwrap_or(15);
+            return Some((status, payload, dcs));
+        }
+    }
+    Some((status, String::new(), 15))
 }
 
 fn extract_first_value(raw: &str) -> Option<String> {
@@ -411,15 +593,27 @@ fn is_hex_ucs2(s: &str) -> bool {
 
 pub fn decode_ussd_payload(raw: &str, dcs: u8) -> String {
     let clean = raw.trim();
-    if dcs == 72 || (is_hex_ucs2(clean) && clean.starts_with("04")) {
-        return decode_ucs2_hex(clean);
+    if is_hex_ucs2(clean) && (dcs == 72 || clean.starts_with("04") || clean.starts_with("00")) {
+        let decoded = decode_ucs2_hex(clean);
+        if !decoded.is_empty() {
+            return decoded;
+        }
     }
-    if dcs == 15 && clean.len() >= 4 && clean.len() % 2 == 0 && clean.chars().all(|c| c.is_ascii_hexdigit()) {
+    if (dcs == 15 || dcs == 0)
+        && clean.len() >= 4
+        && clean.len() % 2 == 0
+        && clean.chars().all(|c| c.is_ascii_hexdigit())
+    {
         if let Ok(bytes) = hex::decode(clean) {
             let septets = (bytes.len() * 8) / 7;
             let unpacked = decode_gsm7_packed(&bytes, septets, 0);
-            if unpacked.chars().all(|c| !c.is_control() || c == '\n' || c == '\r') {
-                return unpacked;
+            let trimmed = unpacked.trim_end_matches('\0').trim_end_matches('@');
+            if !trimmed.is_empty()
+                && trimmed
+                    .chars()
+                    .all(|c| !c.is_control() || c == '\n' || c == '\r' || c == '\t')
+            {
+                return trimmed.to_string();
             }
         }
     }

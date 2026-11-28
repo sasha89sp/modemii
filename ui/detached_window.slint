@@ -9,6 +9,7 @@ import { CallsModule } from "modules/calls.slint";
 import { ScenariosModule } from "modules/scenarios.slint";
 import { ContactsModule } from "modules/contacts.slint";
 import { TerminalModule } from "modules/terminal.slint";
+import { DebugModule } from "modules/debug.slint";
 import { ProfilerModule } from "modules/profiler.slint";
 import { WebDavModule } from "modules/webdav.slint";
 import { SettingsModule } from "modules/settings.slint";
@@ -35,6 +36,7 @@ export component DetachedWindow inherits Window {
             if root.module-id == "scenarios": ScenariosModule {}
             if root.module-id == "contacts": ContactsModule {}
             if root.module-id == "terminal": TerminalModule {}
+            if root.module-id == "debug": DebugModule {}
             if root.module-id == "profiler": ProfilerModule {}
             if root.module-id == "webdav": WebDavModule {}
             if root.module-id == "settings": SettingsModule {}

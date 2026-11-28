@@ -99,9 +99,10 @@ export global AppStore {
     in-out property <bool> sms-popup: true;
     in-out property <bool> delete-sms-from-modem: false;
     in-out property <bool> call-ringtone: true;
-    in-out property <string> app-version: "1.2.0";
+    in-out property <string> app-version: "1.2.1";
     in-out property <string> user-data-path: "./UserData";
     in-out property <string> settings-save-status: "";
+    in-out property <string> changelog-text: "";
 
     // Active modem & Network / RAS
     in-out property <string> active-modem-id: "";
@@ -180,6 +181,8 @@ export global AppStore {
     in-out property <string> terminal-log: "";
     in-out property <string> syslog-output: "";
     in-out property <string> ops-export-status: "";
+    in-out property <string> debug-log-filter: "ALL";
+    in-out property <string> debug-status: "Отладка готова — фиксируются TX/RX, сырые +CUSD/+CMTI/+CDS и ошибки COM.";
 
     // Profiler
     in-out property <bool> profiler-enabled: false;
@@ -237,6 +240,7 @@ export global AppStore {
 
     callback send-ussd(string, int);
     callback close-ussd();
+    callback clear-ussd-log();
     callback add-saved-ussd(string, string, int);
     callback delete-saved-ussd(int);
     callback start-batch-ussd(string, string);
@@ -276,6 +280,9 @@ export global AppStore {
     callback export-ops-csv();
     callback filter-syslog(string);
     callback clear-syslog();
+    callback refresh-debug-log(string);
+    callback run-full-diagnostics();
+    callback export-debug-dump();
 
     callback toggle-profiler(bool);
     callback export-profiler-report();

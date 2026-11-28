@@ -50,7 +50,7 @@ export component SmsModule inherits Rectangle {
 
             HorizontalLayout {
                 spacing: 6px;
-                FluentButton { compact: true; text: "↻ AT+CMGL=4"; clicked => { AppStore.sync-sms(); } }
+                FluentButton { compact: true; text: "Синхр. AT+CMGL=4"; clicked => { AppStore.sync-sms(); } }
             }
         }
 
@@ -82,7 +82,7 @@ export component SmsModule inherits Rectangle {
                     VerticalLayout {
                         padding: 20px;
                         Text {
-                            text: "Сообщений не найдено. Нажмите «↻ AT+CMGL=4» для синхронизации с модемом.";
+                            text: "Сообщений не найдено. Нажмите «Синхр. AT+CMGL=4» для синхронизации с модемом.";
                             color: FluentTheme.text-muted;
                             font-size: 12px;
                         }
@@ -98,7 +98,7 @@ export component SmsModule inherits Rectangle {
                             HorizontalLayout {
                                 spacing: 6px;
                                 FluentButton {
-                                    compact: true;
+                                    icon-only: true;
                                     active: msg.selected;
                                     text: msg.selected ? "✓" : "○";
                                     clicked => { AppStore.toggle-sms-selected(msg.id); }
@@ -173,7 +173,7 @@ export component SmsModule inherits Rectangle {
                         HorizontalLayout {
                             alignment: space-between;
                             Text { text: "Диагностика SMS"; color: FluentTheme.text-primary; font-size: 12px; font-weight: 600; vertical-alignment: center; }
-                            FluentButton { compact: true; text: "↻ CNMI/CPMS"; clicked => { AppStore.refresh-sms-diag(); } }
+                            FluentButton { compact: true; text: "Опросить CNMI/CPMS"; clicked => { AppStore.refresh-sms-diag(); } }
                         }
                         Text { text: AppStore.sms-diag-cnmi; color: FluentTheme.text-muted; font-size: 11px; wrap: word-wrap; }
                         Text { text: AppStore.sms-diag-cpms; color: FluentTheme.text-muted; font-size: 11px; wrap: word-wrap; }

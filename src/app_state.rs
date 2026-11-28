@@ -57,6 +57,8 @@ pub struct AppRuntime {
     pub active_call_start: Arc<Mutex<Option<(Instant, String)>>>,
     pub builder_items: Arc<Mutex<Vec<BuilderModuleConfig>>>,
     pub builder_active_preset: Arc<Mutex<String>>,
+    pub com_lock: Arc<Mutex<()>>,
+    pub debug_filter_state: Arc<Mutex<String>>,
     pub main_weak: Arc<Mutex<Option<slint::Weak<MainWindow>>>>,
     pub detached_weaks: Arc<Mutex<Vec<slint::Weak<DetachedWindow>>>>,
 }
@@ -119,6 +121,8 @@ impl AppRuntime {
             active_call_start: Arc::new(Mutex::new(None)),
             builder_items: Arc::new(Mutex::new(initial_builder)),
             builder_active_preset: Arc::new(Mutex::new(initial_preset_name)),
+            com_lock: Arc::new(Mutex::new(())),
+            debug_filter_state: Arc::new(Mutex::new("ALL".into())),
             main_weak: Arc::new(Mutex::new(None)),
             detached_weaks: Arc::new(Mutex::new(Vec::new())),
         })
@@ -230,6 +234,7 @@ impl AppRuntime {
             .unwrap_or_else(|| port.clone());
         self.db.log_system("TX", &label, cmd);
 
+        let _com = self.com_lock.lock();
         let mut sess = SerialSession::open(&port, self.baud_rate())?;
         let res = sess.send_at(cmd, Duration::from_secs(3));
         self.profiler.record("AT", t0.elapsed(), res.is_err());
@@ -279,6 +284,16 @@ impl AppRuntime {
     }
 
     pub fn rescan_hardware_modems(&self) -> Vec<ModemSnapshot> {
+        let _com = self.com_lock.lock();
+        self.rescan_hardware_modems_inner()
+    }
+
+    pub fn try_rescan_hardware_modems(&self) -> Option<Vec<ModemSnapshot>> {
+        let _com = self.com_lock.try_lock().ok()?;
+        Some(self.rescan_hardware_modems_inner())
+    }
+
+    fn rescan_hardware_modems_inner(&self) -> Vec<ModemSnapshot> {
         let t0 = Instant::now();
         let baud = self.baud_rate();
         #[cfg(target_os = "windows")]
@@ -294,6 +309,16 @@ impl AppRuntime {
             .settings
             .lock()
             .map(|s| (s.preferred_at_port.trim().to_string(), s.modem_labels.clone()))
+            .unwrap_or_default();
+
+        let prev_balances: HashMap<String, Option<String>> = self
+            .modems
+            .lock()
+            .map(|list| {
+                list.iter()
+                    .map(|m| (m.modem_id.clone(), m.balance.clone()))
+                    .collect()
+            })
             .unwrap_or_default();
 
         if !pref_port.is_empty()
@@ -327,6 +352,11 @@ impl AppRuntime {
                                 snap.label = custom.clone();
                             }
                         }
+                        if snap.balance.is_none() {
+                            if let Some(prev_bal) = prev_balances.get(&snap.modem_id).cloned().flatten() {
+                                snap.balance = Some(prev_bal);
+                            }
+                        }
                         if let (Ok(mut known), Ok(mut sel)) =
                             (self.known_modem_ids.lock(), self.selected_modem_ids.lock())
                         {
@@ -355,6 +385,7 @@ impl AppRuntime {
     pub fn sync_settings_to_store(&self, s_ui: &AppStore<'_>) {
         s_ui.set_app_version(env!("CARGO_PKG_VERSION").into());
         s_ui.set_user_data_path(self.storage.root_dir().display().to_string().into());
+        s_ui.set_changelog_text(include_str!("../CHANGELOG.md").into());
         if let Ok(s) = self.settings.lock() {
             s_ui.set_dark_theme(s.dark_theme);
             s_ui.set_minimize_to_tray(s.minimize_to_tray);
@@ -708,6 +739,7 @@ impl AppRuntime {
             .map(|r| format!("[{}] [{}] [{}] {}", r.timestamp, r.level, r.modem_label, r.message))
             .collect::<Vec<_>>()
             .join("\n");
+        s_ui.set_debug_log_filter(level.into());
         s_ui.set_syslog_output(text.into());
     }
 
@@ -719,7 +751,12 @@ impl AppRuntime {
         self.sync_calls_and_wavs_to_store(s_ui);
         self.sync_scenarios_to_store(s_ui);
         self.sync_contacts_to_store(s_ui);
-        self.sync_syslog_to_store(s_ui, "ALL");
+        let filter = self
+            .debug_filter_state
+            .lock()
+            .map(|g| g.clone())
+            .unwrap_or_else(|_| "ALL".into());
+        self.sync_syslog_to_store(s_ui, &filter);
     }
 
     pub fn sync_all_stores(&self) {
@@ -756,6 +793,15 @@ impl AppRuntime {
 
     pub fn refresh_syslog_all(&self, level: &str) {
         self.for_each_store(|s| self.sync_syslog_to_store(&s, level));
+    }
+
+    pub fn refresh_debug_all(&self) {
+        let filter = self
+            .debug_filter_state
+            .lock()
+            .map(|g| g.clone())
+            .unwrap_or_else(|_| "ALL".into());
+        self.refresh_syslog_all(&filter);
     }
 
     pub fn trigger_webdav_auto_sync(&self) {
@@ -896,6 +942,7 @@ pub fn module_title(id: &str) -> &'static str {
         "scenarios" => "Сценарии и Excel",
         "contacts" => "Контакты",
         "terminal" => "AT-терминал",
+        "debug" => "Отладка",
         "profiler" => "Профилировщик",
         "webdav" => "WebDAV",
         "settings" => "Настройки",
@@ -914,6 +961,7 @@ pub fn default_builder_items() -> Vec<BuilderModuleConfig> {
         BuilderModuleConfig { id: "scenarios".into(), enabled: false, span: 2 },
         BuilderModuleConfig { id: "contacts".into(), enabled: false, span: 1 },
         BuilderModuleConfig { id: "terminal".into(), enabled: false, span: 2 },
+        BuilderModuleConfig { id: "debug".into(), enabled: false, span: 2 },
     ]
 }
 

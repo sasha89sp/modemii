@@ -109,9 +109,9 @@ export component ScenariosModule inherits Rectangle {
                     Text { text: (idx + 1) + ". " + st.summary; color: FluentTheme.text-secondary; font-size: 12px; vertical-alignment: center; }
                     HorizontalLayout {
                         spacing: 4px;
-                        if idx > 0: FluentButton { compact: true; text: "↑"; clicked => { AppStore.move-scenario-step(idx, -1); } }
-                        FluentButton { compact: true; text: "↓"; clicked => { AppStore.move-scenario-step(idx, 1); } }
-                        FluentButton { compact: true; danger: true; text: "✕"; clicked => { AppStore.delete-scenario-step(idx); } }
+                        if idx > 0: FluentButton { icon-only: true; text: "↑"; clicked => { AppStore.move-scenario-step(idx, -1); } }
+                        FluentButton { icon-only: true; text: "↓"; clicked => { AppStore.move-scenario-step(idx, 1); } }
+                        FluentButton { icon-only: true; danger: true; text: "×"; clicked => { AppStore.delete-scenario-step(idx); } }
                     }
                 }
 

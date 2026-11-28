@@ -31,7 +31,7 @@ export component PopupWindow inherits Window {
             HorizontalLayout {
                 alignment: space-between;
                 Text {
-                    text: root.kind == "call" ? "☎ " + root.headline : "✉ " + root.headline;
+                    text: root.kind == "call" ? "☎ " + root.headline : "SMS · " + root.headline;
                     color: root.kind == "call" ? FluentTheme.success : FluentTheme.accent-text;
                     font-size: 13px;
                     font-weight: 700;

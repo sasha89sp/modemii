@@ -8,6 +8,7 @@ import { CallsModule } from "modules/calls.slint";
 import { MultimodemModule } from "modules/multimodem.slint";
 import { ScenariosModule } from "modules/scenarios.slint";
 import { TerminalModule } from "modules/terminal.slint";
+import { DebugModule } from "modules/debug.slint";
 import { ContactsModule } from "modules/contacts.slint";
 
 component BuilderCell inherits Rectangle {
@@ -24,6 +25,7 @@ component BuilderCell inherits Rectangle {
         if root.mod-id == "scenarios": ScenariosModule {}
         if root.mod-id == "contacts": ContactsModule {}
         if root.mod-id == "terminal": TerminalModule {}
+        if root.mod-id == "debug": DebugModule {}
     }
 }
 
@@ -87,12 +89,12 @@ export component WorkspaceBuilder inherits Rectangle {
                             clicked => { AppStore.toggle-builder-item(idx); }
                         }
                         if it.enabled: FluentButton {
-                            compact: true;
+                            icon-only: true;
                             text: "↔";
                             clicked => { AppStore.cycle-builder-span(idx); }
                         }
                         if it.enabled && idx > 0: FluentButton {
-                            compact: true;
+                            icon-only: true;
                             text: "↑";
                             clicked => { AppStore.move-builder-item(idx, -1); }
                         }

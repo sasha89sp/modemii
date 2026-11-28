@@ -1,5 +1,6 @@
 import { ScrollView } from "std-widgets.slint";
 import { FluentTheme } from "theme.slint";
+import { FluentIcon } from "icons.slint";
 import { FluentButton, FluentNavItem } from "widgets.slint";
 import { StatusBar } from "status_bar.slint";
 import { DetachedWindow } from "detached_window.slint";
@@ -27,6 +28,7 @@ import { CallsModule } from "modules/calls.slint";
 import { ScenariosModule } from "modules/scenarios.slint";
 import { ContactsModule } from "modules/contacts.slint";
 import { TerminalModule } from "modules/terminal.slint";
+import { DebugModule } from "modules/debug.slint";
 import { ProfilerModule } from "modules/profiler.slint";
 import { WebDavModule } from "modules/webdav.slint";
 import { SettingsModule } from "modules/settings.slint";
@@ -87,12 +89,16 @@ export component MainWindow inherits Window {
                                 mouse-cursor: pointer;
                                 clicked => { root.sidebar-collapsed = !root.sidebar-collapsed; }
                             }
-                            Text {
-                                text: "☰";
-                                color: FluentTheme.text-primary;
-                                font-size: 13px;
-                                horizontal-alignment: center;
-                                vertical-alignment: center;
+                            HorizontalLayout {
+                                alignment: center;
+                                VerticalLayout {
+                                    alignment: center;
+                                    FluentIcon {
+                                        name: "menu";
+                                        icon-size: 15px;
+                                        color: FluentTheme.text-primary;
+                                    }
+                                }
                             }
                         }
                     }
@@ -128,13 +134,15 @@ export component MainWindow inherits Window {
                         Rectangle {
                             height: 20px;
                             border-radius: 4px;
-                            background: FluentTheme.success-soft;
+                            background: AppStore.connected-modem-count > 0 ? FluentTheme.success-soft : FluentTheme.card;
                             HorizontalLayout {
-                                padding-left: 6px;
-                                padding-right: 6px;
+                                padding-left: 7px;
+                                padding-right: 7px;
                                 Text {
-                                    text: "Rust + Slint";
-                                    color: FluentTheme.success;
+                                    text: AppStore.connected-modem-count > 0
+                                        ? ("Модемов: " + AppStore.connected-modem-count)
+                                        : "Ожидание модема";
+                                    color: AppStore.connected-modem-count > 0 ? FluentTheme.success : FluentTheme.text-muted;
                                     font-size: 10px;
                                     font-weight: 600;
                                     vertical-alignment: center;
@@ -193,24 +201,25 @@ export component MainWindow inherits Window {
                         spacing: 2px;
                         alignment: start;
 
-                        FluentNavItem { icon: "◈"; label: "Модем и сеть"; active: root.active-tab == "network"; collapsed: root.sidebar-collapsed; selected => { root.active-tab = "network"; } detached => { root.detach-module("network"); } }
-                        FluentNavItem { icon: "⊞"; label: "Мультимодем"; active: root.active-tab == "multimodem"; collapsed: root.sidebar-collapsed; selected => { root.active-tab = "multimodem"; } detached => { root.detach-module("multimodem"); } }
-                        FluentNavItem { icon: "✉"; label: "SMS"; active: root.active-tab == "sms"; collapsed: root.sidebar-collapsed; selected => { root.active-tab = "sms"; AppStore.change-sms-folder(AppStore.sms-folder); } detached => { root.detach-module("sms"); } }
-                        FluentNavItem { icon: "#"; label: "USSD"; active: root.active-tab == "ussd"; collapsed: root.sidebar-collapsed; selected => { root.active-tab = "ussd"; } detached => { root.detach-module("ussd"); } }
-                        FluentNavItem { icon: "☎"; label: "Звонки"; active: root.active-tab == "calls"; collapsed: root.sidebar-collapsed; selected => { root.active-tab = "calls"; AppStore.refresh-wavs(); } detached => { root.detach-module("calls"); } }
-                        FluentNavItem { icon: "⚡"; label: "Сценарии и Excel"; active: root.active-tab == "scenarios"; collapsed: root.sidebar-collapsed; selected => { root.active-tab = "scenarios"; } detached => { root.detach-module("scenarios"); } }
-                        FluentNavItem { icon: "☺"; label: "Контакты"; active: root.active-tab == "contacts"; collapsed: root.sidebar-collapsed; selected => { root.active-tab = "contacts"; } detached => { root.detach-module("contacts"); } }
-                        FluentNavItem { icon: ">"; label: "AT-терминал"; active: root.active-tab == "terminal"; collapsed: root.sidebar-collapsed; selected => { root.active-tab = "terminal"; } detached => { root.detach-module("terminal"); } }
-                        FluentNavItem { icon: "▤"; label: "Профилировщик"; active: root.active-tab == "profiler"; collapsed: root.sidebar-collapsed; selected => { root.active-tab = "profiler"; } detached => { root.detach-module("profiler"); } }
-                        FluentNavItem { icon: "☁"; label: "WebDAV"; active: root.active-tab == "webdav"; collapsed: root.sidebar-collapsed; selected => { root.active-tab = "webdav"; } detached => { root.detach-module("webdav"); } }
-                        FluentNavItem { icon: "⚙"; label: "Настройки"; active: root.active-tab == "settings"; collapsed: root.sidebar-collapsed; selected => { root.active-tab = "settings"; } detached => { root.detach-module("settings"); } }
+                        FluentNavItem { icon: "network"; label: "Модем и сеть"; active: root.active-tab == "network"; collapsed: root.sidebar-collapsed; selected => { root.active-tab = "network"; } detached => { root.detach-module("network"); } }
+                        FluentNavItem { icon: "multimodem"; label: "Мультимодем"; active: root.active-tab == "multimodem"; collapsed: root.sidebar-collapsed; selected => { root.active-tab = "multimodem"; } detached => { root.detach-module("multimodem"); } }
+                        FluentNavItem { icon: "sms"; label: "SMS"; active: root.active-tab == "sms"; collapsed: root.sidebar-collapsed; selected => { root.active-tab = "sms"; AppStore.change-sms-folder(AppStore.sms-folder); } detached => { root.detach-module("sms"); } }
+                        FluentNavItem { icon: "ussd"; label: "USSD"; active: root.active-tab == "ussd"; collapsed: root.sidebar-collapsed; selected => { root.active-tab = "ussd"; } detached => { root.detach-module("ussd"); } }
+                        FluentNavItem { icon: "calls"; label: "Звонки"; active: root.active-tab == "calls"; collapsed: root.sidebar-collapsed; selected => { root.active-tab = "calls"; AppStore.refresh-wavs(); } detached => { root.detach-module("calls"); } }
+                        FluentNavItem { icon: "scenarios"; label: "Сценарии и Excel"; active: root.active-tab == "scenarios"; collapsed: root.sidebar-collapsed; selected => { root.active-tab = "scenarios"; } detached => { root.detach-module("scenarios"); } }
+                        FluentNavItem { icon: "contacts"; label: "Контакты"; active: root.active-tab == "contacts"; collapsed: root.sidebar-collapsed; selected => { root.active-tab = "contacts"; } detached => { root.detach-module("contacts"); } }
+                        FluentNavItem { icon: "terminal"; label: "AT-терминал"; active: root.active-tab == "terminal"; collapsed: root.sidebar-collapsed; selected => { root.active-tab = "terminal"; } detached => { root.detach-module("terminal"); } }
+                        FluentNavItem { icon: "debug"; label: "Отладка"; active: root.active-tab == "debug"; collapsed: root.sidebar-collapsed; selected => { root.active-tab = "debug"; AppStore.refresh-debug-log(AppStore.debug-log-filter); } detached => { root.detach-module("debug"); } }
+                        FluentNavItem { icon: "profiler"; label: "Профилировщик"; active: root.active-tab == "profiler"; collapsed: root.sidebar-collapsed; selected => { root.active-tab = "profiler"; } detached => { root.detach-module("profiler"); } }
+                        FluentNavItem { icon: "webdav"; label: "WebDAV"; active: root.active-tab == "webdav"; collapsed: root.sidebar-collapsed; selected => { root.active-tab = "webdav"; } detached => { root.detach-module("webdav"); } }
+                        FluentNavItem { icon: "settings"; label: "Настройки"; active: root.active-tab == "settings"; collapsed: root.sidebar-collapsed; selected => { root.active-tab = "settings"; } detached => { root.detach-module("settings"); } }
                     }
 
                     VerticalLayout {
                         spacing: 8px;
                         Rectangle { height: 1px; background: FluentTheme.border; }
                         FluentNavItem {
-                            icon: "❖";
+                            icon: "builder";
                             label: "Конструктор";
                             accent-style: true;
                             active: root.active-tab == "builder";
@@ -239,6 +248,7 @@ export component MainWindow inherits Window {
                     if root.active-tab == "scenarios": ScenariosModule {}
                     if root.active-tab == "contacts": ContactsModule {}
                     if root.active-tab == "terminal": TerminalModule {}
+                    if root.active-tab == "debug": DebugModule {}
                     if root.active-tab == "profiler": ProfilerModule {}
                     if root.active-tab == "webdav": WebDavModule {}
                     if root.active-tab == "settings": SettingsModule {}

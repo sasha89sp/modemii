@@ -1,3 +1,4 @@
+import { ScrollView } from "std-widgets.slint";
 import { FluentTheme } from "../theme.slint";
 import { FluentButton, FluentCard, FluentInput, FluentToggle } from "../widgets.slint";
 import { AppStore } from "../app_store.slint";
@@ -100,13 +101,34 @@ export component SettingsModule inherits Rectangle {
                 spacing: 6px;
                 alignment: start;
 
-                Text { text: "О программе и История версий (CHANGELOG.md)"; color: FluentTheme.text-primary; font-size: 13px; font-weight: 600; }
+                Text { text: "О программе и История изменений (CHANGELOG.md)"; color: FluentTheme.text-primary; font-size: 13px; font-weight: 600; }
                 Text { text: "Huawei E173 Studio v" + AppStore.app-version + " · Rust + Slint · Portable x86_64 (+crt-static)"; color: FluentTheme.accent-text; font-size: 11px; }
-                Text {
-                    text: "• v1.2.0 — Единый глобальный AppStore (полная синхронизация откреплённых окон и Конструктора), реальная 3-колоночная сетка Конструктора (1/3–3/3), редактор нескольких сценариев (7 типов шагов + автозапуск по оператору), чекбоксы/переименование/прогресс в Мультимодеме, портативный RAS .pbk + логин/пароль, поиск/массовое удаление/CNMI/CPMS/+CDS в SMS, прослушивание/удаление WAV, перезвон и авточтение AT^CARDLOCK?.";
-                    color: FluentTheme.text-secondary;
-                    font-size: 12px;
-                    wrap: word-wrap;
+
+                Rectangle {
+                    height: 230px;
+                    border-radius: FluentTheme.radius-sm;
+                    background: FluentTheme.input-bg;
+                    border-width: 1px;
+                    border-color: FluentTheme.border;
+                    clip: true;
+
+                    ScrollView {
+                        x: 0px;
+                        y: 0px;
+                        width: 100%;
+                        height: 100%;
+
+                        VerticalLayout {
+                            padding: 12px;
+                            alignment: start;
+                            Text {
+                                text: AppStore.changelog-text;
+                                color: FluentTheme.text-secondary;
+                                font-size: 11px;
+                                wrap: word-wrap;
+                            }
+                        }
+                    }
                 }
             }
         }

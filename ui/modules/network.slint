@@ -168,7 +168,7 @@ export component NetworkModule inherits Rectangle {
                     HorizontalLayout {
                         spacing: 8px;
                         Text { text: AppStore.active-ports-summary; color: FluentTheme.text-muted; font-size: 11px; vertical-alignment: center; }
-                        FluentButton { compact: true; text: "↻ Поиск COM"; clicked => { AppStore.rescan-modems(); } }
+                        FluentButton { compact: true; text: "Поиск COM"; clicked => { AppStore.rescan-modems(); } }
                     }
                 }
 

@@ -1,3 +1,4 @@
+import { ScrollView } from "std-widgets.slint";
 import { FluentTheme } from "../theme.slint";
 import { FluentButton, FluentCard, FluentInput } from "../widgets.slint";
 import { AppStore } from "../app_store.slint";
@@ -28,6 +29,7 @@ export component UssdModule inherits Rectangle {
                         spacing: 6px;
                         FluentButton { compact: true; text: "Авто CS+PS"; clicked => { AppStore.set-network-mode("auto"); } }
                         FluentButton { compact: true; text: "Только 2G CS+PS"; clicked => { AppStore.set-network-mode("2g_only"); } }
+                        FluentButton { compact: true; text: "Очистить"; clicked => { AppStore.clear-ussd-log(); } }
                     }
                 }
 
@@ -46,15 +48,24 @@ export component UssdModule inherits Rectangle {
                 }
 
                 Rectangle {
-                    height: 140px;
+                    height: 175px;
                     border-radius: FluentTheme.radius-sm;
                     background: FluentTheme.terminal-bg;
                     border-width: 1px;
                     border-color: FluentTheme.border;
-                    VerticalLayout {
-                        padding: 12px;
-                        alignment: start;
-                        Text { text: AppStore.ussd-log; color: FluentTheme.success; font-size: 12px; wrap: word-wrap; }
+                    clip: true;
+
+                    ScrollView {
+                        x: 0px;
+                        y: 0px;
+                        width: 100%;
+                        height: 100%;
+
+                        VerticalLayout {
+                            padding: 12px;
+                            alignment: start;
+                            Text { text: AppStore.ussd-log; color: FluentTheme.success; font-size: 12px; wrap: word-wrap; }
+                        }
                     }
                 }
             }
@@ -71,8 +82,10 @@ export component UssdModule inherits Rectangle {
                     Text { text: "Сохранённые USSD и пакетный запуск"; color: FluentTheme.text-primary; font-size: 12px; font-weight: 600; vertical-alignment: center; }
                     HorizontalLayout {
                         spacing: 6px;
-                        FluentInput { width: 65px; text <=> root.batch-pause-sec; placeholder: "Сек"; }
-                        FluentInput { width: 55px; text <=> root.batch-repeats; placeholder: "Повт"; }
+                        Text { text: "Пауза (с):"; color: FluentTheme.text-muted; font-size: 11px; vertical-alignment: center; }
+                        FluentInput { width: 52px; text <=> root.batch-pause-sec; placeholder: "3"; }
+                        Text { text: "Повторы:"; color: FluentTheme.text-muted; font-size: 11px; vertical-alignment: center; }
+                        FluentInput { width: 48px; text <=> root.batch-repeats; placeholder: "1"; }
                         if !AppStore.ussd-batch-running: FluentButton {
                             compact: true;
                             primary: true;
@@ -119,7 +132,7 @@ export component UssdModule inherits Rectangle {
                         }
                         Text { text: item.name + " (DCS " + item.dcs + ")"; color: FluentTheme.text-secondary; font-size: 12px; vertical-alignment: center; }
                     }
-                    FluentButton { compact: true; danger: true; text: "✕"; clicked => { AppStore.delete-saved-ussd(idx); } }
+                    FluentButton { icon-only: true; danger: true; text: "×"; clicked => { AppStore.delete-saved-ussd(idx); } }
                 }
             }
         }

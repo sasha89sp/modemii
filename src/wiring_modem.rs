@@ -438,6 +438,7 @@ pub fn wire_modem_callbacks(store: &AppStore<'_>, state: &AppRuntime) {
             };
             let st_bg = st.clone();
             std::thread::spawn(move || {
+                let _com = st_bg.com_lock.lock();
                 let diag = SerialSession::open(&modem.port_at, st_bg.baud_rate())
                     .map(|mut s| s.query_sms_diagnostics());
                 let _ = slint::invoke_from_event_loop(move || match diag {
@@ -482,6 +483,7 @@ pub fn wire_modem_callbacks(store: &AppStore<'_>, state: &AppRuntime) {
                 let mut newest_preview: Option<(String, String)> = None;
                 let mut diag_pair: Option<(String, String)> = None;
                 let res: anyhow::Result<()> = (|| {
+                    let _com = st_bg.com_lock.lock();
                     let mut sess = SerialSession::open(&modem.port_at, st_bg.baud_rate())?;
                     diag_pair = Some(sess.query_sms_diagnostics());
                     let items = sess.sync_sms_cmgl()?;
@@ -559,6 +561,7 @@ pub fn wire_modem_callbacks(store: &AppStore<'_>, state: &AppRuntime) {
                     let modem = st_bg
                         .active_modem()
                         .ok_or_else(|| anyhow::anyhow!("Активный модем не подключён"))?;
+                    let _com = st_bg.com_lock.lock();
                     let mut sess = SerialSession::open(&modem.port_at, st_bg.baud_rate())?;
                     let resp = sess.send_sms_ucs2(&to_s, &body_s, true)?;
                     let ts = Local::now().format("%Y-%m-%d %H:%M").to_string();
@@ -626,25 +629,75 @@ pub fn wire_modem_callbacks(store: &AppStore<'_>, state: &AppRuntime) {
             if code_s.is_empty() {
                 return;
             }
+            st.append_ussd_log(&format!("> USSD {code_s} (DCS {dcs}) — ожидание ответа сети..."));
             let st_bg = st.clone();
             std::thread::spawn(move || {
+                let mut balance_updated = false;
                 let res: anyhow::Result<String> = (|| {
                     let modem = st_bg
                         .active_modem()
                         .ok_or_else(|| anyhow::anyhow!("Активный модем не подключён"))?;
+                    let _com = st_bg.com_lock.lock();
+                    st_bg
+                        .db
+                        .log_system("TX", &modem.label, &format!("USSD {code_s} (DCS {dcs})"));
                     let mut sess = SerialSession::open(&modem.port_at, st_bg.baud_rate())?;
-                    let reply = sess.send_ussd(&code_s, dcs as u8)?;
+                    let (reply, raw_trace) = sess.send_ussd(&code_s, dcs as u8)?;
+                    st_bg.db.log_system(
+                        "DIAG",
+                        &modem.label,
+                        &format!("USSD {code_s} raw: {raw_trace}"),
+                    );
+                    st_bg
+                        .db
+                        .log_system("RX", &modem.label, &format!("USSD {code_s} → {reply}"));
                     st_bg
                         .db
                         .log_operation(&modem.label, &format!("USSD {code_s}"), &reply);
+
+                    let lower = reply.to_lowercase();
+                    let looks_like_balance = code_s.contains("100")
+                        || code_s.contains("102")
+                        || lower.contains("баланс")
+                        || lower.contains("bal")
+                        || lower.contains("руб")
+                        || lower.contains("р.")
+                        || lower.contains("rub")
+                        || lower.contains("rur")
+                        || lower.contains('₽');
+                    if looks_like_balance {
+                        if let Some(bal) = crate::core::scenario_runner::extract_balance_value(&reply)
+                        {
+                            if let Ok(mut list) = st_bg.modems.lock() {
+                                if let Some(m) = list.iter_mut().find(|x| x.modem_id == modem.modem_id)
+                                {
+                                    m.balance = Some(format!("{bal:.2} ₽"));
+                                    balance_updated = true;
+                                }
+                            }
+                        }
+                    }
                     Ok(reply)
                 })();
+                if let Err(ref e) = res {
+                    let lbl = st_bg
+                        .active_modem()
+                        .map(|m| m.label)
+                        .unwrap_or_else(|| "USSD".into());
+                    st_bg
+                        .db
+                        .log_system("ERR", &lbl, &format!("USSD {code_s}: {e}"));
+                }
                 let _ = slint::invoke_from_event_loop(move || {
                     let line = match res {
-                        Ok(reply) => format!("> USSD {code_s} (DCS {dcs})\n< {reply}"),
-                        Err(e) => format!("> USSD {code_s} (DCS {dcs})\n! {e}"),
+                        Ok(reply) => format!("< {reply}"),
+                        Err(e) => format!("! {e}"),
                     };
                     st_bg.append_ussd_log(&line);
+                    if balance_updated {
+                        st_bg.refresh_modems_all();
+                    }
+                    st_bg.refresh_debug_all();
                 });
             });
         });
@@ -655,6 +708,17 @@ pub fn wire_modem_callbacks(store: &AppStore<'_>, state: &AppRuntime) {
         store.on_close_ussd(move || {
             let reply = st.send_at_active("AT+CUSD=2").unwrap_or_else(|e| format!("{e}"));
             st.append_ussd_log(&format!("> AT+CUSD=2 → {}", reply.trim()));
+            st.refresh_debug_all();
+        });
+    }
+
+    {
+        let st = state.clone();
+        store.on_clear_ussd_log(move || {
+            if let Ok(mut log) = st.ussd_log_state.lock() {
+                log.clear();
+            }
+            st.for_each_store(|s| s.set_ussd_log("".into()));
         });
     }
 
@@ -718,15 +782,37 @@ pub fn wire_modem_callbacks(store: &AppStore<'_>, state: &AppRuntime) {
                         if st_bg.ussd_batch_stop.load(Ordering::SeqCst) {
                             break 'outer;
                         }
-                        let reply = st_bg
-                            .active_modem()
-                            .and_then(|m| SerialSession::open(&m.port_at, st_bg.baud_rate()).ok())
-                            .and_then(|mut s| s.send_ussd(&item.code, item.dcs).ok())
-                            .unwrap_or_else(|| "Модем не подключён / таймаут".into());
+                        let reply = {
+                            let _com = st_bg.com_lock.lock();
+                            match st_bg.active_modem() {
+                                Some(m) => match SerialSession::open(&m.port_at, st_bg.baud_rate())
+                                    .and_then(|mut s| s.send_ussd(&item.code, item.dcs))
+                                {
+                                    Ok((decoded, raw)) => {
+                                        st_bg.db.log_system(
+                                            "DIAG",
+                                            &m.label,
+                                            &format!("Batch USSD {} raw: {raw}", item.code),
+                                        );
+                                        decoded
+                                    }
+                                    Err(e) => {
+                                        st_bg.db.log_system(
+                                            "ERR",
+                                            &m.label,
+                                            &format!("Batch USSD {}: {e}", item.code),
+                                        );
+                                        format!("Ошибка: {e}")
+                                    }
+                                },
+                                None => "Модем не подключён".into(),
+                            }
+                        };
                         let line = format!("[Круг {r}/{repeats}] {} ({}) → {reply}", item.name, item.code);
                         let st_step = st_bg.clone();
                         let _ = slint::invoke_from_event_loop(move || {
                             st_step.append_ussd_log(&line);
+                            st_step.refresh_debug_all();
                         });
                         std::thread::sleep(Duration::from_secs(pause_sec));
                     }
@@ -821,7 +907,7 @@ pub fn wire_modem_callbacks(store: &AppStore<'_>, state: &AppRuntime) {
         let st = state.clone();
         store.on_preview_wav(move |file| {
             let msg = match VoiceService::preview_wav_locally(&st.storage.sounds_dir(), file.as_str()) {
-                Ok(()) => format!("🔊 Прослушивание {file} на динамике ПК..."),
+                Ok(()) => format!("Прослушивание {file} на динамике ПК..."),
                 Err(e) => format!("Ошибка прослушивания WAV: {e}"),
             };
             st.for_each_store(|s| s.set_voice_status(msg.clone().into()));

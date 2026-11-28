@@ -1,4 +1,5 @@
 import { FluentTheme } from "theme.slint";
+import { FluentIcon } from "icons.slint";
 
 export component FluentCard inherits Rectangle {
     background: FluentTheme.card;
@@ -13,10 +14,11 @@ export component FluentButton inherits Rectangle {
     in property <bool> danger: false;
     in property <bool> active: false;
     in property <bool> compact: false;
+    in property <bool> icon-only: false;
     callback clicked();
 
-    height: root.compact ? 28px : 34px;
-    min-width: root.compact ? 64px : 96px;
+    height: (root.compact || root.icon-only) ? 28px : 34px;
+    min-width: root.icon-only ? 28px : (root.compact ? 64px : 96px);
     border-radius: FluentTheme.radius-sm;
     border-width: (root.primary || root.danger || root.active) ? 0px : 1px;
     border-color: FluentTheme.border;
@@ -32,14 +34,14 @@ export component FluentButton inherits Rectangle {
     }
 
     HorizontalLayout {
-        padding-left: root.compact ? 10px : 14px;
-        padding-right: root.compact ? 10px : 14px;
+        padding-left: root.icon-only ? 6px : (root.compact ? 10px : 14px);
+        padding-right: root.icon-only ? 6px : (root.compact ? 10px : 14px);
         alignment: center;
         Text {
             text: root.text;
             color: (root.primary || root.danger || root.active) ? #ffffff : FluentTheme.text-primary;
-            font-size: root.compact ? 11px : 12px;
-            font-weight: (root.primary || root.active) ? 600 : 500;
+            font-size: root.icon-only ? 13px : (root.compact ? 11px : 12px);
+            font-weight: (root.primary || root.active || root.icon-only) ? 600 : 500;
             vertical-alignment: center;
             horizontal-alignment: center;
         }
@@ -220,15 +222,15 @@ export component FluentNavItem inherits Rectangle {
             spacing: 10px;
             alignment: start;
 
-            Text {
-                text: root.icon;
-                color: (root.accent-style && root.active)
-                    ? #ffffff
-                    : (root.active || root.accent-style) ? FluentTheme.accent-text : FluentTheme.text-secondary;
-                font-size: 13px;
-                vertical-alignment: center;
-                width: 18px;
-                horizontal-alignment: center;
+            VerticalLayout {
+                alignment: center;
+                FluentIcon {
+                    name: root.icon;
+                    icon-size: 15px;
+                    color: (root.accent-style && root.active)
+                        ? #ffffff
+                        : (root.active || root.accent-style) ? FluentTheme.accent-text : FluentTheme.text-secondary;
+                }
             }
 
             if !root.collapsed: Text {
@@ -249,19 +251,23 @@ export component FluentNavItem inherits Rectangle {
                 height: 24px;
                 border-radius: 4px;
                 background: det-ta.has-hover ? FluentTheme.border : transparent;
-                opacity: (row-ta.has-hover || det-ta.has-hover || root.accent-style) ? 1.0 : 0.35;
+                opacity: (row-ta.has-hover || det-ta.has-hover || root.accent-style) ? 1.0 : 0.6;
 
                 det-ta := TouchArea {
                     mouse-cursor: pointer;
                     clicked => { root.detached(); }
                 }
 
-                Text {
-                    text: "↗";
-                    color: (root.accent-style && root.active) ? #ffffff : FluentTheme.text-secondary;
-                    font-size: 11px;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
+                HorizontalLayout {
+                    alignment: center;
+                    VerticalLayout {
+                        alignment: center;
+                        FluentIcon {
+                            name: "detach";
+                            icon-size: 12px;
+                            color: (root.accent-style && root.active) ? #ffffff : FluentTheme.text-secondary;
+                        }
+                    }
                 }
             }
         }

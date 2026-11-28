@@ -131,7 +131,7 @@ pub fn run_scenario_for_modem(
                     parse_balance_too,
                 } => {
                     if let Some(ref mut s) = session {
-                        let reply = s.send_ussd(ussd_code, 15)?;
+                        let (reply, _raw) = s.send_ussd(ussd_code, 15)?;
                         if let Some(num) = extract_phone_number(&reply) {
                             own_number = num;
                         }
@@ -150,7 +150,7 @@ pub fn run_scenario_for_modem(
                 }
                 ScenarioStep::UssdQuery { ussd_code, dcs } => {
                     if let Some(ref mut s) = session {
-                        s.send_ussd(ussd_code, *dcs)
+                        s.send_ussd(ussd_code, *dcs).map(|(decoded, _)| decoded)
                     } else {
                         Err(anyhow::anyhow!("COM-порт {} недоступен", modem.port_at))
                     }
@@ -161,7 +161,7 @@ pub fn run_scenario_for_modem(
                     ..
                 } => {
                     if let Some(ref mut s) = session {
-                        let reply = s.send_ussd(ussd_code, 15)?;
+                        let (reply, _raw) = s.send_ussd(ussd_code, 15)?;
                         let mut parsed = extract_balance_value(&reply);
                         if parsed.is_none() {
                             if let Some(wait_s) = wait_sms_timeout_sec {

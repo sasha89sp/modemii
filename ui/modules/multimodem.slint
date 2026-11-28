@@ -128,7 +128,7 @@ export component MultimodemModule inherits Rectangle {
                         alignment: start;
 
                         FluentButton {
-                            compact: true;
+                            icon-only: true;
                             active: m.selected;
                             text: m.selected ? "✓" : "○";
                             clicked => { AppStore.toggle-modem-selected(m.id); }

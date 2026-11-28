@@ -1,3 +1,4 @@
+import { ScrollView } from "std-widgets.slint";
 import { FluentTheme } from "../theme.slint";
 import { FluentButton, FluentCard, FluentInput } from "../widgets.slint";
 import { AppStore } from "../app_store.slint";
@@ -69,10 +70,17 @@ export component TerminalModule inherits Rectangle {
                         background: FluentTheme.terminal-bg;
                         border-width: 1px;
                         border-color: FluentTheme.border;
-                        VerticalLayout {
-                            padding: 12px;
-                            alignment: start;
-                            Text { text: AppStore.terminal-log; color: FluentTheme.accent-text; font-size: 12px; wrap: word-wrap; }
+                        clip: true;
+                        ScrollView {
+                            x: 0px;
+                            y: 0px;
+                            width: 100%;
+                            height: 100%;
+                            VerticalLayout {
+                                padding: 12px;
+                                alignment: start;
+                                Text { text: AppStore.terminal-log; color: FluentTheme.accent-text; font-size: 12px; wrap: word-wrap; }
+                            }
                         }
                     }
                 }
@@ -106,10 +114,17 @@ export component TerminalModule inherits Rectangle {
                         background: FluentTheme.terminal-bg;
                         border-width: 1px;
                         border-color: FluentTheme.border;
-                        VerticalLayout {
-                            padding: 12px;
-                            alignment: start;
-                            Text { text: AppStore.syslog-output; color: FluentTheme.text-secondary; font-size: 11px; wrap: word-wrap; }
+                        clip: true;
+                        ScrollView {
+                            x: 0px;
+                            y: 0px;
+                            width: 100%;
+                            height: 100%;
+                            VerticalLayout {
+                                padding: 12px;
+                                alignment: start;
+                                Text { text: AppStore.syslog-output; color: FluentTheme.text-secondary; font-size: 11px; wrap: word-wrap; }
+                            }
                         }
                     }
                 }

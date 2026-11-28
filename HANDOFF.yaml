@@ -1,5 +1,5 @@
 project: Huawei E173 Studio
-version: "1.2.0"
+version: "1.2.1"
 stack:
   desktop_native: "Rust + Slint (Windows x64 portable .exe, Linux/Android architecture ready)"
 build_targets:
@@ -16,15 +16,17 @@ modules:
   excel_export: implemented
   sms_search_bulk_cnmi_cpms_cds: implemented
   voice_pcm_redial_wav_preview_delete: implemented
-  ussd_dcs15_72_batch: implemented
+  ussd_dcs15_72_cusd_wait_and_fallback: implemented
   contacts_sim_sqlite: implemented
   at_terminal_csv_syslog: implemented
+  debug_diagnostics_export: implemented
+  vector_svg_icons_ui_polish: implemented
   profiler_cpu_diagnostics: implemented
   webdav_async_sync: implemented
-  settings_persistence: implemented
+  settings_persistence_changelog_viewer: implemented
   github_actions_ci_windows: ready
 
 next_session_entrypoint:
-  - "Запустить workflow .github/workflows/build.yml в GitHub Actions для сборки портативного Windows x64 .exe"
-  - "Проверить на реальном USB-модеме Huawei E173: COM-обнаружение, AT+CMGL=4, USSD DCS 15/72, аудиомост AT^DDSETEX=2 и RAS Dial-Up"
+  - "Запустить workflow .github/workflows/build.yml в GitHub Actions для сборки портативного Windows x64 .exe (v1.2.1)"
+  - "Проверить на реальном USB-модеме Huawei E173 (COM22): USSD *100#, модуль «Отладка» → «▶ Полная диагностика», векторные иконки и «История изменений» в Настройках"
   - "При появлении тестовой среды Linux/Android активировать соответствующие бэкенды в src/platform/"
