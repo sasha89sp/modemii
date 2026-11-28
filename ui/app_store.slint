@@ -109,7 +109,8 @@ export global AppStore {
     in-out property <string> poll-idle-sec-text: "15";
     in-out property <string> poll-tray-sec-text: "30";
     in-out property <string> poll-no-sim-sec-text: "60";
-    in-out property <string> app-version: "1.2.2";
+    in-out property <string> app-version: "1.2.3";
+    in-out property <string> app-build-date: "";
     in-out property <string> user-data-path: "./UserData";
     in-out property <string> settings-save-status: "";
     in-out property <string> changelog-text: "";
@@ -154,6 +155,7 @@ export global AppStore {
     in-out property <string> sms-diag-cds: "Отчёты +CDS: ожидание";
     in-out property <int> sms-cmti-count: 0;
     in-out property <int> sms-tombstone-count: 0;
+    in-out property <int> unread-sms-count: 0;
     in-out property <[SmsRowData]> sms-model: [];
 
     // USSD
@@ -191,6 +193,8 @@ export global AppStore {
     in-out property <string> scenario-last-info: "Экспорт: UserData/Excel/scenario_results.xlsx";
     in-out property <[ScenarioRunRowData]> scenario-runs-model: [];
     in-out property <[ExcelColRowData]> excel-cols-model: [];
+    in-out property <[string]> excel-presets-model: [];
+    in-out property <string> active-excel-preset: "Полный";
 
     // Contacts
     in-out property <string> contacts-search: "";
@@ -209,11 +213,12 @@ export global AppStore {
     in-out property <string> prof-cpu-total: "0.0%";
     in-out property <string> prof-cpu-detail: "User: 0.0% · Kernel: 0.0% · Пик: 0.0%";
     in-out property <string> prof-ram-ws: "0.0 МБ";
-    in-out property <string> prof-ram-priv: "Private: 0.0 МБ";
+    in-out property <string> prof-ram-priv: "Private: 0.0 МБ · Пик: 0.0 МБ";
     in-out property <string> prof-handles: "0";
     in-out property <string> prof-gdi-user: "GDI: 0 · USER: 0";
     in-out property <string> prof-subsystems: "Подсистемы: ожидание событий...";
     in-out property <string> prof-bottlenecks: "Узких мест не обнаружено — нагрузка в пределах нормы.";
+    in-out property <string> prof-log-filter: "ALL";
     in-out property <string> prof-report-status: "";
 
     // WebDAV
@@ -301,6 +306,9 @@ export global AppStore {
     callback move-excel-col(int, int);
     callback rename-excel-col(int, string);
     callback reset-excel-cols();
+    callback select-excel-preset(string);
+    callback save-excel-preset(string);
+    callback delete-excel-preset(string);
 
     callback search-contacts(string);
     callback add-contact(string, string, bool);
@@ -319,6 +327,8 @@ export global AppStore {
     callback toggle-profiler(bool);
     callback export-profiler-report();
     callback copy-profiler-report();
+    callback filter-profiler-log(string);
+    callback collect-about-diagnostics();
 
     callback test-webdav(string, string, string, string);
     callback upload-webdav(string, string, string, string, bool);

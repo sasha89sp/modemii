@@ -397,6 +397,7 @@ impl AppRuntime {
 
     pub fn sync_settings_to_store(&self, s_ui: &AppStore<'_>) {
         s_ui.set_app_version(env!("CARGO_PKG_VERSION").into());
+        s_ui.set_app_build_date(env!("BUILD_DATE").into());
         s_ui.set_user_data_path(self.storage.root_dir().display().to_string().into());
         s_ui.set_changelog_text(include_str!("../CHANGELOG.md").into());
         if let Ok(s) = self.settings.lock() {
@@ -465,6 +466,10 @@ impl AppRuntime {
                 })
                 .collect();
             s_ui.set_excel_cols_model(ModelRc::new(VecModel::from(col_rows)));
+
+            let excel_preset_names: Vec<SharedString> =
+                s.excel_presets.iter().map(|p| p.name.clone().into()).collect();
+            s_ui.set_excel_presets_model(ModelRc::new(VecModel::from(excel_preset_names)));
 
             let preset_names: Vec<SharedString> =
                 s.builder_presets.iter().map(|p| p.name.clone().into()).collect();
@@ -615,7 +620,13 @@ impl AppRuntime {
         } else {
             list.into_iter()
                 .filter(|r| {
+                    let contact = self
+                        .db
+                        .lookup_contact_name(&r.sender)
+                        .unwrap_or_default()
+                        .to_lowercase();
                     r.sender.to_lowercase().contains(&query)
+                        || contact.contains(&query)
                         || r.body.to_lowercase().contains(&query)
                 })
                 .collect()
@@ -643,18 +654,25 @@ impl AppRuntime {
         s_ui.set_sms_search(query.into());
         s_ui.set_sms_cmti_count(self.sms_cmti_count.load(Ordering::Relaxed) as i32);
         s_ui.set_sms_tombstone_count(self.db.tombstone_count() as i32);
+        s_ui.set_unread_sms_count(self.db.unread_sms_count() as i32);
 
         let rows: Vec<SmsRowData> = self
             .filtered_sms_rows()
             .into_iter()
-            .map(|r| SmsRowData {
-                id: r.id as i32,
-                sender: r.sender.into(),
-                body: r.body.into(),
-                timestamp: r.timestamp.into(),
-                unread: r.unread,
-                pdu_hash: r.pdu_hash.into(),
-                selected: selected.contains(&r.id),
+            .map(|r| {
+                let display_sender = match self.db.lookup_contact_name(&r.sender) {
+                    Some(name) if !name.trim().is_empty() => format!("{name} ({})", r.sender),
+                    _ => r.sender,
+                };
+                SmsRowData {
+                    id: r.id as i32,
+                    sender: display_sender.into(),
+                    body: r.body.into(),
+                    timestamp: r.timestamp.into(),
+                    unread: r.unread,
+                    pdu_hash: r.pdu_hash.into(),
+                    selected: selected.contains(&r.id),
+                }
             })
             .collect();
         s_ui.set_sms_model(ModelRc::new(VecModel::from(rows)));

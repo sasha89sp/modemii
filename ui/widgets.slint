@@ -194,6 +194,7 @@ export component FluentToggle inherits Rectangle {
 export component FluentNavItem inherits Rectangle {
     in property <string> icon: "";
     in property <string> label: "";
+    in property <int> badge-count: 0;
     in property <bool> active: false;
     in property <bool> accent-style: false;
     in property <bool> collapsed: false;
@@ -227,7 +228,7 @@ export component FluentNavItem inherits Rectangle {
                 FluentIcon {
                     name: root.icon;
                     icon-size: 15px;
-                    color: (root.accent-style && root.active)
+                    icon-color: (root.accent-style && root.active)
                         ? #ffffff
                         : (root.active || root.accent-style) ? FluentTheme.accent-text : FluentTheme.text-secondary;
                 }
@@ -241,6 +242,28 @@ export component FluentNavItem inherits Rectangle {
                 font-size: 12px;
                 font-weight: (root.active || root.accent-style) ? 600 : 400;
                 vertical-alignment: center;
+            }
+
+            if !root.collapsed && root.badge-count > 0: VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    min-width: 18px;
+                    height: 16px;
+                    border-radius: 8px;
+                    background: FluentTheme.accent;
+                    HorizontalLayout {
+                        padding-left: 5px;
+                        padding-right: 5px;
+                        Text {
+                            text: root.badge-count > 99 ? "99+" : ("" + root.badge-count);
+                            color: #ffffff;
+                            font-size: 10px;
+                            font-weight: 700;
+                            vertical-alignment: center;
+                            horizontal-alignment: center;
+                        }
+                    }
+                }
             }
         }
 
@@ -265,7 +288,7 @@ export component FluentNavItem inherits Rectangle {
                         FluentIcon {
                             name: "detach";
                             icon-size: 12px;
-                            color: (root.accent-style && root.active) ? #ffffff : FluentTheme.text-secondary;
+                            icon-color: (root.accent-style && root.active) ? #ffffff : FluentTheme.text-secondary;
                         }
                     }
                 }

@@ -55,6 +55,7 @@ component ExcelColEditorRow inherits HorizontalLayout {
 
 export component ScenariosModule inherits Rectangle {
     background: transparent;
+    in-out property <string> new-excel-preset-name: "";
 
     VerticalLayout {
         spacing: 12px;
@@ -221,7 +222,7 @@ export component ScenariosModule inherits Rectangle {
             }
         }
 
-        // Full Excel Column Builder (Toggle, Rename, Reorder, Reset)
+        // Full Excel Column Builder (Presets, Toggle, Rename, Reorder, Reset)
         FluentCard {
             VerticalLayout {
                 padding: 14px;
@@ -229,13 +230,48 @@ export component ScenariosModule inherits Rectangle {
                 alignment: start;
                 HorizontalLayout {
                     alignment: space-between;
-                    Text { text: "Конструктор колонок Excel (порядок, заголовки, вкл/выкл)"; color: FluentTheme.text-primary; font-size: 12px; font-weight: 600; vertical-alignment: center; }
+                    Text { text: "Конструктор колонок Excel (пресеты, порядок, заголовки, вкл/выкл)"; color: FluentTheme.text-primary; font-size: 12px; font-weight: 600; vertical-alignment: center; }
                     HorizontalLayout {
                         spacing: 6px;
                         FluentButton { compact: true; text: "Сбросить колонки"; clicked => { AppStore.reset-excel-cols(); } }
                         FluentButton { compact: true; primary: true; text: "Пересобрать Excel"; clicked => { AppStore.rebuild-excel(); } }
                     }
                 }
+
+                HorizontalLayout {
+                    spacing: 6px;
+                    Text { text: "Пресеты:"; color: FluentTheme.text-muted; font-size: 11px; vertical-alignment: center; }
+                    for p in AppStore.excel-presets-model: FluentButton {
+                        compact: true;
+                        active: AppStore.active-excel-preset == p;
+                        text: p;
+                        clicked => { AppStore.select-excel-preset(p); }
+                    }
+                    FluentInput {
+                        horizontal-stretch: 1;
+                        text <=> root.new-excel-preset-name;
+                        placeholder: "Имя нового пресета...";
+                    }
+                    FluentButton {
+                        compact: true;
+                        text: "+ Пресет";
+                        clicked => {
+                            if (root.new-excel-preset-name != "") {
+                                AppStore.save-excel-preset(root.new-excel-preset-name);
+                                root.new-excel-preset-name = "";
+                            }
+                        }
+                    }
+                    FluentButton {
+                        compact: true;
+                        danger: true;
+                        text: "× Пресет";
+                        clicked => { AppStore.delete-excel-preset(AppStore.active-excel-preset); }
+                    }
+                }
+
+                Rectangle { height: 1px; background: FluentTheme.border-subtle; }
+
                 for col[idx] in AppStore.excel-cols-model: ExcelColEditorRow {
                     idx: idx;
                     col-key: col.key;

@@ -119,6 +119,11 @@ impl Database {
                 modem_label TEXT NOT NULL,
                 message TEXT NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS imsi_number_cache (
+                imsi TEXT PRIMARY KEY,
+                phone_number TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
             INSERT OR IGNORE INTO schema_meta(version, applied_at) VALUES (1, datetime('now'));
             ",
         )?;
@@ -207,6 +212,48 @@ impl Database {
         let conn = self.conn.lock().expect("db lock");
         conn.query_row("SELECT COUNT(1) FROM sms_tombstones", [], |r| r.get(0))
             .unwrap_or(0)
+    }
+
+    pub fn unread_sms_count(&self) -> i64 {
+        let conn = self.conn.lock().expect("db lock");
+        conn.query_row(
+            "SELECT COUNT(1) FROM sms_messages WHERE folder = 'inbox' AND unread = 1",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap_or(0)
+    }
+
+    // ---- IMSI Own Number Cache ----
+    pub fn get_cached_own_number(&self, imsi: &str) -> Option<String> {
+        let key = imsi.trim();
+        if key.is_empty() || key == "—" {
+            return None;
+        }
+        let conn = self.conn.lock().expect("db lock");
+        conn.query_row(
+            "SELECT phone_number FROM imsi_number_cache WHERE imsi = ?1",
+            params![key],
+            |r| r.get::<_, String>(0),
+        )
+        .ok()
+        .filter(|s| !s.trim().is_empty())
+    }
+
+    pub fn set_cached_own_number(&self, imsi: &str, phone_number: &str) {
+        let key = imsi.trim();
+        let num = phone_number.trim();
+        if key.is_empty() || key == "—" || num.is_empty() || num == "—" {
+            return;
+        }
+        let conn = self.conn.lock().expect("db lock");
+        let ts = Local::now().format("%Y-%m-%d %H:%M:%S").to_string();
+        let _ = conn.execute(
+            "INSERT INTO imsi_number_cache(imsi, phone_number, updated_at)
+             VALUES (?1, ?2, ?3)
+             ON CONFLICT(imsi) DO UPDATE SET phone_number = excluded.phone_number, updated_at = excluded.updated_at",
+            params![key, num, ts],
+        );
     }
 
     // ---- Call History ----

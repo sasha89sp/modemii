@@ -533,7 +533,11 @@ pub fn wire_modem_callbacks(store: &AppStore<'_>, state: &AppRuntime) {
                                 .unwrap_or(true);
                             if show_pop {
                                 if let Some((sender, body)) = newest_preview {
-                                    st_bg.show_popup("sms", "Новое SMS", &sender, &body, &modem.label);
+                                    let sender_disp = match st_bg.db.lookup_contact_name(&sender) {
+                                        Some(name) if !name.trim().is_empty() => format!("{name} ({sender})"),
+                                        _ => sender,
+                                    };
+                                    st_bg.show_popup("sms", "Новое SMS", &sender_disp, &body, &modem.label);
                                 }
                             }
                         }

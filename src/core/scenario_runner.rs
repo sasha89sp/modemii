@@ -211,10 +211,17 @@ pub fn run_scenario_for_modem(
                     ussd_code,
                     parse_balance_too,
                 } => {
+                    if let Some(cached) = db.get_cached_own_number(&modem.imsi) {
+                        own_number = cached.clone();
+                        if !*parse_balance_too || balance_start.is_some() {
+                            return Ok(format!("Номер из кэша IMSI: {cached}"));
+                        }
+                    }
                     if let Some(ref mut s) = session {
                         let (reply, _raw) = s.send_ussd(ussd_code, 15)?;
                         if let Some(num) = extract_phone_number(&reply) {
-                            own_number = num;
+                            own_number = num.clone();
+                            db.set_cached_own_number(&modem.imsi, &num);
                         }
                         if *parse_balance_too {
                             if let Some(bal) = extract_balance_value(&reply) {
@@ -225,6 +232,8 @@ pub fn run_scenario_for_modem(
                             }
                         }
                         Ok(reply)
+                    } else if !own_number.is_empty() {
+                        Ok(format!("Номер из кэша IMSI: {own_number}"))
                     } else {
                         Err(anyhow::anyhow!("COM-порт {} недоступен", modem.port_at))
                     }
@@ -299,10 +308,56 @@ pub fn run_scenario_for_modem(
                 } => {
                     if let Some(ref mut s) = session {
                         let _ = s.send_at(&format!("ATD{number};"), Duration::from_secs(3))?;
+
+                        // Wait up to 25s for answer via ^CONN: URC or AT+CLCC state 0 (Active)
+                        let mut answered = false;
+                        let mut remote_dropped = false;
+                        let wait_start = std::time::Instant::now();
+                        while wait_start.elapsed() < Duration::from_secs(25) {
+                            if stop_flag.load(Ordering::SeqCst) {
+                                break;
+                            }
+                            for ev in s.poll_urc_once() {
+                                match ev {
+                                    crate::core::events::UrcEvent::CallConnected { .. } => {
+                                        answered = true;
+                                    }
+                                    crate::core::events::UrcEvent::CallEnded { .. } => {
+                                        remote_dropped = true;
+                                    }
+                                    _ => {}
+                                }
+                            }
+                            if answered || remote_dropped {
+                                break;
+                            }
+                            match s.query_call_state_clcc() {
+                                Ok(Some((0, _))) => {
+                                    answered = true;
+                                    break;
+                                }
+                                Ok(None) if wait_start.elapsed() > Duration::from_secs(3) => {
+                                    remote_dropped = true;
+                                    break;
+                                }
+                                _ => {}
+                            }
+                            std::thread::sleep(Duration::from_millis(600));
+                        }
+
+                        if stop_flag.load(Ordering::SeqCst) || remote_dropped {
+                            let _ = s.send_at("AT+CHUP", Duration::from_secs(2));
+                            return Ok(format!(
+                                "Звонок {number}: не принят ({})",
+                                if remote_dropped { "отбой/занято" } else { "остановлено" }
+                            ));
+                        }
+
                         let _ = s.send_at("AT^DDSETEX=2", Duration::from_secs(2));
                         voice.start_bridge(modem.port_audio.clone(), baud);
 
                         let total = (*duration_sec).min(60);
+                        let mut elapsed_talk = 0u32;
                         for sec in 0..total {
                             if stop_flag.load(Ordering::SeqCst) {
                                 break;
@@ -321,11 +376,15 @@ pub fn run_scenario_for_modem(
                                 }
                             }
                             std::thread::sleep(Duration::from_secs(1));
+                            elapsed_talk = sec + 1;
                         }
                         voice.stop_bridge();
                         let _ = s.send_at("AT+CHUP", Duration::from_secs(2));
-                        let _ = db.insert_call(&modem.imei, &modem.label, number, "Исходящий", total);
-                        Ok(format!("Звонок {number} ({total} сек)"))
+                        let _ = db.insert_call(&modem.imei, &modem.label, number, "Исходящий", elapsed_talk);
+                        Ok(format!(
+                            "Звонок {number} ({elapsed_talk} сек, {})",
+                            if answered { "ответ подтверждён" } else { "таймаут ожидания ответа" }
+                        ))
                     } else {
                         Err(anyhow::anyhow!("COM-порт {} недоступен", modem.port_at))
                     }

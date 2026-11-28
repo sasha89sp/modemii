@@ -35,6 +35,53 @@ pub struct BuilderPresetConfig {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ExcelPresetConfig {
+    pub name: String,
+    pub columns: Vec<ExcelColumnConfig>,
+}
+
+pub fn default_excel_presets() -> Vec<ExcelPresetConfig> {
+    let full = default_columns();
+    let brief: Vec<ExcelColumnConfig> = full
+        .iter()
+        .cloned()
+        .map(|mut c| {
+            c.enabled = matches!(
+                c.key.as_str(),
+                "timestamp" | "modem" | "own_number" | "balance_start" | "balance_end" | "status"
+            );
+            c
+        })
+        .collect();
+    let balance_only: Vec<ExcelColumnConfig> = full
+        .iter()
+        .cloned()
+        .map(|mut c| {
+            c.enabled = matches!(
+                c.key.as_str(),
+                "modem" | "own_number" | "balance_start" | "balance_end" | "balance_diff" | "status"
+            );
+            c
+        })
+        .collect();
+
+    vec![
+        ExcelPresetConfig {
+            name: "Полный".into(),
+            columns: full,
+        },
+        ExcelPresetConfig {
+            name: "Краткий".into(),
+            columns: brief,
+        },
+        ExcelPresetConfig {
+            name: "Только баланс".into(),
+            columns: balance_only,
+        },
+    ]
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AppSettings {
     pub schema_version: u32,
@@ -71,6 +118,7 @@ pub struct AppSettings {
     pub webdav_auto_sync: bool,
     pub saved_ussd: Vec<SavedUssdEntry>,
     pub excel_columns: Vec<ExcelColumnConfig>,
+    pub excel_presets: Vec<ExcelPresetConfig>,
     pub builder_presets: Vec<BuilderPresetConfig>,
     pub modem_labels: HashMap<String, String>,
     pub scenarios: Vec<Scenario>,
@@ -141,7 +189,7 @@ pub fn default_scenarios() -> Vec<Scenario> {
 impl Default for AppSettings {
     fn default() -> Self {
         Self {
-            schema_version: 4,
+            schema_version: 5,
             app_version: env!("CARGO_PKG_VERSION").to_string(),
             dark_theme: true,
             minimize_to_tray: true,
@@ -179,6 +227,7 @@ impl Default for AppSettings {
                 SavedUssdEntry { name: "Остатки пакетов".into(), code: "*102#".into(), dcs: 15, enabled: true },
             ],
             excel_columns: default_columns(),
+            excel_presets: default_excel_presets(),
             builder_presets: vec![
                 BuilderPresetConfig {
                     name: "Оператор".into(),
@@ -290,12 +339,15 @@ impl PortableStorage {
         if settings.scenarios.is_empty() {
             settings.scenarios = default_scenarios();
         }
+        if settings.excel_presets.is_empty() {
+            settings.excel_presets = default_excel_presets();
+        }
         let current_ver = env!("CARGO_PKG_VERSION");
 
-        if settings.app_version != current_ver || settings.schema_version < 4 {
+        if settings.app_version != current_ver || settings.schema_version < 5 {
             self.create_migration_backup()?;
             settings.app_version = current_ver.to_string();
-            settings.schema_version = 4;
+            settings.schema_version = 5;
             self.save_settings(&settings)?;
         }
         Ok(settings)

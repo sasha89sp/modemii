@@ -22,6 +22,7 @@ pub struct ProcessMetrics {
     pub cpu_kernel_percent: f32,
     pub cpu_peak_percent: f32,
     pub working_set_mb: f32,
+    pub peak_working_set_mb: f32,
     pub private_bytes_mb: f32,
     pub handle_count: u32,
     pub gdi_objects: u32,

@@ -3,7 +3,9 @@ use crate::core::excel::{default_columns, export_results};
 use crate::core::scenario_runner::{run_batch_and_export, step_to_editor_fields, ProgressCallback};
 use crate::core::scenarios::{CallTimelineAction, ErrorPolicy, Scenario, ScenarioStep};
 use crate::core::serial_session::SerialSession;
-use crate::core::storage::{default_scenarios, encode_secret, BuilderPresetConfig};
+use crate::core::storage::{
+    default_excel_presets, default_scenarios, encode_secret, BuilderPresetConfig, ExcelPresetConfig,
+};
 use crate::core::voice_service::VoiceService;
 use crate::core::webdav::{SyncMode, WebDavClient, WebDavConfig};
 use crate::AppStore;
@@ -392,7 +394,82 @@ pub fn wire_tools_callbacks(store: &AppStore<'_>, state: &AppRuntime) {
                 s.excel_columns = default_columns();
             }
             let _ = st.save_settings_now();
-            st.for_each_store(|s| s.set_scenario_last_info("Колонки Excel сброшены по умолчанию".into()));
+            st.for_each_store(|s| {
+                s.set_active_excel_preset("Полный".into());
+                s.set_scenario_last_info("Колонки Excel сброшены по умолчанию".into());
+            });
+            st.apply_settings_all();
+        });
+    }
+
+    {
+        let st = state.clone();
+        store.on_select_excel_preset(move |name| {
+            let target = name.trim().to_string();
+            let mut applied = false;
+            if let Ok(mut s) = st.settings.lock() {
+                if let Some(p) = s.excel_presets.iter().find(|p| p.name == target).cloned() {
+                    s.excel_columns = p.columns;
+                    applied = true;
+                }
+            }
+            if applied {
+                let _ = st.save_settings_now();
+                st.for_each_store(|s| {
+                    s.set_active_excel_preset(target.clone().into());
+                    s.set_scenario_last_info(format!("Применён пресет колонок Excel: {target}").into());
+                });
+                st.apply_settings_all();
+            }
+        });
+    }
+
+    {
+        let st = state.clone();
+        store.on_save_excel_preset(move |name| {
+            let n = name.trim().to_string();
+            if n.is_empty() {
+                return;
+            }
+            if let Ok(mut s) = st.settings.lock() {
+                let cols = s.excel_columns.clone();
+                if let Some(existing) = s.excel_presets.iter_mut().find(|p| p.name == n) {
+                    existing.columns = cols;
+                } else {
+                    s.excel_presets.push(ExcelPresetConfig {
+                        name: n.clone(),
+                        columns: cols,
+                    });
+                }
+            }
+            let _ = st.save_settings_now();
+            st.for_each_store(|s| {
+                s.set_active_excel_preset(n.clone().into());
+                s.set_scenario_last_info(format!("Пресет колонок Excel «{n}» сохранён").into());
+            });
+            st.apply_settings_all();
+        });
+    }
+
+    {
+        let st = state.clone();
+        store.on_delete_excel_preset(move |name| {
+            let target = name.trim().to_string();
+            let mut next_active = String::from("Полный");
+            if let Ok(mut s) = st.settings.lock() {
+                s.excel_presets.retain(|p| p.name != target);
+                if s.excel_presets.is_empty() {
+                    s.excel_presets = default_excel_presets();
+                }
+                if let Some(first) = s.excel_presets.first() {
+                    next_active = first.name.clone();
+                }
+            }
+            let _ = st.save_settings_now();
+            st.for_each_store(|s| {
+                s.set_active_excel_preset(next_active.clone().into());
+                s.set_scenario_last_info(format!("Пресет колонок Excel «{target}» удалён").into());
+            });
             st.apply_settings_all();
         });
     }
@@ -778,6 +855,75 @@ pub fn wire_tools_callbacks(store: &AppStore<'_>, state: &AppRuntime) {
                 Err(e) => format!("Ошибка буфера обмена: {e}"),
             };
             st.for_each_store(|s| s.set_prof_report_status(msg.clone().into()));
+        });
+    }
+
+    {
+        let st = state.clone();
+        store.on_filter_profiler_log(move |lvl| {
+            let l = lvl.to_string();
+            let txt = st.db.list_system_log(&l).unwrap_or_default().join("\n");
+            st.for_each_store(|s| {
+                s.set_prof_log_filter(l.clone().into());
+                s.set_syslog_output(txt.clone().into());
+            });
+        });
+    }
+
+    {
+        let st = state.clone();
+        store.on_collect_about_diagnostics(move || {
+            #[cfg(target_os = "windows")]
+            let m = crate::platform::windows::metrics::read_windows_process_metrics();
+            #[cfg(not(target_os = "windows"))]
+            let m = crate::platform::ProcessMetrics::default();
+
+            let ports = st
+                .modems
+                .lock()
+                .map(|list| {
+                    if list.is_empty() {
+                        "Подключённых модемов нет".into()
+                    } else {
+                        list.iter()
+                            .map(|x| {
+                                format!(
+                                    "{} — AT:{} Voice:{} RAS:{} (IMEI: {}, IMSI: {}, FW: {}, Cardlock: {})",
+                                    x.label,
+                                    x.port_at,
+                                    x.port_audio.as_deref().unwrap_or("—"),
+                                    x.port_ras.as_deref().unwrap_or("—"),
+                                    x.imei,
+                                    x.imsi,
+                                    x.firmware,
+                                    x.cardlock
+                                )
+                            })
+                            .collect::<Vec<_>>()
+                            .join("\n")
+                    }
+                })
+                .unwrap_or_default();
+
+            let msg = match st
+                .profiler
+                .write_diagnostic_report(&st.storage.exports_dir(), &m, &ports)
+            {
+                Ok(p) => {
+                    st.db.log_system(
+                        "DIAG",
+                        "APP",
+                        &format!("Собрана сводная диагностика: {}", p.display()),
+                    );
+                    format!("Диагностика собрана: {}", p.display())
+                }
+                Err(e) => format!("Ошибка сбора диагностики: {e}"),
+            };
+            st.for_each_store(|s| {
+                s.set_settings_save_status(msg.clone().into());
+                s.set_prof_report_status(msg.clone().into());
+            });
+            st.refresh_debug_all();
         });
     }
 

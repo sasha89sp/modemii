@@ -340,7 +340,10 @@ fn main() -> Result<()> {
                             m.cpu_user_percent, m.cpu_kernel_percent, m.cpu_peak_percent
                         );
                         let ram_w = format!("{:.1} МБ", m.working_set_mb);
-                        let ram_p = format!("Private: {:.1} МБ", m.private_bytes_mb);
+                        let ram_p = format!(
+                            "Private: {:.1} МБ · Пик: {:.1} МБ",
+                            m.private_bytes_mb, m.peak_working_set_mb
+                        );
                         let handles = format!("{}", m.handle_count);
                         let gdi = format!("GDI: {} · USER: {}", m.gdi_objects, m.user_objects);
                         let subs = st_t.profiler.format_subsystems_summary();

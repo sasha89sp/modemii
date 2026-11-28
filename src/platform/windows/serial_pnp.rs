@@ -1,16 +1,78 @@
 use crate::platform::DiscoveredModemPorts;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use windows_sys::Win32::Foundation::ERROR_SUCCESS;
+use windows_sys::Win32::System::Registry::{
+    RegCloseKey, RegEnumValueW, RegOpenKeyExW, HKEY, HKEY_LOCAL_MACHINE, KEY_READ, REG_SZ,
+};
 
-/// Enumerates COM ports via serialport + PnP metadata and groups Huawei E173 interfaces by USB Parent ID.
+/// Read-only lookup of Windows `HKLM\HARDWARE\DEVICEMAP\SERIALCOMM` to catch COM ports
+/// that are not returned with USB metadata by SetupAPI/PnP.
+fn read_serialcomm_registry_ports() -> Vec<(String, String)> {
+    let mut found = Vec::new();
+    let subkey: Vec<u16> = "HARDWARE\\DEVICEMAP\\SERIALCOMM\0".encode_utf16().collect();
+    let mut hkey_uninit = std::mem::MaybeUninit::<HKEY>::uninit();
+
+    unsafe {
+        if RegOpenKeyExW(
+            HKEY_LOCAL_MACHINE,
+            subkey.as_ptr(),
+            0,
+            KEY_READ,
+            hkey_uninit.as_mut_ptr(),
+        ) != ERROR_SUCCESS
+        {
+            return found;
+        }
+        let hkey = hkey_uninit.assume_init();
+
+        let mut index: u32 = 0;
+        loop {
+            let mut name_buf = [0u16; 256];
+            let mut name_len: u32 = name_buf.len() as u32;
+            let mut data_buf = [0u16; 128];
+            let mut data_bytes: u32 = (data_buf.len() * std::mem::size_of::<u16>()) as u32;
+            let mut val_type: u32 = 0;
+
+            let rc = RegEnumValueW(
+                hkey,
+                index,
+                name_buf.as_mut_ptr(),
+                &mut name_len,
+                std::ptr::null_mut(),
+                &mut val_type,
+                data_buf.as_mut_ptr() as *mut u8,
+                &mut data_bytes,
+            );
+            if rc != ERROR_SUCCESS {
+                break;
+            }
+            index += 1;
+
+            if val_type == REG_SZ && data_bytes >= 2 {
+                let dev_name = String::from_utf16_lossy(&name_buf[..name_len as usize]);
+                let u16_count = (data_bytes as usize) / 2;
+                let port_raw = String::from_utf16_lossy(&data_buf[..u16_count]);
+                let port_name = port_raw.trim_end_matches('\0').trim().to_string();
+                if !port_name.is_empty() {
+                    found.push((dev_name, port_name));
+                }
+            }
+        }
+        let _ = RegCloseKey(hkey);
+    }
+
+    found
+}
+
+/// Enumerates COM ports via serialport + PnP metadata + Read-Only HKLM SERIALCOMM fallback,
+/// grouping Huawei E173 interfaces by USB Parent ID.
 /// Priority:
 /// 1) PC UI Interface -> AT/URC channel
 /// 2) 3G Application Interface -> 8 kHz PCM voice audio
 /// 3) 3G Modem -> Windows RAS Dial-Up
 pub fn enumerate_grouped_huawei_ports() -> Vec<DiscoveredModemPorts> {
     let mut grouped: HashMap<String, DiscoveredModemPorts> = HashMap::new();
-    let Ok(ports) = serialport::available_ports() else {
-        return Vec::new();
-    };
+    let ports = serialport::available_ports().unwrap_or_default();
 
     for info in &ports {
         let (parent_id, desc, is_huawei_vid) = match &info.port_type {
@@ -49,19 +111,63 @@ pub fn enumerate_grouped_huawei_ports() -> Vec<DiscoveredModemPorts> {
         }
     }
 
-    // Fallback: if no labeled Huawei USB port was detected, expose generic COM ports so manual AT probing still works.
+    // Fallback 1: if no labeled Huawei USB port was detected, expose generic COM ports from serialport.
     if grouped.is_empty() {
-        for info in ports {
+        for info in &ports {
             let parent_id = format!("PORT_{}", info.port_name);
             grouped.insert(
                 parent_id.clone(),
                 DiscoveredModemPorts {
                     parent_id,
-                    pc_ui_port: Some(info.port_name),
+                    pc_ui_port: Some(info.port_name.clone()),
                     voice_app_port: None,
                     modem_ras_port: None,
                 },
             );
+        }
+    }
+
+    // Fallback 2: Read-Only HKLM\HARDWARE\DEVICEMAP\SERIALCOMM for ports missed by SetupAPI.
+    let reg_ports = read_serialcomm_registry_ports();
+    if grouped.is_empty() {
+        for (dev_name, port_name) in reg_ports {
+            let upper = dev_name.to_uppercase();
+            let parent_id = format!("REG_{port_name}");
+            let is_voice = upper.contains("APPLICATION") || upper.contains("VOICE");
+            let is_ras = upper.contains("MODEM") && !upper.contains("PCUI");
+            grouped.insert(
+                parent_id.clone(),
+                DiscoveredModemPorts {
+                    parent_id,
+                    pc_ui_port: if !is_voice && !is_ras { Some(port_name.clone()) } else { Some(port_name.clone()) },
+                    voice_app_port: if is_voice { Some(port_name.clone()) } else { None },
+                    modem_ras_port: if is_ras { Some(port_name) } else { None },
+                },
+            );
+        }
+    } else {
+        let mut known: HashSet<String> = HashSet::new();
+        for g in grouped.values() {
+            if let Some(p) = &g.pc_ui_port { known.insert(p.to_uppercase()); }
+            if let Some(p) = &g.voice_app_port { known.insert(p.to_uppercase()); }
+            if let Some(p) = &g.modem_ras_port { known.insert(p.to_uppercase()); }
+        }
+        for (dev_name, port_name) in reg_ports {
+            if !known.contains(&port_name.to_uppercase()) {
+                let upper = dev_name.to_uppercase();
+                if upper.contains("HUAWEI") || upper.contains("PCUI") || upper.contains("EW_") || upper.contains("MDM") {
+                    let parent_id = format!("REG_{port_name}");
+                    grouped.insert(
+                        parent_id.clone(),
+                        DiscoveredModemPorts {
+                            parent_id,
+                            pc_ui_port: Some(port_name),
+                            voice_app_port: None,
+                            modem_ras_port: None,
+                        },
+                    );
+                }
+            }
         }
     }
 

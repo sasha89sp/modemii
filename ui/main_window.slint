@@ -96,7 +96,7 @@ export component MainWindow inherits Window {
                                     FluentIcon {
                                         name: "menu";
                                         icon-size: 15px;
-                                        color: FluentTheme.text-primary;
+                                        icon-color: FluentTheme.text-primary;
                                     }
                                 }
                             }
@@ -203,7 +203,7 @@ export component MainWindow inherits Window {
 
                         FluentNavItem { icon: "network"; label: "Модем и сеть"; active: root.active-tab == "network"; collapsed: root.sidebar-collapsed; selected => { root.active-tab = "network"; } detached => { root.detach-module("network"); } }
                         FluentNavItem { icon: "multimodem"; label: "Мультимодем"; active: root.active-tab == "multimodem"; collapsed: root.sidebar-collapsed; selected => { root.active-tab = "multimodem"; } detached => { root.detach-module("multimodem"); } }
-                        FluentNavItem { icon: "sms"; label: "SMS"; active: root.active-tab == "sms"; collapsed: root.sidebar-collapsed; selected => { root.active-tab = "sms"; AppStore.change-sms-folder(AppStore.sms-folder); } detached => { root.detach-module("sms"); } }
+                        FluentNavItem { icon: "sms"; label: "SMS"; badge-count: AppStore.unread-sms-count; active: root.active-tab == "sms"; collapsed: root.sidebar-collapsed; selected => { root.active-tab = "sms"; AppStore.change-sms-folder(AppStore.sms-folder); } detached => { root.detach-module("sms"); } }
                         FluentNavItem { icon: "ussd"; label: "USSD"; active: root.active-tab == "ussd"; collapsed: root.sidebar-collapsed; selected => { root.active-tab = "ussd"; } detached => { root.detach-module("ussd"); } }
                         FluentNavItem { icon: "calls"; label: "Звонки"; active: root.active-tab == "calls"; collapsed: root.sidebar-collapsed; selected => { root.active-tab = "calls"; AppStore.refresh-wavs(); } detached => { root.detach-module("calls"); } }
                         FluentNavItem { icon: "scenarios"; label: "Сценарии и Excel"; active: root.active-tab == "scenarios"; collapsed: root.sidebar-collapsed; selected => { root.active-tab = "scenarios"; } detached => { root.detach-module("scenarios"); } }

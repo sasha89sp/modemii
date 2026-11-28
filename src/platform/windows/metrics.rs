@@ -109,6 +109,7 @@ pub fn read_windows_process_metrics() -> ProcessMetrics {
             cpu_kernel_percent: cpu_kernel,
             cpu_peak_percent: cpu_peak,
             working_set_mb: mem.WorkingSetSize as f32 / (1024.0 * 1024.0),
+            peak_working_set_mb: mem.PeakWorkingSetSize as f32 / (1024.0 * 1024.0),
             private_bytes_mb: mem.PrivateUsage as f32 / (1024.0 * 1024.0),
             handle_count: handles,
             gdi_objects: gdi,

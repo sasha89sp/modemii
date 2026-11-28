@@ -88,10 +88,10 @@ impl Profiler {
                 metrics.cpu_percent
             ));
         }
-        if metrics.working_set_mb >= 180.0 {
+        if metrics.working_set_mb >= 180.0 || metrics.peak_working_set_mb >= 250.0 {
             findings.push(format!(
-                "• Повышенное потребление RAM ({:.1} МБ) — проверьте объём логов или число открытых окон.",
-                metrics.working_set_mb
+                "• Повышенное потребление RAM ({:.1} МБ, пик {:.1} МБ) — проверьте объём логов или число открытых окон.",
+                metrics.working_set_mb, metrics.peak_working_set_mb
             ));
         }
         if metrics.handle_count >= 1200 {
@@ -141,17 +141,18 @@ impl Profiler {
 
     pub fn build_diagnostic_report(&self, metrics: &ProcessMetrics, ports_summary: &str) -> String {
         format!(
-            "=== Huawei E173 Studio v{} — Диагностический отчёт ===\n\
+            "=== Huawei E173 Studio v{} (сборка {}) — Диагностический отчёт ===\n\
              Время: {}\n\
              ОС: {} ({})\n\n\
              [Процесс]\n\
              CPU: {:.1}% (User {:.1}%, Kernel {:.1}%, Пик {:.1}%)\n\
-             RAM Working Set: {:.1} МБ | Private: {:.1} МБ\n\
+             RAM Working Set: {:.1} МБ | Private: {:.1} МБ | Пик RAM: {:.1} МБ\n\
              Handles: {} | GDI: {} | USER: {}\n\n\
              [Модемы / COM-порты]\n{}\n\n\
              [Профиль подсистем]\n{}\n\n\
              [Анализатор узких мест]\n{}\n",
             env!("CARGO_PKG_VERSION"),
+            env!("BUILD_DATE"),
             Local::now().format("%Y-%m-%d %H:%M:%S"),
             std::env::consts::OS,
             std::env::consts::ARCH,
@@ -161,6 +162,7 @@ impl Profiler {
             metrics.cpu_peak_percent,
             metrics.working_set_mb,
             metrics.private_bytes_mb,
+            metrics.peak_working_set_mb,
             metrics.handle_count,
             metrics.gdi_objects,
             metrics.user_objects,

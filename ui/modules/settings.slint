@@ -157,8 +157,24 @@ export component SettingsModule inherits Rectangle {
                 spacing: 6px;
                 alignment: start;
 
-                Text { text: "О программе и История изменений (CHANGELOG.md)"; color: FluentTheme.text-primary; font-size: 13px; font-weight: 600; }
-                Text { text: "Huawei E173 Studio v" + AppStore.app-version + " · Rust + Slint · Portable x86_64 (+crt-static)"; color: FluentTheme.accent-text; font-size: 11px; }
+                HorizontalLayout {
+                    alignment: space-between;
+                    VerticalLayout {
+                        spacing: 2px;
+                        Text { text: "О программе и История изменений (CHANGELOG.md)"; color: FluentTheme.text-primary; font-size: 13px; font-weight: 600; }
+                        Text {
+                            text: "Huawei E173 Studio v" + AppStore.app-version + " · сборка " + AppStore.app-build-date + " · Rust + Slint · Portable x86_64 (+crt-static)";
+                            color: FluentTheme.accent-text;
+                            font-size: 11px;
+                        }
+                    }
+                    FluentButton {
+                        compact: true;
+                        primary: true;
+                        text: "Собрать диагностику";
+                        clicked => { AppStore.collect-about-diagnostics(); }
+                    }
+                }
 
                 Rectangle {
                     height: 230px;
