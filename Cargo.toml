@@ -1,6 +1,6 @@
 [package]
 name = "huawei_e173_studio"
-version = "1.2.3"
+version = "1.3.0"
 edition = "2021"
 description = "Portable cross-platform USB modem manager for Huawei E173 (Rust + Slint)"
 
@@ -35,6 +35,9 @@ windows-sys = { version = "0.59", features = [
 
 [build-dependencies]
 slint-build = "1.8"
+
+[target.'cfg(windows)'.build-dependencies]
+winres = "0.1"
 
 [profile.release]
 opt-level = "z"

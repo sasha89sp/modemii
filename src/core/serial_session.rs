@@ -199,6 +199,8 @@ impl SerialSession {
             "SIM отсутствует".into()
         };
 
+        let cvoice_status = self.query_cvoice_status();
+
         let short_op = operator_name.split(' ').next().unwrap_or("Модем");
         let label = format!("{short_op}-{index} ({})", self.port_name);
 
@@ -212,6 +214,7 @@ impl SerialSession {
             imsi,
             firmware,
             cardlock,
+            cvoice_status,
             operator_name,
             network_type,
             signal_percent,
@@ -219,6 +222,14 @@ impl SerialSession {
             sim_ready,
             balance: None,
         })
+    }
+
+    /// Queries voice PCM capability via `AT^CVOICE?` (`0` = enabled, `1` = disabled).
+    pub fn query_cvoice_status(&mut self) -> String {
+        let raw = self
+            .send_at("AT^CVOICE?", Duration::from_millis(800))
+            .unwrap_or_default();
+        parse_cvoice_response(&raw)
     }
 
     /// Runs a comprehensive one-click AT diagnostic sweep for the Debug module.
@@ -611,6 +622,25 @@ fn parse_cardlock_response(raw: &str) -> String {
         }
     }
     "—".into()
+}
+
+fn parse_cvoice_response(raw: &str) -> String {
+    for line in raw.lines() {
+        if let Some(rest) = line.trim().strip_prefix("^CVOICE:") {
+            let clean = rest.trim();
+            let first = clean.split(',').next().unwrap_or("").trim();
+            return match first {
+                "0" => "Вкл (0)".into(),
+                "1" => "Выкл (1)".into(),
+                _ => clean.to_string(),
+            };
+        }
+    }
+    if raw.contains("ERROR") {
+        "Не подд.".into()
+    } else {
+        "—".into()
+    }
 }
 
 fn is_hex_ucs2(s: &str) -> bool {

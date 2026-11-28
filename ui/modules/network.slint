@@ -4,6 +4,7 @@ import { AppStore } from "../app_store.slint";
 
 export component NetworkModule inherits Rectangle {
     in-out property <string> nck-code: "";
+    private property <bool> confirm-reboot: false;
     background: transparent;
 
     VerticalLayout {
@@ -125,7 +126,7 @@ export component NetworkModule inherits Rectangle {
                     HorizontalLayout {
                         spacing: 6px;
                         FluentInput { horizontal-stretch: 1; text <=> AppStore.ras-user; placeholder: "Логин RAS (опц.)"; }
-                        FluentInput { horizontal-stretch: 1; text <=> AppStore.ras-pass; placeholder: "Пароль RAS (опц.)"; }
+                        FluentInput { horizontal-stretch: 1; password: true; text <=> AppStore.ras-pass; placeholder: "Пароль RAS (опц.)"; }
                     }
 
                     HorizontalLayout {
@@ -232,7 +233,19 @@ export component NetworkModule inherits Rectangle {
                         spacing: 6px;
                         FluentInput { width: 155px; text <=> root.nck-code; placeholder: "NCK-код (8 цифр)"; }
                         FluentButton { compact: true; text: "NCK"; clicked => { AppStore.send-nck(root.nck-code); } }
-                        FluentButton { compact: true; text: "CFUN=1,1"; clicked => { AppStore.reboot-modem(); } }
+                        FluentButton {
+                            compact: true;
+                            danger: root.confirm-reboot;
+                            text: root.confirm-reboot ? "Точно CFUN?" : "CFUN=1,1";
+                            clicked => {
+                                if root.confirm-reboot {
+                                    root.confirm-reboot = false;
+                                    AppStore.reboot-modem();
+                                } else {
+                                    root.confirm-reboot = true;
+                                }
+                            }
+                        }
                     }
                 }
             }

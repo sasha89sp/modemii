@@ -54,7 +54,7 @@ export component WebDavModule inherits Rectangle {
                 HorizontalLayout {
                     spacing: 8px;
                     FluentInput { horizontal-stretch: 1; text <=> AppStore.webdav-user; placeholder: "Логин"; }
-                    FluentInput { horizontal-stretch: 1; text <=> AppStore.webdav-pass; placeholder: "Пароль приложения"; }
+                    FluentInput { horizontal-stretch: 1; password: true; text <=> AppStore.webdav-pass; placeholder: "Пароль приложения"; }
                 }
 
                 FluentToggle { label: "Включать базу данных SQLite (modem_data.db) в синхронизацию"; checked <=> AppStore.webdav-include-db; }

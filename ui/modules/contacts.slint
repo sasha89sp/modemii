@@ -6,6 +6,7 @@ export component ContactsModule inherits Rectangle {
     in-out property <string> new-name: "";
     in-out property <string> new-number: "";
     in-out property <bool> write-to-sim: false;
+    private property <int> confirm-delete-id: -1;
     background: transparent;
 
     VerticalLayout {
@@ -100,8 +101,17 @@ export component ContactsModule inherits Rectangle {
                             FluentButton {
                                 compact: true;
                                 danger: true;
-                                text: c.sim-index > 0 ? "Удалить (SIM+БД)" : "Удалить";
-                                clicked => { AppStore.delete-contact(c.id); }
+                                text: root.confirm-delete-id == c.id
+                                    ? "Подтвердить?"
+                                    : (c.sim-index > 0 ? "Удалить (SIM+БД)" : "Удалить");
+                                clicked => {
+                                    if root.confirm-delete-id == c.id {
+                                        root.confirm-delete-id = -1;
+                                        AppStore.delete-contact(c.id);
+                                    } else {
+                                        root.confirm-delete-id = c.id;
+                                    }
+                                }
                             }
                         }
                     }

@@ -1,6 +1,5 @@
-import { ScrollView } from "std-widgets.slint";
 import { FluentTheme } from "../theme.slint";
-import { FluentButton, FluentCard, FluentKpiCard, FluentToggle } from "../widgets.slint";
+import { FluentButton, FluentCard, FluentKpiCard, FluentLogBox, FluentToggle } from "../widgets.slint";
 import { AppStore } from "../app_store.slint";
 
 export component ProfilerModule inherits Rectangle {
@@ -112,31 +111,11 @@ export component ProfilerModule inherits Rectangle {
                         }
                     }
 
-                    Rectangle {
+                    FluentLogBox {
                         height: 170px;
-                        border-radius: FluentTheme.radius-sm;
-                        background: FluentTheme.input-bg;
-                        border-width: 1px;
-                        border-color: FluentTheme.border;
-                        clip: true;
-
-                        ScrollView {
-                            x: 0px;
-                            y: 0px;
-                            width: 100%;
-                            height: 100%;
-
-                            VerticalLayout {
-                                padding: 10px;
-                                alignment: start;
-                                Text {
-                                    text: AppStore.syslog-output;
-                                    color: FluentTheme.text-secondary;
-                                    font-size: 11px;
-                                    wrap: word-wrap;
-                                }
-                            }
-                        }
+                        text: AppStore.syslog-output;
+                        text-color: FluentTheme.text-secondary;
+                        font-size: 11px;
                     }
                 }
             }

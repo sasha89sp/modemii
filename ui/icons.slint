@@ -111,4 +111,18 @@ export component FluentIcon inherits Rectangle {
         stroke: root.icon-color; stroke-width: 2px; fill: transparent;
         commands: "M 7 17 L 17 7 M 9 7 H 17 V 15";
     }
+
+    if root.name == "sun": Path {
+        width: 100%; height: 100%;
+        viewbox-x: 0; viewbox-y: 0; viewbox-width: 24; viewbox-height: 24;
+        stroke: root.icon-color; stroke-width: 1.8px; fill: transparent;
+        commands: "M 12 7 A 5 5 0 1 0 12 17 A 5 5 0 1 0 12 7 M 12 2 V 4 M 12 20 V 22 M 4.9 4.9 L 6.3 6.3 M 17.7 17.7 L 19.1 19.1 M 2 12 H 4 M 20 12 H 22 M 4.9 19.1 L 6.3 17.7 M 17.7 6.3 L 19.1 4.9";
+    }
+
+    if root.name == "moon": Path {
+        width: 100%; height: 100%;
+        viewbox-x: 0; viewbox-y: 0; viewbox-width: 24; viewbox-height: 24;
+        stroke: root.icon-color; stroke-width: 1.8px; fill: transparent;
+        commands: "M 20 14.5 A 8 8 0 1 1 9.5 4 A 6.5 6.5 0 0 0 20 14.5 Z";
+    }
 }

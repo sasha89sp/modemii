@@ -248,7 +248,7 @@ pub fn run_scenario_for_modem(
                 ScenarioStep::CheckBalance {
                     ussd_code,
                     wait_sms_timeout_sec,
-                    ..
+                    sender_filter,
                 } => {
                     if let Some(ref mut s) = session {
                         let (reply, _raw) = s.send_ussd(ussd_code, 15)?;
@@ -257,7 +257,18 @@ pub fn run_scenario_for_modem(
                             if let Some(wait_s) = wait_sms_timeout_sec {
                                 std::thread::sleep(Duration::from_secs((*wait_s).min(10) as u64));
                                 if let Ok(sms_list) = s.sync_sms_cmgl() {
-                                    if let Some((_, newest)) = sms_list.last() {
+                                    let filter_lc = sender_filter
+                                        .as_deref()
+                                        .map(|f| f.trim().to_lowercase())
+                                        .filter(|f| !f.is_empty());
+                                    let matched_sms = match filter_lc {
+                                        Some(ref f) => sms_list
+                                            .iter()
+                                            .rev()
+                                            .find(|(_, p)| p.sender.to_lowercase().contains(f)),
+                                        None => sms_list.last(),
+                                    };
+                                    if let Some((_, newest)) = matched_sms {
                                         parsed = extract_balance_value(&newest.body);
                                     }
                                 }
@@ -317,7 +328,7 @@ pub fn run_scenario_for_modem(
                             if stop_flag.load(Ordering::SeqCst) {
                                 break;
                             }
-                            for ev in s.poll_urc_once() {
+                            for ev in s.poll_urcs() {
                                 match ev {
                                     crate::core::events::UrcEvent::CallConnected { .. } => {
                                         answered = true;

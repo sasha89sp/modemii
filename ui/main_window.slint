@@ -54,14 +54,22 @@ export component MainWindow inherits Window {
     in-out property <bool> dark-theme <=> FluentTheme.dark;
     in-out property <string> active-tab: "network";
     in-out property <bool> sidebar-collapsed: false;
+    private property <bool> effective-collapsed: root.sidebar-collapsed || (root.width < 768px);
     callback detach-module(string);
 
     title: "Huawei E173 Studio";
+    icon: @image-url("../assets/app_icon.png");
+    min-width: 520px;
+    min-height: 440px;
     preferred-width: 1280px;
     preferred-height: 780px;
     background: FluentTheme.bg;
 
     VerticalLayout {
+        x: 0px;
+        y: 0px;
+        width: 100%;
+        height: 100%;
         spacing: 0px;
         padding: 0px;
 
@@ -167,7 +175,8 @@ export component MainWindow inherits Window {
                         alignment: center;
                         FluentButton {
                             compact: true;
-                            text: AppStore.dark-theme ? "☀ Светлая тема" : "☾ Тёмная тема";
+                            icon-name: AppStore.dark-theme ? "sun" : "moon";
+                            text: AppStore.dark-theme ? "Светлая тема" : "Тёмная тема";
                             clicked => {
                                 AppStore.dark-theme = !AppStore.dark-theme;
                                 AppStore.save-all-settings(
@@ -189,8 +198,9 @@ export component MainWindow inherits Window {
             spacing: 0px;
 
             Rectangle {
-                width: root.sidebar-collapsed ? 56px : 224px;
+                width: root.effective-collapsed ? 56px : 224px;
                 background: FluentTheme.surface;
+                animate width { duration: 160ms; easing: ease-out; }
 
                 VerticalLayout {
                     padding: 8px;
@@ -201,18 +211,18 @@ export component MainWindow inherits Window {
                         spacing: 2px;
                         alignment: start;
 
-                        FluentNavItem { icon: "network"; label: "Модем и сеть"; active: root.active-tab == "network"; collapsed: root.sidebar-collapsed; selected => { root.active-tab = "network"; } detached => { root.detach-module("network"); } }
-                        FluentNavItem { icon: "multimodem"; label: "Мультимодем"; active: root.active-tab == "multimodem"; collapsed: root.sidebar-collapsed; selected => { root.active-tab = "multimodem"; } detached => { root.detach-module("multimodem"); } }
-                        FluentNavItem { icon: "sms"; label: "SMS"; badge-count: AppStore.unread-sms-count; active: root.active-tab == "sms"; collapsed: root.sidebar-collapsed; selected => { root.active-tab = "sms"; AppStore.change-sms-folder(AppStore.sms-folder); } detached => { root.detach-module("sms"); } }
-                        FluentNavItem { icon: "ussd"; label: "USSD"; active: root.active-tab == "ussd"; collapsed: root.sidebar-collapsed; selected => { root.active-tab = "ussd"; } detached => { root.detach-module("ussd"); } }
-                        FluentNavItem { icon: "calls"; label: "Звонки"; active: root.active-tab == "calls"; collapsed: root.sidebar-collapsed; selected => { root.active-tab = "calls"; AppStore.refresh-wavs(); } detached => { root.detach-module("calls"); } }
-                        FluentNavItem { icon: "scenarios"; label: "Сценарии и Excel"; active: root.active-tab == "scenarios"; collapsed: root.sidebar-collapsed; selected => { root.active-tab = "scenarios"; } detached => { root.detach-module("scenarios"); } }
-                        FluentNavItem { icon: "contacts"; label: "Контакты"; active: root.active-tab == "contacts"; collapsed: root.sidebar-collapsed; selected => { root.active-tab = "contacts"; } detached => { root.detach-module("contacts"); } }
-                        FluentNavItem { icon: "terminal"; label: "AT-терминал"; active: root.active-tab == "terminal"; collapsed: root.sidebar-collapsed; selected => { root.active-tab = "terminal"; } detached => { root.detach-module("terminal"); } }
-                        FluentNavItem { icon: "debug"; label: "Отладка"; active: root.active-tab == "debug"; collapsed: root.sidebar-collapsed; selected => { root.active-tab = "debug"; AppStore.refresh-debug-log(AppStore.debug-log-filter); } detached => { root.detach-module("debug"); } }
-                        FluentNavItem { icon: "profiler"; label: "Профилировщик"; active: root.active-tab == "profiler"; collapsed: root.sidebar-collapsed; selected => { root.active-tab = "profiler"; } detached => { root.detach-module("profiler"); } }
-                        FluentNavItem { icon: "webdav"; label: "WebDAV"; active: root.active-tab == "webdav"; collapsed: root.sidebar-collapsed; selected => { root.active-tab = "webdav"; } detached => { root.detach-module("webdav"); } }
-                        FluentNavItem { icon: "settings"; label: "Настройки"; active: root.active-tab == "settings"; collapsed: root.sidebar-collapsed; selected => { root.active-tab = "settings"; } detached => { root.detach-module("settings"); } }
+                        FluentNavItem { icon: "network"; label: "Модем и сеть"; active: root.active-tab == "network"; collapsed: root.effective-collapsed; selected => { root.active-tab = "network"; } detached => { root.detach-module("network"); } }
+                        FluentNavItem { icon: "multimodem"; label: "Мультимодем"; active: root.active-tab == "multimodem"; collapsed: root.effective-collapsed; selected => { root.active-tab = "multimodem"; } detached => { root.detach-module("multimodem"); } }
+                        FluentNavItem { icon: "sms"; label: "SMS"; badge-count: AppStore.unread-sms-count; active: root.active-tab == "sms"; collapsed: root.effective-collapsed; selected => { root.active-tab = "sms"; AppStore.change-sms-folder(AppStore.sms-folder); } detached => { root.detach-module("sms"); } }
+                        FluentNavItem { icon: "ussd"; label: "USSD"; active: root.active-tab == "ussd"; collapsed: root.effective-collapsed; selected => { root.active-tab = "ussd"; } detached => { root.detach-module("ussd"); } }
+                        FluentNavItem { icon: "calls"; label: "Звонки"; active: root.active-tab == "calls"; collapsed: root.effective-collapsed; selected => { root.active-tab = "calls"; AppStore.refresh-wavs(); } detached => { root.detach-module("calls"); } }
+                        FluentNavItem { icon: "scenarios"; label: "Сценарии и Excel"; active: root.active-tab == "scenarios"; collapsed: root.effective-collapsed; selected => { root.active-tab = "scenarios"; } detached => { root.detach-module("scenarios"); } }
+                        FluentNavItem { icon: "contacts"; label: "Контакты"; active: root.active-tab == "contacts"; collapsed: root.effective-collapsed; selected => { root.active-tab = "contacts"; } detached => { root.detach-module("contacts"); } }
+                        FluentNavItem { icon: "terminal"; label: "AT-терминал"; active: root.active-tab == "terminal"; collapsed: root.effective-collapsed; selected => { root.active-tab = "terminal"; } detached => { root.detach-module("terminal"); } }
+                        FluentNavItem { icon: "debug"; label: "Отладка"; active: root.active-tab == "debug"; collapsed: root.effective-collapsed; selected => { root.active-tab = "debug"; AppStore.refresh-debug-log(AppStore.debug-log-filter); } detached => { root.detach-module("debug"); } }
+                        FluentNavItem { icon: "profiler"; label: "Профилировщик"; active: root.active-tab == "profiler"; collapsed: root.effective-collapsed; selected => { root.active-tab = "profiler"; } detached => { root.detach-module("profiler"); } }
+                        FluentNavItem { icon: "webdav"; label: "WebDAV"; active: root.active-tab == "webdav"; collapsed: root.effective-collapsed; selected => { root.active-tab = "webdav"; } detached => { root.detach-module("webdav"); } }
+                        FluentNavItem { icon: "settings"; label: "Настройки"; active: root.active-tab == "settings"; collapsed: root.effective-collapsed; selected => { root.active-tab = "settings"; } detached => { root.detach-module("settings"); } }
                     }
 
                     VerticalLayout {
@@ -223,7 +233,7 @@ export component MainWindow inherits Window {
                             label: "Конструктор";
                             accent-style: true;
                             active: root.active-tab == "builder";
-                            collapsed: root.sidebar-collapsed;
+                            collapsed: root.effective-collapsed;
                             selected => { root.active-tab = "builder"; }
                             detached => { root.detach-module("builder"); }
                         }

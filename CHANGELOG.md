@@ -1,5 +1,25 @@
 # CHANGELOG.md — История версий Huawei E173 Studio
 
+## [1.3.0] — 2026-11-28
+### Исправлено (сборка CI и стабильность)
+- **Исправлена сборка Slint (`FluentInput.edited`):** в `ui/widgets.slint` добавлен колбэк `callback edited(string);` (проброс из `TextInput::edited`), устранивший ошибку сборки в `ui/modules/contacts.slint:58`, и подключён живой поиск при вводе также в `ui/modules/sms.slint`.
+- **Устранены скрытые ошибки компиляции Rust:** исправлен вызов `poll_urc_once()` → `poll_urcs()` в `src/core/scenario_runner.rs` и форматирование лога Профилировщика (`st.format_system_log(&l)` вместо `.join("\n")` по `Vec<SystemLogRecord>`).
+- **Защита от цикла привязок в `MainWindow`:** заданы явные размеры корневого `VerticalLayout` и `min-width`/`min-height` для безопасного автосворачивания бокового меню.
+
+### Визуальная часть и UX (Windows 11 Fluent)
+- **Выделение и копирование (`Ctrl+C`) из всех логов:** добавлен переиспользуемый компонент `FluentLogBox` (`ScrollView` + `TextInput { read-only: true; single-line: false; wrap: word-wrap; }`) в модулях USSD, AT-терминала, Syslog, Отладки, Профилировщика и в просмотре `CHANGELOG.md`.
+- **Маскирование паролей:** `FluentInput` получил режим `password: true` (`InputType.password`) с кнопкой переключения `Пок.`/`Скр.`; применён к паролю RAS («Модем и сеть») и паролю приложения WebDAV.
+- **Иконка `.exe` и окон Windows:** сгенерированы `assets/app_icon.png` и `assets/app_icon.ico`; в `build.rs` подключён `winres` для встраивания иконки в Windows-бинарник, а в `MainWindow`, `DetachedWindow` и `PopupWindow` задано `icon: @image-url("../assets/app_icon.png")`.
+- **Плавные анимации Fluent и отказ от последних шрифтовых глифов:** добавлены плавные переходы `animate` на сворачивании бокового меню, `FluentToggle`, `FluentButton`, `FluentInput`, `FluentNavItem` и прогресс-баре `FluentKpiCard`; последние символы `☀`/`☾`, `☎` и `☁` заменены на векторные SVG-иконки `FluentIcon` (`"sun"`, `"moon"`, `"calls"`, `"webdav"`).
+- **Адаптивность, геометрия окон и подтверждения опасных действий:** автосворачивание левого меню при ширине окна `< 768px`, сохранение/восстановление размеров и координат `MainWindow` и открепляемых окон `DetachedWindow` в `UserData/settings.json` (схема v6), а также двухкликовое подтверждение перед `AT+CFUN=1,1`, удалением контакта с SIM/SQLite и очисткой журналов.
+
+### Технические и архитектурные улучшения
+- **4-уровневое энергосбережение опроса:** фоновый цикл опроса реально переключается между `poll_active_sec`, `poll_idle_sec` (после 60 с бездействия UI), `poll_tray_sec` (при сворачивании в трей) и `poll_no_sim_sec` (без SIM) через `ModemManager::compute_poll_interval`.
+- **Фильтр отправителя в SMS-фолбэке баланса:** `ScenarioStep::CheckBalance` теперь учитывает поле `sender_filter` (без учёта регистра) при поиске входящего SMS с балансом.
+- **Аудиомост `cpal::SampleFormat::I16` и живая проверка `AT^CVOICE?`:** добавлена нативная поддержка 16-битных аудиопотоков микрофона и динамика наряду с `F32` (для старых/USB звуковых карт Windows), а также живое чтение статуса `AT^CVOICE?` с индикатором и кнопкой проверки в модуле «Звонки».
+- **Интеграция `EventBus` и `ModemManager` с пропуском лишних перерисовок:** снимки телеметрии проходят диффинг через `ModemManager::sync_snapshots` с публикацией событий `Attached` / `Detached` / `TelemetryUpdated` / `UrcReceived` / `ScenarioProgress` / `WebDavSynced` в `EventBus`; при неизменном снимке перерисовка UI пропускается.
+- **Декомпозиция монолитных файлов (регламент `AGENTS.md`):** крупные файлы `src/app_state.rs`, `src/wiring_modem.rs` и `src/wiring_tools.rs` разделены на модульные каталоги `src/app_state/`, `src/wiring_modem/` и `src/wiring_tools/`.
+
 ## [1.2.3] — 2026-11-28
 ### Исправлено и добавлено
 - **Исправлена сборка Slint (`ui/icons.slint`):** свойство `color` компонента `FluentIcon` переименовано в `icon-color` во избежание конфликта со встроенным свойством `Rectangle.color` в Slint 1.8.

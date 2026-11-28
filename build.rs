@@ -21,5 +21,19 @@ fn utc_date_string() -> String {
 
 fn main() {
     println!("cargo:rustc-env=BUILD_DATE={}", utc_date_string());
+    println!("cargo:rerun-if-changed=assets/app_icon.ico");
+    println!("cargo:rerun-if-changed=assets/app_icon.png");
+
+    #[cfg(windows)]
+    {
+        if std::path::Path::new("assets/app_icon.ico").exists() {
+            let mut res = winres::WindowsResource::new();
+            res.set_icon("assets/app_icon.ico");
+            res.set("ProductName", "Huawei E173 Studio");
+            res.set("FileDescription", "Huawei E173 Studio — USB Modem Manager");
+            let _ = res.compile();
+        }
+    }
+
     slint_build::compile("ui/main_window.slint").expect("Failed to compile Slint UI");
 }

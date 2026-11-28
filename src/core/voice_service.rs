@@ -247,6 +247,31 @@ impl VoiceService {
                             None,
                         )
                         .ok(),
+                    cpal::SampleFormat::I16 => dev
+                        .build_input_stream(
+                            &cfg.into(),
+                            move |data: &[i16], _| {
+                                if !st.active.load(Ordering::Relaxed)
+                                    || st.mute_mic.load(Ordering::Relaxed)
+                                {
+                                    return;
+                                }
+                                if let Ok(mut guard) = q.lock() {
+                                    let frames = data.len() / channels;
+                                    let mut pos = 0.0f32;
+                                    while (pos as usize) < frames {
+                                        let sample = data[(pos as usize) * channels];
+                                        if guard.len() < 16_000 {
+                                            guard.push_back(sample);
+                                        }
+                                        pos += step;
+                                    }
+                                }
+                            },
+                            |_| {},
+                            None,
+                        )
+                        .ok(),
                     _ => None,
                 };
                 if let Some(ref s) = stream {
@@ -285,6 +310,37 @@ impl VoiceService {
                                                 .pop_front()
                                                 .map(|v| v as f32 / i16::MAX as f32)
                                                 .unwrap_or(0.0);
+                                            rep_left = repeat;
+                                        }
+                                        rep_left -= 1;
+                                        for ch in frame.iter_mut() {
+                                            *ch = held;
+                                        }
+                                    }
+                                }
+                            },
+                            |_| {},
+                            None,
+                        )
+                        .ok(),
+                    cpal::SampleFormat::I16 => dev
+                        .build_output_stream(
+                            &cfg.into(),
+                            move |data: &mut [i16], _| {
+                                if !st.active.load(Ordering::Relaxed)
+                                    || st.mute_speaker.load(Ordering::Relaxed)
+                                {
+                                    for sample in data.iter_mut() {
+                                        *sample = 0;
+                                    }
+                                    return;
+                                }
+                                if let Ok(mut guard) = q.lock() {
+                                    let mut held = 0i16;
+                                    let mut rep_left = 0usize;
+                                    for frame in data.chunks_mut(channels) {
+                                        if rep_left == 0 {
+                                            held = guard.pop_front().unwrap_or(0);
                                             rep_left = repeat;
                                         }
                                         rep_left -= 1;
@@ -497,6 +553,32 @@ impl VoiceService {
                                             .pop_front()
                                             .map(|v| (v as f32 / i16::MAX as f32) * gain)
                                             .unwrap_or(0.0);
+                                        rep_left = repeat;
+                                    }
+                                    rep_left -= 1;
+                                    for ch in frame.iter_mut() {
+                                        *ch = held;
+                                    }
+                                }
+                            }
+                        },
+                        |_| {},
+                        None,
+                    )
+                    .ok(),
+                cpal::SampleFormat::I16 => dev
+                    .build_output_stream(
+                        &cfg.into(),
+                        move |data: &mut [i16], _| {
+                            if let Ok(mut guard) = q_clone.lock() {
+                                let mut held = 0i16;
+                                let mut rep_left = 0usize;
+                                for frame in data.chunks_mut(channels) {
+                                    if rep_left == 0 {
+                                        held = guard
+                                            .pop_front()
+                                            .map(|v| (v as f32 * gain).clamp(i16::MIN as f32, i16::MAX as f32) as i16)
+                                            .unwrap_or(0);
                                         rep_left = repeat;
                                     }
                                     rep_left -= 1;

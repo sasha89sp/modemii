@@ -1,4 +1,5 @@
 import { FluentTheme } from "theme.slint";
+import { FluentIcon } from "icons.slint";
 import { FluentButton } from "widgets.slint";
 
 export component PopupWindow inherits Window {
@@ -16,6 +17,7 @@ export component PopupWindow inherits Window {
     callback dismiss();
 
     title: root.kind == "call" ? "Входящий звонок — Huawei E173 Studio" : "Новое SMS — Huawei E173 Studio";
+    icon: @image-url("../assets/app_icon.png");
     always-on-top: true;
     preferred-width: 390px;
     preferred-height: 185px;
@@ -30,11 +32,23 @@ export component PopupWindow inherits Window {
             spacing: 4px;
             HorizontalLayout {
                 alignment: space-between;
-                Text {
-                    text: root.kind == "call" ? "☎ " + root.headline : "SMS · " + root.headline;
-                    color: root.kind == "call" ? FluentTheme.success : FluentTheme.accent-text;
-                    font-size: 13px;
-                    font-weight: 700;
+                HorizontalLayout {
+                    spacing: 6px;
+                    VerticalLayout {
+                        alignment: center;
+                        FluentIcon {
+                            name: root.kind == "call" ? "calls" : "sms";
+                            icon-size: 14px;
+                            icon-color: root.kind == "call" ? FluentTheme.success : FluentTheme.accent-text;
+                        }
+                    }
+                    Text {
+                        text: root.headline;
+                        color: root.kind == "call" ? FluentTheme.success : FluentTheme.accent-text;
+                        font-size: 13px;
+                        font-weight: 700;
+                        vertical-alignment: center;
+                    }
                 }
                 Text {
                     text: root.modem-label;

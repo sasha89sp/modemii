@@ -109,7 +109,7 @@ export global AppStore {
     in-out property <string> poll-idle-sec-text: "15";
     in-out property <string> poll-tray-sec-text: "30";
     in-out property <string> poll-no-sim-sec-text: "60";
-    in-out property <string> app-version: "1.2.3";
+    in-out property <string> app-version: "1.3.0";
     in-out property <string> app-build-date: "";
     in-out property <string> user-data-path: "./UserData";
     in-out property <string> settings-save-status: "";
@@ -167,6 +167,7 @@ export global AppStore {
     in-out property <string> dial-number: "+7";
     in-out property <bool> call-active: false;
     in-out property <string> call-clcc-state: "Ожидание";
+    in-out property <string> active-cvoice-status: "—";
     in-out property <bool> mute-mic: false;
     in-out property <bool> mute-spk: false;
     in-out property <string> selected-mic-device: "По умолчанию";
@@ -276,6 +277,7 @@ export global AppStore {
     callback dial-or-hangup(string);
     callback redial-number(string);
     callback send-dtmf(string);
+    callback check-cvoice();
     callback enable-cvoice();
     callback toggle-mute-mic(bool);
     callback toggle-mute-spk(bool);

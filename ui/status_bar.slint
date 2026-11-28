@@ -1,4 +1,5 @@
 import { FluentTheme } from "theme.slint";
+import { FluentIcon } from "icons.slint";
 
 export component StatusBar inherits Rectangle {
     in property <string> active-modem: "МТС-1 (COM3)";
@@ -71,12 +72,23 @@ export component StatusBar inherits Rectangle {
                     vertical-alignment: center;
                 }
 
-                if !root.compact-mobile: Text {
-                    text: "☁ " + root.webdav-status;
-                    color: FluentTheme.success;
-                    font-size: 11px;
-                    font-weight: 500;
-                    vertical-alignment: center;
+                if !root.compact-mobile: HorizontalLayout {
+                    spacing: 4px;
+                    VerticalLayout {
+                        alignment: center;
+                        FluentIcon {
+                            name: "webdav";
+                            icon-size: 12px;
+                            icon-color: FluentTheme.success;
+                        }
+                    }
+                    Text {
+                        text: root.webdav-status;
+                        color: FluentTheme.success;
+                        font-size: 11px;
+                        font-weight: 500;
+                        vertical-alignment: center;
+                    }
                 }
             }
 

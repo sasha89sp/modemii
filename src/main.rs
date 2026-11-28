@@ -29,22 +29,38 @@ fn main() -> Result<()> {
     let storage = core::storage::PortableStorage::initialize()?;
     let settings = storage.load_or_migrate_settings()?;
     let initial_dark = settings.dark_theme;
+    let initial_geo = settings.main_window_geo.clone();
     let db = Arc::new(core::db::Database::open_and_migrate(&storage.db_path())?);
     let runtime = AppRuntime::new(storage, settings, db)?;
 
     let main_window = MainWindow::new()?;
+    if let Some(geo) = initial_geo {
+        if geo.width >= 480 && geo.height >= 360 {
+            main_window
+                .window()
+                .set_size(slint::PhysicalSize::new(geo.width, geo.height));
+        }
+        if let (Some(x), Some(y)) = (geo.x, geo.y) {
+            if (-10_000..=10_000).contains(&x) && (-10_000..=10_000).contains(&y) {
+                main_window
+                    .window()
+                    .set_position(slint::PhysicalPosition::new(x, y));
+            }
+        }
+    }
     runtime.register_main_window(&main_window);
     wire_all_store(&main_window.global::<AppStore>(), &runtime);
     main_window.set_dark_theme(initial_dark);
     runtime.sync_all_stores();
 
-    // Wire detachable native windows (↗) with full shared AppStore callbacks & state sync
+    // Wire detachable native windows (↗) with shared AppStore sync + remembered size/position
     let detached_windows: Rc<RefCell<HashMap<String, DetachedWindow>>> =
         Rc::new(RefCell::new(HashMap::new()));
     {
         let detached_ref = detached_windows.clone();
         let rt_det = runtime.clone();
         main_window.on_detach_module(move |module_id| {
+            rt_det.touch_activity();
             let key = module_id.to_string();
             let mut map = detached_ref.borrow_mut();
             if let Some(existing) = map.get(&key) {
@@ -54,15 +70,53 @@ fn main() -> Result<()> {
             if let Ok(win) = DetachedWindow::new() {
                 win.set_module_id(module_id.clone());
                 win.set_window_title(format!("Huawei E173 Studio — {}", module_title(&key)).into());
-                let is_dark = rt_det
+                let (is_dark, saved_geo) = rt_det
                     .settings
                     .lock()
-                    .map(|s| s.dark_theme)
-                    .unwrap_or(true);
+                    .map(|s| (s.dark_theme, s.detached_window_geos.get(&key).cloned()))
+                    .unwrap_or((true, None));
                 win.set_dark_theme(is_dark);
+                if let Some(geo) = saved_geo {
+                    if geo.width >= 360 && geo.height >= 260 {
+                        win.window()
+                            .set_size(slint::PhysicalSize::new(geo.width, geo.height));
+                    }
+                    if let (Some(x), Some(y)) = (geo.x, geo.y) {
+                        if (-10_000..=10_000).contains(&x) && (-10_000..=10_000).contains(&y) {
+                            win.window()
+                                .set_position(slint::PhysicalPosition::new(x, y));
+                        }
+                    }
+                }
                 wire_all_store(&win.global::<AppStore>(), &rt_det);
                 rt_det.register_detached_window(&win);
                 rt_det.sync_store(&win.global::<AppStore>());
+
+                let weak_dw = win.as_weak();
+                let rt_save = rt_det.clone();
+                let key_save = key.clone();
+                win.window().on_close_requested(move || {
+                    if let Some(dw) = weak_dw.upgrade() {
+                        let sz = dw.window().size();
+                        let pos = dw.window().position();
+                        if sz.width >= 360 && sz.height >= 260 {
+                            if let Ok(mut s) = rt_save.settings.lock() {
+                                s.detached_window_geos.insert(
+                                    key_save.clone(),
+                                    core::storage::WindowGeometry {
+                                        width: sz.width,
+                                        height: sz.height,
+                                        x: Some(pos.x),
+                                        y: Some(pos.y),
+                                    },
+                                );
+                            }
+                            let _ = rt_save.save_settings_now();
+                        }
+                    }
+                    slint::CloseRequestResponse::HideWindow
+                });
+
                 let _ = win.show();
                 map.insert(key, win);
             }
@@ -89,33 +143,39 @@ fn main() -> Result<()> {
                 let auto_conn = st_bg.settings.lock().map(|s| s.auto_connect).unwrap_or(true);
                 let forced = st_bg.rescan_flag.swap(false, Ordering::SeqCst);
                 let sim_ready = st_bg.active_modem().map(|m| m.sim_ready).unwrap_or(false);
-                let interval_sec = st_bg
+                let power_tier = st_bg.current_power_state();
+                let poll_dur = st_bg
                     .settings
                     .lock()
                     .map(|s| {
-                        if sim_ready {
-                            s.poll_active_sec.max(2)
-                        } else {
-                            s.poll_no_sim_sec.max(10)
-                        }
+                        core::modem_manager::compute_poll_interval(
+                            sim_ready,
+                            power_tier,
+                            s.poll_active_sec,
+                            s.poll_idle_sec,
+                            s.poll_tray_sec,
+                            s.poll_no_sim_sec,
+                        )
                     })
-                    .unwrap_or(15);
+                    .unwrap_or_else(|_| Duration::from_secs(15));
 
-                if auto_conn && (forced || last_poll.elapsed() >= Duration::from_secs(interval_sec))
-                {
+                if auto_conn && (forced || last_poll.elapsed() >= poll_dur) {
                     let scanned_opt = if forced {
                         Some(st_bg.rescan_hardware_modems())
                     } else {
                         st_bg.try_rescan_hardware_modems()
                     };
-                    if let Some(scanned) = scanned_opt {
+                    if let Some((scanned, changed)) = scanned_opt {
                         last_poll = Instant::now();
                         check_operator_autorun(&st_bg, &scanned);
 
-                        let st_ui = st_bg.clone();
-                        let _ = slint::invoke_from_event_loop(move || {
-                            st_ui.refresh_modems_all();
-                        });
+                        // Skip redundant UI redraws in idle when modem snapshot is unchanged
+                        if forced || changed {
+                            let st_ui = st_bg.clone();
+                            let _ = slint::invoke_from_event_loop(move || {
+                                st_ui.refresh_modems_all();
+                            });
+                        }
                     }
                 }
 
@@ -129,6 +189,10 @@ fn main() -> Result<()> {
                                 core::serial_session::SerialSession::open(&modem.port_at, st_bg.baud_rate())
                             {
                                 for urc in sess.poll_urcs() {
+                                    st_bg.event_bus.publish(core::events::ModemEvent::UrcReceived {
+                                        modem_id: modem.modem_id.clone(),
+                                        urc: urc.clone(),
+                                    });
                                     match urc {
                                         core::events::UrcEvent::CallerId { number } => {
                                             st_bg.db.log_system(
@@ -373,12 +437,15 @@ fn main() -> Result<()> {
             let show_id = ctrl.show_id.clone();
             let quit_id = ctrl.quit_id.clone();
             let weak_for_tray = main_window.as_weak();
+            let rt_tray = runtime.clone();
             tray_timer.start(
                 slint::TimerMode::Repeated,
                 Duration::from_millis(200),
                 move || {
                     while let Ok(ev) = tray_icon::menu::MenuEvent::receiver().try_recv() {
                         if ev.id() == &show_id {
+                            rt_tray.in_tray.store(false, Ordering::Relaxed);
+                            rt_tray.touch_activity();
                             if let Some(w) = weak_for_tray.upgrade() {
                                 let _ = w.show();
                             }
@@ -393,9 +460,24 @@ fn main() -> Result<()> {
     };
 
     let weak_win = main_window.as_weak();
+    let rt_close = runtime.clone();
     main_window.window().on_close_requested(move || {
         if let Some(w) = weak_win.upgrade() {
+            let sz = w.window().size();
+            let pos = w.window().position();
+            if sz.width >= 480 && sz.height >= 360 {
+                if let Ok(mut s) = rt_close.settings.lock() {
+                    s.main_window_geo = Some(core::storage::WindowGeometry {
+                        width: sz.width,
+                        height: sz.height,
+                        x: Some(pos.x),
+                        y: Some(pos.y),
+                    });
+                }
+                let _ = rt_close.save_settings_now();
+            }
             if w.global::<AppStore>().get_minimize_to_tray() {
+                rt_close.in_tray.store(true, Ordering::Relaxed);
                 let _ = w.hide();
                 return slint::CloseRequestResponse::KeepWindowShown;
             }

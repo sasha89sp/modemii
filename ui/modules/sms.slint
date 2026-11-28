@@ -60,6 +60,7 @@ export component SmsModule inherits Rectangle {
                 horizontal-stretch: 1;
                 text <=> AppStore.sms-search;
                 placeholder: "Живой поиск по отправителю или тексту SMS...";
+                edited(q) => { AppStore.search-sms(q); }
                 accepted => { AppStore.search-sms(AppStore.sms-search); }
             }
             FluentButton { compact: true; text: "Найти"; clicked => { AppStore.search-sms(AppStore.sms-search); } }

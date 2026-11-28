@@ -1,3 +1,4 @@
+import { ScrollView } from "std-widgets.slint";
 import { FluentTheme } from "theme.slint";
 import { FluentIcon } from "icons.slint";
 
@@ -10,6 +11,7 @@ export component FluentCard inherits Rectangle {
 
 export component FluentButton inherits Rectangle {
     in property <string> text: "";
+    in property <string> icon-name: "";
     in property <bool> primary: false;
     in property <bool> danger: false;
     in property <bool> active: false;
@@ -27,6 +29,7 @@ export component FluentButton inherits Rectangle {
         : (root.primary || root.active)
             ? (ta.pressed ? FluentTheme.accent-pressed : (ta.has-hover ? FluentTheme.accent-hover : FluentTheme.accent))
             : (ta.pressed ? FluentTheme.border : (ta.has-hover ? FluentTheme.card-hover : transparent));
+    animate background { duration: 120ms; }
 
     ta := TouchArea {
         mouse-cursor: pointer;
@@ -36,8 +39,19 @@ export component FluentButton inherits Rectangle {
     HorizontalLayout {
         padding-left: root.icon-only ? 6px : (root.compact ? 10px : 14px);
         padding-right: root.icon-only ? 6px : (root.compact ? 10px : 14px);
+        spacing: 6px;
         alignment: center;
-        Text {
+
+        if root.icon-name != "": VerticalLayout {
+            alignment: center;
+            FluentIcon {
+                name: root.icon-name;
+                icon-size: 13px;
+                icon-color: (root.primary || root.danger || root.active) ? #ffffff : FluentTheme.text-primary;
+            }
+        }
+
+        if root.text != "": Text {
             text: root.text;
             color: (root.primary || root.danger || root.active) ? #ffffff : FluentTheme.text-primary;
             font-size: root.icon-only ? 13px : (root.compact ? 11px : 12px);
@@ -97,6 +111,7 @@ export component FluentKpiCard inherits Rectangle {
                 width: parent.width * Math.min(100, Math.max(0, root.progress)) / 100;
                 border-radius: 3px;
                 background: FluentTheme.success;
+                animate width { duration: 180ms; easing: ease-out; }
             }
         }
     }
@@ -105,7 +120,10 @@ export component FluentKpiCard inherits Rectangle {
 export component FluentInput inherits Rectangle {
     in-out property <string> text: "";
     in property <string> placeholder: "";
+    in property <bool> password: false;
+    private property <bool> reveal: false;
     callback accepted();
+    callback edited(string);
 
     height: 34px;
     background: FluentTheme.input-bg;
@@ -113,10 +131,12 @@ export component FluentInput inherits Rectangle {
     border-color: ti.has-focus ? FluentTheme.accent : FluentTheme.border;
     border-radius: FluentTheme.radius-sm;
     clip: true;
+    animate border-color { duration: 120ms; }
 
     HorizontalLayout {
         padding-left: 10px;
-        padding-right: 10px;
+        padding-right: root.password ? 4px : 10px;
+        spacing: 4px;
         Rectangle {
             horizontal-stretch: 1;
             if root.text == "": Text {
@@ -137,7 +157,66 @@ export component FluentInput inherits Rectangle {
                 font-size: 12px;
                 vertical-alignment: center;
                 single-line: true;
+                input-type: (root.password && !root.reveal) ? InputType.password : InputType.text;
                 accepted => { root.accepted(); }
+                edited => { root.edited(self.text); }
+            }
+        }
+
+        if root.password: VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 42px;
+                height: 24px;
+                border-radius: 4px;
+                background: rev-ta.has-hover ? FluentTheme.card-hover : transparent;
+                rev-ta := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.reveal = !root.reveal; }
+                }
+                Text {
+                    text: root.reveal ? "Скр." : "Пок.";
+                    color: FluentTheme.text-muted;
+                    font-size: 10px;
+                    font-weight: 600;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+        }
+    }
+}
+
+/// Selectable, copyable (Ctrl+C), scrollable read-only log viewer.
+export component FluentLogBox inherits Rectangle {
+    in property <string> text: "";
+    in property <color> text-color: FluentTheme.text-secondary;
+    in property <length> font-size: 11px;
+    in property <color> box-bg: FluentTheme.terminal-bg;
+
+    border-radius: FluentTheme.radius-sm;
+    background: root.box-bg;
+    border-width: 1px;
+    border-color: FluentTheme.border;
+    clip: true;
+
+    ScrollView {
+        x: 0px;
+        y: 0px;
+        width: 100%;
+        height: 100%;
+
+        VerticalLayout {
+            padding: 10px;
+            alignment: start;
+
+            TextInput {
+                text: root.text;
+                color: root.text-color;
+                font-size: root.font-size;
+                read-only: true;
+                single-line: false;
+                wrap: word-wrap;
             }
         }
     }
@@ -177,6 +256,7 @@ export component FluentToggle inherits Rectangle {
                 height: 20px;
                 border-radius: 10px;
                 background: root.checked ? FluentTheme.accent : FluentTheme.border;
+                animate background { duration: 140ms; }
 
                 Rectangle {
                     x: root.checked ? 22px : 2px;
@@ -185,6 +265,7 @@ export component FluentToggle inherits Rectangle {
                     height: 16px;
                     border-radius: 8px;
                     background: #ffffff;
+                    animate x { duration: 140ms; easing: ease-out; }
                 }
             }
         }
@@ -207,6 +288,7 @@ export component FluentNavItem inherits Rectangle {
     background: root.accent-style
         ? (root.active ? FluentTheme.accent : (row-ta.has-hover ? #0078d438 : FluentTheme.accent-soft))
         : (root.active ? FluentTheme.accent-soft : (row-ta.has-hover ? FluentTheme.card-hover : transparent));
+    animate background { duration: 120ms; }
 
     row-ta := TouchArea {
         mouse-cursor: pointer;

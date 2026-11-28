@@ -1,5 +1,5 @@
 project: Huawei E173 Studio
-version: "1.2.3"
+version: "1.3.0"
 stack:
   desktop_native: "Rust + Slint (Windows x64 portable .exe, Linux/Android architecture ready)"
 build_targets:
@@ -7,26 +7,28 @@ build_targets:
   planned: x86_64-unknown-linux-gnu, aarch64-linux-android
 
 modules:
-  appstore_detached_sync: implemented
+  appstore_detached_sync_and_window_geometry: implemented
   workspace_builder_3col_grid: implemented
-  network_hotplug_cardlock_serialcomm: implemented
-  ras_portable_pbk_auth: implemented
+  network_hotplug_cardlock_serialcomm_2click_reboot: implemented
+  ras_portable_pbk_masked_auth: implemented
   multimodem_select_rename_progress: implemented
-  scenarios_multi_7step_imsi_cache_clcc_wait_autorun: implemented
+  scenarios_multi_7step_imsi_cache_sender_filter_clcc_wait_autorun: implemented
   excel_export_column_builder_presets_reorder_rename_reset: implemented
-  sms_contact_names_unread_badge_search_bulk_cnmi_cpms_cds: implemented
-  voice_pcm_clcc_conn_devices_wav_import_preview_delete: implemented
-  ussd_dcs15_72_selective_batch_cusd_fallback: implemented
-  contacts_sim_sqlite_search_sim_delete: implemented
-  at_terminal_csv_syslog: implemented
-  debug_diagnostics_export: implemented
-  vector_svg_icons_ui_polish: implemented
-  profiler_cpu_ram_peak_log_clipboard_bottleneck_analyzer: implemented
-  webdav_async_sync: implemented
-  settings_wav_ringtones_volume_intervals_build_date_diag_changelog: implemented
+  sms_live_search_contact_names_unread_badge_bulk_cnmi_cpms_cds: implemented
+  voice_pcm_f32_i16_cvoice_probe_clcc_conn_devices_wav_import_preview_delete: implemented
+  ussd_dcs15_72_selective_batch_cusd_fallback_selectable_log: implemented
+  contacts_sim_sqlite_live_search_2click_sim_delete: implemented
+  at_terminal_csv_syslog_selectable_log_2click_clear: implemented
+  debug_diagnostics_export_selectable_log_2click_clear: implemented
+  vector_svg_icons_fluent_animations_exe_ico_responsive_sidebar: implemented
+  power_saving_4tier_eventbus_modem_manager_zero_redraw: implemented
+  modular_decomposition_app_state_wiring: implemented
+  profiler_cpu_ram_peak_selectable_log_clipboard_bottleneck_analyzer: implemented
+  webdav_async_sync_masked_password_eventbus: implemented
+  settings_wav_ringtones_volume_intervals_build_date_diag_selectable_changelog: implemented
   github_actions_ci_windows: ready
 
 next_session_entrypoint:
-  - "Запустить workflow .github/workflows/build.yml в GitHub Actions для сборки портативного Windows x64 .exe (v1.2.3)"
-  - "Проверить на реальном USB-модеме Huawei E173: сборку Slint (FluentIcon icon-color), пресеты колонок Excel, бейдж непрочитанных SMS и имена контактов, IMSI-кэш номера, ожидание AT+CLCC/^CONN: в голосовом шаге, пик RAM + лог Профилировщика и дату сборки / диагностику в «О программе»"
+  - "Запустить workflow .github/workflows/build.yml в GitHub Actions для сборки портативного Windows x64 .exe (v1.3.0)"
+  - "Проверить на Windows и реальном USB-модеме Huawei E173: иконку .exe и окон, выделение/Ctrl+C в FluentLogBox, маскирование паролей RAS/WebDAV, анимации Fluent и автосворачивание <768px, сохранение геометрии окон, двухкликовые подтверждения, 4-уровневое энергосбережение, живую проверку AT^CVOICE? и аудиомост F32/I16"
   - "При появлении тестовой среды Linux/Android активировать соответствующие бэкенды в src/platform/"

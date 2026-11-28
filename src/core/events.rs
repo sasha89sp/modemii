@@ -13,6 +13,8 @@ pub struct ModemSnapshot {
     pub firmware: String,
     #[serde(default)]
     pub cardlock: String,
+    #[serde(default)]
+    pub cvoice_status: String,
     pub operator_name: String,
     pub network_type: String,
     pub signal_percent: u8,

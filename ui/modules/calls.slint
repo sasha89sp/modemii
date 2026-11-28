@@ -31,6 +31,13 @@ export component CallsModule inherits Rectangle {
                                 font-size: 11px;
                                 vertical-alignment: center;
                             }
+                            Text {
+                                text: "· ^CVOICE: " + AppStore.active-cvoice-status;
+                                color: FluentTheme.accent-text;
+                                font-size: 11px;
+                                vertical-alignment: center;
+                            }
+                            FluentButton { compact: true; text: "^CVOICE?"; clicked => { AppStore.check-cvoice(); } }
                             FluentButton { compact: true; text: "AT^CVOICE=0"; clicked => { AppStore.enable-cvoice(); } }
                         }
                     }
@@ -146,7 +153,8 @@ export component CallsModule inherits Rectangle {
                                 FluentButton {
                                     icon-only: true;
                                     primary: true;
-                                    text: "☎";
+                                    icon-name: "calls";
+                                    text: "";
                                     clicked => { AppStore.redial-number(row.number); }
                                 }
                                 if row.contact-name == "": FluentButton {
