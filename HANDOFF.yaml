@@ -7,8 +7,8 @@ build_targets:
   primary: x86_64-pc-windows-msvc (+crt-static)
   planned: x86_64-unknown-linux-gnu, aarch64-linux-android, aarch64-apple-darwin
 
-current_task: "Этап 2 (v1.5.0) завершён; CI переведён на быстрый единый проход build-and-test (cargo test --lib --release + cargo build --release с общим +crt-static кэшем, lto=false, opt-level=2)."
-last_green_commit: "pending GitHub Actions CI run on v1.5.0"
+current_task: "Этап 2 (v1.5.0) завершён и прошёл зелёную сборку CI; добавлена полная работа с памятью SIM (SM) + модем (ME) для SMS (загрузка и безопасная очистка SIM)."
+last_green_commit: "1c317c3 (GitHub Actions Success)"
 
 known_issues:
   - "Неподписанный .exe вызывает предупреждение Windows SmartScreen (сверка по SHA256SUMS.txt описана в README.md и BUGS.md)"

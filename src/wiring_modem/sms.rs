@@ -164,12 +164,12 @@ pub fn wire_sms(store: &AppStore<'_>, state: &AppRuntime) {
                 let mut added = 0usize;
                 let mut newest_preview: Option<(String, String)> = None;
                 let mut diag_pair: Option<(String, String)> = None;
-                let res: anyhow::Result<()> = (|| {
+                let res: anyhow::Result<usize> = (|| {
                     let _com = st_bg.com_lock.lock();
                     let mut sess = SerialSession::open(&modem.port_at, st_bg.baud_rate())?;
-                    diag_pair = Some(sess.query_sms_diagnostics());
-                    let items = sess.sync_sms_cmgl()?;
-                    for (indices, part) in items {
+                    let items = sess.sync_sms_all_storages()?;
+                    let total_found = items.len();
+                    for (storage, indices, part) in items {
                         let inserted = st_bg.db.insert_sms_if_new(
                             &modem.imei,
                             "inbox",
@@ -184,12 +184,16 @@ pub fn wire_sms(store: &AppStore<'_>, state: &AppRuntime) {
                             newest_preview = Some((part.sender, part.body));
                         }
                         if del_after {
+                            if !storage.is_empty() {
+                                let _ = sess.select_sms_storage(&storage);
+                            }
                             for idx in indices {
                                 let _ = sess.delete_sms_index(idx);
                             }
                         }
                     }
-                    Ok(())
+                    diag_pair = Some(sess.query_sms_diagnostics());
+                    Ok(total_found)
                 })();
 
                 let _ = slint::invoke_from_event_loop(move || {
@@ -204,8 +208,10 @@ pub fn wire_sms(store: &AppStore<'_>, state: &AppRuntime) {
                         });
                     }
                     match res {
-                        Ok(()) => {
-                            let msg = format!("Синхронизация AT+CMGL=4 завершена (+{added} новых)");
+                        Ok(total) => {
+                            let msg = format!(
+                                "Синхронизация SIM+Модем завершена (прочитано {total}, +{added} новых)"
+                            );
                             st_bg.for_each_store(|s| s.set_sms_status(msg.clone().into()));
                             st_bg.refresh_sms_all();
                             let show_pop = st_bg
@@ -232,8 +238,130 @@ pub fn wire_sms(store: &AppStore<'_>, state: &AppRuntime) {
                             }
                         }
                         Err(e) => {
-                            let msg = format!("Ошибка CMGL: {e}");
+                            let msg = format!("Ошибка синхронизации SMS: {e}");
                             st_bg.for_each_store(|s| s.set_sms_status(msg.clone().into()));
+                        }
+                    }
+                });
+            });
+        });
+    }
+
+    {
+        let st = state.clone();
+        store.on_sync_sms_sim(move || {
+            st.touch_activity();
+            let Some(modem) = st.active_modem() else {
+                st.for_each_store(|s| {
+                    s.set_sms_status("Модем не подключён для чтения памяти SIM (SM)".into());
+                });
+                return;
+            };
+            st.for_each_store(|s| s.set_sms_status("Чтение SMS с SIM-карты (AT+CPMS=\"SM\")...".into()));
+            let st_bg = st.clone();
+            std::thread::spawn(move || {
+                let mut added = 0usize;
+                let mut diag_pair: Option<(String, String)> = None;
+                let res: anyhow::Result<usize> = (|| {
+                    let _com = st_bg.com_lock.lock();
+                    let mut sess = SerialSession::open(&modem.port_at, st_bg.baud_rate())?;
+                    let items = sess.sync_sms_from_storage("SM")?;
+                    let total = items.len();
+                    for (_indices, part) in items {
+                        let inserted = st_bg.db.insert_sms_if_new(
+                            &modem.imei,
+                            "inbox",
+                            &part.sender,
+                            &part.body,
+                            &part.timestamp,
+                            true,
+                            &part.pdu_hash,
+                        )?;
+                        if inserted {
+                            added += 1;
+                        }
+                    }
+                    diag_pair = Some(sess.query_sms_diagnostics());
+                    Ok(total)
+                })();
+                let _ = slint::invoke_from_event_loop(move || {
+                    if let Some((cnmi, cpms)) = diag_pair {
+                        if let Ok(mut d) = st_bg.sms_diag_state.lock() {
+                            d.0 = cnmi.clone();
+                            d.1 = cpms.clone();
+                        }
+                        st_bg.for_each_store(|s| {
+                            s.set_sms_diag_cnmi(cnmi.clone().into());
+                            s.set_sms_diag_cpms(cpms.clone().into());
+                        });
+                    }
+                    match res {
+                        Ok(total) => {
+                            let msg = format!(
+                                "Загрузка с SIM (SM) завершена: на SIM {total}, добавлено новых +{added}"
+                            );
+                            st_bg.for_each_store(|s| s.set_sms_status(msg.clone().into()));
+                            st_bg.refresh_sms_all();
+                        }
+                        Err(e) => {
+                            let msg = format!("Ошибка чтения SIM (SM): {e}");
+                            st_bg.for_each_store(|s| s.set_sms_status(msg.clone().into()));
+                        }
+                    }
+                });
+            });
+        });
+    }
+
+    {
+        let st = state.clone();
+        store.on_clear_sim_sms(move || {
+            st.touch_activity();
+            let Some(modem) = st.active_modem() else {
+                st.for_each_store(|s| {
+                    s.set_sms_status("Модем не подключён для очистки памяти SIM (SM)".into());
+                });
+                return;
+            };
+            st.for_each_store(|s| s.set_sms_status("Очистка SMS из памяти SIM (AT+CPMS=\"SM\" + AT+CMGD)...".into()));
+            let st_bg = st.clone();
+            std::thread::spawn(move || {
+                let mut diag_pair: Option<(String, String)> = None;
+                let res: anyhow::Result<usize> = (|| {
+                    let _com = st_bg.com_lock.lock();
+                    let mut sess = SerialSession::open(&modem.port_at, st_bg.baud_rate())?;
+                    let deleted = sess.clear_sms_storage("SM")?;
+                    diag_pair = Some(sess.query_sms_diagnostics());
+                    Ok(deleted)
+                })();
+                let _ = slint::invoke_from_event_loop(move || {
+                    if let Some((cnmi, cpms)) = diag_pair {
+                        if let Ok(mut d) = st_bg.sms_diag_state.lock() {
+                            d.0 = cnmi.clone();
+                            d.1 = cpms.clone();
+                        }
+                        st_bg.for_each_store(|s| {
+                            s.set_sms_diag_cnmi(cnmi.clone().into());
+                            s.set_sms_diag_cpms(cpms.clone().into());
+                        });
+                    }
+                    match res {
+                        Ok(deleted) => {
+                            let msg = if deleted == 0 {
+                                "Память SIM (SM) уже пуста".to_string()
+                            } else {
+                                format!("Память SIM (SM) очищена (удалено слотов: {deleted})")
+                            };
+                            st_bg.db.log_operation(&modem.label, "Очистка SMS на SIM (SM)", &msg);
+                            st_bg.db.log_system("INFO", "SMS", &msg);
+                            st_bg.for_each_store(|s| s.set_sms_status(msg.clone().into()));
+                            st_bg.refresh_logs_all();
+                        }
+                        Err(e) => {
+                            let msg = format!("Ошибка очистки SIM (SM): {e}");
+                            st_bg.db.log_system("WARN", "SMS", &msg);
+                            st_bg.for_each_store(|s| s.set_sms_status(msg.clone().into()));
+                            st_bg.refresh_logs_all();
                         }
                     }
                 });

@@ -32,7 +32,7 @@
 | `src/app_state/popups.rs` | Всплывающие окна `PopupWindow` (`+CLIP` входящий звонок с подстановкой контакта и `+CMTI` новое SMS) |
 | `src/wiring_modem/mod.rs` | Композитор привязок модемных модулей (`network`, `sms`, `ussd_voice`) |
 | `src/wiring_modem/network.rs` | Обработчики сети (`AT^SYSCFG`, `AT^U2DIAG`, `AT+CFUN=1,1`, портативный RAS `.pbk`) и Мультимодема |
-| `src/wiring_modem/sms.rs` | Обработчики SMS (живой поиск, папки, массовое удаление, отправка UCS-2, диагностика `AT+CNMI?`/`AT+CPMS?` и `+CDS:`) |
+| `src/wiring_modem/sms.rs` | Обработчики SMS (живой поиск, папки, массовое удаление, отправка UCS-2, синхронизация обеих памятей SIM `SM` + модем `ME`, отдельная загрузка с SIM и очистка памяти SIM `AT+CMGD`, диагностика `AT+CNMI?`/`AT+CPMS?` и `+CDS:`) |
 | `src/wiring_modem/ussd_voice.rs` | Обработчики USSD (выборочный пакетный запуск, ожидание `+CUSD:`, автобаланс) и звонков (`AT^CVOICE?`, `AT^CVOICE=0`, импорт `.wav`, выбор микрофона/динамика, `AT+CLCC`, перезвон, прослушивание/удаление WAV) |
 | `src/wiring_tools/mod.rs` | Композитор привязок инструментальных модулей (`scenarios_excel`, `contacts_debug`, `system_builder`, `settings_sync`) |
 | `src/wiring_tools/scenarios_excel.rs` | Обработчики редактора сценариев (7 типов шагов, редактирование на месте, автозапуск, публикация прогресса в `EventBus`) и конструктора колонок Excel (порядок, переименование, сброс, пресеты) |
@@ -49,7 +49,7 @@
 | `src/core/events.rs` | Шина событий `EventBus` и типы событий (`ModemEvent`, `UrcEvent`, `ModemSnapshot` с `cardlock` и `cvoice_status`) |
 | `src/core/storage.rs` / `storage_tests.rs` | Портативное хранилище `UserData/`, `--data-dir`/`--minimized`, ленивые каталоги, режим «только чтение» и защита от даунгрейда, атомарная запись `settings.json` (v7, сохранение неизвестных полей `#[serde(flatten)]`), ротация бэкапов (3 копии) и unit-тесты |
 | `src/core/at_parser.rs` | Парсер AT-ответов, URC-диспетчер (`+CMTI`, `+CDS`, `+CLIP`, `^CONN`, `^CEND`, `+CUSD`, `^RSSI`), приоритетная очередь |
-| `src/core/serial_session.rs` | Живая COM-сессия `SerialSession`: зондирование телеметрии + `AT^CARDLOCK?` + `AT^CVOICE?`, `AT+CNMI?`/`AT+CPMS?`, полная AT-диагностика, `AT+CMGL=4`, `AT+CMGS` UCS-2, многострочный USSD `+CUSD:`, `AT+CLCC`, SIM `AT+CPBR`/`AT+CPBW` |
+| `src/core/serial_session.rs` | Живая COM-сессия `SerialSession`: зондирование телеметрии + `AT^CARDLOCK?` + `AT^CVOICE?`, `AT+CNMI?`/`AT+CPMS?`, полная AT-диагностика, `AT+CMGL=4` по `SM`/`ME`, очистка хранилища SMS (`AT+CMGD=1,4` с поштучным откатом), `AT+CMGS` UCS-2, многострочный USSD `+CUSD:`, `AT+CLCC`, SIM `AT+CPBR`/`AT+CPBW` |
 | `src/core/modem_manager.rs` | `ModemManager`, `ModemInstance`, 4-уровневое энергосбережение (`compute_poll_interval`) и диффинг снимков (`sync_snapshots`) для пропуска лишних UI-обновлений и публикации событий в `EventBus` |
 | `src/core/pdu.rs` | Полный PDU-кодек (GSM-7, UCS-2, 8-bit, UDH multipart склейка, SMS-SUBMIT UCS-2, USSD DCS 15/72) |
 | `src/core/scenarios.rs` | Структуры 7 типов шагов сценариев, `ScenarioRunResult`, `AutoRunGuard` |

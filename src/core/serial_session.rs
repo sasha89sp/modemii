@@ -348,6 +348,94 @@ impl SerialSession {
         self.send_at(&format!("AT+CMGD={idx}"), Duration::from_secs(2))
     }
 
+    /// Selects active SMS memory storage (`"SM"` for SIM card, `"ME"` for modem memory).
+    pub fn select_sms_storage(&mut self, storage: &str) -> Result<String> {
+        self.drain_rx();
+        let cmd = format!("AT+CPMS=\"{storage}\",\"{storage}\",\"{storage}\"");
+        let raw = self.send_at(&cmd, Duration::from_secs(2))?;
+        if raw.contains("ERROR") || raw.contains("+CMS ERROR") {
+            anyhow::bail!("Хранилище {storage} недоступно: {}", raw.trim());
+        }
+        Ok(raw)
+    }
+
+    /// Reads all SMS from a specific storage (`"SM"` or `"ME"`) via `AT+CPMS` + `AT+CMGL=4`.
+    pub fn sync_sms_from_storage(&mut self, storage: &str) -> Result<Vec<(Vec<u32>, DecodedSmsPart)>> {
+        self.select_sms_storage(storage)?;
+        self.sync_sms_cmgl()
+    }
+
+    /// Reads all SMS from both SIM (`"SM"`) and modem memory (`"ME"`), returning `(storage, indices, part)`.
+    /// Falls back to default active storage if the modem rejects explicit `AT+CPMS` switching.
+    pub fn sync_sms_all_storages(&mut self) -> Result<Vec<(String, Vec<u32>, DecodedSmsPart)>> {
+        let mut all = Vec::new();
+        let mut any_ok = false;
+        for storage in ["SM", "ME"] {
+            if self.select_sms_storage(storage).is_ok() {
+                any_ok = true;
+                if let Ok(items) = self.sync_sms_cmgl() {
+                    for (indices, part) in items {
+                        all.push((storage.to_string(), indices, part));
+                    }
+                }
+            }
+        }
+        if !any_ok {
+            for (indices, part) in self.sync_sms_cmgl()? {
+                all.push((String::new(), indices, part));
+            }
+        }
+        Ok(all)
+    }
+
+    /// Lists raw slot indices currently present in the active SMS storage (including undecodable slots).
+    fn list_sms_slot_indices(&mut self) -> Vec<u32> {
+        self.drain_rx();
+        let _ = self.send_at("AT+CMGF=0", Duration::from_millis(800));
+        let Ok(raw) = self.send_at("AT+CMGL=4", Duration::from_secs(4)) else {
+            return Vec::new();
+        };
+        let mut indices = Vec::new();
+        for line in raw.lines().map(str::trim) {
+            if let Some(rest) = line.strip_prefix("+CMGL:") {
+                if let Some(idx) = rest
+                    .split(',')
+                    .next()
+                    .and_then(|s| s.trim().parse::<u32>().ok())
+                {
+                    indices.push(idx);
+                }
+            }
+        }
+        indices
+    }
+
+    /// Clears all SMS messages from the given storage (`"SM"` for SIM card, `"ME"` for modem).
+    /// Tries bulk `AT+CMGD=1,4` first and falls back to deleting each slot via `AT+CMGD=<idx>`.
+    pub fn clear_sms_storage(&mut self, storage: &str) -> Result<usize> {
+        self.select_sms_storage(storage)?;
+        let indices = self.list_sms_slot_indices();
+        let count = indices.len();
+        if count == 0 {
+            return Ok(0);
+        }
+
+        let bulk = self.send_at("AT+CMGD=1,4", Duration::from_secs(4))?;
+        if !bulk.contains("ERROR") && !bulk.contains("+CMS ERROR") {
+            return Ok(count);
+        }
+
+        let mut deleted = 0usize;
+        for idx in indices {
+            if let Ok(resp) = self.delete_sms_index(idx) {
+                if !resp.contains("ERROR") && !resp.contains("+CMS ERROR") {
+                    deleted += 1;
+                }
+            }
+        }
+        Ok(deleted)
+    }
+
     /// Sends an SMS in UCS-2 PDU mode (`AT+CMGF=0` -> `AT+CMGS=<tpdu_len>` -> `<pdu>\x1A`).
     pub fn send_sms_ucs2(&mut self, recipient: &str, text: &str, status_report: bool) -> Result<String> {
         self.drain_rx();

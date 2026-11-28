@@ -5,6 +5,7 @@ import { AppStore } from "../app_store.slint";
 export component SmsModule inherits Rectangle {
     in-out property <string> recipient: "";
     in-out property <string> message-text: "";
+    private property <bool> confirm-clear-sim: false;
     background: transparent;
 
     VerticalLayout {
@@ -50,7 +51,7 @@ export component SmsModule inherits Rectangle {
 
             HorizontalLayout {
                 spacing: 6px;
-                FluentButton { compact: true; text: "Синхр. AT+CMGL=4"; clicked => { AppStore.sync-sms(); } }
+                FluentButton { compact: true; text: "Синхр. SIM+Модем"; clicked => { AppStore.sync-sms(); } }
             }
         }
 
@@ -83,7 +84,7 @@ export component SmsModule inherits Rectangle {
                     VerticalLayout {
                         padding: 20px;
                         Text {
-                            text: "Сообщений не найдено. Нажмите «Синхр. AT+CMGL=4» для синхронизации с модемом.";
+                            text: "Сообщений не найдено. Нажмите «Синхр. SIM+Модем» или «Загрузить с SIM».";
                             color: FluentTheme.text-muted;
                             font-size: 12px;
                         }
@@ -170,16 +171,46 @@ export component SmsModule inherits Rectangle {
                 FluentCard {
                     VerticalLayout {
                         padding: 12px;
-                        spacing: 5px;
+                        spacing: 6px;
                         HorizontalLayout {
                             alignment: space-between;
-                            Text { text: "Диагностика SMS"; color: FluentTheme.text-primary; font-size: 12px; font-weight: 600; vertical-alignment: center; }
-                            FluentButton { compact: true; text: "Опросить CNMI/CPMS"; clicked => { AppStore.refresh-sms-diag(); } }
+                            Text { text: "Память SIM и диагностика"; color: FluentTheme.text-primary; font-size: 12px; font-weight: 600; vertical-alignment: center; }
+                            FluentButton { compact: true; text: "CNMI/CPMS"; clicked => { AppStore.refresh-sms-diag(); } }
                         }
                         Text { text: AppStore.sms-diag-cnmi; color: FluentTheme.text-muted; font-size: 11px; wrap: word-wrap; }
                         Text { text: AppStore.sms-diag-cpms; color: FluentTheme.text-muted; font-size: 11px; wrap: word-wrap; }
                         Text { text: AppStore.sms-diag-cds; color: FluentTheme.accent-text; font-size: 11px; wrap: word-wrap; }
                         Text { text: "+CMTI событий: " + AppStore.sms-cmti-count + " · tombstones: " + AppStore.sms-tombstone-count; color: FluentTheme.text-muted; font-size: 11px; }
+
+                        HorizontalLayout {
+                            spacing: 6px;
+                            alignment: start;
+                            FluentButton {
+                                compact: true;
+                                text: "Загрузить с SIM";
+                                clicked => { AppStore.sync-sms-sim(); }
+                            }
+                            if !root.confirm-clear-sim: FluentButton {
+                                compact: true;
+                                danger: true;
+                                text: "Очистить SIM";
+                                clicked => { root.confirm-clear-sim = true; }
+                            }
+                            if root.confirm-clear-sim: FluentButton {
+                                compact: true;
+                                danger: true;
+                                text: "Точно очистить SIM?";
+                                clicked => {
+                                    root.confirm-clear-sim = false;
+                                    AppStore.clear-sim-sms();
+                                }
+                            }
+                            if root.confirm-clear-sim: FluentButton {
+                                compact: true;
+                                text: "Отмена";
+                                clicked => { root.confirm-clear-sim = false; }
+                            }
+                        }
                     }
                 }
             }
