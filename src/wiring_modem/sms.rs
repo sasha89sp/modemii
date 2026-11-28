@@ -355,13 +355,13 @@ pub fn wire_sms(store: &AppStore<'_>, state: &AppRuntime) {
                             st_bg.db.log_operation(&modem.label, "Очистка SMS на SIM (SM)", &msg);
                             st_bg.db.log_system("INFO", "SMS", &msg);
                             st_bg.for_each_store(|s| s.set_sms_status(msg.clone().into()));
-                            st_bg.refresh_logs_all();
+                            st_bg.refresh_debug_all();
                         }
                         Err(e) => {
                             let msg = format!("Ошибка очистки SIM (SM): {e}");
                             st_bg.db.log_system("WARN", "SMS", &msg);
                             st_bg.for_each_store(|s| s.set_sms_status(msg.clone().into()));
-                            st_bg.refresh_logs_all();
+                            st_bg.refresh_debug_all();
                         }
                     }
                 });
