@@ -56,8 +56,11 @@ slint-build = "~1.8"
 winres = "0.1"
 
 [profile.release]
-opt-level = 2
+opt-level = 1
 lto = false
 codegen-units = 16
 debug = false
 strip = true
+
+[profile.release.package."*"]
+opt-level = 2

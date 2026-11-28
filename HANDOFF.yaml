@@ -7,7 +7,7 @@ build_targets:
   primary: x86_64-pc-windows-msvc (+crt-static)
   planned: x86_64-unknown-linux-gnu, aarch64-linux-android, aarch64-apple-darwin
 
-current_task: "Устранена двойная компиляция Slint в CI (фича ui + cargo test --no-default-features, cache-on-failure: true), вдвое сжат WorkspaceBuilder (2 BuilderCell вместо 4), исправлен краш UI-007 и добавлена работа с SMS на SIM."
+current_task: "WorkspaceBuilder сжат до 1 шаблона BuilderCell (for cell in row.cells — 9 копий модулей вместо 36 с возвратом 1/2/3 колонок), а в Cargo.toml задан opt-level=1 для локального крейта и opt-level=2 для всех зависимостей."
 last_green_commit: "1c317c3 (GitHub Actions Success)"
 
 known_issues:

@@ -3,9 +3,9 @@ use crate::core::events::ModemEvent;
 use crate::core::storage::BuilderModuleConfig;
 use crate::core::voice_service::VoiceService;
 use crate::core::webdav::{SyncMode, WebDavClient, WebDavConfig};
-use crate::{BuilderRowData, PopupWindow};
+use crate::{BuilderCellData, BuilderRowData, PopupWindow};
 use chrono::Local;
-use slint::{ComponentHandle, SharedString};
+use slint::{ComponentHandle, ModelRc, VecModel};
 use std::cell::RefCell;
 use std::sync::atomic::Ordering;
 
@@ -252,39 +252,29 @@ pub fn merge_builder_with_defaults(saved: &[BuilderModuleConfig]) -> Vec<Builder
 /// Packs enabled builder modules into true 1/2/3-column horizontal grid rows (sum of spans <= 3).
 pub fn pack_builder_rows(items: &[BuilderModuleConfig]) -> Vec<BuilderRowData> {
     let mut rows = Vec::new();
-    let mut cur: Vec<(String, i32)> = Vec::new();
+    let mut cur: Vec<BuilderCellData> = Vec::new();
     let mut cur_span = 0i32;
 
-    let flush = |cur: &mut Vec<(String, i32)>, rows: &mut Vec<BuilderRowData>| {
+    let flush = |cur: &mut Vec<BuilderCellData>, rows: &mut Vec<BuilderRowData>| {
         if cur.is_empty() {
             return;
         }
-        let get = |i: usize| -> (SharedString, i32) {
-            cur.get(i)
-                .map(|(id, sp)| (id.clone().into(), *sp))
-                .unwrap_or_else(|| (SharedString::new(), 0))
-        };
-        let (c1_id, c1_sp) = get(0);
-        let (c2_id, c2_sp) = get(1);
-        let (c3_id, c3_sp) = get(2);
+        let cells = std::mem::take(cur);
         rows.push(BuilderRowData {
-            col1_id: c1_id,
-            col1_span: c1_sp,
-            col2_id: c2_id,
-            col2_span: c2_sp,
-            col3_id: c3_id,
-            col3_span: c3_sp,
+            cells: ModelRc::new(VecModel::from(cells)),
         });
-        cur.clear();
     };
 
     for it in items.iter().filter(|m| m.enabled) {
         let sp = (it.span as i32).clamp(1, 3);
-        if !cur.is_empty() && (cur_span + sp > 3 || cur.len() >= 2) {
+        if !cur.is_empty() && (cur_span + sp > 3 || cur.len() >= 3) {
             flush(&mut cur, &mut rows);
             cur_span = 0;
         }
-        cur.push((it.id.clone(), sp));
+        cur.push(BuilderCellData {
+            id: it.id.clone().into(),
+            span: sp,
+        });
         cur_span += sp;
     }
     flush(&mut cur, &mut rows);

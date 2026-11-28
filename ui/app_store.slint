@@ -81,13 +81,13 @@ export struct BuilderItemData {
     span: int,
 }
 
+export struct BuilderCellData {
+    id: string,
+    span: int,
+}
+
 export struct BuilderRowData {
-    col1-id: string,
-    col1-span: int,
-    col2-id: string,
-    col2-span: int,
-    col3-id: string,
-    col3-span: int,
+    cells: [BuilderCellData],
 }
 
 export global AppStore {
