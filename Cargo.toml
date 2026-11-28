@@ -1,6 +1,6 @@
 [package]
 name = "huawei_e173_studio"
-version = "1.2.1"
+version = "1.2.2"
 edition = "2021"
 description = "Portable cross-platform USB modem manager for Huawei E173 (Rust + Slint)"
 

@@ -79,15 +79,68 @@ impl Profiler {
         lines.join("\n")
     }
 
-    pub fn write_diagnostic_report(
-        &self,
-        exports_dir: &Path,
-        metrics: &ProcessMetrics,
-        ports_summary: &str,
-    ) -> anyhow::Result<std::path::PathBuf> {
-        let stamp = Local::now().format("%Y%m%d_%H%M%S");
-        let path = exports_dir.join(format!("diagnostic_report_{stamp}.txt"));
-        let report = format!(
+    /// Analyzes CPU, RAM, handle counts, slow calls (>100ms), and error rates to surface actionable bottlenecks.
+    pub fn analyze_bottlenecks(&self, metrics: &ProcessMetrics) -> String {
+        let mut findings = Vec::new();
+        if metrics.cpu_percent >= 15.0 {
+            findings.push(format!(
+                "• Высокая загрузка CPU ({:.1}%) — проверьте интервал опроса или активный аудиомост.",
+                metrics.cpu_percent
+            ));
+        }
+        if metrics.working_set_mb >= 180.0 {
+            findings.push(format!(
+                "• Повышенное потребление RAM ({:.1} МБ) — проверьте объём логов или число открытых окон.",
+                metrics.working_set_mb
+            ));
+        }
+        if metrics.handle_count >= 1200 {
+            findings.push(format!(
+                "• Много Win32 Handles ({}) — возможна утечка дескрипторов COM или потоков.",
+                metrics.handle_count
+            ));
+        }
+        if metrics.gdi_objects >= 400 || metrics.user_objects >= 400 {
+            findings.push(format!(
+                "• Повышено число GDI/USER объектов (GDI: {}, USER: {}).",
+                metrics.gdi_objects, metrics.user_objects
+            ));
+        }
+
+        if let Ok(map) = self.stats.lock() {
+            let total_all: u64 = map.values().map(|s| s.total_us).sum::<u64>().max(1);
+            for (name, st) in map.iter() {
+                let max_ms = st.max_us as f64 / 1000.0;
+                let share = (st.total_us as f64 / total_all as f64) * 100.0;
+                if st.slow_hits > 0 {
+                    findings.push(format!(
+                        "• Подсистема {name}: {} медленных вызовов (>100 мс), макс. {max_ms:.1} мс.",
+                        st.slow_hits
+                    ));
+                }
+                if st.errors > 0 {
+                    findings.push(format!(
+                        "• Подсистема {name}: зафиксировано {} ошибок — см. модуль «Отладка».",
+                        st.errors
+                    ));
+                }
+                if share >= 65.0 && st.calls >= 3 {
+                    findings.push(format!(
+                        "• Основная нагрузка приходится на {name} ({share:.0}% времени подсистем)."
+                    ));
+                }
+            }
+        }
+
+        if findings.is_empty() {
+            "Узких мест не обнаружено — нагрузка в пределах нормы.".into()
+        } else {
+            findings.join("\n")
+        }
+    }
+
+    pub fn build_diagnostic_report(&self, metrics: &ProcessMetrics, ports_summary: &str) -> String {
+        format!(
             "=== Huawei E173 Studio v{} — Диагностический отчёт ===\n\
              Время: {}\n\
              ОС: {} ({})\n\n\
@@ -96,7 +149,8 @@ impl Profiler {
              RAM Working Set: {:.1} МБ | Private: {:.1} МБ\n\
              Handles: {} | GDI: {} | USER: {}\n\n\
              [Модемы / COM-порты]\n{}\n\n\
-             [Профиль подсистем]\n{}\n",
+             [Профиль подсистем]\n{}\n\n\
+             [Анализатор узких мест]\n{}\n",
             env!("CARGO_PKG_VERSION"),
             Local::now().format("%Y-%m-%d %H:%M:%S"),
             std::env::consts::OS,
@@ -112,7 +166,19 @@ impl Profiler {
             metrics.user_objects,
             ports_summary,
             self.format_subsystems_summary(),
-        );
+            self.analyze_bottlenecks(metrics),
+        )
+    }
+
+    pub fn write_diagnostic_report(
+        &self,
+        exports_dir: &Path,
+        metrics: &ProcessMetrics,
+        ports_summary: &str,
+    ) -> anyhow::Result<std::path::PathBuf> {
+        let stamp = Local::now().format("%Y%m%d_%H%M%S");
+        let path = exports_dir.join(format!("diagnostic_report_{stamp}.txt"));
+        let report = self.build_diagnostic_report(metrics, ports_summary);
         std::fs::write(&path, report)?;
         Ok(path)
     }

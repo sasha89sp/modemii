@@ -22,7 +22,7 @@ export component SettingsModule inherits Rectangle {
                     FluentButton {
                         compact: true;
                         primary: true;
-                        text: "Сохранить в UserData/settings.json";
+                        text: "Сохранить все настройки";
                         clicked => {
                             AppStore.save-all-settings(
                                 AppStore.dark-theme,
@@ -34,6 +34,14 @@ export component SettingsModule inherits Rectangle {
                                 AppStore.sms-popup,
                                 AppStore.delete-sms-from-modem,
                                 AppStore.call-ringtone
+                            );
+                            AppStore.save-advanced-settings(
+                                AppStore.sms-sound-volume-text,
+                                AppStore.call-ringtone-volume-text,
+                                AppStore.poll-active-sec-text,
+                                AppStore.poll-idle-sec-text,
+                                AppStore.poll-tray-sec-text,
+                                AppStore.poll-no-sim-sec-text
                             );
                         }
                     }
@@ -58,15 +66,63 @@ export component SettingsModule inherits Rectangle {
                 }
                 FluentToggle { label: "Сворачивать в системный трей при закрытии [X]"; checked <=> AppStore.minimize-to-tray; }
                 FluentToggle { label: "Автоподключение COM-портов Huawei при запуске и USB Hotplug"; checked <=> AppStore.auto-connect; }
-                FluentToggle { label: "Звуковой сигнал Windows при входящем SMS"; checked <=> AppStore.sms-sound; }
+                FluentToggle { label: "Звуковой сигнал при входящем SMS"; checked <=> AppStore.sms-sound; }
                 FluentToggle { label: "Всплывающее окно поверх всех окон при новом SMS (+CMTI)"; checked <=> AppStore.sms-popup; }
                 FluentToggle { label: "Удалять SMS из памяти модема после сохранения в SQLite"; checked <=> AppStore.delete-sms-from-modem; }
-                FluentToggle { label: "Сигнал и всплывающее окно при входящем звонке (+CLIP)"; checked <=> AppStore.call-ringtone; }
+                FluentToggle { label: "Рингтон и всплывающее окно при входящем звонке (+CLIP)"; checked <=> AppStore.call-ringtone; }
 
                 HorizontalLayout {
                     spacing: 8px;
                     FluentInput { horizontal-stretch: 1; text <=> AppStore.baud-rate-text; placeholder: "Скорость (115200)"; }
                     FluentInput { horizontal-stretch: 1; text <=> AppStore.preferred-port; placeholder: "Ручной COM-порт (опц., например COM3)"; }
+                }
+
+                // Custom WAV Alerts & Volume (0..100%)
+                Rectangle { height: 1px; background: FluentTheme.border-subtle; }
+                Text { text: "Звуки оповещений (WAV из UserData/Sounds/ и громкость 0–100%)"; color: FluentTheme.text-primary; font-size: 12px; font-weight: 600; }
+
+                HorizontalLayout {
+                    spacing: 6px;
+                    Text { text: "SMS звук:"; color: FluentTheme.text-muted; font-size: 11px; vertical-alignment: center; }
+                    FluentButton {
+                        horizontal-stretch: 1;
+                        compact: true;
+                        text: AppStore.sms-sound-file != "" ? AppStore.sms-sound-file : "Системный звук Windows";
+                        clicked => { AppStore.cycle-sms-sound-file(); }
+                    }
+                    Text { text: "Громк. %:"; color: FluentTheme.text-muted; font-size: 11px; vertical-alignment: center; }
+                    FluentInput { width: 56px; text <=> AppStore.sms-sound-volume-text; placeholder: "80"; }
+                    FluentButton { compact: true; text: "▶ Тест SMS"; clicked => { AppStore.test-sms-sound(); } }
+                }
+
+                HorizontalLayout {
+                    spacing: 6px;
+                    Text { text: "Рингтон:"; color: FluentTheme.text-muted; font-size: 11px; vertical-alignment: center; }
+                    FluentButton {
+                        horizontal-stretch: 1;
+                        compact: true;
+                        text: AppStore.call-ringtone-file != "" ? AppStore.call-ringtone-file : "Системный звук Windows";
+                        clicked => { AppStore.cycle-call-ringtone-file(); }
+                    }
+                    Text { text: "Громк. %:"; color: FluentTheme.text-muted; font-size: 11px; vertical-alignment: center; }
+                    FluentInput { width: 56px; text <=> AppStore.call-ringtone-volume-text; placeholder: "85"; }
+                    FluentButton { compact: true; text: "▶ Тест звонка"; clicked => { AppStore.test-call-ringtone(); } }
+                }
+
+                // Power-Saving Polling Intervals
+                Rectangle { height: 1px; background: FluentTheme.border-subtle; }
+                Text { text: "Интервалы энергосбережения и опроса модема (сек)"; color: FluentTheme.text-primary; font-size: 12px; font-weight: 600; }
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    Text { text: "Активный:"; color: FluentTheme.text-muted; font-size: 11px; vertical-alignment: center; }
+                    FluentInput { width: 56px; text <=> AppStore.poll-active-sec-text; placeholder: "5"; }
+                    Text { text: "Простой:"; color: FluentTheme.text-muted; font-size: 11px; vertical-alignment: center; }
+                    FluentInput { width: 56px; text <=> AppStore.poll-idle-sec-text; placeholder: "15"; }
+                    Text { text: "В трее:"; color: FluentTheme.text-muted; font-size: 11px; vertical-alignment: center; }
+                    FluentInput { width: 56px; text <=> AppStore.poll-tray-sec-text; placeholder: "30"; }
+                    Text { text: "Без SIM:"; color: FluentTheme.text-muted; font-size: 11px; vertical-alignment: center; }
+                    FluentInput { width: 56px; text <=> AppStore.poll-no-sim-sec-text; placeholder: "60"; }
                 }
 
                 HorizontalLayout {

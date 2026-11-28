@@ -458,6 +458,32 @@ impl SerialSession {
             Duration::from_secs(2),
         )
     }
+
+    /// Deletes a contact entry from SIM phonebook at `index` via `AT+CPBW=<index>`.
+    pub fn delete_sim_contact(&mut self, index: u32) -> Result<String> {
+        self.drain_rx();
+        let _ = self.send_at("AT+CPBS=\"SM\"", Duration::from_secs(1));
+        self.send_at(&format!("AT+CPBW={index}"), Duration::from_secs(2))
+    }
+
+    /// Queries current call state via `AT+CLCC` (`0`=Active, `2`=Dialing, `3`=Alerting, `4`=Incoming).
+    pub fn query_call_state_clcc(&mut self) -> Result<Option<(u8, String)>> {
+        let raw = self.send_at("AT+CLCC", Duration::from_millis(800))?;
+        for line in raw.lines() {
+            if let Some(rest) = line.trim().strip_prefix("+CLCC:") {
+                let parts: Vec<&str> = rest.split(',').collect();
+                if parts.len() >= 3 {
+                    let stat = parts[2].trim().parse::<u8>().unwrap_or(255);
+                    let number = parts
+                        .get(5)
+                        .map(|s| s.trim().trim_matches('"').to_string())
+                        .unwrap_or_default();
+                    return Ok(Some((stat, number)));
+                }
+            }
+        }
+        Ok(None)
+    }
 }
 
 /// Checks if the accumulated buffer already contains a complete `+CUSD:` response.

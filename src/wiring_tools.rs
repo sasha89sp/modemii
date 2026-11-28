@@ -1,9 +1,10 @@
 use crate::app_state::{merge_builder_with_defaults, AppRuntime};
-use crate::core::excel::export_results;
-use crate::core::scenario_runner::{run_batch_and_export, ProgressCallback};
+use crate::core::excel::{default_columns, export_results};
+use crate::core::scenario_runner::{run_batch_and_export, step_to_editor_fields, ProgressCallback};
 use crate::core::scenarios::{CallTimelineAction, ErrorPolicy, Scenario, ScenarioStep};
 use crate::core::serial_session::SerialSession;
 use crate::core::storage::{default_scenarios, encode_secret, BuilderPresetConfig};
+use crate::core::voice_service::VoiceService;
 use crate::core::webdav::{SyncMode, WebDavClient, WebDavConfig};
 use crate::AppStore;
 use chrono::Local;
@@ -18,6 +19,7 @@ pub fn wire_tools_callbacks(store: &AppStore<'_>, state: &AppRuntime) {
             if let Ok(mut cur) = st.active_scenario_idx.lock() {
                 *cur = idx.max(0) as usize;
             }
+            st.for_each_store(|s| s.set_editing_step_idx(-1));
             st.refresh_scenarios_all();
         });
     }
@@ -118,15 +120,57 @@ pub fn wire_tools_callbacks(store: &AppStore<'_>, state: &AppRuntime) {
 
     {
         let st = state.clone();
-        store.on_add_scenario_step(move |kind, a1, a2, a3, a4| {
-            let step = build_scenario_step(kind.as_str(), a1.as_str(), a2.as_str(), a3.as_str(), a4.as_str());
+        store.on_begin_edit_scenario_step(move |step_idx| {
+            let cur_idx = st.active_scenario_idx.lock().map(|g| *g).unwrap_or(0);
+            let step_opt = st.settings.lock().ok().and_then(|s| {
+                s.scenarios
+                    .get(cur_idx)
+                    .and_then(|sc| sc.steps.get(step_idx.max(0) as usize))
+                    .cloned()
+            });
+            if let Some(step) = step_opt {
+                let (kind, a1, a2, a3, a4) = step_to_editor_fields(&step);
+                st.for_each_store(|s| {
+                    s.set_editing_step_idx(step_idx);
+                    s.set_step_editor_type(kind.into());
+                    s.set_step_editor_arg1(a1.clone().into());
+                    s.set_step_editor_arg2(a2.clone().into());
+                    s.set_step_editor_arg3(a3.clone().into());
+                    s.set_step_editor_arg4(a4.clone().into());
+                });
+            }
+        });
+    }
+
+    {
+        let st = state.clone();
+        store.on_cancel_edit_scenario_step(move || {
+            st.for_each_store(|s| s.set_editing_step_idx(-1));
+        });
+    }
+
+    {
+        let st = state.clone();
+        store.on_save_scenario_step(move |edit_idx, kind, a1, a2, a3, a4| {
+            let step = build_scenario_step(
+                kind.as_str(),
+                a1.as_str(),
+                a2.as_str(),
+                a3.as_str(),
+                a4.as_str(),
+            );
             let cur_idx = st.active_scenario_idx.lock().map(|g| *g).unwrap_or(0);
             if let Ok(mut s) = st.settings.lock() {
                 if let Some(sc) = s.scenarios.get_mut(cur_idx) {
-                    sc.steps.push(step);
+                    if edit_idx >= 0 && (edit_idx as usize) < sc.steps.len() {
+                        sc.steps[edit_idx as usize] = step;
+                    } else {
+                        sc.steps.push(step);
+                    }
                 }
             }
             let _ = st.save_settings_now();
+            st.for_each_store(|s| s.set_editing_step_idx(-1));
             st.refresh_scenarios_all();
         });
     }
@@ -144,6 +188,7 @@ pub fn wire_tools_callbacks(store: &AppStore<'_>, state: &AppRuntime) {
                 }
             }
             let _ = st.save_settings_now();
+            st.for_each_store(|s| s.set_editing_step_idx(-1));
             st.refresh_scenarios_all();
         });
     }
@@ -166,6 +211,7 @@ pub fn wire_tools_callbacks(store: &AppStore<'_>, state: &AppRuntime) {
                 }
             }
             let _ = st.save_settings_now();
+            st.for_each_store(|s| s.set_editing_step_idx(-1));
             st.refresh_scenarios_all();
         });
     }
@@ -302,7 +348,66 @@ pub fn wire_tools_callbacks(store: &AppStore<'_>, state: &AppRuntime) {
         });
     }
 
-    // ---- 7. Contacts (SIM AT+CPBR/CPBW UCS-2 + SQLite) ----
+    {
+        let st = state.clone();
+        store.on_move_excel_col(move |idx, delta| {
+            if let Ok(mut s) = st.settings.lock() {
+                let i = idx as isize;
+                let target = i + delta as isize;
+                if i >= 0
+                    && target >= 0
+                    && (i as usize) < s.excel_columns.len()
+                    && (target as usize) < s.excel_columns.len()
+                {
+                    s.excel_columns.swap(i as usize, target as usize);
+                }
+            }
+            let _ = st.save_settings_now();
+            st.apply_settings_all();
+        });
+    }
+
+    {
+        let st = state.clone();
+        store.on_rename_excel_col(move |idx, new_header| {
+            let h = new_header.trim().to_string();
+            if h.is_empty() {
+                return;
+            }
+            if let Ok(mut s) = st.settings.lock() {
+                if let Some(col) = s.excel_columns.get_mut(idx as usize) {
+                    col.header = h;
+                }
+            }
+            let _ = st.save_settings_now();
+            st.for_each_store(|s| s.set_scenario_last_info("Заголовок колонки Excel обновлён".into()));
+            st.apply_settings_all();
+        });
+    }
+
+    {
+        let st = state.clone();
+        store.on_reset_excel_cols(move || {
+            if let Ok(mut s) = st.settings.lock() {
+                s.excel_columns = default_columns();
+            }
+            let _ = st.save_settings_now();
+            st.for_each_store(|s| s.set_scenario_last_info("Колонки Excel сброшены по умолчанию".into()));
+            st.apply_settings_all();
+        });
+    }
+
+    // ---- 7. Contacts (Live Search + SIM AT+CPBR/CPBW UCS-2 + SIM Delete + SQLite) ----
+    {
+        let st = state.clone();
+        store.on_search_contacts(move |q| {
+            if let Ok(mut g) = st.contacts_search_state.lock() {
+                *g = q.to_string();
+            }
+            st.refresh_contacts_all();
+        });
+    }
+
     {
         let st = state.clone();
         store.on_add_contact(move |name, number, to_sim| {
@@ -336,7 +441,35 @@ pub fn wire_tools_callbacks(store: &AppStore<'_>, state: &AppRuntime) {
     {
         let st = state.clone();
         store.on_delete_contact(move |id| {
+            let mut note = String::from("Контакт удалён из SQLite");
+            if let Some(rec) = st.db.get_contact(id as i64) {
+                if rec.storage == "SIM" {
+                    if let Some(sim_idx) = rec.sim_index {
+                        if let Some(modem) = st.active_modem() {
+                            let _com = st.com_lock.lock();
+                            match SerialSession::open(&modem.port_at, st.baud_rate())
+                                .and_then(|mut s| s.delete_sim_contact(sim_idx))
+                            {
+                                Ok(_) => {
+                                    note = format!("Контакт удалён с SIM (AT+CPBW={sim_idx}) и из SQLite");
+                                    st.db.log_system(
+                                        "INFO",
+                                        &modem.label,
+                                        &format!("Удалён SIM-контакт #{sim_idx} ({})", rec.name),
+                                    );
+                                }
+                                Err(e) => {
+                                    note = format!("Удалено из SQLite, ошибка SIM (AT+CPBW={sim_idx}): {e}");
+                                }
+                            }
+                        } else {
+                            note = "Модем не подключён — удалено только из SQLite".into();
+                        }
+                    }
+                }
+            }
             let _ = st.db.delete_contact(id as i64);
+            st.for_each_store(|s| s.set_contacts_status(note.clone().into()));
             st.refresh_contacts_all();
         });
     }
@@ -359,8 +492,8 @@ pub fn wire_tools_callbacks(store: &AppStore<'_>, state: &AppRuntime) {
                 let _ = slint::invoke_from_event_loop(move || match res {
                     Ok(list) => {
                         let count = list.len();
-                        for (_, name, num) in list {
-                            let _ = st_bg.db.upsert_contact(&name, &num, "SIM");
+                        for (sim_idx, name, num) in list {
+                            let _ = st_bg.db.upsert_contact_full(&name, &num, "SIM", Some(sim_idx));
                         }
                         let msg = format!("Считано контактов с SIM (AT+CPBR): {count}");
                         st_bg.for_each_store(|s| s.set_contacts_status(msg.clone().into()));
@@ -616,6 +749,38 @@ pub fn wire_tools_callbacks(store: &AppStore<'_>, state: &AppRuntime) {
         });
     }
 
+    {
+        let st = state.clone();
+        store.on_copy_profiler_report(move || {
+            #[cfg(target_os = "windows")]
+            let m = crate::platform::windows::metrics::read_windows_process_metrics();
+            #[cfg(not(target_os = "windows"))]
+            let m = crate::platform::ProcessMetrics::default();
+
+            let ports = st
+                .modems
+                .lock()
+                .map(|list| {
+                    if list.is_empty() {
+                        "Подключённых модемов нет".into()
+                    } else {
+                        list.iter()
+                            .map(|x| format!("{} — {} ({})", x.label, x.port_at, x.imei))
+                            .collect::<Vec<_>>()
+                            .join("\n")
+                    }
+                })
+                .unwrap_or_default();
+
+            let report = st.profiler.build_diagnostic_report(&m, &ports);
+            let msg = match crate::platform::copy_to_clipboard(&report) {
+                Ok(()) => "Диагностический отчёт скопирован в буфер обмена Windows".into(),
+                Err(e) => format!("Ошибка буфера обмена: {e}"),
+            };
+            st.for_each_store(|s| s.set_prof_report_status(msg.clone().into()));
+        });
+    }
+
     // ---- 10. WebDAV (Async tokio: Test / Upload / Download / Smart Sync / Save) ----
     {
         let st = state.clone();
@@ -706,6 +871,67 @@ pub fn wire_tools_callbacks(store: &AppStore<'_>, state: &AppRuntime) {
                 Err(e) => format!("Ошибка сохранения: {e}"),
             };
             st.for_each_store(|s| s.set_settings_save_status(msg.clone().into()));
+        });
+    }
+
+    {
+        let st = state.clone();
+        store.on_save_advanced_settings(move |sms_vol, call_vol, p_act, p_idle, p_tray, p_nosim| {
+            if let Ok(mut s) = st.settings.lock() {
+                s.sms_sound_volume = sms_vol.trim().parse::<u8>().unwrap_or(80).min(100);
+                s.call_ringtone_volume = call_vol.trim().parse::<u8>().unwrap_or(85).min(100);
+                s.poll_active_sec = p_act.trim().parse::<u64>().unwrap_or(5).clamp(2, 300);
+                s.poll_idle_sec = p_idle.trim().parse::<u64>().unwrap_or(15).clamp(5, 600);
+                s.poll_tray_sec = p_tray.trim().parse::<u64>().unwrap_or(30).clamp(5, 600);
+                s.poll_no_sim_sec = p_nosim.trim().parse::<u64>().unwrap_or(60).clamp(10, 600);
+            }
+            let _ = st.save_settings_now();
+            st.apply_settings_all();
+        });
+    }
+
+    {
+        let st = state.clone();
+        store.on_cycle_sms_sound_file(move || {
+            let mut choices = vec![String::new()];
+            choices.extend(VoiceService::list_wav_files(&st.storage.sounds_dir()));
+            if let Ok(mut s) = st.settings.lock() {
+                let pos = choices.iter().position(|c| c == &s.sms_sound_file).unwrap_or(0);
+                s.sms_sound_file = choices[(pos + 1) % choices.len()].clone();
+            }
+            let _ = st.save_settings_now();
+            st.apply_settings_all();
+        });
+    }
+
+    {
+        let st = state.clone();
+        store.on_cycle_call_ringtone_file(move || {
+            let mut choices = vec![String::new()];
+            choices.extend(VoiceService::list_wav_files(&st.storage.sounds_dir()));
+            if let Ok(mut s) = st.settings.lock() {
+                let pos = choices
+                    .iter()
+                    .position(|c| c == &s.call_ringtone_file)
+                    .unwrap_or(0);
+                s.call_ringtone_file = choices[(pos + 1) % choices.len()].clone();
+            }
+            let _ = st.save_settings_now();
+            st.apply_settings_all();
+        });
+    }
+
+    {
+        let st = state.clone();
+        store.on_test_sms_sound(move || {
+            st.play_notification_sound(false, true);
+        });
+    }
+
+    {
+        let st = state.clone();
+        store.on_test_call_ringtone(move || {
+            st.play_notification_sound(true, true);
         });
     }
 

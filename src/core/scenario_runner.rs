@@ -94,6 +94,87 @@ pub fn describe_step(step: &ScenarioStep) -> String {
     }
 }
 
+/// Converts an existing `ScenarioStep` back into `(kind, arg1, arg2, arg3, arg4)` for in-place UI editing.
+pub fn step_to_editor_fields(step: &ScenarioStep) -> (&'static str, String, String, String, String) {
+    match step {
+        ScenarioStep::DetectOwnNumber { ussd_code, .. } => (
+            "own_num",
+            ussd_code.clone(),
+            String::new(),
+            String::new(),
+            String::new(),
+        ),
+        ScenarioStep::UssdQuery { ussd_code, dcs } => (
+            "ussd",
+            ussd_code.clone(),
+            dcs.to_string(),
+            String::new(),
+            String::new(),
+        ),
+        ScenarioStep::CheckBalance {
+            ussd_code,
+            wait_sms_timeout_sec,
+            sender_filter,
+        } => (
+            "balance",
+            ussd_code.clone(),
+            wait_sms_timeout_sec.map(|v| v.to_string()).unwrap_or_default(),
+            sender_filter.clone().unwrap_or_default(),
+            String::new(),
+        ),
+        ScenarioStep::SendSms {
+            recipient,
+            text,
+            min_balance_threshold,
+        } => (
+            "sms",
+            recipient.clone(),
+            text.clone(),
+            min_balance_threshold.map(|v| format!("{v:.2}")).unwrap_or_default(),
+            String::new(),
+        ),
+        ScenarioStep::Pause { duration_sec } => (
+            "pause",
+            duration_sec.to_string(),
+            String::new(),
+            String::new(),
+            String::new(),
+        ),
+        ScenarioStep::VoiceCall {
+            number,
+            duration_sec,
+            timeline,
+        } => {
+            let mut dtmf_parts = Vec::new();
+            let mut wav_parts = Vec::new();
+            for act in timeline {
+                match act {
+                    CallTimelineAction::SendDtmf { at_sec, digits } => {
+                        dtmf_parts.push(format!("{at_sec}:{digits}"));
+                    }
+                    CallTimelineAction::PlayWav { at_sec, file_name } => {
+                        wav_parts.push(format!("{at_sec}:{file_name}"));
+                    }
+                }
+            }
+            (
+                "call",
+                number.clone(),
+                duration_sec.to_string(),
+                dtmf_parts.join(","),
+                wav_parts.join(","),
+            )
+        }
+        ScenarioStep::SendDtmf { digits } => (
+            "dtmf",
+            digits.clone(),
+            String::new(),
+            String::new(),
+            String::new(),
+        ),
+    }
+}
+
 pub fn run_scenario_for_modem(
     modem: &ModemSnapshot,
     scenario: &Scenario,

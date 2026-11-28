@@ -1,5 +1,5 @@
 project: Huawei E173 Studio
-version: "1.2.1"
+version: "1.2.2"
 stack:
   desktop_native: "Rust + Slint (Windows x64 portable .exe, Linux/Android architecture ready)"
 build_targets:
@@ -12,21 +12,21 @@ modules:
   network_hotplug_cardlock: implemented
   ras_portable_pbk_auth: implemented
   multimodem_select_rename_progress: implemented
-  scenarios_multi_7step_autorun: implemented
-  excel_export: implemented
+  scenarios_multi_7step_inplace_edit_autorun: implemented
+  excel_export_column_builder_reorder_rename_reset: implemented
   sms_search_bulk_cnmi_cpms_cds: implemented
-  voice_pcm_redial_wav_preview_delete: implemented
-  ussd_dcs15_72_cusd_wait_and_fallback: implemented
-  contacts_sim_sqlite: implemented
+  voice_pcm_clcc_conn_devices_wav_import_preview_delete: implemented
+  ussd_dcs15_72_selective_batch_cusd_fallback: implemented
+  contacts_sim_sqlite_search_sim_delete: implemented
   at_terminal_csv_syslog: implemented
   debug_diagnostics_export: implemented
   vector_svg_icons_ui_polish: implemented
-  profiler_cpu_diagnostics: implemented
+  profiler_cpu_clipboard_bottleneck_analyzer: implemented
   webdav_async_sync: implemented
-  settings_persistence_changelog_viewer: implemented
+  settings_wav_ringtones_volume_intervals_changelog: implemented
   github_actions_ci_windows: ready
 
 next_session_entrypoint:
-  - "Запустить workflow .github/workflows/build.yml в GitHub Actions для сборки портативного Windows x64 .exe (v1.2.1)"
-  - "Проверить на реальном USB-модеме Huawei E173 (COM22): USSD *100#, модуль «Отладка» → «▶ Полная диагностика», векторные иконки и «История изменений» в Настройках"
+  - "Запустить workflow .github/workflows/build.yml в GitHub Actions для сборки портативного Windows x64 .exe (v1.2.2)"
+  - "Проверить на реальном USB-модеме Huawei E173: импорт .wav, выбор микрофона/динамика, статус ответа AT+CLCC/^CONN:, удаление контакта с SIM (AT+CPBW), чекбоксы USSD, редактирование шагов сценария, колонки Excel, кастомные WAV-оповещения и анализатор узких мест Профилировщика"
   - "При появлении тестовой среды Linux/Android активировать соответствующие бэкенды в src/platform/"

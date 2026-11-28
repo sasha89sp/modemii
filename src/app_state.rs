@@ -43,6 +43,9 @@ pub struct AppRuntime {
     pub sms_search_state: Arc<Mutex<String>>,
     pub sms_cmti_count: Arc<AtomicU32>,
     pub sms_diag_state: Arc<Mutex<(String, String, String)>>,
+    pub contacts_search_state: Arc<Mutex<String>>,
+    pub audio_inputs: Arc<Mutex<Vec<String>>>,
+    pub audio_outputs: Arc<Mutex<Vec<String>>>,
     pub terminal_log_state: Arc<Mutex<String>>,
     pub ussd_log_state: Arc<Mutex<String>>,
     pub active_scenario_idx: Arc<Mutex<usize>>,
@@ -54,6 +57,7 @@ pub struct AppRuntime {
     pub rescan_flag: Arc<AtomicBool>,
     pub ras_connected_state: Arc<AtomicBool>,
     pub call_active_state: Arc<AtomicBool>,
+    pub call_answered_state: Arc<AtomicBool>,
     pub active_call_start: Arc<Mutex<Option<(Instant, String)>>>,
     pub builder_items: Arc<Mutex<Vec<BuilderModuleConfig>>>,
     pub builder_active_preset: Arc<Mutex<String>>,
@@ -86,6 +90,11 @@ impl AppRuntime {
         let profiler = Arc::new(Profiler::default());
         profiler.set_enabled(settings.profiler_enabled);
 
+        let voice = VoiceService::default();
+        voice.set_input_device(&settings.audio_input_device);
+        voice.set_output_device(&settings.audio_output_device);
+        let (in_devs, out_devs) = VoiceService::list_audio_devices();
+
         Ok(Self {
             storage: Arc::new(storage),
             db,
@@ -105,19 +114,23 @@ impl AppRuntime {
                 "+CPMS: —".into(),
                 "Отчёты +CDS: ожидание".into(),
             ))),
+            contacts_search_state: Arc::new(Mutex::new(String::new())),
+            audio_inputs: Arc::new(Mutex::new(in_devs)),
+            audio_outputs: Arc::new(Mutex::new(out_devs)),
             terminal_log_state: Arc::new(Mutex::new(String::new())),
             ussd_log_state: Arc::new(Mutex::new(
                 "Готов к отправке USSD-запросов (DCS 15 / 72).".into(),
             )),
             active_scenario_idx: Arc::new(Mutex::new(0)),
             auto_run_guard: Arc::new(Mutex::new(AutoRunGuard::default())),
-            voice: VoiceService::default(),
+            voice,
             rt: Arc::new(rt),
             ussd_batch_stop: Arc::new(AtomicBool::new(false)),
             modem_batch_stop: Arc::new(AtomicBool::new(false)),
             rescan_flag: Arc::new(AtomicBool::new(true)),
             ras_connected_state: Arc::new(AtomicBool::new(false)),
             call_active_state: Arc::new(AtomicBool::new(false)),
+            call_answered_state: Arc::new(AtomicBool::new(false)),
             active_call_start: Arc::new(Mutex::new(None)),
             builder_items: Arc::new(Mutex::new(initial_builder)),
             builder_active_preset: Arc::new(Mutex::new(initial_preset_name)),
@@ -397,9 +410,31 @@ impl AppRuntime {
             s_ui.set_ras_user(s.ras_username.clone().into());
             s_ui.set_ras_pass(decode_secret(&s.ras_password_obf).into());
             s_ui.set_sms_sound(s.sms_sound_enabled);
+            s_ui.set_sms_sound_volume_text(s.sms_sound_volume.to_string().into());
+            s_ui.set_sms_sound_file(s.sms_sound_file.clone().into());
             s_ui.set_sms_popup(s.sms_popup_enabled);
             s_ui.set_delete_sms_from_modem(s.delete_sms_from_modem);
             s_ui.set_call_ringtone(s.call_ringtone_enabled);
+            s_ui.set_call_ringtone_volume_text(s.call_ringtone_volume.to_string().into());
+            s_ui.set_call_ringtone_file(s.call_ringtone_file.clone().into());
+            s_ui.set_poll_active_sec_text(s.poll_active_sec.to_string().into());
+            s_ui.set_poll_idle_sec_text(s.poll_idle_sec.to_string().into());
+            s_ui.set_poll_tray_sec_text(s.poll_tray_sec.to_string().into());
+            s_ui.set_poll_no_sim_sec_text(s.poll_no_sim_sec.to_string().into());
+            s_ui.set_selected_mic_device(
+                if s.audio_input_device.trim().is_empty() {
+                    "По умолчанию".into()
+                } else {
+                    s.audio_input_device.clone().into()
+                },
+            );
+            s_ui.set_selected_spk_device(
+                if s.audio_output_device.trim().is_empty() {
+                    "По умолчанию".into()
+                } else {
+                    s.audio_output_device.clone().into()
+                },
+            );
             s_ui.set_profiler_enabled(s.profiler_enabled);
             s_ui.set_webdav_url(s.webdav_url.clone().into());
             s_ui.set_webdav_dir(s.webdav_remote_dir.clone().into());
@@ -415,6 +450,7 @@ impl AppRuntime {
                     name: u.name.clone().into(),
                     code: u.code.clone().into(),
                     dcs: u.dcs as i32,
+                    enabled: u.enabled,
                 })
                 .collect();
             s_ui.set_saved_ussd_model(ModelRc::new(VecModel::from(ussd_rows)));
@@ -719,14 +755,28 @@ impl AppRuntime {
     }
 
     pub fn sync_contacts_to_store(&self, s_ui: &AppStore<'_>) {
+        let query = self
+            .contacts_search_state
+            .lock()
+            .map(|g| g.clone())
+            .unwrap_or_default();
+        let q_lower = query.trim().to_lowercase();
+        s_ui.set_contacts_search(query.into());
+
         let contacts = self.db.list_contacts().unwrap_or_default();
         let rows: Vec<ContactRowData> = contacts
             .into_iter()
+            .filter(|c| {
+                q_lower.is_empty()
+                    || c.name.to_lowercase().contains(&q_lower)
+                    || c.number.to_lowercase().contains(&q_lower)
+            })
             .map(|c| ContactRowData {
                 id: c.id as i32,
                 name: c.name.into(),
                 number: c.number.into(),
                 storage: c.storage.into(),
+                sim_index: c.sim_index.unwrap_or(0) as i32,
             })
             .collect();
         s_ui.set_contacts_model(ModelRc::new(VecModel::from(rows)));
@@ -837,6 +887,48 @@ impl AppRuntime {
         });
     }
 
+    /// Plays configured custom WAV alert (scaled by 0..100% volume) or falls back to Windows beep.
+    pub fn play_notification_sound(&self, is_call: bool, ignore_enabled_flag: bool) {
+        let (enabled, file, volume, out_dev) = self
+            .settings
+            .lock()
+            .map(|s| {
+                if is_call {
+                    (
+                        s.call_ringtone_enabled,
+                        s.call_ringtone_file.clone(),
+                        s.call_ringtone_volume,
+                        s.audio_output_device.clone(),
+                    )
+                } else {
+                    (
+                        s.sms_sound_enabled,
+                        s.sms_sound_file.clone(),
+                        s.sms_sound_volume,
+                        s.audio_output_device.clone(),
+                    )
+                }
+            })
+            .unwrap_or((true, String::new(), 80, String::new()));
+
+        if !ignore_enabled_flag && !enabled {
+            return;
+        }
+        if !file.trim().is_empty() {
+            if VoiceService::play_wav_on_speaker(
+                &self.storage.sounds_dir(),
+                file.trim(),
+                volume,
+                &out_dev,
+            )
+            .is_ok()
+            {
+                return;
+            }
+        }
+        crate::platform::play_alert_beep();
+    }
+
     pub fn show_popup(
         &self,
         kind: &str,
@@ -845,14 +937,7 @@ impl AppRuntime {
         body: &str,
         modem_label: &str,
     ) {
-        let play_sound = self
-            .settings
-            .lock()
-            .map(|s| if kind == "call" { s.call_ringtone_enabled } else { s.sms_sound_enabled })
-            .unwrap_or(true);
-        if play_sound {
-            crate::platform::play_alert_beep();
-        }
+        self.play_notification_sound(kind == "call", false);
 
         let Ok(popup) = PopupWindow::new() else { return };
         popup.set_kind(kind.into());

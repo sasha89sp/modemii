@@ -84,6 +84,7 @@ fn main() -> Result<()> {
         let wm_bg = main_window.as_weak();
         std::thread::spawn(move || {
             let mut last_poll = Instant::now() - Duration::from_secs(120);
+            let mut last_clcc = Instant::now() - Duration::from_secs(10);
             loop {
                 let auto_conn = st_bg.settings.lock().map(|s| s.auto_connect).unwrap_or(true);
                 let forced = st_bg.rescan_flag.swap(false, Ordering::SeqCst);
@@ -93,9 +94,9 @@ fn main() -> Result<()> {
                     .lock()
                     .map(|s| {
                         if sim_ready {
-                            s.poll_active_sec.max(3)
+                            s.poll_active_sec.max(2)
                         } else {
-                            s.poll_no_sim_sec.max(15)
+                            s.poll_no_sim_sec.max(10)
                         }
                     })
                     .unwrap_or(15);
@@ -118,9 +119,11 @@ fn main() -> Result<()> {
                     }
                 }
 
-                // Quick URC check (+CLIP / +CMTI / +CDS / +CUSD) on active modem only when COM port is idle
+                // Quick URC (+CLIP / +CMTI / +CDS / +CUSD / ^CONN / ^CEND) and AT+CLCC check when AT port is free
                 if let Some(modem) = st_bg.active_modem() {
-                    if !st_bg.voice.state.active.load(Ordering::Relaxed) {
+                    let voice_uses_same_port = st_bg.voice.state.active.load(Ordering::Relaxed)
+                        && modem.port_audio.as_deref() == Some(modem.port_at.as_str());
+                    if !voice_uses_same_port {
                         if let Ok(_com) = st_bg.com_lock.try_lock() {
                             if let Ok(mut sess) =
                                 core::serial_session::SerialSession::open(&modem.port_at, st_bg.baud_rate())
@@ -150,6 +153,72 @@ fn main() -> Result<()> {
                                                     "Голосовой вызов по линии модема",
                                                     &m_lbl,
                                                 );
+                                                st_u.refresh_debug_all();
+                                            });
+                                        }
+                                        core::events::UrcEvent::CallConnected { call_id, .. } => {
+                                            st_bg.call_answered_state.store(true, Ordering::Relaxed);
+                                            if let Ok(mut guard) = st_bg.active_call_start.lock() {
+                                                if let Some((_, num)) = guard.as_ref() {
+                                                    *guard = Some((Instant::now(), num.clone()));
+                                                }
+                                            }
+                                            let _ = sess.send_at("AT^DDSETEX=2", Duration::from_millis(600));
+                                            st_bg.db.log_system(
+                                                "URC",
+                                                &modem.label,
+                                                &format!("^CONN: собеседник ответил (call_id={call_id}), активирован AT^DDSETEX=2"),
+                                            );
+                                            let st_u = st_bg.clone();
+                                            let _ = slint::invoke_from_event_loop(move || {
+                                                st_u.for_each_store(|s| {
+                                                    s.set_call_clcc_state("Разговор (^CONN:)".into());
+                                                    s.set_voice_status(
+                                                        "Собеседник ответил (^CONN:) · аудиомост 8 кГц PCM активен"
+                                                            .into(),
+                                                    );
+                                                });
+                                                st_u.refresh_debug_all();
+                                            });
+                                        }
+                                        core::events::UrcEvent::CallEnded { duration_sec, .. } => {
+                                            st_bg.voice.stop_bridge();
+                                            let mut logged_num = String::new();
+                                            let mut fallback_dur = duration_sec;
+                                            if let Ok(mut guard) = st_bg.active_call_start.lock() {
+                                                if let Some((started, num)) = guard.take() {
+                                                    logged_num = num;
+                                                    if fallback_dur == 0 {
+                                                        fallback_dur = started.elapsed().as_secs() as u32;
+                                                    }
+                                                }
+                                            }
+                                            if !logged_num.is_empty() {
+                                                let _ = st_bg.db.insert_call(
+                                                    &modem.imei,
+                                                    &modem.label,
+                                                    &logged_num,
+                                                    "Исходящий",
+                                                    fallback_dur,
+                                                );
+                                            }
+                                            st_bg.call_answered_state.store(false, Ordering::Relaxed);
+                                            st_bg.call_active_state.store(false, Ordering::Relaxed);
+                                            st_bg.db.log_system(
+                                                "URC",
+                                                &modem.label,
+                                                &format!("^CEND: вызов завершён (длит. {fallback_dur} с)"),
+                                            );
+                                            let st_u = st_bg.clone();
+                                            let _ = slint::invoke_from_event_loop(move || {
+                                                st_u.for_each_store(|s| {
+                                                    s.set_call_active(false);
+                                                    s.set_call_clcc_state("Завершён (^CEND:)".into());
+                                                    s.set_voice_status(
+                                                        format!("Вызов завершён сетью (^CEND:, {fallback_dur} с)").into(),
+                                                    );
+                                                });
+                                                st_u.refresh_calls_and_wavs_all();
                                                 st_u.refresh_debug_all();
                                             });
                                         }
@@ -202,6 +271,40 @@ fn main() -> Result<()> {
                                         _ => {}
                                     }
                                 }
+
+                                // Poll AT+CLCC every 2 seconds during an active call to track exact answer state
+                                if st_bg.call_active_state.load(Ordering::Relaxed)
+                                    && last_clcc.elapsed() >= Duration::from_secs(2)
+                                {
+                                    last_clcc = Instant::now();
+                                    if let Ok(clcc_opt) = sess.query_call_state_clcc() {
+                                        let label_txt = match clcc_opt {
+                                            Some((0, _)) => {
+                                                if !st_bg.call_answered_state.swap(true, Ordering::Relaxed) {
+                                                    if let Ok(mut guard) = st_bg.active_call_start.lock() {
+                                                        if let Some((_, num)) = guard.as_ref() {
+                                                            *guard = Some((Instant::now(), num.clone()));
+                                                        }
+                                                    }
+                                                }
+                                                "Разговор (CLCC=0)"
+                                            }
+                                            Some((2, _)) => "Набор номера (CLCC=2)",
+                                            Some((3, _)) => "Идут гудки (CLCC=3)",
+                                            Some((4, _)) => "Входящий (CLCC=4)",
+                                            Some((5, _)) => "Ожидание (CLCC=5)",
+                                            Some(_) => "Активный вызов (CLCC)",
+                                            None => "Линия свободна",
+                                        };
+                                        let st_u = st_bg.clone();
+                                        let clcc_s = label_txt.to_string();
+                                        let _ = slint::invoke_from_event_loop(move || {
+                                            st_u.for_each_store(|s| {
+                                                s.set_call_clcc_state(clcc_s.clone().into());
+                                            });
+                                        });
+                                    }
+                                }
                             }
                         }
                     }
@@ -241,6 +344,7 @@ fn main() -> Result<()> {
                         let handles = format!("{}", m.handle_count);
                         let gdi = format!("GDI: {} · USER: {}", m.gdi_objects, m.user_objects);
                         let subs = st_t.profiler.format_subsystems_summary();
+                        let bottlenecks = st_t.profiler.analyze_bottlenecks(&m);
                         st_t.for_each_store(|s| {
                             s.set_prof_cpu_total(cpu_t.clone().into());
                             s.set_prof_cpu_detail(cpu_d.clone().into());
@@ -249,6 +353,7 @@ fn main() -> Result<()> {
                             s.set_prof_handles(handles.clone().into());
                             s.set_prof_gdi_user(gdi.clone().into());
                             s.set_prof_subsystems(subs.clone().into());
+                            s.set_prof_bottlenecks(bottlenecks.clone().into());
                         });
                     }
                 }

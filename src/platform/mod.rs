@@ -37,3 +37,26 @@ pub fn play_alert_beep() {
     #[cfg(target_os = "windows")]
     windows::alerts::play_alert_beep();
 }
+
+pub fn copy_to_clipboard(text: &str) -> anyhow::Result<()> {
+    #[cfg(target_os = "windows")]
+    {
+        windows::alerts::copy_text_to_clipboard(text)
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = text;
+        Err(anyhow::anyhow!("Буфер обмена доступен в сборке Windows"))
+    }
+}
+
+pub fn pick_wav_file() -> Option<std::path::PathBuf> {
+    #[cfg(target_os = "windows")]
+    {
+        windows::alerts::pick_wav_file_dialog()
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        None
+    }
+}

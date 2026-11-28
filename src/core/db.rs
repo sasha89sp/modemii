@@ -34,6 +34,7 @@ pub struct ContactRecord {
     pub name: String,
     pub number: String,
     pub storage: String,
+    pub sim_index: Option<u32>,
 }
 
 #[derive(Debug, Clone)]
@@ -253,24 +254,79 @@ impl Database {
 
     // ---- Contacts ----
     pub fn upsert_contact(&self, name: &str, number: &str, storage: &str) -> Result<()> {
+        self.upsert_contact_full(name, number, storage, None)
+    }
+
+    pub fn upsert_contact_full(
+        &self,
+        name: &str,
+        number: &str,
+        storage: &str,
+        sim_index: Option<u32>,
+    ) -> Result<()> {
         let conn = self.conn.lock().expect("db lock");
-        conn.execute(
-            "INSERT INTO contacts(name, number, storage) VALUES (?1, ?2, ?3)",
-            params![name, number, storage],
-        )?;
+        if let Some(idx) = sim_index {
+            let updated = conn.execute(
+                "UPDATE contacts SET name = ?1, number = ?2 WHERE storage = 'SIM' AND sim_index = ?3",
+                params![name, number, idx as i64],
+            )?;
+            if updated > 0 {
+                return Ok(());
+            }
+        }
+        let existing: i64 = conn
+            .query_row(
+                "SELECT COUNT(1) FROM contacts WHERE number = ?1 AND storage = ?2",
+                params![number, storage],
+                |r| r.get(0),
+            )
+            .unwrap_or(0);
+        if existing > 0 {
+            conn.execute(
+                "UPDATE contacts SET name = ?1, sim_index = COALESCE(?2, sim_index) WHERE number = ?3 AND storage = ?4",
+                params![name, sim_index.map(|v| v as i64), number, storage],
+            )?;
+        } else {
+            conn.execute(
+                "INSERT INTO contacts(name, number, storage, sim_index) VALUES (?1, ?2, ?3, ?4)",
+                params![name, number, storage, sim_index.map(|v| v as i64)],
+            )?;
+        }
         Ok(())
     }
 
-    pub fn list_contacts(&self) -> Result<Vec<ContactRecord>> {
-        let conn = self.conn.lock().expect("db lock");
-        let mut stmt = conn.prepare("SELECT id, name, number, storage FROM contacts ORDER BY name ASC")?;
-        let rows = stmt
-            .query_map([], |r| {
+    pub fn get_contact(&self, id: i64) -> Option<ContactRecord> {
+        let conn = self.conn.lock().ok()?;
+        conn.query_row(
+            "SELECT id, name, number, storage, sim_index FROM contacts WHERE id = ?1",
+            params![id],
+            |r| {
+                let idx: Option<i64> = r.get(4)?;
                 Ok(ContactRecord {
                     id: r.get(0)?,
                     name: r.get(1)?,
                     number: r.get(2)?,
                     storage: r.get(3)?,
+                    sim_index: idx.and_then(|v| if v > 0 { Some(v as u32) } else { None }),
+                })
+            },
+        )
+        .ok()
+    }
+
+    pub fn list_contacts(&self) -> Result<Vec<ContactRecord>> {
+        let conn = self.conn.lock().expect("db lock");
+        let mut stmt =
+            conn.prepare("SELECT id, name, number, storage, sim_index FROM contacts ORDER BY name ASC")?;
+        let rows = stmt
+            .query_map([], |r| {
+                let idx: Option<i64> = r.get(4)?;
+                Ok(ContactRecord {
+                    id: r.get(0)?,
+                    name: r.get(1)?,
+                    number: r.get(2)?,
+                    storage: r.get(3)?,
+                    sim_index: idx.and_then(|v| if v > 0 { Some(v as u32) } else { None }),
                 })
             })?
             .filter_map(Result::ok)

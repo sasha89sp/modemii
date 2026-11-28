@@ -16,6 +16,8 @@ pub struct VoiceService {
     tx_wav_queue: Arc<Mutex<VecDeque<u8>>>,
     mic_pcm_queue: Arc<Mutex<VecDeque<i16>>>,
     spk_pcm_queue: Arc<Mutex<VecDeque<i16>>>,
+    selected_input: Arc<Mutex<String>>,
+    selected_output: Arc<Mutex<String>>,
 }
 
 impl Default for VoiceService {
@@ -25,11 +27,101 @@ impl Default for VoiceService {
             tx_wav_queue: Arc::new(Mutex::new(VecDeque::new())),
             mic_pcm_queue: Arc::new(Mutex::new(VecDeque::new())),
             spk_pcm_queue: Arc::new(Mutex::new(VecDeque::new())),
+            selected_input: Arc::new(Mutex::new(String::new())),
+            selected_output: Arc::new(Mutex::new(String::new())),
         }
     }
 }
 
+fn find_input_device(host: &cpal::Host, name: &str) -> Option<cpal::Device> {
+    let trimmed = name.trim();
+    if !trimmed.is_empty() && trimmed != "По умолчанию" {
+        if let Ok(devs) = host.input_devices() {
+            for d in devs {
+                if d.name().ok().as_deref() == Some(trimmed) {
+                    return Some(d);
+                }
+            }
+        }
+    }
+    host.default_input_device()
+}
+
+fn find_output_device(host: &cpal::Host, name: &str) -> Option<cpal::Device> {
+    let trimmed = name.trim();
+    if !trimmed.is_empty() && trimmed != "По умолчанию" {
+        if let Ok(devs) = host.output_devices() {
+            for d in devs {
+                if d.name().ok().as_deref() == Some(trimmed) {
+                    return Some(d);
+                }
+            }
+        }
+    }
+    host.default_output_device()
+}
+
 impl VoiceService {
+    /// Lists available audio input (microphones) and output (speakers) device names via `cpal`.
+    pub fn list_audio_devices() -> (Vec<String>, Vec<String>) {
+        let host = cpal::default_host();
+        let mut inputs = vec!["По умолчанию".to_string()];
+        if let Ok(devs) = host.input_devices() {
+            for d in devs {
+                if let Ok(n) = d.name() {
+                    if !inputs.contains(&n) {
+                        inputs.push(n);
+                    }
+                }
+            }
+        }
+        let mut outputs = vec!["По умолчанию".to_string()];
+        if let Ok(devs) = host.output_devices() {
+            for d in devs {
+                if let Ok(n) = d.name() {
+                    if !outputs.contains(&n) {
+                        outputs.push(n);
+                    }
+                }
+            }
+        }
+        (inputs, outputs)
+    }
+
+    pub fn set_input_device(&self, name: &str) {
+        if let Ok(mut g) = self.selected_input.lock() {
+            *g = if name.trim() == "По умолчанию" {
+                String::new()
+            } else {
+                name.trim().to_string()
+            };
+        }
+    }
+
+    pub fn set_output_device(&self, name: &str) {
+        if let Ok(mut g) = self.selected_output.lock() {
+            *g = if name.trim() == "По умолчанию" {
+                String::new()
+            } else {
+                name.trim().to_string()
+            };
+        }
+    }
+
+    pub fn current_input_device(&self) -> String {
+        self.selected_input
+            .lock()
+            .map(|g| g.clone())
+            .unwrap_or_default()
+    }
+
+    pub fn current_output_device(&self) -> String {
+        self.selected_output
+            .lock()
+            .map(|g| g.clone())
+            .unwrap_or_default()
+    }
+
     pub fn list_wav_files(sounds_dir: &Path) -> Vec<String> {
         let mut files = Vec::new();
         if let Ok(rd) = std::fs::read_dir(sounds_dir) {
@@ -51,6 +143,43 @@ impl VoiceService {
         files
     }
 
+    /// Imports an external `.wav` file from disk, resampling to 8 kHz 16-bit mono PCM into `UserData/Sounds/`.
+    pub fn import_wav_file(src_path: &Path, sounds_dir: &Path) -> Result<PathBuf> {
+        let pcm = load_and_resample_wav(src_path)?;
+        if pcm.is_empty() {
+            return Err(anyhow!("Выбранный WAV-файл пуст"));
+        }
+        let stem = src_path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("imported");
+        let clean_stem: String = stem
+            .chars()
+            .filter(|c| c.is_alphanumeric() || *c == '_' || *c == '-' || *c == ' ')
+            .collect::<String>()
+            .trim()
+            .replace(' ', "_");
+        let file_name = if clean_stem.is_empty() {
+            format!("import_{}.wav", chrono::Local::now().format("%H%M%S"))
+        } else {
+            format!("{clean_stem}.wav")
+        };
+        let target = sounds_dir.join(file_name);
+
+        let spec = hound::WavSpec {
+            channels: 1,
+            sample_rate: PCM_SAMPLE_RATE,
+            bits_per_sample: 16,
+            sample_format: hound::SampleFormat::Int,
+        };
+        let mut writer = hound::WavWriter::create(&target, spec)?;
+        for chunk in pcm.chunks_exact(2) {
+            writer.write_sample(i16::from_le_bytes([chunk[0], chunk[1]]))?;
+        }
+        writer.finalize()?;
+        Ok(target)
+    }
+
     pub fn queue_wav_phrase(&self, sounds_dir: &Path, filename: &str) -> Result<usize> {
         let path = sounds_dir.join(filename);
         let pcm = load_and_resample_wav(&path)?;
@@ -65,7 +194,7 @@ impl VoiceService {
         self.state.active.store(false, Ordering::SeqCst);
     }
 
-    /// Starts full-duplex 8 kHz 16-bit mono PCM bridge (320 bytes / 20 ms) between PC mic/speakers and voice COM port.
+    /// Starts full-duplex 8 kHz 16-bit mono PCM bridge (320 bytes / 20 ms) using selected PC mic/speakers.
     pub fn start_bridge(&self, voice_port: Option<String>, baud: u32) {
         if self.state.active.swap(true, Ordering::SeqCst) {
             return;
@@ -77,12 +206,13 @@ impl VoiceService {
         let tx_wav = self.tx_wav_queue.clone();
         let mic_q = self.mic_pcm_queue.clone();
         let spk_q = self.spk_pcm_queue.clone();
+        let in_name = self.current_input_device();
+        let out_name = self.current_output_device();
 
         std::thread::spawn(move || {
             let host = cpal::default_host();
 
-            // Capture default microphone into mic_q resampled to 8 kHz i16.
-            let _in_stream = host.default_input_device().and_then(|dev| {
+            let _in_stream = find_input_device(&host, &in_name).and_then(|dev| {
                 let cfg = dev.default_input_config().ok()?;
                 let src_rate = cfg.sample_rate().0.max(8000);
                 let channels = cfg.channels().max(1) as usize;
@@ -95,7 +225,9 @@ impl VoiceService {
                         .build_input_stream(
                             &cfg.into(),
                             move |data: &[f32], _| {
-                                if !st.active.load(Ordering::Relaxed) || st.mute_mic.load(Ordering::Relaxed) {
+                                if !st.active.load(Ordering::Relaxed)
+                                    || st.mute_mic.load(Ordering::Relaxed)
+                                {
                                     return;
                                 }
                                 if let Ok(mut guard) = q.lock() {
@@ -123,8 +255,7 @@ impl VoiceService {
                 stream
             });
 
-            // Playback spk_q to default speaker upsampled from 8 kHz.
-            let _out_stream = host.default_output_device().and_then(|dev| {
+            let _out_stream = find_output_device(&host, &out_name).and_then(|dev| {
                 let cfg = dev.default_output_config().ok()?;
                 let dst_rate = cfg.sample_rate().0.max(8000);
                 let channels = cfg.channels().max(1) as usize;
@@ -137,7 +268,9 @@ impl VoiceService {
                         .build_output_stream(
                             &cfg.into(),
                             move |data: &mut [f32], _| {
-                                if !st.active.load(Ordering::Relaxed) || st.mute_speaker.load(Ordering::Relaxed) {
+                                if !st.active.load(Ordering::Relaxed)
+                                    || st.mute_speaker.load(Ordering::Relaxed)
+                                {
                                     for sample in data.iter_mut() {
                                         *sample = 0.0;
                                     }
@@ -184,7 +317,6 @@ impl VoiceService {
             let mut tx_frame = [0u8; PCM_FRAME_BYTES];
 
             while state.active.load(Ordering::Relaxed) {
-                // Build 320-byte TX frame (WAV phrase priority, then PC microphone).
                 let mut filled = 0usize;
                 if let Ok(mut wq) = tx_wav.lock() {
                     while filled < PCM_FRAME_BYTES {
@@ -225,7 +357,6 @@ impl VoiceService {
                         }
                     }
                 } else {
-                    // Offline local preview mode: track WAV/mic TX frames cleanly.
                     state.record_tx(PCM_FRAME_BYTES);
                 }
 
@@ -234,11 +365,15 @@ impl VoiceService {
         });
     }
 
-    /// Records a voice phrase directly from the PC microphone into `UserData/Sounds/<stem>.wav` (8 kHz 16-bit mono).
-    pub fn record_mic_wav(sounds_dir: &Path, file_stem: &str, duration_sec: u64) -> Result<PathBuf> {
+    /// Records a voice phrase directly from the selected PC microphone into `UserData/Sounds/<stem>.wav`.
+    pub fn record_mic_wav(
+        sounds_dir: &Path,
+        file_stem: &str,
+        duration_sec: u64,
+        input_device: &str,
+    ) -> Result<PathBuf> {
         let host = cpal::default_host();
-        let dev = host
-            .default_input_device()
+        let dev = find_input_device(&host, input_device)
             .ok_or_else(|| anyhow!("Микрофон ПК не найден"))?;
         let cfg = dev.default_input_config()?;
         let src_rate = cfg.sample_rate().0.max(8000);
@@ -314,8 +449,13 @@ impl VoiceService {
         Ok(target)
     }
 
-    /// Plays a WAV file locally on the PC default speaker for previewing before sending to a call.
-    pub fn preview_wav_locally(sounds_dir: &Path, filename: &str) -> Result<()> {
+    /// Plays a WAV file locally on the selected PC speaker with volume scaling (`0..=100`).
+    pub fn play_wav_on_speaker(
+        sounds_dir: &Path,
+        filename: &str,
+        volume_pct: u8,
+        output_device: &str,
+    ) -> Result<()> {
         let path = sounds_dir.join(filename);
         let pcm = load_and_resample_wav(&path)?;
         let samples: Vec<i16> = pcm
@@ -325,11 +465,17 @@ impl VoiceService {
         if samples.is_empty() {
             return Err(anyhow!("Файл WAV пуст"));
         }
+        let gain = (volume_pct.min(100) as f32) / 100.0;
+        let out_name = output_device.to_string();
 
         std::thread::spawn(move || {
             let host = cpal::default_host();
-            let Some(dev) = host.default_output_device() else { return };
-            let Ok(cfg) = dev.default_output_config() else { return };
+            let Some(dev) = find_output_device(&host, &out_name) else {
+                return;
+            };
+            let Ok(cfg) = dev.default_output_config() else {
+                return;
+            };
             let dst_rate = cfg.sample_rate().0.max(8000);
             let channels = cfg.channels().max(1) as usize;
             let repeat = (dst_rate / PCM_SAMPLE_RATE).max(1) as usize;
@@ -349,7 +495,7 @@ impl VoiceService {
                                     if rep_left == 0 {
                                         held = guard
                                             .pop_front()
-                                            .map(|v| v as f32 / i16::MAX as f32)
+                                            .map(|v| (v as f32 / i16::MAX as f32) * gain)
                                             .unwrap_or(0.0);
                                         rep_left = repeat;
                                     }

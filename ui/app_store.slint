@@ -26,6 +26,7 @@ export struct SavedUssdRowData {
     name: string,
     code: string,
     dcs: int,
+    enabled: bool,
 }
 
 export struct CallRowData {
@@ -70,6 +71,7 @@ export struct ContactRowData {
     name: string,
     number: string,
     storage: string,
+    sim-index: int,
 }
 
 export struct BuilderItemData {
@@ -96,10 +98,18 @@ export global AppStore {
     in-out property <string> baud-rate-text: "115200";
     in-out property <string> preferred-port: "";
     in-out property <bool> sms-sound: true;
+    in-out property <string> sms-sound-volume-text: "80";
+    in-out property <string> sms-sound-file: "";
     in-out property <bool> sms-popup: true;
     in-out property <bool> delete-sms-from-modem: false;
     in-out property <bool> call-ringtone: true;
-    in-out property <string> app-version: "1.2.1";
+    in-out property <string> call-ringtone-volume-text: "85";
+    in-out property <string> call-ringtone-file: "";
+    in-out property <string> poll-active-sec-text: "5";
+    in-out property <string> poll-idle-sec-text: "15";
+    in-out property <string> poll-tray-sec-text: "30";
+    in-out property <string> poll-no-sim-sec-text: "60";
+    in-out property <string> app-version: "1.2.2";
     in-out property <string> user-data-path: "./UserData";
     in-out property <string> settings-save-status: "";
     in-out property <string> changelog-text: "";
@@ -154,8 +164,11 @@ export global AppStore {
     // Voice Calls & WAV
     in-out property <string> dial-number: "+7";
     in-out property <bool> call-active: false;
+    in-out property <string> call-clcc-state: "Ожидание";
     in-out property <bool> mute-mic: false;
     in-out property <bool> mute-spk: false;
+    in-out property <string> selected-mic-device: "По умолчанию";
+    in-out property <string> selected-spk-device: "По умолчанию";
     in-out property <string> pcm-stats: "TX: 0 B · RX: 0 B";
     in-out property <string> voice-status: "Готов к голосовым вызовам";
     in-out property <[CallRowData]> calls-model: [];
@@ -169,11 +182,18 @@ export global AppStore {
     in-out property <bool> edit-scenario-autorun: false;
     in-out property <bool> edit-scenario-continue-err: true;
     in-out property <[ScenarioStepRowData]> scenario-steps-model: [];
+    in-out property <int> editing-step-idx: -1;
+    in-out property <string> step-editor-type: "ussd";
+    in-out property <string> step-editor-arg1: "*100#";
+    in-out property <string> step-editor-arg2: "";
+    in-out property <string> step-editor-arg3: "";
+    in-out property <string> step-editor-arg4: "";
     in-out property <string> scenario-last-info: "Экспорт: UserData/Excel/scenario_results.xlsx";
     in-out property <[ScenarioRunRowData]> scenario-runs-model: [];
     in-out property <[ExcelColRowData]> excel-cols-model: [];
 
     // Contacts
+    in-out property <string> contacts-search: "";
     in-out property <string> contacts-status: "SIM (AT+CPBR / UCS-2) + SQLite";
     in-out property <[ContactRowData]> contacts-model: [];
 
@@ -193,6 +213,7 @@ export global AppStore {
     in-out property <string> prof-handles: "0";
     in-out property <string> prof-gdi-user: "GDI: 0 · USER: 0";
     in-out property <string> prof-subsystems: "Подсистемы: ожидание событий...";
+    in-out property <string> prof-bottlenecks: "Узких мест не обнаружено — нагрузка в пределах нормы.";
     in-out property <string> prof-report-status: "";
 
     // WebDAV
@@ -242,6 +263,7 @@ export global AppStore {
     callback close-ussd();
     callback clear-ussd-log();
     callback add-saved-ussd(string, string, int);
+    callback toggle-saved-ussd(int);
     callback delete-saved-ussd(int);
     callback start-batch-ussd(string, string);
     callback stop-batch-ussd();
@@ -252,10 +274,14 @@ export global AppStore {
     callback enable-cvoice();
     callback toggle-mute-mic(bool);
     callback toggle-mute-spk(bool);
+    callback cycle-mic-device();
+    callback cycle-spk-device();
+    callback refresh-audio-devices();
     callback play-wav(string);
     callback preview-wav(string);
     callback delete-wav(string);
     callback record-wav(string);
+    callback import-wav();
     callback refresh-wavs();
     callback add-call-contact(string);
 
@@ -264,13 +290,19 @@ export global AppStore {
     callback duplicate-scenario();
     callback delete-scenario();
     callback save-scenario-meta(string, string, bool, bool);
-    callback add-scenario-step(string, string, string, string, string);
+    callback begin-edit-scenario-step(int);
+    callback cancel-edit-scenario-step();
+    callback save-scenario-step(int, string, string, string, string, string);
     callback delete-scenario-step(int);
     callback move-scenario-step(int, int);
     callback run-active-scenario();
     callback rebuild-excel();
     callback toggle-excel-col(int);
+    callback move-excel-col(int, int);
+    callback rename-excel-col(int, string);
+    callback reset-excel-cols();
 
+    callback search-contacts(string);
     callback add-contact(string, string, bool);
     callback delete-contact(int);
     callback refresh-sim-contacts();
@@ -286,6 +318,7 @@ export global AppStore {
 
     callback toggle-profiler(bool);
     callback export-profiler-report();
+    callback copy-profiler-report();
 
     callback test-webdav(string, string, string, string);
     callback upload-webdav(string, string, string, string, bool);
@@ -294,6 +327,11 @@ export global AppStore {
     callback save-webdav-config(string, string, string, string, bool, bool);
 
     callback save-all-settings(bool, bool, bool, string, string, bool, bool, bool, bool);
+    callback save-advanced-settings(string, string, string, string, string, string);
+    callback cycle-sms-sound-file();
+    callback cycle-call-ringtone-file();
+    callback test-sms-sound();
+    callback test-call-ringtone();
     callback test-sms-popup();
     callback test-call-popup();
 

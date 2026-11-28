@@ -22,7 +22,7 @@ export component ContactsModule inherits Rectangle {
                     alignment: space-between;
                     VerticalLayout {
                         spacing: 2px;
-                        Text { text: "Контакты SIM (AT+CPBR / UCS-2) и локальная книга SQLite"; color: FluentTheme.text-primary; font-size: 13px; font-weight: 600; }
+                        Text { text: "Контакты SIM (AT+CPBR / AT+CPBW UCS-2) и локальная книга SQLite"; color: FluentTheme.text-primary; font-size: 13px; font-weight: 600; }
                         Text { text: AppStore.contacts-status; color: FluentTheme.text-muted; font-size: 11px; }
                     }
                     FluentButton { compact: true; text: "Обновить с SIM"; clicked => { AppStore.refresh-sim-contacts(); } }
@@ -48,6 +48,25 @@ export component ContactsModule inherits Rectangle {
                         }
                     }
                 }
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    FluentInput {
+                        horizontal-stretch: 1;
+                        text <=> AppStore.contacts-search;
+                        placeholder: "Поиск контактов по имени или номеру...";
+                        edited(q) => { AppStore.search-contacts(q); }
+                        accepted => { AppStore.search-contacts(AppStore.contacts-search); }
+                    }
+                    if AppStore.contacts-search != "": FluentButton {
+                        compact: true;
+                        text: "Сбросить";
+                        clicked => {
+                            AppStore.contacts-search = "";
+                            AppStore.search-contacts("");
+                        }
+                    }
+                }
             }
         }
 
@@ -57,7 +76,7 @@ export component ContactsModule inherits Rectangle {
                 spacing: 8px;
 
                 if AppStore.contacts-model.length == 0: Text {
-                    text: "Список контактов пуст.";
+                    text: AppStore.contacts-search != "" ? "По запросу ничего не найдено." : "Список контактов пуст.";
                     color: FluentTheme.text-muted;
                     font-size: 11px;
                 }
@@ -73,12 +92,17 @@ export component ContactsModule inherits Rectangle {
                         HorizontalLayout {
                             spacing: 8px;
                             Text {
-                                text: c.storage;
+                                text: c.sim-index > 0 ? ("SIM #" + c.sim-index) : c.storage;
                                 color: c.storage == "SIM" ? FluentTheme.accent-text : FluentTheme.text-secondary;
                                 font-size: 11px;
                                 vertical-alignment: center;
                             }
-                            FluentButton { compact: true; danger: true; text: "Удалить"; clicked => { AppStore.delete-contact(c.id); } }
+                            FluentButton {
+                                compact: true;
+                                danger: true;
+                                text: c.sim-index > 0 ? "Удалить (SIM+БД)" : "Удалить";
+                                clicked => { AppStore.delete-contact(c.id); }
+                            }
                         }
                     }
                     Rectangle { height: 1px; background: FluentTheme.border-subtle; }

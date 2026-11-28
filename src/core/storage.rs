@@ -8,11 +8,17 @@ use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+fn default_true() -> bool {
+    true
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SavedUssdEntry {
     pub name: String,
     pub code: String,
     pub dcs: u8,
+    #[serde(default = "default_true")]
+    pub enabled: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -48,10 +54,14 @@ pub struct AppSettings {
     pub poll_no_sim_sec: u64,
     pub sms_sound_enabled: bool,
     pub sms_sound_volume: u8,
+    pub sms_sound_file: String,
     pub sms_popup_enabled: bool,
     pub delete_sms_from_modem: bool,
     pub call_ringtone_enabled: bool,
     pub call_ringtone_volume: u8,
+    pub call_ringtone_file: String,
+    pub audio_input_device: String,
+    pub audio_output_device: String,
     pub profiler_enabled: bool,
     pub webdav_url: String,
     pub webdav_user: String,
@@ -131,7 +141,7 @@ pub fn default_scenarios() -> Vec<Scenario> {
 impl Default for AppSettings {
     fn default() -> Self {
         Self {
-            schema_version: 3,
+            schema_version: 4,
             app_version: env!("CARGO_PKG_VERSION").to_string(),
             dark_theme: true,
             minimize_to_tray: true,
@@ -148,10 +158,14 @@ impl Default for AppSettings {
             poll_no_sim_sec: 60,
             sms_sound_enabled: true,
             sms_sound_volume: 80,
+            sms_sound_file: String::new(),
             sms_popup_enabled: true,
             delete_sms_from_modem: false,
             call_ringtone_enabled: true,
             call_ringtone_volume: 85,
+            call_ringtone_file: String::new(),
+            audio_input_device: String::new(),
+            audio_output_device: String::new(),
             profiler_enabled: false,
             webdav_url: "https://webdav.yandex.ru".to_string(),
             webdav_user: String::new(),
@@ -160,9 +174,9 @@ impl Default for AppSettings {
             webdav_include_db: false,
             webdav_auto_sync: false,
             saved_ussd: vec![
-                SavedUssdEntry { name: "Баланс".into(), code: "*100#".into(), dcs: 15 },
-                SavedUssdEntry { name: "Мой номер (МТС)".into(), code: "*111*0887#".into(), dcs: 15 },
-                SavedUssdEntry { name: "Остатки пакетов".into(), code: "*102#".into(), dcs: 15 },
+                SavedUssdEntry { name: "Баланс".into(), code: "*100#".into(), dcs: 15, enabled: true },
+                SavedUssdEntry { name: "Мой номер (МТС)".into(), code: "*111*0887#".into(), dcs: 15, enabled: true },
+                SavedUssdEntry { name: "Остатки пакетов".into(), code: "*102#".into(), dcs: 15, enabled: true },
             ],
             excel_columns: default_columns(),
             builder_presets: vec![
@@ -278,10 +292,10 @@ impl PortableStorage {
         }
         let current_ver = env!("CARGO_PKG_VERSION");
 
-        if settings.app_version != current_ver || settings.schema_version < 3 {
+        if settings.app_version != current_ver || settings.schema_version < 4 {
             self.create_migration_backup()?;
             settings.app_version = current_ver.to_string();
-            settings.schema_version = 3;
+            settings.schema_version = 4;
             self.save_settings(&settings)?;
         }
         Ok(settings)

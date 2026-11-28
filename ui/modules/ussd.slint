@@ -122,6 +122,12 @@ export component UssdModule inherits Rectangle {
                     HorizontalLayout {
                         spacing: 8px;
                         FluentButton {
+                            icon-only: true;
+                            active: item.enabled;
+                            text: item.enabled ? "✓" : " ";
+                            clicked => { AppStore.toggle-saved-ussd(idx); }
+                        }
+                        FluentButton {
                             compact: true;
                             text: "▶ " + item.code;
                             clicked => {
@@ -130,7 +136,12 @@ export component UssdModule inherits Rectangle {
                                 AppStore.send-ussd(item.code, item.dcs);
                             }
                         }
-                        Text { text: item.name + " (DCS " + item.dcs + ")"; color: FluentTheme.text-secondary; font-size: 12px; vertical-alignment: center; }
+                        Text {
+                            text: item.name + " (DCS " + item.dcs + ")";
+                            color: item.enabled ? FluentTheme.text-secondary : FluentTheme.text-muted;
+                            font-size: 12px;
+                            vertical-alignment: center;
+                        }
                     }
                     FluentButton { icon-only: true; danger: true; text: "×"; clicked => { AppStore.delete-saved-ussd(idx); } }
                 }

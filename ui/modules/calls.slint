@@ -23,7 +23,16 @@ export component CallsModule inherits Rectangle {
                     HorizontalLayout {
                         alignment: space-between;
                         Text { text: "Голосовой вызов и аудиомост (8 кГц PCM)"; color: FluentTheme.text-primary; font-size: 12px; font-weight: 600; vertical-alignment: center; }
-                        FluentButton { compact: true; text: "AT^CVOICE=0"; clicked => { AppStore.enable-cvoice(); } }
+                        HorizontalLayout {
+                            spacing: 6px;
+                            Text {
+                                text: "Линия: " + AppStore.call-clcc-state;
+                                color: AppStore.call-active ? FluentTheme.success : FluentTheme.text-muted;
+                                font-size: 11px;
+                                vertical-alignment: center;
+                            }
+                            FluentButton { compact: true; text: "AT^CVOICE=0"; clicked => { AppStore.enable-cvoice(); } }
+                        }
                     }
 
                     HorizontalLayout {
@@ -62,6 +71,28 @@ export component CallsModule inherits Rectangle {
                             }
                         }
                         Text { text: AppStore.pcm-stats; color: FluentTheme.text-muted; font-size: 11px; vertical-alignment: center; }
+                    }
+
+                    // Audio Device Selector (Mic / Speaker)
+                    HorizontalLayout {
+                        spacing: 6px;
+                        FluentButton {
+                            horizontal-stretch: 1;
+                            compact: true;
+                            text: "Микрофон: " + AppStore.selected-mic-device;
+                            clicked => { AppStore.cycle-mic-device(); }
+                        }
+                        FluentButton {
+                            horizontal-stretch: 1;
+                            compact: true;
+                            text: "Динамик: " + AppStore.selected-spk-device;
+                            clicked => { AppStore.cycle-spk-device(); }
+                        }
+                        FluentButton {
+                            compact: true;
+                            text: "Обн. аудио";
+                            clicked => { AppStore.refresh-audio-devices(); }
+                        }
                     }
 
                     Text { text: AppStore.voice-status; color: FluentTheme.accent-text; font-size: 11px; wrap: word-wrap; }
@@ -142,14 +173,15 @@ export component CallsModule inherits Rectangle {
                     Text { text: "Библиотека WAV-фраз (UserData/Sounds/ · 8 кГц 16-бит моно)"; color: FluentTheme.text-primary; font-size: 12px; font-weight: 600; vertical-alignment: center; }
                     HorizontalLayout {
                         spacing: 6px;
-                        FluentInput { width: 140px; text <=> root.record-name; placeholder: "Имя файла"; }
+                        FluentInput { width: 130px; text <=> root.record-name; placeholder: "Имя файла"; }
                         FluentButton { compact: true; primary: true; text: "● Записать 5с"; clicked => { AppStore.record-wav(root.record-name); } }
+                        FluentButton { compact: true; text: "Импорт .wav"; clicked => { AppStore.import-wav(); } }
                         FluentButton { compact: true; text: "Обновить"; clicked => { AppStore.refresh-wavs(); } }
                     }
                 }
 
                 if AppStore.wav-files-model.length == 0: Text {
-                    text: "В папке UserData/Sounds/ пока нет .wav файлов.";
+                    text: "В папке UserData/Sounds/ пока нет .wav файлов. Запишите с микрофона или нажмите «Импорт .wav».";
                     color: FluentTheme.text-muted;
                     font-size: 11px;
                 }

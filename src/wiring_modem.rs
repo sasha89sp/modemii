@@ -739,7 +739,21 @@ pub fn wire_modem_callbacks(store: &AppStore<'_>, state: &AppRuntime) {
                     name: name_s,
                     code: code_s,
                     dcs: dcs as u8,
+                    enabled: true,
                 });
+            }
+            let _ = st.save_settings_now();
+            st.apply_settings_all();
+        });
+    }
+
+    {
+        let st = state.clone();
+        store.on_toggle_saved_ussd(move |idx| {
+            if let Ok(mut s) = st.settings.lock() {
+                if let Some(item) = s.saved_ussd.get_mut(idx as usize) {
+                    item.enabled = !item.enabled;
+                }
             }
             let _ = st.save_settings_now();
             st.apply_settings_all();
@@ -765,12 +779,13 @@ pub fn wire_modem_callbacks(store: &AppStore<'_>, state: &AppRuntime) {
         store.on_start_batch_ussd(move |pause_str, repeats_str| {
             let pause_sec = pause_str.trim().parse::<u64>().unwrap_or(3).clamp(1, 60);
             let repeats = repeats_str.trim().parse::<usize>().unwrap_or(1).clamp(1, 50);
-            let list = st
+            let list: Vec<_> = st
                 .settings
                 .lock()
-                .map(|s| s.saved_ussd.clone())
+                .map(|s| s.saved_ussd.iter().filter(|u| u.enabled).cloned().collect())
                 .unwrap_or_default();
             if list.is_empty() {
+                st.append_ussd_log("! Нет отмеченных (✓) USSD-команд для пакетного запуска.");
                 return;
             }
             st.ussd_batch_stop.store(false, Ordering::SeqCst);
@@ -894,6 +909,86 @@ pub fn wire_modem_callbacks(store: &AppStore<'_>, state: &AppRuntime) {
 
     {
         let st = state.clone();
+        store.on_cycle_mic_device(move || {
+            let devs = st
+                .audio_inputs
+                .lock()
+                .map(|g| g.clone())
+                .unwrap_or_else(|_| vec!["По умолчанию".into()]);
+            let cur = st.voice.current_input_device();
+            let cur_display = if cur.is_empty() { "По умолчанию" } else { cur.as_str() };
+            let pos = devs.iter().position(|d| d == cur_display).unwrap_or(0);
+            let next = devs
+                .get((pos + 1) % devs.len().max(1))
+                .cloned()
+                .unwrap_or_else(|| "По умолчанию".into());
+            st.voice.set_input_device(&next);
+            if let Ok(mut s) = st.settings.lock() {
+                s.audio_input_device = if next == "По умолчанию" {
+                    String::new()
+                } else {
+                    next.clone()
+                };
+            }
+            let _ = st.save_settings_now();
+            st.for_each_store(|s| {
+                s.set_selected_mic_device(next.clone().into());
+                s.set_voice_status(format!("Микрофон переключён: {next}").into());
+            });
+        });
+    }
+
+    {
+        let st = state.clone();
+        store.on_cycle_spk_device(move || {
+            let devs = st
+                .audio_outputs
+                .lock()
+                .map(|g| g.clone())
+                .unwrap_or_else(|_| vec!["По умолчанию".into()]);
+            let cur = st.voice.current_output_device();
+            let cur_display = if cur.is_empty() { "По умолчанию" } else { cur.as_str() };
+            let pos = devs.iter().position(|d| d == cur_display).unwrap_or(0);
+            let next = devs
+                .get((pos + 1) % devs.len().max(1))
+                .cloned()
+                .unwrap_or_else(|| "По умолчанию".into());
+            st.voice.set_output_device(&next);
+            if let Ok(mut s) = st.settings.lock() {
+                s.audio_output_device = if next == "По умолчанию" {
+                    String::new()
+                } else {
+                    next.clone()
+                };
+            }
+            let _ = st.save_settings_now();
+            st.for_each_store(|s| {
+                s.set_selected_spk_device(next.clone().into());
+                s.set_voice_status(format!("Динамик переключён: {next}").into());
+            });
+        });
+    }
+
+    {
+        let st = state.clone();
+        store.on_refresh_audio_devices(move || {
+            let (ins, outs) = VoiceService::list_audio_devices();
+            let ic = ins.len().saturating_sub(1);
+            let oc = outs.len().saturating_sub(1);
+            if let Ok(mut g) = st.audio_inputs.lock() {
+                *g = ins;
+            }
+            if let Ok(mut g) = st.audio_outputs.lock() {
+                *g = outs;
+            }
+            st.for_each_store(|s| {
+                s.set_voice_status(format!("Найдено аудиоустройств: микрофонов {ic}, динамиков {oc}").into());
+            });
+        });
+    }
+
+    {
+        let st = state.clone();
         store.on_play_wav(move |file| {
             let msg = match st.voice.queue_wav_phrase(&st.storage.sounds_dir(), file.as_str()) {
                 Ok(bytes) => format!("WAV {file} поставлен в линию ({bytes} байт PCM)"),
@@ -906,7 +1001,13 @@ pub fn wire_modem_callbacks(store: &AppStore<'_>, state: &AppRuntime) {
     {
         let st = state.clone();
         store.on_preview_wav(move |file| {
-            let msg = match VoiceService::preview_wav_locally(&st.storage.sounds_dir(), file.as_str()) {
+            let out_dev = st.voice.current_output_device();
+            let msg = match VoiceService::play_wav_on_speaker(
+                &st.storage.sounds_dir(),
+                file.as_str(),
+                100,
+                &out_dev,
+            ) {
                 Ok(()) => format!("Прослушивание {file} на динамике ПК..."),
                 Err(e) => format!("Ошибка прослушивания WAV: {e}"),
             };
@@ -931,10 +1032,11 @@ pub fn wire_modem_callbacks(store: &AppStore<'_>, state: &AppRuntime) {
         store.on_record_wav(move |name| {
             let stem = name.to_string();
             let sounds_dir = st.storage.sounds_dir();
+            let in_dev = st.voice.current_input_device();
             let st_bg = st.clone();
             st.for_each_store(|s| s.set_voice_status("● Идёт запись с микрофона ПК (5 сек)...".into()));
             std::thread::spawn(move || {
-                let res = VoiceService::record_mic_wav(&sounds_dir, &stem, 5);
+                let res = VoiceService::record_mic_wav(&sounds_dir, &stem, 5, &in_dev);
                 let _ = slint::invoke_from_event_loop(move || {
                     let msg = match res {
                         Ok(path) => {
@@ -945,6 +1047,32 @@ pub fn wire_modem_callbacks(store: &AppStore<'_>, state: &AppRuntime) {
                     };
                     st_bg.for_each_store(|s| s.set_voice_status(msg.clone().into()));
                 });
+            });
+        });
+    }
+
+    {
+        let st = state.clone();
+        store.on_import_wav(move || {
+            let sounds_dir = st.storage.sounds_dir();
+            let st_bg = st.clone();
+            std::thread::spawn(move || {
+                let outcome = match crate::platform::pick_wav_file() {
+                    Some(src) => match VoiceService::import_wav_file(&src, &sounds_dir) {
+                        Ok(dst) => Some(format!(
+                            "Импортировано с ресэмплингом 8 кГц → {}",
+                            dst.file_name().and_then(|n| n.to_str()).unwrap_or("WAV")
+                        )),
+                        Err(e) => Some(format!("Ошибка импорта WAV: {e}")),
+                    },
+                    None => None,
+                };
+                if let Some(msg) = outcome {
+                    let _ = slint::invoke_from_event_loop(move || {
+                        st_bg.refresh_calls_and_wavs_all();
+                        st_bg.for_each_store(|s| s.set_voice_status(msg.clone().into()));
+                    });
+                }
             });
         });
     }
@@ -977,13 +1105,15 @@ fn start_outgoing_call(st: &AppRuntime, num: &str) {
     if let Ok(mut guard) = st.active_call_start.lock() {
         *guard = Some((Instant::now(), num.to_string()));
     }
+    st.call_answered_state.store(false, Ordering::Relaxed);
     st.call_active_state.store(true, Ordering::Relaxed);
     let status = match dial_res {
-        Ok(_) => format!("Идёт вызов {num} · аудиомост 8 кГц PCM активен"),
+        Ok(_) => format!("Набор {num} · ожидание ответа (^CONN: / AT+CLCC)..."),
         Err(e) => format!("Локальный аудиомост ({e})"),
     };
     st.for_each_store(|s| {
         s.set_call_active(true);
+        s.set_call_clcc_state("Набор номера...".into());
         s.set_voice_status(status.clone().into());
     });
 }
@@ -1001,9 +1131,11 @@ fn hangup_active_call(st: &AppRuntime) {
             let _ = st.db.insert_call(&imei, &label, &num, "Исходящий", dur);
         }
     }
+    st.call_answered_state.store(false, Ordering::Relaxed);
     st.call_active_state.store(false, Ordering::Relaxed);
     st.for_each_store(|s| {
         s.set_call_active(false);
+        s.set_call_clcc_state("Ожидание".into());
         s.set_voice_status("Вызов завершён (AT+CHUP)".into());
     });
     st.refresh_calls_and_wavs_all();

@@ -22,11 +22,19 @@ export component ProfilerModule inherits Rectangle {
                     toggled(on) => { AppStore.toggle-profiler(on); }
                 }
 
-                FluentButton {
-                    compact: true;
-                    primary: true;
-                    text: "Экспорт отчёта (.txt)";
-                    clicked => { AppStore.export-profiler-report(); }
+                HorizontalLayout {
+                    spacing: 6px;
+                    FluentButton {
+                        compact: true;
+                        text: "Копировать в буфер";
+                        clicked => { AppStore.copy-profiler-report(); }
+                    }
+                    FluentButton {
+                        compact: true;
+                        primary: true;
+                        text: "Экспорт отчёта (.txt)";
+                        clicked => { AppStore.export-profiler-report(); }
+                    }
                 }
             }
         }
@@ -70,6 +78,15 @@ export component ProfilerModule inherits Rectangle {
                     spacing: 6px;
                     Text { text: "Профиль подсистем (вызовы, среднее/макс. время, доля нагрузки)"; color: FluentTheme.text-primary; font-size: 12px; font-weight: 600; }
                     Text { text: AppStore.prof-subsystems; color: FluentTheme.text-secondary; font-size: 11px; wrap: word-wrap; }
+                }
+            }
+
+            FluentCard {
+                VerticalLayout {
+                    padding: 14px;
+                    spacing: 6px;
+                    Text { text: "Анализатор узких мест (CPU / RAM / Handles / медленные вызовы >100 мс)"; color: FluentTheme.text-primary; font-size: 12px; font-weight: 600; }
+                    Text { text: AppStore.prof-bottlenecks; color: FluentTheme.warning; font-size: 11px; wrap: word-wrap; }
                 }
             }
         }
