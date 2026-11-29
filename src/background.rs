@@ -43,7 +43,7 @@ pub fn spawn_background_modem_worker(runtime: AppRuntime, wm_bg: slint::Weak<Mai
                 let scanned_opt = if forced {
                     Some(runtime.rescan_hardware_modems())
                 } else {
-                    runtime.try_rescan_hardware_modems()
+                    runtime.try_poll_known_modems_telemetry()
                 };
                 if let Some((scanned, changed)) = scanned_opt {
                     last_poll = Instant::now();
@@ -178,6 +178,7 @@ fn handle_urcs(
                 let _ = slint::invoke_from_event_loop(move || {
                     st_u.for_each_store(|s| {
                         s.set_call_active(false);
+                        s.set_call_duration_text("00:00".into());
                         s.set_call_clcc_state("Завершён (^CEND:)".into());
                         s.set_voice_status(
                             format!("Вызов завершён сетью (^CEND:, {fallback_dur} с)").into(),

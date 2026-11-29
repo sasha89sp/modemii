@@ -35,19 +35,22 @@ impl AppRuntime {
         let st_bg = self.clone();
         self.rt.spawn(async move {
             let client = WebDavClient::new(cfg);
-            let msg = match client
+            let (wd_state, msg) = match client
                 .sync_bundle_safe(&st_bg.storage, &st_bg.db, &local_s, inc_db, SyncMode::Upload)
                 .await
             {
-                Ok(outcome) => format!("Авто-WebDAV: {}", outcome.message),
-                Err(e) => format!("Авто-WebDAV ошибка: {e}"),
+                Ok(outcome) => (
+                    if outcome.db_conflict_detected { "error" } else { "ok" },
+                    format!("WebDAV OK ({})", Local::now().format("%H:%M")),
+                ),
+                Err(e) => ("error", format!("Авто-WebDAV ошибка: {e}")),
             };
             st_bg.event_bus.publish(ModemEvent::WebDavSynced {
                 timestamp: Local::now().format("%H:%M:%S").to_string(),
                 status: msg.clone(),
             });
             let _ = slint::invoke_from_event_loop(move || {
-                st_bg.for_each_store(|s| s.set_webdav_status(msg.clone().into()));
+                st_bg.set_webdav_status_all(wd_state, &msg);
             });
         });
     }
@@ -115,13 +118,22 @@ impl AppRuntime {
 
         let wp_acc = popup.as_weak();
         let st_acc = self.clone();
+        let sender_acc = sender.to_string();
         popup.on_accept_call(move || {
             let _ = st_acc.send_at_active("ATA");
             let _ = st_acc.send_at_active("AT^DDSETEX=2");
             let audio_port = st_acc.active_modem().and_then(|m| m.port_audio);
             st_acc.voice.start_bridge(audio_port, st_acc.baud_rate());
+            if let Ok(mut guard) = st_acc.active_call_start.lock() {
+                *guard = Some((std::time::Instant::now(), sender_acc.clone()));
+            }
+            st_acc.call_answered_state.store(true, Ordering::Relaxed);
             st_acc.call_active_state.store(true, Ordering::Relaxed);
-            st_acc.for_each_store(|s| s.set_call_active(true));
+            st_acc.for_each_store(|s| {
+                s.set_call_active(true);
+                s.set_call_duration_text("Разговор · 00:00 (0 с)".into());
+                s.set_call_clcc_state("Разговор (ATA)".into());
+            });
             if let Some(mw) = st_acc
                 .main_weak
                 .lock()
@@ -142,8 +154,12 @@ impl AppRuntime {
         popup.on_reject_call(move || {
             let _ = st_rej.send_at_active("AT+CHUP");
             st_rej.voice.stop_bridge();
+            st_rej.call_answered_state.store(false, Ordering::Relaxed);
             st_rej.call_active_state.store(false, Ordering::Relaxed);
-            st_rej.for_each_store(|s| s.set_call_active(false));
+            st_rej.for_each_store(|s| {
+                s.set_call_active(false);
+                s.set_call_duration_text("00:00".into());
+            });
             if let Some(p) = wp_rej.upgrade() {
                 let _ = p.hide();
             }
@@ -208,8 +224,7 @@ pub fn module_title(id: &str) -> &'static str {
         "scenarios" => "Сценарии и Excel",
         "contacts" => "Контакты",
         "terminal" => "AT-терминал",
-        "debug" => "Отладка",
-        "profiler" => "Профилировщик",
+        "debug" => "Отладка и диагностика",
         "webdav" => "WebDAV",
         "settings" => "Настройки",
         "builder" => "Конструктор рабочего стола",

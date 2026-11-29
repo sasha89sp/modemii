@@ -342,6 +342,7 @@ fn start_outgoing_call(st: &AppRuntime, num: &str) {
     };
     st.for_each_store(|s| {
         s.set_call_active(true);
+        s.set_call_duration_text("Вызов · 00:00 (0 с)".into());
         s.set_call_clcc_state("Набор номера...".into());
         s.set_voice_status(status.clone().into());
     });
@@ -364,6 +365,7 @@ fn hangup_active_call(st: &AppRuntime) {
     st.call_active_state.store(false, Ordering::Relaxed);
     st.for_each_store(|s| {
         s.set_call_active(false);
+        s.set_call_duration_text("00:00".into());
         s.set_call_clcc_state("Ожидание".into());
         s.set_voice_status("Вызов завершён (AT+CHUP)".into());
     });

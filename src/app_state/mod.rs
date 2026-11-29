@@ -1,4 +1,5 @@
 mod popups;
+mod scan;
 mod sync;
 mod sync_models;
 
@@ -48,7 +49,11 @@ pub struct AppRuntime {
     pub sms_search_state: Arc<Mutex<String>>,
     pub sms_cmti_count: Arc<AtomicU32>,
     pub sms_diag_state: Arc<Mutex<(String, String, String)>>,
+    pub sms_storage_usage: Arc<Mutex<(Option<(u32, u32)>, Option<(u32, u32)>)>>,
     pub contacts_search_state: Arc<Mutex<String>>,
+    pub contacts_filter_state: Arc<Mutex<String>>,
+    pub sim_contacts_usage: Arc<Mutex<Option<(u32, u32)>>>,
+    pub webdav_state: Arc<Mutex<(String, String)>>,
     pub audio_inputs: Arc<Mutex<Vec<String>>>,
     pub audio_outputs: Arc<Mutex<Vec<String>>>,
     pub terminal_log_state: Arc<Mutex<String>>,
@@ -107,6 +112,12 @@ impl AppRuntime {
         voice.set_output_device(&settings.audio_output_device);
         let (in_devs, out_devs) = VoiceService::list_audio_devices();
 
+        let initial_wd = if settings.webdav_url.trim().is_empty() || settings.webdav_user.trim().is_empty() {
+            ("unconfigured".to_string(), "WebDAV: не настроен".to_string())
+        } else {
+            ("configured".to_string(), "WebDAV: настроен".to_string())
+        };
+
         Ok(Self {
             storage: Arc::new(storage),
             db,
@@ -128,12 +139,17 @@ impl AppRuntime {
                 "+CPMS: —".into(),
                 "Отчёты +CDS: ожидание".into(),
             ))),
+            sms_storage_usage: Arc::new(Mutex::new((None, None))),
             contacts_search_state: Arc::new(Mutex::new(String::new())),
+            contacts_filter_state: Arc::new(Mutex::new("all".into())),
+            sim_contacts_usage: Arc::new(Mutex::new(None)),
+            webdav_state: Arc::new(Mutex::new(initial_wd)),
             audio_inputs: Arc::new(Mutex::new(in_devs)),
             audio_outputs: Arc::new(Mutex::new(out_devs)),
             terminal_log_state: Arc::new(Mutex::new(String::new())),
             ussd_log_state: Arc::new(Mutex::new(
-                "Готов к отправке USSD-запросов (DCS 15 / 72).".into(),
+                "Готов к отправке USSD-запросов (DCS 15 / 72). Новые ответы отображаются сверху."
+                    .into(),
             )),
             active_scenario_idx: Arc::new(Mutex::new(0)),
             auto_run_guard: Arc::new(Mutex::new(AutoRunGuard::default())),
@@ -363,120 +379,48 @@ impl AppRuntime {
         self.for_each_store(|s| s.set_terminal_log(next.clone().into()));
     }
 
+    pub fn set_webdav_status_all(&self, state: &str, text: &str) {
+        if let Ok(mut g) = self.webdav_state.lock() {
+            *g = (state.to_string(), text.to_string());
+        }
+        let st_s = state.to_string();
+        let tx_s = text.to_string();
+        self.for_each_store(|s| {
+            s.set_webdav_state(st_s.clone().into());
+            s.set_webdav_status(tx_s.clone().into());
+        });
+    }
+
     pub fn append_ussd_log(&self, line: &str) {
+        let ts = Local::now().format("%H:%M:%S");
+        let entry = format!("[{ts}] {line}");
+        self.prepend_ussd_raw(&entry);
+    }
+
+    /// Prepends a paired `[HH:MM:SS] request -> response` block at the very top of USSD history.
+    pub fn prepend_ussd_block(&self, request: &str, response: &str) {
+        let ts = Local::now().format("%H:%M:%S");
+        let block = format!("[{ts}] > {request}\n< {response}\n──────────────────────────────");
+        self.prepend_ussd_raw(&block);
+    }
+
+    fn prepend_ussd_raw(&self, entry: &str) {
         let next = if let Ok(mut log) = self.ussd_log_state.lock() {
-            if log.is_empty() {
-                *log = line.to_string();
+            if log.is_empty() || log.starts_with("Готов к отправке USSD") {
+                *log = entry.to_string();
             } else {
-                log.push('\n');
-                log.push_str(line);
+                let mut combined = String::with_capacity(entry.len() + log.len() + 2);
+                combined.push_str(entry);
+                combined.push('\n');
+                combined.push_str(&log);
+                // Keep UI text buffer bounded (max ~220 lines) to avoid Skia layout memory bloat
+                let trimmed: String = combined.lines().take(220).collect::<Vec<_>>().join("\n");
+                *log = trimmed;
             }
             log.clone()
         } else {
             return;
         };
         self.for_each_store(|s| s.set_ussd_log(next.clone().into()));
-    }
-
-    /// Blocking COM rescan. Returns `(snapshots, state_changed)` via ModemManager diffing.
-    pub fn rescan_hardware_modems(&self) -> (Vec<ModemSnapshot>, bool) {
-        let _com = self.com_lock.lock();
-        self.rescan_hardware_modems_inner()
-    }
-
-    /// Non-blocking COM rescan. Returns `None` if COM port is busy.
-    pub fn try_rescan_hardware_modems(&self) -> Option<(Vec<ModemSnapshot>, bool)> {
-        let _com = self.com_lock.try_lock().ok()?;
-        Some(self.rescan_hardware_modems_inner())
-    }
-
-    fn rescan_hardware_modems_inner(&self) -> (Vec<ModemSnapshot>, bool) {
-        let t0 = Instant::now();
-        let baud = self.baud_rate();
-        #[cfg(target_os = "windows")]
-        let mut discovered = {
-            use crate::platform::PlatformBackend;
-            let win = crate::platform::windows::WindowsPlatform;
-            win.discover_huawei_modems()
-        };
-        #[cfg(not(target_os = "windows"))]
-        let mut discovered = Vec::new();
-
-        let (pref_port, custom_labels) = self
-            .settings
-            .lock()
-            .map(|s| (s.preferred_at_port.trim().to_string(), s.modem_labels.clone()))
-            .unwrap_or_default();
-
-        let prev_balances: HashMap<String, Option<String>> = self
-            .modems
-            .lock()
-            .map(|list| {
-                list.iter()
-                    .map(|m| (m.modem_id.clone(), m.balance.clone()))
-                    .collect()
-            })
-            .unwrap_or_default();
-
-        if !pref_port.is_empty()
-            && !discovered
-                .iter()
-                .any(|d| d.pc_ui_port.as_deref() == Some(pref_port.as_str()))
-        {
-            discovered.insert(
-                0,
-                crate::platform::DiscoveredModemPorts {
-                    parent_id: format!("MANUAL_{pref_port}"),
-                    pc_ui_port: Some(pref_port),
-                    voice_app_port: None,
-                    modem_ras_port: None,
-                },
-            );
-        }
-
-        let mut snapshots = Vec::new();
-        for (idx, group) in discovered.into_iter().enumerate() {
-            if let Some(at_port) = group.pc_ui_port {
-                if let Ok(mut sess) = SerialSession::open(&at_port, baud) {
-                    if let Ok(mut snap) =
-                        sess.probe_snapshot(group.voice_app_port, group.modem_ras_port, idx + 1)
-                    {
-                        if let Some(custom) = custom_labels
-                            .get(&snap.imei)
-                            .or_else(|| custom_labels.get(&snap.modem_id))
-                        {
-                            if !custom.trim().is_empty() {
-                                snap.label = custom.clone();
-                            }
-                        }
-                        if snap.balance.is_none() {
-                            if let Some(prev_bal) = prev_balances.get(&snap.modem_id).cloned().flatten() {
-                                snap.balance = Some(prev_bal);
-                            }
-                        }
-                        if let (Ok(mut known), Ok(mut sel)) =
-                            (self.known_modem_ids.lock(), self.selected_modem_ids.lock())
-                        {
-                            if known.insert(snap.modem_id.clone()) {
-                                sel.insert(snap.modem_id.clone());
-                            }
-                        }
-                        snapshots.push(snap);
-                    }
-                }
-            }
-        }
-
-        if let Ok(mut guard) = self.modems.lock() {
-            *guard = snapshots.clone();
-        }
-        if let Ok(mut active) = self.active_modem_id.lock() {
-            if active.is_none() || !snapshots.iter().any(|m| Some(&m.modem_id) == active.as_ref()) {
-                *active = snapshots.first().map(|m| m.modem_id.clone());
-            }
-        }
-        let changed = self.modem_manager.sync_snapshots(&snapshots);
-        self.profiler.record("COM_SCAN", t0.elapsed(), false);
-        (snapshots, changed)
     }
 }

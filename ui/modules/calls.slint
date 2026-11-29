@@ -2,6 +2,252 @@ import { FluentTheme } from "../theme.slint";
 import { FluentButton, FluentCard, FluentIconButton, FluentInput } from "../widgets.slint";
 import { AppStore } from "../app_store.slint";
 
+component CallControlCard inherits FluentCard {
+    VerticalLayout {
+        padding: 14px;
+        spacing: 10px;
+        alignment: start;
+
+        HorizontalLayout {
+            alignment: space-between;
+            spacing: 8px;
+            Text {
+                horizontal-stretch: 1;
+                text: @tr("Голосовой вызов и аудиомост (8 кГц PCM)");
+                color: FluentTheme.text-primary;
+                font-size: 12px;
+                font-weight: 600;
+                vertical-alignment: center;
+                wrap: word-wrap;
+            }
+            if AppStore.call-active: Rectangle {
+                height: 24px;
+                border-radius: FluentTheme.radius-sm;
+                background: FluentTheme.success-soft;
+                border-width: 1px;
+                border-color: FluentTheme.success;
+                HorizontalLayout {
+                    padding-left: 8px;
+                    padding-right: 8px;
+                    Text {
+                        text: "● " + AppStore.call-duration-text;
+                        color: FluentTheme.success;
+                        font-size: 11px;
+                        font-weight: 700;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+        }
+
+        HorizontalLayout {
+            alignment: space-between;
+            spacing: 6px;
+            Text {
+                horizontal-stretch: 1;
+                text: @tr("Линия: ") + AppStore.call-clcc-state + " · ^CVOICE: " + AppStore.active-cvoice-status;
+                color: AppStore.call-active ? FluentTheme.success : FluentTheme.text-muted;
+                font-size: 11px;
+                vertical-alignment: center;
+                wrap: word-wrap;
+            }
+            HorizontalLayout {
+                spacing: 6px;
+                FluentButton { compact: true; text: "^CVOICE?"; clicked => { AppStore.check-cvoice(); } }
+                FluentButton { compact: true; text: "AT^CVOICE=0"; clicked => { AppStore.enable-cvoice(); } }
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 8px;
+            FluentInput { horizontal-stretch: 1; text <=> AppStore.dial-number; placeholder: "+7..."; }
+            FluentButton {
+                primary: !AppStore.call-active;
+                danger: AppStore.call-active;
+                text: AppStore.call-active ? @tr("Сбросить (CHUP)") : @tr("Позвонить");
+                clicked => { AppStore.dial-or-hangup(AppStore.dial-number); }
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 6px;
+            alignment: space-between;
+            HorizontalLayout {
+                spacing: 6px;
+                FluentButton {
+                    compact: true;
+                    danger: AppStore.mute-mic;
+                    text: AppStore.mute-mic ? @tr("Микр. выкл") : @tr("Микр. вкл");
+                    clicked => {
+                        AppStore.mute-mic = !AppStore.mute-mic;
+                        AppStore.toggle-mute-mic(AppStore.mute-mic);
+                    }
+                }
+                FluentButton {
+                    compact: true;
+                    danger: AppStore.mute-spk;
+                    text: AppStore.mute-spk ? @tr("Динамик выкл") : @tr("Динамик вкл");
+                    clicked => {
+                        AppStore.mute-spk = !AppStore.mute-spk;
+                        AppStore.toggle-mute-spk(AppStore.mute-spk);
+                    }
+                }
+            }
+            if !FluentTheme.compact-layout: Text {
+                text: AppStore.pcm-stats;
+                color: FluentTheme.text-muted;
+                font-size: 11px;
+                vertical-alignment: center;
+            }
+        }
+
+        if FluentTheme.compact-layout && AppStore.pcm-stats != "": Text {
+            text: AppStore.pcm-stats;
+            color: FluentTheme.text-muted;
+            font-size: 11px;
+            wrap: word-wrap;
+        }
+
+        // Audio Device Selector (Mic / Speaker)
+        if !FluentTheme.compact-layout: HorizontalLayout {
+            spacing: 6px;
+            FluentButton {
+                horizontal-stretch: 1;
+                compact: true;
+                text: @tr("Микрофон: ") + AppStore.selected-mic-device;
+                clicked => { AppStore.cycle-mic-device(); }
+            }
+            FluentButton {
+                horizontal-stretch: 1;
+                compact: true;
+                text: @tr("Динамик: ") + AppStore.selected-spk-device;
+                clicked => { AppStore.cycle-spk-device(); }
+            }
+            FluentButton {
+                compact: true;
+                text: @tr("Обн. аудио");
+                clicked => { AppStore.refresh-audio-devices(); }
+            }
+        }
+
+        if FluentTheme.compact-layout: VerticalLayout {
+            spacing: 6px;
+            FluentButton {
+                compact: true;
+                text: @tr("Микрофон: ") + AppStore.selected-mic-device;
+                clicked => { AppStore.cycle-mic-device(); }
+            }
+            HorizontalLayout {
+                spacing: 6px;
+                FluentButton {
+                    horizontal-stretch: 1;
+                    compact: true;
+                    text: @tr("Динамик: ") + AppStore.selected-spk-device;
+                    clicked => { AppStore.cycle-spk-device(); }
+                }
+                FluentButton {
+                    compact: true;
+                    text: @tr("Обн. аудио");
+                    clicked => { AppStore.refresh-audio-devices(); }
+                }
+            }
+        }
+
+        Text { text: AppStore.voice-status; color: FluentTheme.accent-text; font-size: 11px; wrap: word-wrap; }
+
+        if !FluentTheme.compact-layout: HorizontalLayout {
+            spacing: 4px;
+            for d in ["1", "2", "3", "4", "5", "6", "7", "8", "9", "*", "0", "#"]: FluentButton {
+                horizontal-stretch: 1;
+                min-width: 24px;
+                compact: true;
+                text: d;
+                clicked => { AppStore.send-dtmf(d); }
+            }
+        }
+
+        if FluentTheme.compact-layout: VerticalLayout {
+            spacing: 4px;
+            HorizontalLayout {
+                spacing: 4px;
+                for d in ["1", "2", "3", "4", "5", "6"]: FluentButton {
+                    horizontal-stretch: 1;
+                    min-width: 24px;
+                    compact: true;
+                    text: d;
+                    clicked => { AppStore.send-dtmf(d); }
+                }
+            }
+            HorizontalLayout {
+                spacing: 4px;
+                for d in ["7", "8", "9", "*", "0", "#"]: FluentButton {
+                    horizontal-stretch: 1;
+                    min-width: 24px;
+                    compact: true;
+                    text: d;
+                    clicked => { AppStore.send-dtmf(d); }
+                }
+            }
+        }
+    }
+}
+
+component CallHistoryCard inherits FluentCard {
+    VerticalLayout {
+        padding: 14px;
+        spacing: 8px;
+        alignment: start;
+
+        Text { text: @tr("История звонков (SQLite)"); color: FluentTheme.text-primary; font-size: 12px; font-weight: 600; wrap: word-wrap; }
+
+        if AppStore.calls-model.length == 0: Text {
+            text: @tr("История звонков пока пуста.");
+            color: FluentTheme.text-muted;
+            font-size: 11px;
+            wrap: word-wrap;
+        }
+
+        for row in AppStore.calls-model: VerticalLayout {
+            spacing: 6px;
+            HorizontalLayout {
+                alignment: space-between;
+                spacing: 6px;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    Text {
+                        text: row.number + (row.contact-name != "" ? " (" + row.contact-name + ")" : "");
+                        color: FluentTheme.text-primary;
+                        font-size: 12px;
+                        overflow: elide;
+                    }
+                    Text {
+                        text: row.direction + " · " + row.duration-text + " · " + row.timestamp;
+                        color: FluentTheme.text-muted;
+                        font-size: 11px;
+                        wrap: word-wrap;
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 4px;
+                    FluentIconButton {
+                        icon-only: true;
+                        primary: true;
+                        icon-name: "calls";
+                        text: "";
+                        clicked => { AppStore.redial-number(row.number); }
+                    }
+                    if row.contact-name == "": FluentButton {
+                        compact: true;
+                        text: @tr("+ Контакт");
+                        clicked => { AppStore.add-call-contact(row.number); }
+                    }
+                }
+            }
+            Rectangle { height: 1px; background: FluentTheme.border-subtle; }
+        }
+    }
+}
+
 export component CallsModule inherits Rectangle {
     in-out property <string> record-name: "phrase_1";
     background: transparent;
@@ -10,164 +256,16 @@ export component CallsModule inherits Rectangle {
         spacing: 12px;
         alignment: start;
 
-        HorizontalLayout {
+        if !FluentTheme.compact-layout: HorizontalLayout {
             spacing: 12px;
+            CallControlCard { horizontal-stretch: 1; }
+            CallHistoryCard { horizontal-stretch: 1; }
+        }
 
-            FluentCard {
-                horizontal-stretch: 1;
-                VerticalLayout {
-                    padding: 14px;
-                    spacing: 10px;
-                    alignment: start;
-
-                    HorizontalLayout {
-                        alignment: space-between;
-                        Text { text: @tr("Голосовой вызов и аудиомост (8 кГц PCM)"); color: FluentTheme.text-primary; font-size: 12px; font-weight: 600; vertical-alignment: center; }
-                        HorizontalLayout {
-                            spacing: 6px;
-                            Text {
-                                text: @tr("Линия: ") + AppStore.call-clcc-state;
-                                color: AppStore.call-active ? FluentTheme.success : FluentTheme.text-muted;
-                                font-size: 11px;
-                                vertical-alignment: center;
-                            }
-                            Text {
-                                text: "· ^CVOICE: " + AppStore.active-cvoice-status;
-                                color: FluentTheme.accent-text;
-                                font-size: 11px;
-                                vertical-alignment: center;
-                            }
-                            FluentButton { compact: true; text: "^CVOICE?"; clicked => { AppStore.check-cvoice(); } }
-                            FluentButton { compact: true; text: "AT^CVOICE=0"; clicked => { AppStore.enable-cvoice(); } }
-                        }
-                    }
-
-                    HorizontalLayout {
-                        spacing: 8px;
-                        FluentInput { horizontal-stretch: 1; text <=> AppStore.dial-number; placeholder: "+7..."; }
-                        FluentButton {
-                            primary: !AppStore.call-active;
-                            danger: AppStore.call-active;
-                            text: AppStore.call-active ? @tr("Сбросить (CHUP)") : @tr("Позвонить");
-                            clicked => { AppStore.dial-or-hangup(AppStore.dial-number); }
-                        }
-                    }
-
-                    HorizontalLayout {
-                        spacing: 6px;
-                        alignment: space-between;
-                        HorizontalLayout {
-                            spacing: 6px;
-                            FluentButton {
-                                compact: true;
-                                danger: AppStore.mute-mic;
-                                text: AppStore.mute-mic ? @tr("Микр. выкл") : @tr("Микр. вкл");
-                                clicked => {
-                                    AppStore.mute-mic = !AppStore.mute-mic;
-                                    AppStore.toggle-mute-mic(AppStore.mute-mic);
-                                }
-                            }
-                            FluentButton {
-                                compact: true;
-                                danger: AppStore.mute-spk;
-                                text: AppStore.mute-spk ? @tr("Динамик выкл") : @tr("Динамик вкл");
-                                clicked => {
-                                    AppStore.mute-spk = !AppStore.mute-spk;
-                                    AppStore.toggle-mute-spk(AppStore.mute-spk);
-                                }
-                            }
-                        }
-                        Text { text: AppStore.pcm-stats; color: FluentTheme.text-muted; font-size: 11px; vertical-alignment: center; }
-                    }
-
-                    // Audio Device Selector (Mic / Speaker)
-                    HorizontalLayout {
-                        spacing: 6px;
-                        FluentButton {
-                            horizontal-stretch: 1;
-                            compact: true;
-                            text: @tr("Микрофон: ") + AppStore.selected-mic-device;
-                            clicked => { AppStore.cycle-mic-device(); }
-                        }
-                        FluentButton {
-                            horizontal-stretch: 1;
-                            compact: true;
-                            text: @tr("Динамик: ") + AppStore.selected-spk-device;
-                            clicked => { AppStore.cycle-spk-device(); }
-                        }
-                        FluentButton {
-                            compact: true;
-                            text: @tr("Обн. аудио");
-                            clicked => { AppStore.refresh-audio-devices(); }
-                        }
-                    }
-
-                    Text { text: AppStore.voice-status; color: FluentTheme.accent-text; font-size: 11px; wrap: word-wrap; }
-
-                    HorizontalLayout {
-                        spacing: 4px;
-                        for d in ["1", "2", "3", "4", "5", "6", "7", "8", "9", "*", "0", "#"]: FluentButton {
-                            horizontal-stretch: 1;
-                            min-width: 24px;
-                            compact: true;
-                            text: d;
-                            clicked => { AppStore.send-dtmf(d); }
-                        }
-                    }
-                }
-            }
-
-            FluentCard {
-                horizontal-stretch: 1;
-                VerticalLayout {
-                    padding: 14px;
-                    spacing: 8px;
-                    alignment: start;
-
-                    Text { text: @tr("История звонков (SQLite)"); color: FluentTheme.text-primary; font-size: 12px; font-weight: 600; }
-
-                    if AppStore.calls-model.length == 0: Text {
-                        text: @tr("История звонков пока пуста.");
-                        color: FluentTheme.text-muted;
-                        font-size: 11px;
-                    }
-
-                    for row in AppStore.calls-model: VerticalLayout {
-                        spacing: 6px;
-                        HorizontalLayout {
-                            alignment: space-between;
-                            VerticalLayout {
-                                Text {
-                                    text: row.number + (row.contact-name != "" ? " (" + row.contact-name + ")" : "");
-                                    color: FluentTheme.text-primary;
-                                    font-size: 12px;
-                                }
-                                Text {
-                                    text: row.direction + " · " + row.duration-text + " · " + row.timestamp;
-                                    color: FluentTheme.text-muted;
-                                    font-size: 11px;
-                                }
-                            }
-                            HorizontalLayout {
-                                spacing: 4px;
-                                FluentIconButton {
-                                    icon-only: true;
-                                    primary: true;
-                                    icon-name: "calls";
-                                    text: "";
-                                    clicked => { AppStore.redial-number(row.number); }
-                                }
-                                if row.contact-name == "": FluentButton {
-                                    compact: true;
-                                    text: @tr("+ Контакт");
-                                    clicked => { AppStore.add-call-contact(row.number); }
-                                }
-                            }
-                        }
-                        Rectangle { height: 1px; background: FluentTheme.border-subtle; }
-                    }
-                }
-            }
+        if FluentTheme.compact-layout: VerticalLayout {
+            spacing: 12px;
+            CallControlCard {}
+            CallHistoryCard {}
         }
 
         FluentCard {
@@ -176,9 +274,18 @@ export component CallsModule inherits Rectangle {
                 spacing: 10px;
                 alignment: start;
 
-                HorizontalLayout {
+                if !FluentTheme.compact-layout: HorizontalLayout {
                     alignment: space-between;
-                    Text { text: @tr("Библиотека WAV-фраз (UserData/Sounds/ · 8 кГц 16-бит моно)"); color: FluentTheme.text-primary; font-size: 12px; font-weight: 600; vertical-alignment: center; }
+                    spacing: 8px;
+                    Text {
+                        horizontal-stretch: 1;
+                        text: @tr("Библиотека WAV-фраз (UserData/Sounds/ · 8 кГц 16-бит моно)");
+                        color: FluentTheme.text-primary;
+                        font-size: 12px;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                        wrap: word-wrap;
+                    }
                     HorizontalLayout {
                         spacing: 6px;
                         FluentInput { width: 130px; text <=> root.record-name; placeholder: @tr("Имя файла"); }
@@ -188,15 +295,38 @@ export component CallsModule inherits Rectangle {
                     }
                 }
 
+                if FluentTheme.compact-layout: VerticalLayout {
+                    spacing: 8px;
+                    Text {
+                        text: @tr("Библиотека WAV-фраз (UserData/Sounds/ · 8 кГц 16-бит моно)");
+                        color: FluentTheme.text-primary;
+                        font-size: 12px;
+                        font-weight: 600;
+                        wrap: word-wrap;
+                    }
+                    HorizontalLayout {
+                        spacing: 6px;
+                        FluentInput { horizontal-stretch: 1; text <=> root.record-name; placeholder: @tr("Имя файла"); }
+                        FluentButton { compact: true; primary: true; text: @tr("● Записать 5с"); clicked => { AppStore.record-wav(root.record-name); } }
+                    }
+                    HorizontalLayout {
+                        spacing: 6px;
+                        FluentButton { horizontal-stretch: 1; compact: true; text: @tr("Импорт .wav"); clicked => { AppStore.import-wav(); } }
+                        FluentButton { horizontal-stretch: 1; compact: true; text: @tr("Обновить"); clicked => { AppStore.refresh-wavs(); } }
+                    }
+                }
+
                 if AppStore.wav-files-model.length == 0: Text {
                     text: @tr("В папке UserData/Sounds/ пока нет .wav файлов. Запишите с микрофона или нажмите «Импорт .wav».");
                     color: FluentTheme.text-muted;
                     font-size: 11px;
+                    wrap: word-wrap;
                 }
 
                 for wav in AppStore.wav-files-model: HorizontalLayout {
                     alignment: space-between;
-                    Text { text: wav; color: FluentTheme.text-secondary; font-size: 12px; vertical-alignment: center; }
+                    spacing: 6px;
+                    Text { horizontal-stretch: 1; text: wav; color: FluentTheme.text-secondary; font-size: 12px; vertical-alignment: center; overflow: elide; }
                     HorizontalLayout {
                         spacing: 6px;
                         FluentButton { compact: true; text: @tr("Прослушать"); clicked => { AppStore.preview-wav(wav); } }

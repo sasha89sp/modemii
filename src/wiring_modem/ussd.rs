@@ -15,7 +15,6 @@ pub fn wire_ussd(store: &AppStore<'_>, state: &AppRuntime) {
             if code_s.is_empty() {
                 return;
             }
-            st.append_ussd_log(&format!("> USSD {code_s} (DCS {dcs}) — ожидание ответа сети..."));
             let st_bg = st.clone();
             std::thread::spawn(move || {
                 let mut balance_updated = false;
@@ -74,12 +73,13 @@ pub fn wire_ussd(store: &AppStore<'_>, state: &AppRuntime) {
                         .db
                         .log_system("ERR", &lbl, &format!("USSD {code_s}: {e}"));
                 }
+                let req_label = format!("USSD {code_s} (DCS {dcs})");
                 let _ = slint::invoke_from_event_loop(move || {
-                    let line = match res {
-                        Ok(reply) => format!("< {reply}"),
-                        Err(e) => format!("! {e}"),
+                    let resp_line = match res {
+                        Ok(reply) => reply,
+                        Err(e) => format!("Ошибка: {e}"),
                     };
-                    st_bg.append_ussd_log(&line);
+                    st_bg.prepend_ussd_block(&req_label, &resp_line);
                     if balance_updated {
                         st_bg.refresh_modems_all();
                     }
@@ -215,10 +215,10 @@ pub fn wire_ussd(store: &AppStore<'_>, state: &AppRuntime) {
                                 None => "Модем не подключён".into(),
                             }
                         };
-                        let line = format!("[Круг {r}/{repeats}] {} ({}) → {reply}", item.name, item.code);
+                        let req_lbl = format!("[Круг {r}/{repeats}] {} ({})", item.name, item.code);
                         let st_step = st_bg.clone();
                         let _ = slint::invoke_from_event_loop(move || {
-                            st_step.append_ussd_log(&line);
+                            st_step.prepend_ussd_block(&req_lbl, &reply);
                             st_step.refresh_debug_all();
                         });
                         std::thread::sleep(Duration::from_secs(pause_sec));

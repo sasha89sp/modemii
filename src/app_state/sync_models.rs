@@ -63,6 +63,25 @@ impl AppRuntime {
         s_ui.set_sms_tombstone_count(self.db.tombstone_count() as i32);
         s_ui.set_unread_sms_count(self.db.unread_sms_count() as i32);
 
+        let db_total = self.db.list_sms("inbox").map(|v| v.len()).unwrap_or(0)
+            + self.db.list_sms("sent").map(|v| v.len()).unwrap_or(0);
+        let (sm_u, me_u) = self
+            .sms_storage_usage
+            .lock()
+            .map(|g| *g)
+            .unwrap_or((None, None));
+        let sim_part = match sm_u {
+            Some((used, total)) => format!("На SIM-карте: {used} из {total} SMS"),
+            None => "На SIM-карте: не проверено (нажмите «Синхр. SIM+Модем»)".into(),
+        };
+        let me_part = match me_u {
+            Some((used, total)) => format!(" · В модеме: {used} из {total}"),
+            None => String::new(),
+        };
+        s_ui.set_sms_memory_summary(
+            format!("{sim_part}{me_part} · В базе (SQLite): {db_total}").into(),
+        );
+
         let rows: Vec<SmsRowData> = self
             .filtered_sms_rows()
             .into_iter()
@@ -190,12 +209,39 @@ impl AppRuntime {
             .lock()
             .map(|g| g.clone())
             .unwrap_or_default();
+        let filter = self
+            .contacts_filter_state
+            .lock()
+            .map(|g| g.clone())
+            .unwrap_or_else(|_| "all".into());
         let q_lower = query.trim().to_lowercase();
         s_ui.set_contacts_search(query.into());
+        s_ui.set_contacts_filter(filter.clone().into());
 
         let contacts = self.db.list_contacts().unwrap_or_default();
+        let sim_in_db = contacts.iter().filter(|c| c.storage == "SIM").count();
+        let local_in_db = contacts.iter().filter(|c| c.storage != "SIM").count();
+        let sim_usage = self.sim_contacts_usage.lock().ok().and_then(|g| *g);
+        let sim_txt = match sim_usage {
+            Some((used, total)) => format!("На SIM-карте: {used} из {total}"),
+            None => format!("На SIM-карте (в кэше): {sim_in_db}"),
+        };
+        let filter_txt = match filter.as_str() {
+            "sim" => "Показаны: только SIM",
+            "local" => "Показаны: только SQLite",
+            _ => "Показаны: все (SIM + SQLite)",
+        };
+        s_ui.set_contacts_memory_summary(
+            format!("{sim_txt} · Локально (SQLite): {local_in_db} · {filter_txt}").into(),
+        );
+
         let rows: Vec<ContactRowData> = contacts
             .into_iter()
+            .filter(|c| match filter.as_str() {
+                "sim" => c.storage == "SIM",
+                "local" => c.storage != "SIM",
+                _ => true,
+            })
             .filter(|c| {
                 q_lower.is_empty()
                     || c.name.to_lowercase().contains(&q_lower)
@@ -217,6 +263,7 @@ impl AppRuntime {
             .list_system_log(level)
             .unwrap_or_default()
             .into_iter()
+            .take(200)
             .map(|r| format!("[{}] [{}] [{}] {}", r.timestamp, r.level, r.modem_label, r.message))
             .collect::<Vec<_>>()
             .join("\n")

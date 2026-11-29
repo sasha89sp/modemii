@@ -18,6 +18,17 @@ pub fn wire_contacts_and_debug(store: &AppStore<'_>, state: &AppRuntime) {
 
     {
         let st = state.clone();
+        store.on_set_contacts_filter(move |filter| {
+            st.touch_activity();
+            if let Ok(mut g) = st.contacts_filter_state.lock() {
+                *g = filter.to_string();
+            }
+            st.refresh_contacts_all();
+        });
+    }
+
+    {
+        let st = state.clone();
         store.on_add_contact(move |name, number, to_sim| {
             st.touch_activity();
             let n = name.trim().to_string();
@@ -102,16 +113,27 @@ pub fn wire_contacts_and_debug(store: &AppStore<'_>, state: &AppRuntime) {
             let st_bg = st.clone();
             std::thread::spawn(move || {
                 let _com = st_bg.com_lock.lock();
-                let res = SerialSession::open(&modem.port_at, st_bg.baud_rate())
-                    .and_then(|mut s| s.read_sim_contacts());
+                let res = SerialSession::open(&modem.port_at, st_bg.baud_rate()).and_then(|mut s| {
+                    let usage = s.query_sim_phonebook_usage().ok();
+                    let list = s.read_sim_contacts()?;
+                    Ok((list, usage))
+                });
                 drop(_com);
                 let _ = slint::invoke_from_event_loop(move || match res {
-                    Ok(list) => {
+                    Ok((list, usage)) => {
                         let count = list.len();
+                        if let Ok(mut u) = st_bg.sim_contacts_usage.lock() {
+                            *u = usage.or(Some((count as u32, 250)));
+                        }
                         for (sim_idx, name, num) in list {
                             let _ = st_bg.db.upsert_contact_full(&name, &num, "SIM", Some(sim_idx));
                         }
-                        let msg = format!("Считано контактов с SIM (AT+CPBR): {count}");
+                        let msg = match usage {
+                            Some((used, total)) => {
+                                format!("Считано контактов с SIM: {count} (память SIM: {used} из {total})")
+                            }
+                            None => format!("Считано контактов с SIM (AT+CPBR): {count}"),
+                        };
                         st_bg.for_each_store(|s| s.set_contacts_status(msg.clone().into()));
                         st_bg.refresh_contacts_all();
                     }

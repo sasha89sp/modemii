@@ -19,7 +19,7 @@ export component FluentButton inherits Rectangle {
     callback clicked();
 
     height: (root.compact || root.icon-only) ? FluentTheme.compact-height : FluentTheme.control-height;
-    min-width: root.icon-only ? FluentTheme.compact-height : (root.compact ? 64px : 96px);
+    min-width: root.icon-only ? FluentTheme.compact-height : (root.compact ? 44px : 72px);
     border-radius: FluentTheme.radius-sm;
     border-width: (root.primary || root.danger || root.active) ? 0px : 1px;
     border-color: FluentTheme.border;
@@ -36,8 +36,8 @@ export component FluentButton inherits Rectangle {
     }
 
     HorizontalLayout {
-        padding-left: root.icon-only ? 6px : (root.compact ? 10px : 14px);
-        padding-right: root.icon-only ? 6px : (root.compact ? 10px : 14px);
+        padding-left: root.icon-only ? 6px : (root.compact ? 8px : 12px);
+        padding-right: root.icon-only ? 6px : (root.compact ? 8px : 12px);
         spacing: 6px;
         alignment: center;
 
@@ -48,6 +48,7 @@ export component FluentButton inherits Rectangle {
             font-weight: (root.primary || root.active || root.icon-only) ? 600 : 500;
             vertical-alignment: center;
             horizontal-alignment: center;
+            overflow: elide;
         }
     }
 }
@@ -97,6 +98,7 @@ export component FluentIconButton inherits Rectangle {
             font-weight: root.primary ? 600 : 500;
             vertical-alignment: center;
             horizontal-alignment: center;
+            overflow: elide;
         }
     }
 }
@@ -109,7 +111,7 @@ export component FluentKpiCard inherits Rectangle {
     in property <bool> show-progress: false;
     in property <int> progress: 0;
 
-    height: 88px;
+    min-height: 84px;
     background: FluentTheme.card;
     border-width: 1px;
     border-color: FluentTheme.border;
@@ -124,18 +126,21 @@ export component FluentKpiCard inherits Rectangle {
             text: root.label;
             color: FluentTheme.text-muted;
             font-size: 11px;
+            overflow: elide;
         }
         Text {
             text: root.value;
             color: FluentTheme.text-primary;
             font-size: 14px;
             font-weight: 700;
+            overflow: elide;
         }
         if !root.show-progress: Text {
             text: root.subtext;
             color: root.subtext-color;
             font-size: 11px;
             font-weight: 500;
+            overflow: elide;
         }
         if root.show-progress: Rectangle {
             height: 6px;
@@ -186,6 +191,7 @@ export component FluentInput inherits Rectangle {
                 color: FluentTheme.text-muted;
                 font-size: 12px;
                 vertical-alignment: center;
+                overflow: elide;
             }
             ti := TextInput {
                 x: 0px;
@@ -266,7 +272,7 @@ export component FluentToggle inherits Rectangle {
     in-out property <bool> checked: false;
     callback toggled(bool);
 
-    height: FluentTheme.touch-mode ? 44px : 32px;
+    min-height: FluentTheme.touch-mode ? 44px : 32px;
     background: transparent;
 
     ta := TouchArea {
@@ -282,10 +288,12 @@ export component FluentToggle inherits Rectangle {
         alignment: space-between;
 
         Text {
+            horizontal-stretch: 1;
             text: root.label;
             color: FluentTheme.text-primary;
             font-size: 12px;
             vertical-alignment: center;
+            wrap: word-wrap;
         }
 
         VerticalLayout {

@@ -2,6 +2,113 @@ import { FluentTheme } from "../theme.slint";
 import { FluentButton, FluentCard, FluentInput, FluentKpiCard } from "../widgets.slint";
 import { AppStore } from "../app_store.slint";
 
+component NetModeCard inherits FluentCard {
+    VerticalLayout {
+        padding: 14px;
+        spacing: 10px;
+        alignment: start;
+
+        Text {
+            text: @tr("Режим сети (AT^SYSCFG)");
+            color: FluentTheme.text-primary;
+            font-size: 12px;
+            font-weight: 600;
+            wrap: word-wrap;
+        }
+
+        HorizontalLayout {
+            spacing: 8px;
+            FluentButton {
+                horizontal-stretch: 1;
+                text: @tr("Авто 2G/3G CS+PS");
+                active: AppStore.net-mode == "auto";
+                clicked => { AppStore.net-mode = "auto"; AppStore.set-network-mode("auto"); }
+            }
+            FluentButton {
+                horizontal-stretch: 1;
+                text: @tr("Приоритет 3G");
+                active: AppStore.net-mode == "3g_pref";
+                clicked => { AppStore.net-mode = "3g_pref"; AppStore.set-network-mode("3g_pref"); }
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 8px;
+            FluentButton {
+                horizontal-stretch: 1;
+                text: @tr("Только 3G");
+                active: AppStore.net-mode == "3g_only";
+                clicked => { AppStore.net-mode = "3g_only"; AppStore.set-network-mode("3g_only"); }
+            }
+            FluentButton {
+                horizontal-stretch: 1;
+                text: @tr("Только 2G GSM");
+                active: AppStore.net-mode == "2g_only";
+                clicked => { AppStore.net-mode = "2g_only"; AppStore.set-network-mode("2g_only"); }
+            }
+        }
+    }
+}
+
+component RasCard inherits FluentCard {
+    VerticalLayout {
+        padding: 14px;
+        spacing: 8px;
+        alignment: space-between;
+
+        VerticalLayout {
+            spacing: 3px;
+            Text {
+                text: @tr("Мобильный интернет (Windows RAS · портативный .pbk)");
+                color: FluentTheme.text-primary;
+                font-size: 12px;
+                font-weight: 600;
+                wrap: word-wrap;
+            }
+            Text {
+                text: AppStore.ras-status-note != "" ? AppStore.ras-status-note : (@tr("Автопрофиль UserData/rasphone.pbk · APN: ") + AppStore.ras-apn);
+                color: FluentTheme.text-muted;
+                font-size: 11px;
+                wrap: word-wrap;
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 6px;
+            FluentInput { horizontal-stretch: 2; text <=> AppStore.ras-apn; placeholder: "APN (internet.mts.ru)"; }
+            FluentInput { horizontal-stretch: 1; text <=> AppStore.ras-dial; placeholder: "*99#"; }
+        }
+
+        HorizontalLayout {
+            spacing: 6px;
+            FluentInput { horizontal-stretch: 1; text <=> AppStore.ras-user; placeholder: @tr("Логин RAS (опц.)"); }
+            FluentInput { horizontal-stretch: 1; password: true; text <=> AppStore.ras-pass; placeholder: @tr("Пароль RAS (опц.)"); }
+        }
+
+        HorizontalLayout {
+            alignment: space-between;
+            spacing: 8px;
+            Text {
+                horizontal-stretch: 1;
+                text: AppStore.ras-connected ? @tr("● Подключено (RAS)") : @tr("○ Отключено");
+                color: AppStore.ras-connected ? FluentTheme.success : FluentTheme.text-muted;
+                font-size: 12px;
+                font-weight: 500;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            FluentButton {
+                text: AppStore.ras-connected ? @tr("Отключить интернет") : @tr("Подключить RAS");
+                primary: !AppStore.ras-connected;
+                danger: AppStore.ras-connected;
+                clicked => {
+                    AppStore.toggle-ras(AppStore.ras-apn, AppStore.ras-dial, AppStore.ras-user, AppStore.ras-pass);
+                }
+            }
+        }
+    }
+}
+
 export component NetworkModule inherits Rectangle {
     in-out property <string> nck-code: "";
     private property <bool> confirm-reboot: false;
@@ -11,7 +118,7 @@ export component NetworkModule inherits Rectangle {
         spacing: 12px;
         alignment: start;
 
-        HorizontalLayout {
+        if !FluentTheme.compact-layout: HorizontalLayout {
             spacing: 10px;
             FluentKpiCard {
                 horizontal-stretch: 1;
@@ -43,112 +150,54 @@ export component NetworkModule inherits Rectangle {
             }
         }
 
-        HorizontalLayout {
+        if FluentTheme.compact-layout: VerticalLayout {
+            spacing: 8px;
+            HorizontalLayout {
+                spacing: 8px;
+                FluentKpiCard {
+                    horizontal-stretch: 1;
+                    label: @tr("Модем / Порт");
+                    value: AppStore.active-modem-label;
+                    subtext: "Huawei E173";
+                    subtext-color: FluentTheme.success;
+                }
+                FluentKpiCard {
+                    horizontal-stretch: 1;
+                    label: @tr("Оператор и сеть");
+                    value: AppStore.active-operator;
+                    subtext: AppStore.active-net-type;
+                    subtext-color: FluentTheme.accent-text;
+                }
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                FluentKpiCard {
+                    horizontal-stretch: 1;
+                    label: @tr("Сигнал (AT+CSQ)");
+                    value: AppStore.active-signal + "% (" + AppStore.active-dbm + " dBm)";
+                    show-progress: true;
+                    progress: AppStore.active-signal;
+                }
+                FluentKpiCard {
+                    horizontal-stretch: 1;
+                    label: @tr("Баланс / SIM");
+                    value: AppStore.active-balance;
+                    subtext: AppStore.active-sim-ready ? @tr("SIM готова") : @tr("Нет SIM");
+                    subtext-color: AppStore.active-sim-ready ? FluentTheme.success : FluentTheme.danger;
+                }
+            }
+        }
+
+        if !FluentTheme.compact-layout: HorizontalLayout {
             spacing: 12px;
+            NetModeCard { horizontal-stretch: 1; }
+            RasCard { horizontal-stretch: 1; }
+        }
 
-            FluentCard {
-                horizontal-stretch: 1;
-                VerticalLayout {
-                    padding: 14px;
-                    spacing: 10px;
-                    alignment: start;
-
-                    Text {
-                        text: @tr("Режим сети (AT^SYSCFG)");
-                        color: FluentTheme.text-primary;
-                        font-size: 12px;
-                        font-weight: 600;
-                    }
-
-                    HorizontalLayout {
-                        spacing: 8px;
-                        FluentButton {
-                            horizontal-stretch: 1;
-                            text: @tr("Авто 2G/3G CS+PS");
-                            active: AppStore.net-mode == "auto";
-                            clicked => { AppStore.net-mode = "auto"; AppStore.set-network-mode("auto"); }
-                        }
-                        FluentButton {
-                            horizontal-stretch: 1;
-                            text: @tr("Приоритет 3G");
-                            active: AppStore.net-mode == "3g_pref";
-                            clicked => { AppStore.net-mode = "3g_pref"; AppStore.set-network-mode("3g_pref"); }
-                        }
-                    }
-
-                    HorizontalLayout {
-                        spacing: 8px;
-                        FluentButton {
-                            horizontal-stretch: 1;
-                            text: @tr("Только 3G");
-                            active: AppStore.net-mode == "3g_only";
-                            clicked => { AppStore.net-mode = "3g_only"; AppStore.set-network-mode("3g_only"); }
-                        }
-                        FluentButton {
-                            horizontal-stretch: 1;
-                            text: @tr("Только 2G GSM");
-                            active: AppStore.net-mode == "2g_only";
-                            clicked => { AppStore.net-mode = "2g_only"; AppStore.set-network-mode("2g_only"); }
-                        }
-                    }
-                }
-            }
-
-            FluentCard {
-                horizontal-stretch: 1;
-                VerticalLayout {
-                    padding: 14px;
-                    spacing: 8px;
-                    alignment: space-between;
-
-                    VerticalLayout {
-                        spacing: 3px;
-                        Text {
-                            text: @tr("Мобильный интернет (Windows RAS · портативный .pbk)");
-                            color: FluentTheme.text-primary;
-                            font-size: 12px;
-                            font-weight: 600;
-                        }
-                        Text {
-                            text: AppStore.ras-status-note != "" ? AppStore.ras-status-note : (@tr("Автопрофиль UserData/rasphone.pbk · APN: ") + AppStore.ras-apn);
-                            color: FluentTheme.text-muted;
-                            font-size: 11px;
-                            wrap: word-wrap;
-                        }
-                    }
-
-                    HorizontalLayout {
-                        spacing: 6px;
-                        FluentInput { horizontal-stretch: 2; text <=> AppStore.ras-apn; placeholder: "APN (internet.mts.ru)"; }
-                        FluentInput { horizontal-stretch: 1; text <=> AppStore.ras-dial; placeholder: "*99#"; }
-                    }
-
-                    HorizontalLayout {
-                        spacing: 6px;
-                        FluentInput { horizontal-stretch: 1; text <=> AppStore.ras-user; placeholder: @tr("Логин RAS (опц.)"); }
-                        FluentInput { horizontal-stretch: 1; password: true; text <=> AppStore.ras-pass; placeholder: @tr("Пароль RAS (опц.)"); }
-                    }
-
-                    HorizontalLayout {
-                        alignment: space-between;
-                        Text {
-                            text: AppStore.ras-connected ? @tr("● Подключено (RAS)") : @tr("○ Отключено");
-                            color: AppStore.ras-connected ? FluentTheme.success : FluentTheme.text-muted;
-                            font-size: 12px;
-                            font-weight: 500;
-                            vertical-alignment: center;
-                        }
-                        FluentButton {
-                            text: AppStore.ras-connected ? @tr("Отключить интернет") : @tr("Подключить RAS");
-                            primary: !AppStore.ras-connected;
-                            danger: AppStore.ras-connected;
-                            clicked => {
-                                AppStore.toggle-ras(AppStore.ras-apn, AppStore.ras-dial, AppStore.ras-user, AppStore.ras-pass);
-                            }
-                        }
-                    }
-                }
-            }
+        if FluentTheme.compact-layout: VerticalLayout {
+            spacing: 12px;
+            NetModeCard {}
+            RasCard {}
         }
 
         FluentCard {
@@ -159,91 +208,125 @@ export component NetworkModule inherits Rectangle {
 
                 HorizontalLayout {
                     alignment: space-between;
-                    Text {
-                        text: @tr("Аппаратная диагностика, USB-композиция и сервис");
-                        color: FluentTheme.text-primary;
-                        font-size: 12px;
-                        font-weight: 600;
-                        vertical-alignment: center;
+                    spacing: 8px;
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 2px;
+                        Text {
+                            text: @tr("Аппаратная диагностика, USB-композиция и сервис");
+                            color: FluentTheme.text-primary;
+                            font-size: 12px;
+                            font-weight: 600;
+                            wrap: word-wrap;
+                        }
+                        Text { text: AppStore.active-ports-summary; color: FluentTheme.text-muted; font-size: 11px; wrap: word-wrap; }
                     }
-                    HorizontalLayout {
-                        spacing: 8px;
-                        Text { text: AppStore.active-ports-summary; color: FluentTheme.text-muted; font-size: 11px; vertical-alignment: center; }
-                        FluentButton { compact: true; text: @tr("Поиск COM"); clicked => { AppStore.rescan-modems(); } }
-                    }
+                    FluentButton { compact: true; text: @tr("Поиск COM"); clicked => { AppStore.rescan-modems(); } }
                 }
 
-                HorizontalLayout {
+                if !FluentTheme.compact-layout: HorizontalLayout {
                     spacing: 16px;
                     VerticalLayout {
                         horizontal-stretch: 1;
                         spacing: 2px;
                         Text { text: "IMEI"; color: FluentTheme.text-muted; font-size: 11px; }
-                        Text { text: AppStore.active-imei; color: FluentTheme.text-primary; font-size: 12px; font-weight: 500; }
+                        Text { text: AppStore.active-imei; color: FluentTheme.text-primary; font-size: 12px; font-weight: 500; overflow: elide; }
                     }
                     VerticalLayout {
                         horizontal-stretch: 1;
                         spacing: 2px;
                         Text { text: "IMSI"; color: FluentTheme.text-muted; font-size: 11px; }
-                        Text { text: AppStore.active-imsi; color: FluentTheme.text-primary; font-size: 12px; font-weight: 500; }
+                        Text { text: AppStore.active-imsi; color: FluentTheme.text-primary; font-size: 12px; font-weight: 500; overflow: elide; }
                     }
                     VerticalLayout {
                         horizontal-stretch: 1;
                         spacing: 2px;
                         Text { text: @tr("Прошивка"); color: FluentTheme.text-muted; font-size: 11px; }
-                        Text { text: AppStore.active-firmware; color: FluentTheme.text-primary; font-size: 12px; font-weight: 500; }
+                        Text { text: AppStore.active-firmware; color: FluentTheme.text-primary; font-size: 12px; font-weight: 500; overflow: elide; }
                     }
                     VerticalLayout {
                         horizontal-stretch: 1;
                         spacing: 2px;
                         Text { text: "AT^CARDLOCK?"; color: FluentTheme.text-muted; font-size: 11px; }
-                        Text { text: AppStore.active-cardlock; color: FluentTheme.success; font-size: 12px; font-weight: 500; }
+                        Text { text: AppStore.active-cardlock; color: FluentTheme.success; font-size: 12px; font-weight: 500; overflow: elide; }
+                    }
+                }
+
+                if FluentTheme.compact-layout: VerticalLayout {
+                    spacing: 8px;
+                    HorizontalLayout {
+                        spacing: 12px;
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 2px;
+                            Text { text: "IMEI"; color: FluentTheme.text-muted; font-size: 11px; }
+                            Text { text: AppStore.active-imei; color: FluentTheme.text-primary; font-size: 12px; font-weight: 500; overflow: elide; }
+                        }
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 2px;
+                            Text { text: "IMSI"; color: FluentTheme.text-muted; font-size: 11px; }
+                            Text { text: AppStore.active-imsi; color: FluentTheme.text-primary; font-size: 12px; font-weight: 500; overflow: elide; }
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: 12px;
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 2px;
+                            Text { text: @tr("Прошивка"); color: FluentTheme.text-muted; font-size: 11px; }
+                            Text { text: AppStore.active-firmware; color: FluentTheme.text-primary; font-size: 12px; font-weight: 500; overflow: elide; }
+                        }
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 2px;
+                            Text { text: "AT^CARDLOCK?"; color: FluentTheme.text-muted; font-size: 11px; }
+                            Text { text: AppStore.active-cardlock; color: FluentTheme.success; font-size: 12px; font-weight: 500; overflow: elide; }
+                        }
                     }
                 }
 
                 Rectangle { height: 1px; background: FluentTheme.border-subtle; }
 
                 HorizontalLayout {
-                    spacing: 8px;
-                    alignment: space-between;
-
-                    HorizontalLayout {
-                        spacing: 6px;
-                        FluentButton {
-                            compact: true;
-                            text: @tr("U2DIAG: Модем (0)");
-                            active: AppStore.usb-comp == "modem_only";
-                            clicked => { AppStore.usb-comp = "modem_only"; AppStore.set-usb-comp("modem_only"); }
-                        }
-                        FluentButton {
-                            compact: true;
-                            text: @tr("Модем+SD (256)");
-                            active: AppStore.usb-comp == "modem_sd";
-                            clicked => { AppStore.usb-comp = "modem_sd"; AppStore.set-usb-comp("modem_sd"); }
-                        }
-                        FluentButton {
-                            compact: true;
-                            text: @tr("Заводской (255)");
-                            active: AppStore.usb-comp == "factory";
-                            clicked => { AppStore.usb-comp = "factory"; AppStore.set-usb-comp("factory"); }
-                        }
+                    spacing: 6px;
+                    FluentButton {
+                        horizontal-stretch: FluentTheme.compact-layout ? 1 : 0;
+                        compact: true;
+                        text: @tr("U2DIAG: Модем (0)");
+                        active: AppStore.usb-comp == "modem_only";
+                        clicked => { AppStore.usb-comp = "modem_only"; AppStore.set-usb-comp("modem_only"); }
                     }
+                    FluentButton {
+                        horizontal-stretch: FluentTheme.compact-layout ? 1 : 0;
+                        compact: true;
+                        text: @tr("Модем+SD (256)");
+                        active: AppStore.usb-comp == "modem_sd";
+                        clicked => { AppStore.usb-comp = "modem_sd"; AppStore.set-usb-comp("modem_sd"); }
+                    }
+                    FluentButton {
+                        horizontal-stretch: FluentTheme.compact-layout ? 1 : 0;
+                        compact: true;
+                        text: @tr("Заводской (255)");
+                        active: AppStore.usb-comp == "factory";
+                        clicked => { AppStore.usb-comp = "factory"; AppStore.set-usb-comp("factory"); }
+                    }
+                }
 
-                    HorizontalLayout {
-                        spacing: 6px;
-                        FluentInput { width: 155px; text <=> root.nck-code; placeholder: @tr("NCK-код (8 цифр)"); }
-                        FluentButton { compact: true; text: "NCK"; clicked => { AppStore.send-nck(root.nck-code); } }
-                        FluentButton {
-                            compact: true;
-                            danger: root.confirm-reboot;
-                            text: root.confirm-reboot ? @tr("Точно CFUN?") : "CFUN=1,1";
-                            clicked => {
-                                if root.confirm-reboot {
-                                    root.confirm-reboot = false;
-                                    AppStore.reboot-modem();
-                                } else {
-                                    root.confirm-reboot = true;
-                                }
+                HorizontalLayout {
+                    spacing: 6px;
+                    FluentInput { horizontal-stretch: 1; text <=> root.nck-code; placeholder: @tr("NCK-код (8 цифр)"); }
+                    FluentButton { compact: true; text: "NCK"; clicked => { AppStore.send-nck(root.nck-code); } }
+                    FluentButton {
+                        compact: true;
+                        danger: root.confirm-reboot;
+                        text: root.confirm-reboot ? @tr("Точно CFUN?") : "CFUN=1,1";
+                        clicked => {
+                            if root.confirm-reboot {
+                                root.confirm-reboot = false;
+                                AppStore.reboot-modem();
+                            } else {
+                                root.confirm-reboot = true;
                             }
                         }
                     }

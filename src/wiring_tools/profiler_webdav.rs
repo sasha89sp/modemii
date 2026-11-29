@@ -114,7 +114,7 @@ pub fn wire_profiler_and_webdav(store: &AppStore<'_>, state: &AppRuntime) {
                 Err(e) => format!("Ошибка сбора диагностики: {e}"),
             };
             st.for_each_store(|s| {
-                s.set_settings_save_status(msg.clone().into());
+                s.set_debug_status(msg.clone().into());
                 s.set_prof_report_status(msg.clone().into());
             });
             st.refresh_debug_all();
@@ -143,12 +143,15 @@ pub fn wire_profiler_and_webdav(store: &AppStore<'_>, state: &AppRuntime) {
                 s.webdav_auto_sync = auto_sync;
             }
             let ok = st.save_settings_now().is_ok();
-            let msg = if ok {
-                "Настройки WebDAV сохранены в settings.json (пароль зашифрован)"
+            let configured = !url.trim().is_empty() && !user.trim().is_empty();
+            let (wd_st, msg) = if !ok {
+                ("error", "Ошибка сохранения settings.json")
+            } else if configured {
+                ("configured", "WebDAV: настроен (сохранено)")
             } else {
-                "Ошибка сохранения settings.json"
+                ("unconfigured", "WebDAV: не настроен")
             };
-            st.for_each_store(|s| s.set_webdav_status(msg.into()));
+            st.set_webdav_status_all(wd_st, msg);
             st.apply_settings_all();
         });
     }
@@ -157,25 +160,33 @@ pub fn wire_profiler_and_webdav(store: &AppStore<'_>, state: &AppRuntime) {
         let st = state.clone();
         store.on_test_webdav(move |url, dir, user, pass| {
             st.touch_activity();
+            if url.trim().is_empty() || user.trim().is_empty() {
+                st.set_webdav_status_all("unconfigured", "WebDAV: не настроен (введите URL и логин)");
+                return;
+            }
             let cfg = WebDavConfig {
                 base_url: url.to_string(),
                 remote_dir: dir.to_string(),
                 username: user.to_string(),
                 app_password: pass.to_string(),
             };
-            st.for_each_store(|s| s.set_webdav_status("Проверка WebDAV...".into()));
+            st.set_webdav_status_all("configured", "Проверка WebDAV...");
             let st_bg = st.clone();
             st.rt.spawn(async move {
                 let client = WebDavClient::new(cfg);
-                let msg = match client.test_connection().await {
-                    Ok(true) => "Соединение WebDAV успешно (OK)".into(),
-                    Ok(false) => {
-                        "WebDAV ответил отказом (проверьте логин/пароль приложения)".into()
-                    }
-                    Err(e) => format!("Ошибка WebDAV: {e}"),
+                let (wd_st, msg) = match client.test_connection().await {
+                    Ok(true) => (
+                        "ok",
+                        format!("WebDAV OK ({})", Local::now().format("%H:%M")),
+                    ),
+                    Ok(false) => (
+                        "error",
+                        "WebDAV: отказ (проверьте логин/пароль)".into(),
+                    ),
+                    Err(e) => ("error", format!("Ошибка WebDAV: {e}")),
                 };
                 let _ = slint::invoke_from_event_loop(move || {
-                    st_bg.for_each_store(|s| s.set_webdav_status(msg.clone().into()));
+                    st_bg.set_webdav_status_all(wd_st, &msg);
                 });
             });
         });
@@ -260,10 +271,12 @@ fn spawn_webdav_sync(
     pass: String,
     inc_db: bool,
 ) {
-    st.for_each_store(|s| {
-        s.set_webdav_status("Синхронизация WebDAV (lock + VACUUM INTO)...".into());
-        s.set_webdav_db_conflict(false);
-    });
+    if url.trim().is_empty() || user.trim().is_empty() {
+        st.set_webdav_status_all("unconfigured", "WebDAV: не настроен (введите URL и логин)");
+        return;
+    }
+    st.set_webdav_status_all("configured", "Синхронизация WebDAV...");
+    st.for_each_store(|s| s.set_webdav_db_conflict(false));
     let local_s = st
         .settings
         .lock()
@@ -278,13 +291,14 @@ fn spawn_webdav_sync(
     let st_bg = st.clone();
     st.rt.spawn(async move {
         let client = WebDavClient::new(cfg);
-        let (msg, merged_opt, has_conflict) = match client
+        let (wd_st, msg, merged_opt, has_conflict) = match client
             .sync_bundle_safe(&st_bg.storage, &st_bg.db, &local_s, inc_db, mode)
             .await
         {
             Ok(outcome) => {
                 st_bg.db.log_operation("WebDAV", "Синхронизация", &outcome.message);
                 (
+                    if outcome.db_conflict_detected { "error" } else { "ok" },
                     outcome.message,
                     outcome.merged_settings,
                     outcome.db_conflict_detected,
@@ -292,7 +306,7 @@ fn spawn_webdav_sync(
             }
             Err(e) => {
                 st_bg.db.log_system("ERR", "WebDAV", &e.to_string());
-                (format!("Ошибка WebDAV: {e}"), None, false)
+                ("error", format!("Ошибка WebDAV: {e}"), None, false)
             }
         };
         st_bg.event_bus.publish(ModemEvent::WebDavSynced {
@@ -310,10 +324,8 @@ fn spawn_webdav_sync(
                 st_bg.refresh_scenarios_all();
                 st_bg.refresh_builder_all();
             }
-            st_bg.for_each_store(|s| {
-                s.set_webdav_status(msg.clone().into());
-                s.set_webdav_db_conflict(has_conflict);
-            });
+            st_bg.set_webdav_status_all(wd_st, &msg);
+            st_bg.for_each_store(|s| s.set_webdav_db_conflict(has_conflict));
         });
     });
 }

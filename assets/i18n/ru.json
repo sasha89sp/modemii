@@ -9,8 +9,7 @@
     "scenarios": "Сценарии и Excel",
     "contacts": "Контакты",
     "terminal": "AT-терминал",
-    "debug": "Отладка",
-    "profiler": "Профилировщик",
+    "debug": "Отладка и диагностика",
     "webdav": "WebDAV",
     "settings": "Настройки",
     "builder": "Конструктор"
@@ -51,6 +50,7 @@
     "sync_all": "Синхр. SIM+Модем",
     "load_sim": "Загрузить с SIM",
     "clear_sim": "Очистить SIM",
+    "check_sim": "Проверить SIM",
     "send_title": "Отправить SMS (UCS-2 +CDS)"
   },
   "ussd": {
@@ -72,7 +72,10 @@
   "contacts": {
     "title": "Контакты SIM (AT+CPBR / AT+CPBW UCS-2)",
     "save_sim": "На SIM (UCS-2)",
-    "save_db": "В БД"
+    "save_db": "В SQLite",
+    "filter_all": "Все",
+    "filter_sim": "Только SIM",
+    "filter_local": "Только SQLite"
   },
   "terminal": {
     "at_tab": "AT-терминал",
@@ -81,17 +84,16 @@
     "send": "Отправить"
   },
   "debug": {
-    "title": "Диагностика модема и журнал отладки",
-    "full_diag": "Полная диагностика",
-    "export_dump": "Экспорт дампа (.txt)"
-  },
-  "profiler": {
-    "toggle": "Профилировщик нагрузки Windows (по умолчанию выключен — 0% в простое)",
-    "copy": "Копировать в буфер",
-    "export": "Экспорт отчёта (.txt)"
+    "title": "Отладка, диагностика модема и отчёты",
+    "full_diag": "Полная AT-диагностика",
+    "collect_report": "Собрать сводную диагностику",
+    "copy_report": "Копировать отчёт",
+    "export_dump": "Экспорт дампа (.txt)",
+    "monitor_toggle": "Монитор ресурсов Windows (CPU / RAM / Handles · выключен по умолчанию)"
   },
   "webdav": {
     "title": "Синхронизация WebDAV (Windows ↔ Android)",
+    "not_configured": "WebDAV: не настроен",
     "include_db": "Включать базу данных SQLite (modem_data.db) в синхронизацию",
     "auto_sync": "Автосинхронизация при сохранении результатов сценариев"
   },

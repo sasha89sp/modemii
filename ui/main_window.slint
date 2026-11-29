@@ -30,7 +30,6 @@ import { ScenariosModule } from "modules/scenarios.slint";
 import { ContactsModule } from "modules/contacts.slint";
 import { TerminalModule } from "modules/terminal.slint";
 import { DebugModule } from "modules/debug.slint";
-import { ProfilerModule } from "modules/profiler.slint";
 import { WebDavModule } from "modules/webdav.slint";
 import { SettingsModule } from "modules/settings.slint";
 
@@ -59,9 +58,13 @@ export component MainWindow inherits Window {
     in-out property <bool> sidebar-collapsed: false;
     in-out property <bool> mobile-drawer-open: false;
     out property <bool> is-narrow: root.width < 768px;
+    out property <bool> is-compact-content: (root.width - (root.is-narrow ? 0px : (root.sidebar-collapsed ? 56px : 224px))) < 760px;
     changed is-narrow => {
         FluentTheme.touch-mode = root.is-narrow;
         AppStore.set-builder-single-column(root.is-narrow);
+    }
+    changed is-compact-content => {
+        FluentTheme.compact-layout = root.is-compact-content;
     }
     private property <bool> is-en: AppStore.app-language == "en";
     callback detach-module(string);
@@ -233,8 +236,7 @@ export component MainWindow inherits Window {
                         FluentNavItem { icon: "scenarios"; label: root.is-en ? "Scenarios & Excel" : @tr("Сценарии и Excel"); active: root.active-tab == "scenarios"; collapsed: root.sidebar-collapsed; selected => { root.active-tab = "scenarios"; } detached => { root.detach-module("scenarios"); } }
                         FluentNavItem { icon: "contacts"; label: root.is-en ? "Contacts" : @tr("Контакты"); active: root.active-tab == "contacts"; collapsed: root.sidebar-collapsed; selected => { root.active-tab = "contacts"; } detached => { root.detach-module("contacts"); } }
                         FluentNavItem { icon: "terminal"; label: root.is-en ? "AT Terminal" : @tr("AT-терминал"); active: root.active-tab == "terminal"; collapsed: root.sidebar-collapsed; selected => { root.active-tab = "terminal"; } detached => { root.detach-module("terminal"); } }
-                        FluentNavItem { icon: "debug"; label: root.is-en ? "Debug" : @tr("Отладка"); active: root.active-tab == "debug"; collapsed: root.sidebar-collapsed; selected => { root.active-tab = "debug"; AppStore.refresh-debug-log(AppStore.debug-log-filter); } detached => { root.detach-module("debug"); } }
-                        FluentNavItem { icon: "profiler"; label: root.is-en ? "Profiler" : @tr("Профилировщик"); active: root.active-tab == "profiler"; collapsed: root.sidebar-collapsed; selected => { root.active-tab = "profiler"; } detached => { root.detach-module("profiler"); } }
+                        FluentNavItem { icon: "debug"; label: root.is-en ? "Debug & Diagnostics" : @tr("Отладка"); active: root.active-tab == "debug"; collapsed: root.sidebar-collapsed; selected => { root.active-tab = "debug"; AppStore.refresh-debug-log(AppStore.debug-log-filter); } detached => { root.detach-module("debug"); } }
                         FluentNavItem { icon: "webdav"; label: @tr("WebDAV"); active: root.active-tab == "webdav"; collapsed: root.sidebar-collapsed; selected => { root.active-tab = "webdav"; } detached => { root.detach-module("webdav"); } }
                         FluentNavItem { icon: "settings"; label: root.is-en ? "Settings" : @tr("Настройки"); active: root.active-tab == "settings"; collapsed: root.sidebar-collapsed; selected => { root.active-tab = "settings"; } detached => { root.detach-module("settings"); } }
                     }
@@ -290,7 +292,6 @@ export component MainWindow inherits Window {
                     if root.active-tab == "contacts": ContactsModule {}
                     if root.active-tab == "terminal": TerminalModule {}
                     if root.active-tab == "debug": DebugModule {}
-                    if root.active-tab == "profiler": ProfilerModule {}
                     if root.active-tab == "webdav": WebDavModule {}
                     if root.active-tab == "settings": SettingsModule {}
                     if root.active-tab == "builder": WorkspaceBuilder {}
@@ -305,6 +306,7 @@ export component MainWindow inherits Window {
             signal-text: AppStore.active-signal + "%";
             sim-ok: AppStore.active-sim-ready;
             scenario-status: AppStore.scenario-bar-status;
+            webdav-state: AppStore.webdav-state;
             webdav-status: AppStore.webdav-status;
             app-version: AppStore.app-version;
             compact-mobile: root.is-narrow;
@@ -380,8 +382,7 @@ export component MainWindow inherits Window {
                     FluentNavItem { icon: "scenarios"; label: root.is-en ? "Scenarios & Excel" : @tr("Сценарии и Excel"); active: root.active-tab == "scenarios"; show-detach: false; selected => { root.active-tab = "scenarios"; root.mobile-drawer-open = false; } }
                     FluentNavItem { icon: "contacts"; label: root.is-en ? "Contacts" : @tr("Контакты"); active: root.active-tab == "contacts"; show-detach: false; selected => { root.active-tab = "contacts"; root.mobile-drawer-open = false; } }
                     FluentNavItem { icon: "terminal"; label: root.is-en ? "AT Terminal" : @tr("AT-терминал"); active: root.active-tab == "terminal"; show-detach: false; selected => { root.active-tab = "terminal"; root.mobile-drawer-open = false; } }
-                    FluentNavItem { icon: "debug"; label: root.is-en ? "Debug" : @tr("Отладка"); active: root.active-tab == "debug"; show-detach: false; selected => { root.active-tab = "debug"; AppStore.refresh-debug-log(AppStore.debug-log-filter); root.mobile-drawer-open = false; } }
-                    FluentNavItem { icon: "profiler"; label: root.is-en ? "Profiler" : @tr("Профилировщик"); active: root.active-tab == "profiler"; show-detach: false; selected => { root.active-tab = "profiler"; root.mobile-drawer-open = false; } }
+                    FluentNavItem { icon: "debug"; label: root.is-en ? "Debug & Diagnostics" : @tr("Отладка"); active: root.active-tab == "debug"; show-detach: false; selected => { root.active-tab = "debug"; AppStore.refresh-debug-log(AppStore.debug-log-filter); root.mobile-drawer-open = false; } }
                     FluentNavItem { icon: "webdav"; label: @tr("WebDAV"); active: root.active-tab == "webdav"; show-detach: false; selected => { root.active-tab = "webdav"; root.mobile-drawer-open = false; } }
                     FluentNavItem { icon: "settings"; label: root.is-en ? "Settings" : @tr("Настройки"); active: root.active-tab == "settings"; show-detach: false; selected => { root.active-tab = "settings"; root.mobile-drawer-open = false; } }
 

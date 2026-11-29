@@ -349,12 +349,10 @@ pub fn wire_stage2_settings_and_sync(store: &AppStore<'_>, state: &AppRuntime) {
                     }
                 };
                 let _ = slint::invoke_from_event_loop(move || {
-                    st_bg.for_each_store(|s| {
-                        s.set_webdav_status(msg.clone().into());
-                        if resolved {
-                            s.set_webdav_db_conflict(false);
-                        }
-                    });
+                    st_bg.set_webdav_status_all(if resolved { "ok" } else { "error" }, &msg);
+                    if resolved {
+                        st_bg.for_each_store(|s| s.set_webdav_db_conflict(false));
+                    }
                 });
             });
         });

@@ -281,6 +281,37 @@ impl SerialSession {
         )
     }
 
+    /// Queries SIM phonebook usage via `AT+CPBS="SM"` + `AT+CPBS?`, returning `(used, total)`.
+    pub fn query_sim_phonebook_usage(&mut self) -> Result<(u32, u32)> {
+        self.drain_rx();
+        let _ = self.send_at("AT+CPBS=\"SM\"", Duration::from_secs(1));
+        let raw = self.send_at("AT+CPBS?", Duration::from_secs(2))?;
+        for line in raw.lines() {
+            if let Some(rest) = line.trim().strip_prefix("+CPBS:") {
+                let parts: Vec<&str> = rest.split(',').collect();
+                if parts.len() >= 3 {
+                    let used = parts[1].trim().parse::<u32>().unwrap_or(0);
+                    let total = parts[2].trim().parse::<u32>().unwrap_or(0);
+                    return Ok((used, total));
+                }
+            }
+        }
+        Err(anyhow!("Не удалось разобрать AT+CPBS?: {}", raw.trim()))
+    }
+
+    /// Queries SMS counts for SIM (`"SM"`) and modem memory (`"ME"`), returning `(sm_counts, me_counts)`.
+    pub fn query_sms_storage_usage(&mut self) -> (Option<(u32, u32)>, Option<(u32, u32)>) {
+        let mut sm = None;
+        let mut me = None;
+        if let Ok(raw) = self.select_sms_storage("SM") {
+            sm = parse_cpms_pair(&raw);
+        }
+        if let Ok(raw) = self.select_sms_storage("ME") {
+            me = parse_cpms_pair(&raw);
+        }
+        (sm, me)
+    }
+
     /// Deletes a contact entry from SIM phonebook at `index` via `AT+CPBW=<index>`.
     pub fn delete_sim_contact(&mut self, index: u32) -> Result<String> {
         self.drain_rx();
@@ -307,3 +338,19 @@ impl SerialSession {
         Ok(None)
     }
 }
+
+fn parse_cpms_pair(raw: &str) -> Option<(u32, u32)> {
+    for line in raw.lines() {
+        if let Some(rest) = line.trim().strip_prefix("+CPMS:") {
+            let nums: Vec<u32> = rest
+                .split(',')
+                .filter_map(|p| p.trim().parse::<u32>().ok())
+                .collect();
+            if nums.len() >= 2 {
+                return Some((nums[0], nums[1]));
+            }
+        }
+    }
+    None
+}
+

@@ -9,8 +9,7 @@
     "scenarios": "Scenarios & Excel",
     "contacts": "Contacts",
     "terminal": "AT Terminal",
-    "debug": "Debug",
-    "profiler": "Profiler",
+    "debug": "Debug & Diagnostics",
     "webdav": "WebDAV",
     "settings": "Settings",
     "builder": "Workspace Builder"
@@ -51,6 +50,7 @@
     "sync_all": "Sync SIM+Modem",
     "load_sim": "Load from SIM",
     "clear_sim": "Clear SIM",
+    "check_sim": "Check SIM",
     "send_title": "Send SMS (UCS-2 +CDS)"
   },
   "ussd": {
@@ -72,7 +72,10 @@
   "contacts": {
     "title": "SIM Contacts (AT+CPBR / AT+CPBW UCS-2)",
     "save_sim": "Save to SIM (UCS-2)",
-    "save_db": "Save to DB"
+    "save_db": "Save to SQLite",
+    "filter_all": "All",
+    "filter_sim": "SIM Only",
+    "filter_local": "SQLite Only"
   },
   "terminal": {
     "at_tab": "AT Terminal",
@@ -81,17 +84,16 @@
     "send": "Send"
   },
   "debug": {
-    "title": "Modem Diagnostics & Debug Log",
-    "full_diag": "Full Diagnostics",
-    "export_dump": "Export Dump (.txt)"
-  },
-  "profiler": {
-    "toggle": "Windows Load Profiler (off by default — 0% idle overhead)",
-    "copy": "Copy to Clipboard",
-    "export": "Export Report (.txt)"
+    "title": "Debug, Modem Diagnostics & Reports",
+    "full_diag": "Full AT Diagnostics",
+    "collect_report": "Collect Summary Diagnostics",
+    "copy_report": "Copy Report",
+    "export_dump": "Export Dump (.txt)",
+    "monitor_toggle": "Windows Resource Monitor (CPU / RAM / Handles · off by default)"
   },
   "webdav": {
     "title": "WebDAV Sync (Windows ↔ Android)",
+    "not_configured": "WebDAV: not configured",
     "include_db": "Include SQLite database (modem_data.db) in sync",
     "auto_sync": "Auto-sync after saving scenario results"
   },

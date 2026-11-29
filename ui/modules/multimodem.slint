@@ -17,56 +17,56 @@ export component MultimodemModule inherits Rectangle {
                 spacing: 10px;
                 alignment: start;
 
-                HorizontalLayout {
-                    alignment: space-between;
-                    spacing: 10px;
-
-                    VerticalLayout {
-                        spacing: 2px;
-                        Text {
-                            text: @tr("Центр управления модемами (Multi-Modem)");
-                            color: FluentTheme.text-primary;
-                            font-size: 13px;
-                            font-weight: 600;
-                        }
-                        Text {
-                            text: @tr("Отметьте нужные модемы [✓], выберите сценарий и запустите массовый прогон");
-                            color: FluentTheme.text-muted;
-                            font-size: 11px;
-                        }
+                VerticalLayout {
+                    spacing: 2px;
+                    Text {
+                        text: @tr("Центр управления модемами (Multi-Modem)");
+                        color: FluentTheme.text-primary;
+                        font-size: 13px;
+                        font-weight: 600;
+                        wrap: word-wrap;
                     }
-
-                    HorizontalLayout {
-                        spacing: 6px;
-                        FluentButton { compact: true; text: @tr("Параллельно"); active: root.run-mode == "parallel"; clicked => { root.run-mode = "parallel"; } }
-                        FluentButton { compact: true; text: @tr("По очереди"); active: root.run-mode == "sequential"; clicked => { root.run-mode = "sequential"; } }
-                        if root.run-mode == "sequential": FluentInput {
-                            width: 65px;
-                            text <=> AppStore.batch-stagger-sec;
-                            placeholder: @tr("Сек");
-                        }
-                        if !AppStore.batch-running: FluentButton {
-                            compact: true;
-                            primary: true;
-                            text: @tr("▶ Запустить на выбранных");
-                            clicked => {
-                                AppStore.batch-running = true;
-                                AppStore.start-batch-modems(root.run-mode, AppStore.batch-scenario-idx, AppStore.batch-stagger-sec);
-                            }
-                        }
-                        if AppStore.batch-running: FluentButton {
-                            compact: true;
-                            danger: true;
-                            text: @tr("■ Остановить");
-                            clicked => {
-                                AppStore.batch-running = false;
-                                AppStore.stop-batch-modems();
-                            }
-                        }
+                    Text {
+                        text: @tr("Отметьте нужные модемы [✓], выберите сценарий и запустите массовый прогон");
+                        color: FluentTheme.text-muted;
+                        font-size: 11px;
+                        wrap: word-wrap;
                     }
                 }
 
                 HorizontalLayout {
+                    spacing: 6px;
+                    alignment: start;
+                    FluentButton { compact: true; text: @tr("Параллельно"); active: root.run-mode == "parallel"; clicked => { root.run-mode = "parallel"; } }
+                    FluentButton { compact: true; text: @tr("По очереди"); active: root.run-mode == "sequential"; clicked => { root.run-mode = "sequential"; } }
+                    if root.run-mode == "sequential": FluentInput {
+                        width: 60px;
+                        text <=> AppStore.batch-stagger-sec;
+                        placeholder: @tr("Сек");
+                    }
+                    if !AppStore.batch-running: FluentButton {
+                        horizontal-stretch: FluentTheme.compact-layout ? 1 : 0;
+                        compact: true;
+                        primary: true;
+                        text: @tr("▶ Запустить");
+                        clicked => {
+                            AppStore.batch-running = true;
+                            AppStore.start-batch-modems(root.run-mode, AppStore.batch-scenario-idx, AppStore.batch-stagger-sec);
+                        }
+                    }
+                    if AppStore.batch-running: FluentButton {
+                        horizontal-stretch: FluentTheme.compact-layout ? 1 : 0;
+                        compact: true;
+                        danger: true;
+                        text: @tr("■ Стоп");
+                        clicked => {
+                            AppStore.batch-running = false;
+                            AppStore.stop-batch-modems();
+                        }
+                    }
+                }
+
+                if !FluentTheme.compact-layout: HorizontalLayout {
                     spacing: 8px;
                     alignment: space-between;
 
@@ -84,6 +84,33 @@ export component MultimodemModule inherits Rectangle {
                     HorizontalLayout {
                         spacing: 6px;
                         FluentInput { width: 170px; text <=> root.rename-input; placeholder: @tr("Новое имя активного модема"); }
+                        FluentButton {
+                            compact: true;
+                            text: @tr("Переименовать");
+                            clicked => {
+                                AppStore.rename-modem(AppStore.active-modem-id, root.rename-input);
+                                root.rename-input = "";
+                            }
+                        }
+                    }
+                }
+
+                if FluentTheme.compact-layout: VerticalLayout {
+                    spacing: 8px;
+                    HorizontalLayout {
+                        spacing: 6px;
+                        alignment: start;
+                        Text { text: @tr("Сценарий:"); color: FluentTheme.text-secondary; font-size: 11px; vertical-alignment: center; }
+                        for sc[idx] in AppStore.scenarios-list-model: FluentButton {
+                            compact: true;
+                            active: AppStore.batch-scenario-idx == idx;
+                            text: sc.name;
+                            clicked => { AppStore.batch-scenario-idx = idx; }
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: 6px;
+                        FluentInput { horizontal-stretch: 1; text <=> root.rename-input; placeholder: @tr("Новое имя активного модема"); }
                         FluentButton {
                             compact: true;
                             text: @tr("Переименовать");
@@ -124,6 +151,7 @@ export component MultimodemModule inherits Rectangle {
                     spacing: 10px;
 
                     HorizontalLayout {
+                        horizontal-stretch: 1;
                         spacing: 8px;
                         alignment: start;
 
@@ -135,6 +163,7 @@ export component MultimodemModule inherits Rectangle {
                         }
 
                         VerticalLayout {
+                            horizontal-stretch: 1;
                             spacing: 3px;
                             alignment: center;
                             TouchArea {
@@ -143,10 +172,9 @@ export component MultimodemModule inherits Rectangle {
                                 VerticalLayout {
                                     spacing: 2px;
                                     HorizontalLayout {
-                                        spacing: 8px;
+                                        spacing: 6px;
                                         alignment: start;
-                                        Text { text: m.label; color: FluentTheme.text-primary; font-size: 13px; font-weight: 600; }
-                                        Text { text: m.ports; color: FluentTheme.text-muted; font-size: 11px; vertical-alignment: center; }
+                                        Text { text: m.label; color: FluentTheme.text-primary; font-size: 13px; font-weight: 600; overflow: elide; }
                                         if AppStore.active-modem-id == m.id: Text {
                                             text: @tr("● Активный");
                                             color: FluentTheme.accent-text;
@@ -156,9 +184,10 @@ export component MultimodemModule inherits Rectangle {
                                         }
                                     }
                                     Text {
-                                        text: m.operator + " · " + m.net-type + @tr(" · Сигнал: ") + m.signal + "%";
+                                        text: m.ports + " · " + m.operator + " · " + m.net-type + @tr(" · Сигнал: ") + m.signal + "%";
                                         color: FluentTheme.text-secondary;
                                         font-size: 11px;
+                                        wrap: word-wrap;
                                     }
                                 }
                             }

@@ -44,86 +44,87 @@ export component WorkspaceBuilder inherits Rectangle {
                 alignment: start;
 
                 HorizontalLayout {
-                    alignment: space-between;
-                    spacing: 8px;
-
-                    HorizontalLayout {
-                        spacing: 6px;
-                        Text { text: @tr("Пресеты:"); color: FluentTheme.text-primary; font-size: 12px; font-weight: 600; vertical-alignment: center; }
-                        for pname in AppStore.builder-presets-model: FluentButton {
-                            compact: true;
-                            text: pname;
-                            active: AppStore.builder-active-preset == pname;
-                            clicked => {
-                                AppStore.builder-active-preset = pname;
-                                AppStore.select-builder-preset(pname);
-                            }
-                        }
-                        FluentButton {
-                            compact: true;
-                            danger: true;
-                            text: @tr("Удалить");
-                            clicked => { AppStore.delete-builder-preset(AppStore.builder-active-preset); }
+                    spacing: 6px;
+                    alignment: start;
+                    Text { text: @tr("Пресеты:"); color: FluentTheme.text-primary; font-size: 12px; font-weight: 600; vertical-alignment: center; }
+                    for pname in AppStore.builder-presets-model: FluentButton {
+                        compact: true;
+                        text: pname;
+                        active: AppStore.builder-active-preset == pname;
+                        clicked => {
+                            AppStore.builder-active-preset = pname;
+                            AppStore.select-builder-preset(pname);
                         }
                     }
+                    FluentButton {
+                        compact: true;
+                        danger: true;
+                        text: @tr("Удалить");
+                        clicked => { AppStore.delete-builder-preset(AppStore.builder-active-preset); }
+                    }
+                }
 
-                    HorizontalLayout {
-                        spacing: 6px;
-                        FluentButton {
-                            compact: true;
-                            active: AppStore.builder-single-column;
-                            text: AppStore.builder-single-column ? @tr("1 колонка") : @tr("Сетка 1–3");
-                            clicked => { AppStore.set-builder-single-column(!AppStore.builder-single-column); }
-                        }
-                        FluentInput { width: 150px; text <=> root.new-preset-name; placeholder: @tr("Имя нового пресета"); }
-                        FluentButton {
-                            compact: true;
-                            primary: true;
-                            text: @tr("Сохранить пресет");
-                            clicked => {
-                                AppStore.save-builder-preset(root.new-preset-name);
-                                root.new-preset-name = "";
-                            }
+                HorizontalLayout {
+                    spacing: 6px;
+                    FluentButton {
+                        compact: true;
+                        active: AppStore.builder-single-column;
+                        text: AppStore.builder-single-column ? @tr("1 колонка") : @tr("Сетка 1–3");
+                        clicked => { AppStore.set-builder-single-column(!AppStore.builder-single-column); }
+                    }
+                    FluentInput { horizontal-stretch: 1; text <=> root.new-preset-name; placeholder: @tr("Имя нового пресета"); }
+                    FluentButton {
+                        compact: true;
+                        primary: true;
+                        text: @tr("Сохранить пресет");
+                        clicked => {
+                            AppStore.save-builder-preset(root.new-preset-name);
+                            root.new-preset-name = "";
                         }
                     }
                 }
 
-                Text { text: AppStore.builder-status; color: FluentTheme.text-muted; font-size: 11px; }
+                Text { text: AppStore.builder-status; color: FluentTheme.text-muted; font-size: 11px; wrap: word-wrap; }
 
-                HorizontalLayout {
+                VerticalLayout {
                     spacing: 6px;
                     for it[idx] in AppStore.builder-items-model: HorizontalLayout {
-                        spacing: 2px;
+                        spacing: 4px;
+                        alignment: space-between;
                         FluentButton {
+                            horizontal-stretch: 1;
                             compact: true;
                             active: it.enabled;
                             text: (it.enabled ? "✓ " : "○ ") + it.title + " [" + it.span + "/3]";
                             clicked => { AppStore.toggle-builder-item(idx); }
                         }
-                        if it.enabled: FluentButton {
-                            icon-only: true;
-                            text: "↔";
-                            clicked => { AppStore.cycle-builder-span(idx); }
-                        }
-                        if it.enabled && idx > 0: FluentButton {
-                            icon-only: true;
-                            text: "←";
-                            clicked => { AppStore.move-builder-item(idx, -1); }
-                        }
-                        if it.enabled && idx < AppStore.builder-items-model.length - 1: FluentButton {
-                            icon-only: true;
-                            text: "→";
-                            clicked => { AppStore.move-builder-item(idx, 1); }
-                        }
-                        if it.enabled && idx > 1: FluentButton {
-                            icon-only: true;
-                            text: "↑";
-                            clicked => { AppStore.move-builder-item(idx, -2); }
-                        }
-                        if it.enabled && idx < AppStore.builder-items-model.length - 2: FluentButton {
-                            icon-only: true;
-                            text: "↓";
-                            clicked => { AppStore.move-builder-item(idx, 2); }
+                        if it.enabled: HorizontalLayout {
+                            spacing: 2px;
+                            FluentButton {
+                                icon-only: true;
+                                text: "↔";
+                                clicked => { AppStore.cycle-builder-span(idx); }
+                            }
+                            if idx > 0: FluentButton {
+                                icon-only: true;
+                                text: "←";
+                                clicked => { AppStore.move-builder-item(idx, -1); }
+                            }
+                            if idx < AppStore.builder-items-model.length - 1: FluentButton {
+                                icon-only: true;
+                                text: "→";
+                                clicked => { AppStore.move-builder-item(idx, 1); }
+                            }
+                            if idx > 1: FluentButton {
+                                icon-only: true;
+                                text: "↑";
+                                clicked => { AppStore.move-builder-item(idx, -2); }
+                            }
+                            if idx < AppStore.builder-items-model.length - 2: FluentButton {
+                                icon-only: true;
+                                text: "↓";
+                                clicked => { AppStore.move-builder-item(idx, 2); }
+                            }
                         }
                     }
                 }

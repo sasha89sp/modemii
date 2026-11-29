@@ -1,6 +1,7 @@
 export global FluentTheme {
     in-out property <bool> dark: true;
     in-out property <bool> touch-mode: false;
+    in-out property <bool> compact-layout: false;
 
     // Responsive touch target heights (44px on narrow/mobile screens < 768px)
     out property <length> control-height: touch-mode ? 44px : 34px;

@@ -19,8 +19,9 @@ export component TerminalModule inherits Rectangle {
                 spacing: 10px;
                 alignment: start;
 
-                HorizontalLayout {
+                if !FluentTheme.compact-layout: HorizontalLayout {
                     alignment: space-between;
+                    spacing: 8px;
                     HorizontalLayout {
                         spacing: 6px;
                         FluentButton { compact: true; text: @tr("AT-терминал"); active: root.sub-tab == "at"; clicked => { root.sub-tab = "at"; } }
@@ -53,15 +54,72 @@ export component TerminalModule inherits Rectangle {
                     }
                 }
 
+                if FluentTheme.compact-layout: VerticalLayout {
+                    spacing: 6px;
+                    HorizontalLayout {
+                        spacing: 6px;
+                        FluentButton { horizontal-stretch: 1; compact: true; text: @tr("AT"); active: root.sub-tab == "at"; clicked => { root.sub-tab = "at"; } }
+                        FluentButton { horizontal-stretch: 1; compact: true; text: @tr("CSV"); active: root.sub-tab == "ops"; clicked => { root.sub-tab = "ops"; } }
+                        FluentButton {
+                            horizontal-stretch: 1;
+                            compact: true;
+                            text: @tr("Журнал");
+                            active: root.sub-tab == "syslog";
+                            clicked => { root.sub-tab = "syslog"; AppStore.filter-syslog(root.log-level); }
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: 6px;
+                        alignment: end;
+                        if root.sub-tab == "at": FluentButton { compact: true; text: @tr("Очистить лог"); clicked => { AppStore.clear-terminal-log(); } }
+                        if root.sub-tab == "ops": FluentButton { compact: true; primary: true; text: @tr("Экспорт CSV"); clicked => { AppStore.export-ops-csv(); } }
+                        if root.sub-tab == "syslog": FluentButton {
+                            compact: true;
+                            danger: true;
+                            text: root.confirm-clear-syslog ? @tr("Подтвердить?") : @tr("Очистить журнал");
+                            clicked => {
+                                if root.confirm-clear-syslog {
+                                    root.confirm-clear-syslog = false;
+                                    AppStore.clear-syslog();
+                                } else {
+                                    root.confirm-clear-syslog = true;
+                                }
+                            }
+                        }
+                    }
+                }
+
                 if root.sub-tab == "at": VerticalLayout {
                     spacing: 10px;
-                    HorizontalLayout {
+                    if !FluentTheme.compact-layout: HorizontalLayout {
                         spacing: 6px;
                         alignment: start;
                         for cmd in ["ATI", "AT+CPIN?", "AT+CSQ", "AT+CREG?", "AT+COPS?", "AT^SYSINFO", "AT^CARDLOCK?"]: FluentButton {
                             compact: true;
                             text: cmd;
                             clicked => { AppStore.send-at(cmd); }
+                        }
+                    }
+
+                    if FluentTheme.compact-layout: VerticalLayout {
+                        spacing: 6px;
+                        HorizontalLayout {
+                            spacing: 4px;
+                            for cmd in ["ATI", "AT+CPIN?", "AT+CSQ", "AT+CREG?"]: FluentButton {
+                                horizontal-stretch: 1;
+                                compact: true;
+                                text: cmd;
+                                clicked => { AppStore.send-at(cmd); }
+                            }
+                        }
+                        HorizontalLayout {
+                            spacing: 4px;
+                            for cmd in ["AT+COPS?", "AT^SYSINFO", "AT^CARDLOCK?"]: FluentButton {
+                                horizontal-stretch: 1;
+                                compact: true;
+                                text: cmd;
+                                clicked => { AppStore.send-at(cmd); }
+                            }
                         }
                     }
 
@@ -92,12 +150,12 @@ export component TerminalModule inherits Rectangle {
                         font-size: 12px;
                         wrap: word-wrap;
                     }
-                    if AppStore.ops-export-status != "": Text { text: AppStore.ops-export-status; color: FluentTheme.success; font-size: 12px; }
+                    if AppStore.ops-export-status != "": Text { text: AppStore.ops-export-status; color: FluentTheme.success; font-size: 12px; wrap: word-wrap; }
                 }
 
                 if root.sub-tab == "syslog": VerticalLayout {
                     spacing: 8px;
-                    HorizontalLayout {
+                    if !FluentTheme.compact-layout: HorizontalLayout {
                         spacing: 6px;
                         alignment: start;
                         for lvl in ["ALL", "TX", "RX", "INFO", "WARN", "ERR", "DIAG"]: FluentButton {
@@ -105,6 +163,29 @@ export component TerminalModule inherits Rectangle {
                             text: lvl;
                             active: root.log-level == lvl;
                             clicked => { root.log-level = lvl; AppStore.filter-syslog(lvl); }
+                        }
+                    }
+                    if FluentTheme.compact-layout: VerticalLayout {
+                        spacing: 4px;
+                        HorizontalLayout {
+                            spacing: 4px;
+                            for lvl in ["ALL", "TX", "RX", "INFO"]: FluentButton {
+                                horizontal-stretch: 1;
+                                compact: true;
+                                text: lvl;
+                                active: root.log-level == lvl;
+                                clicked => { root.log-level = lvl; AppStore.filter-syslog(lvl); }
+                            }
+                        }
+                        HorizontalLayout {
+                            spacing: 4px;
+                            for lvl in ["WARN", "ERR", "DIAG"]: FluentButton {
+                                horizontal-stretch: 1;
+                                compact: true;
+                                text: lvl;
+                                active: root.log-level == lvl;
+                                clicked => { root.log-level = lvl; AppStore.filter-syslog(lvl); }
+                            }
                         }
                     }
                     FluentLogBox {

@@ -68,7 +68,7 @@ export component ScenariosModule inherits Rectangle {
                 spacing: 10px;
                 alignment: start;
 
-                HorizontalLayout {
+                if !FluentTheme.compact-layout: HorizontalLayout {
                     alignment: space-between;
                     spacing: 8px;
                     HorizontalLayout {
@@ -89,7 +89,28 @@ export component ScenariosModule inherits Rectangle {
                     }
                 }
 
-                HorizontalLayout {
+                if FluentTheme.compact-layout: VerticalLayout {
+                    spacing: 6px;
+                    HorizontalLayout {
+                        spacing: 6px;
+                        alignment: start;
+                        Text { text: @tr("Сценарии:"); color: FluentTheme.text-primary; font-size: 12px; font-weight: 600; vertical-alignment: center; }
+                        for sc[idx] in AppStore.scenarios-list-model: FluentButton {
+                            compact: true;
+                            active: AppStore.active-scenario-idx == idx;
+                            text: sc.name + " (" + sc.step-count + ")";
+                            clicked => { AppStore.select-scenario(idx); }
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: 6px;
+                        FluentButton { horizontal-stretch: 1; compact: true; text: @tr("+ Новый"); clicked => { AppStore.create-scenario(); } }
+                        FluentButton { horizontal-stretch: 1; compact: true; text: @tr("Дублировать"); clicked => { AppStore.duplicate-scenario(); } }
+                        FluentButton { horizontal-stretch: 1; compact: true; danger: true; text: @tr("Удалить"); clicked => { AppStore.delete-scenario(); } }
+                    }
+                }
+
+                if !FluentTheme.compact-layout: HorizontalLayout {
                     spacing: 8px;
                     FluentInput { horizontal-stretch: 2; text <=> AppStore.edit-scenario-name; placeholder: @tr("Название сценария"); }
                     FluentInput { horizontal-stretch: 1; text <=> AppStore.edit-scenario-op; placeholder: @tr("Оператор для автозапуска (МТС / пусто = любой)"); }
@@ -113,27 +134,51 @@ export component ScenariosModule inherits Rectangle {
                     }
                 }
 
-                HorizontalLayout {
-                    spacing: 12px;
-                    FluentToggle {
-                        horizontal-stretch: 1;
-                        label: @tr("Автозапуск при регистрации SIM (1 раз за сессию IMEI+IMSI)");
-                        checked <=> AppStore.edit-scenario-autorun;
-                        toggled(v) => {
-                            AppStore.save-scenario-meta(
-                                AppStore.edit-scenario-name, AppStore.edit-scenario-op, v, AppStore.edit-scenario-continue-err
-                            );
+                if FluentTheme.compact-layout: VerticalLayout {
+                    spacing: 6px;
+                    FluentInput { text <=> AppStore.edit-scenario-name; placeholder: @tr("Название сценария"); }
+                    FluentInput { text <=> AppStore.edit-scenario-op; placeholder: @tr("Оператор (МТС / пусто = любой)"); }
+                    HorizontalLayout {
+                        spacing: 6px;
+                        FluentButton {
+                            horizontal-stretch: 1;
+                            compact: true;
+                            text: @tr("Сохранить шапку");
+                            clicked => {
+                                AppStore.save-scenario-meta(
+                                    AppStore.edit-scenario-name,
+                                    AppStore.edit-scenario-op,
+                                    AppStore.edit-scenario-autorun,
+                                    AppStore.edit-scenario-continue-err
+                                );
+                            }
+                        }
+                        FluentButton {
+                            horizontal-stretch: 1;
+                            compact: true;
+                            primary: true;
+                            text: @tr("▶ Запустить");
+                            clicked => { AppStore.run-active-scenario(); }
                         }
                     }
-                    FluentToggle {
-                        horizontal-stretch: 1;
-                        label: @tr("Продолжать при ошибке шага");
-                        checked <=> AppStore.edit-scenario-continue-err;
-                        toggled(v) => {
-                            AppStore.save-scenario-meta(
-                                AppStore.edit-scenario-name, AppStore.edit-scenario-op, AppStore.edit-scenario-autorun, v
-                            );
-                        }
+                }
+
+                FluentToggle {
+                    label: @tr("Автозапуск при регистрации SIM (1 раз за сессию IMEI+IMSI)");
+                    checked <=> AppStore.edit-scenario-autorun;
+                    toggled(v) => {
+                        AppStore.save-scenario-meta(
+                            AppStore.edit-scenario-name, AppStore.edit-scenario-op, v, AppStore.edit-scenario-continue-err
+                        );
+                    }
+                }
+                FluentToggle {
+                    label: @tr("Продолжать при ошибке шага");
+                    checked <=> AppStore.edit-scenario-continue-err;
+                    toggled(v) => {
+                        AppStore.save-scenario-meta(
+                            AppStore.edit-scenario-name, AppStore.edit-scenario-op, AppStore.edit-scenario-autorun, v
+                        );
                     }
                 }
 
@@ -148,16 +193,18 @@ export component ScenariosModule inherits Rectangle {
                 spacing: 8px;
                 alignment: start;
 
-                Text { text: @tr("Шаги сценария (7 типов: Номер, USSD, Баланс, SMS, Пауза, Звонок + WAV/DTMF, DTMF)"); color: FluentTheme.text-primary; font-size: 12px; font-weight: 600; }
+                Text { text: @tr("Шаги сценария (7 типов: Номер, USSD, Баланс, SMS, Пауза, Звонок + WAV/DTMF, DTMF)"); color: FluentTheme.text-primary; font-size: 12px; font-weight: 600; wrap: word-wrap; }
 
                 for st[idx] in AppStore.scenario-steps-model: HorizontalLayout {
                     spacing: 6px;
                     alignment: space-between;
                     Text {
+                        horizontal-stretch: 1;
                         text: (idx + 1) + ". " + st.summary;
                         color: AppStore.editing-step-idx == idx ? FluentTheme.accent-text : FluentTheme.text-secondary;
                         font-size: 12px;
                         vertical-alignment: center;
+                        wrap: word-wrap;
                     }
                     HorizontalLayout {
                         spacing: 4px;
@@ -179,9 +226,10 @@ export component ScenariosModule inherits Rectangle {
                     text: @tr("Редактирование шага #") + (AppStore.editing-step-idx + 1) + @tr(" — измените параметры и нажмите «Сохранить шаг».");
                     color: FluentTheme.warning;
                     font-size: 11px;
+                    wrap: word-wrap;
                 }
 
-                HorizontalLayout {
+                if !FluentTheme.compact-layout: HorizontalLayout {
                     spacing: 4px;
                     FluentButton { compact: true; active: AppStore.step-editor-type == "own_num"; text: @tr("Номер USSD"); clicked => { AppStore.step-editor-type = "own_num"; AppStore.step-editor-arg1 = "*111*0887#"; AppStore.step-editor-arg2 = ""; AppStore.step-editor-arg3 = ""; AppStore.step-editor-arg4 = ""; } }
                     FluentButton { compact: true; active: AppStore.step-editor-type == "ussd"; text: @tr("Произв. USSD"); clicked => { AppStore.step-editor-type = "ussd"; AppStore.step-editor-arg1 = "*102#"; AppStore.step-editor-arg2 = "15"; AppStore.step-editor-arg3 = ""; AppStore.step-editor-arg4 = ""; } }
@@ -192,7 +240,24 @@ export component ScenariosModule inherits Rectangle {
                     FluentButton { compact: true; active: AppStore.step-editor-type == "dtmf"; text: "DTMF"; clicked => { AppStore.step-editor-type = "dtmf"; AppStore.step-editor-arg1 = "123#"; AppStore.step-editor-arg2 = ""; AppStore.step-editor-arg3 = ""; AppStore.step-editor-arg4 = ""; } }
                 }
 
-                HorizontalLayout {
+                if FluentTheme.compact-layout: VerticalLayout {
+                    spacing: 4px;
+                    HorizontalLayout {
+                        spacing: 4px;
+                        FluentButton { horizontal-stretch: 1; compact: true; active: AppStore.step-editor-type == "own_num"; text: @tr("Номер"); clicked => { AppStore.step-editor-type = "own_num"; AppStore.step-editor-arg1 = "*111*0887#"; AppStore.step-editor-arg2 = ""; AppStore.step-editor-arg3 = ""; AppStore.step-editor-arg4 = ""; } }
+                        FluentButton { horizontal-stretch: 1; compact: true; active: AppStore.step-editor-type == "ussd"; text: "USSD"; clicked => { AppStore.step-editor-type = "ussd"; AppStore.step-editor-arg1 = "*102#"; AppStore.step-editor-arg2 = "15"; AppStore.step-editor-arg3 = ""; AppStore.step-editor-arg4 = ""; } }
+                        FluentButton { horizontal-stretch: 1; compact: true; active: AppStore.step-editor-type == "balance"; text: @tr("Баланс"); clicked => { AppStore.step-editor-type = "balance"; AppStore.step-editor-arg1 = "*100#"; AppStore.step-editor-arg2 = "3"; AppStore.step-editor-arg3 = ""; AppStore.step-editor-arg4 = ""; } }
+                        FluentButton { horizontal-stretch: 1; compact: true; active: AppStore.step-editor-type == "sms"; text: "SMS"; clicked => { AppStore.step-editor-type = "sms"; AppStore.step-editor-arg1 = "+79180000000"; AppStore.step-editor-arg2 = "Текст SMS"; AppStore.step-editor-arg3 = "10"; AppStore.step-editor-arg4 = ""; } }
+                    }
+                    HorizontalLayout {
+                        spacing: 4px;
+                        FluentButton { horizontal-stretch: 1; compact: true; active: AppStore.step-editor-type == "pause"; text: @tr("Пауза"); clicked => { AppStore.step-editor-type = "pause"; AppStore.step-editor-arg1 = "5"; AppStore.step-editor-arg2 = ""; AppStore.step-editor-arg3 = ""; AppStore.step-editor-arg4 = ""; } }
+                        FluentButton { horizontal-stretch: 1; compact: true; active: AppStore.step-editor-type == "call"; text: @tr("Звонок"); clicked => { AppStore.step-editor-type = "call"; AppStore.step-editor-arg1 = "0890"; AppStore.step-editor-arg2 = "12"; AppStore.step-editor-arg3 = "3:1"; AppStore.step-editor-arg4 = "5:phrase_1.wav"; } }
+                        FluentButton { horizontal-stretch: 1; compact: true; active: AppStore.step-editor-type == "dtmf"; text: "DTMF"; clicked => { AppStore.step-editor-type = "dtmf"; AppStore.step-editor-arg1 = "123#"; AppStore.step-editor-arg2 = ""; AppStore.step-editor-arg3 = ""; AppStore.step-editor-arg4 = ""; } }
+                    }
+                }
+
+                if !FluentTheme.compact-layout: HorizontalLayout {
                     spacing: 6px;
                     FluentInput { horizontal-stretch: 1; text <=> AppStore.step-editor-arg1; placeholder: @tr("Параметр 1 (код / номер / сек / DTMF)"); }
                     FluentInput { horizontal-stretch: 1; text <=> AppStore.step-editor-arg2; placeholder: @tr("Параметр 2 (DCS / текст SMS / длит. с)"); }
@@ -219,6 +284,44 @@ export component ScenariosModule inherits Rectangle {
                         clicked => { AppStore.cancel-edit-scenario-step(); }
                     }
                 }
+
+                if FluentTheme.compact-layout: VerticalLayout {
+                    spacing: 6px;
+                    HorizontalLayout {
+                        spacing: 6px;
+                        FluentInput { horizontal-stretch: 1; text <=> AppStore.step-editor-arg1; placeholder: @tr("Парам. 1 (код/номер/сек)"); }
+                        FluentInput { horizontal-stretch: 1; text <=> AppStore.step-editor-arg2; placeholder: @tr("Парам. 2 (DCS/текст/длит.)"); }
+                    }
+                    HorizontalLayout {
+                        spacing: 6px;
+                        FluentInput { horizontal-stretch: 1; text <=> AppStore.step-editor-arg3; placeholder: @tr("Парам. 3 (порог/DTMF)"); }
+                        FluentInput { horizontal-stretch: 1; text <=> AppStore.step-editor-arg4; placeholder: @tr("Парам. 4 (WAV файл)"); }
+                    }
+                    HorizontalLayout {
+                        spacing: 6px;
+                        FluentButton {
+                            horizontal-stretch: 1;
+                            compact: true;
+                            primary: true;
+                            text: AppStore.editing-step-idx >= 0 ? (@tr("Сохранить шаг #") + (AppStore.editing-step-idx + 1)) : @tr("+ Добавить шаг");
+                            clicked => {
+                                AppStore.save-scenario-step(
+                                    AppStore.editing-step-idx,
+                                    AppStore.step-editor-type,
+                                    AppStore.step-editor-arg1,
+                                    AppStore.step-editor-arg2,
+                                    AppStore.step-editor-arg3,
+                                    AppStore.step-editor-arg4
+                                );
+                            }
+                        }
+                        if AppStore.editing-step-idx >= 0: FluentButton {
+                            compact: true;
+                            text: @tr("Отмена");
+                            clicked => { AppStore.cancel-edit-scenario-step(); }
+                        }
+                    }
+                }
             }
         }
 
@@ -230,16 +333,18 @@ export component ScenariosModule inherits Rectangle {
                 alignment: start;
                 HorizontalLayout {
                     alignment: space-between;
-                    Text { text: @tr("Конструктор колонок Excel (пресеты, порядок, заголовки, вкл/выкл)"); color: FluentTheme.text-primary; font-size: 12px; font-weight: 600; vertical-alignment: center; }
+                    spacing: 8px;
+                    Text { horizontal-stretch: 1; text: @tr("Конструктор колонок Excel (пресеты, порядок, заголовки)"); color: FluentTheme.text-primary; font-size: 12px; font-weight: 600; vertical-alignment: center; wrap: word-wrap; }
                     HorizontalLayout {
                         spacing: 6px;
-                        FluentButton { compact: true; text: @tr("Сбросить колонки"); clicked => { AppStore.reset-excel-cols(); } }
+                        FluentButton { compact: true; text: @tr("Сброс"); clicked => { AppStore.reset-excel-cols(); } }
                         FluentButton { compact: true; primary: true; text: @tr("Пересобрать Excel"); clicked => { AppStore.rebuild-excel(); } }
                     }
                 }
 
                 HorizontalLayout {
                     spacing: 6px;
+                    alignment: start;
                     Text { text: @tr("Пресеты:"); color: FluentTheme.text-muted; font-size: 11px; vertical-alignment: center; }
                     for p in AppStore.excel-presets-model: FluentButton {
                         compact: true;
@@ -247,6 +352,10 @@ export component ScenariosModule inherits Rectangle {
                         text: p;
                         clicked => { AppStore.select-excel-preset(p); }
                     }
+                }
+
+                HorizontalLayout {
+                    spacing: 6px;
                     FluentInput {
                         horizontal-stretch: 1;
                         text <=> root.new-excel-preset-name;

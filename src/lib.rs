@@ -111,7 +111,10 @@ pub fn run() -> Result<()> {
                 .set_size(slint::PhysicalSize::new(geo.width, geo.height));
             if geo.width < 768 {
                 main_window.global::<FluentTheme>().set_touch_mode(true);
+                main_window.global::<FluentTheme>().set_compact_layout(true);
                 runtime.builder_single_column.store(true, Ordering::Relaxed);
+            } else if geo.width < 984 {
+                main_window.global::<FluentTheme>().set_compact_layout(true);
             }
         }
         if let (Some(x), Some(y)) = (geo.x, geo.y) {
@@ -177,6 +180,7 @@ pub fn run() -> Result<()> {
                 let weak_dw = win.as_weak();
                 let rt_save = rt_det.clone();
                 let key_save = key.clone();
+                let det_map_close = detached_ref.clone();
                 win.window().on_close_requested(move || {
                     if let Some(dw) = weak_dw.upgrade() {
                         let sz = dw.window().size();
@@ -196,6 +200,12 @@ pub fn run() -> Result<()> {
                             let _ = rt_save.save_settings_now();
                         }
                     }
+                    // Free GPU/RAM surface of closed detached window on the next UI tick (UI-thread Timer avoids Send bound on Rc)
+                    let map_drop = det_map_close.clone();
+                    let k_drop = key_save.clone();
+                    slint::Timer::single_shot(Duration::from_millis(50), move || {
+                        map_drop.borrow_mut().remove(&k_drop);
+                    });
                     slint::CloseRequestResponse::HideWindow
                 });
 
@@ -216,7 +226,7 @@ pub fn run() -> Result<()> {
 
     background::spawn_background_modem_worker(runtime.clone(), main_window.as_weak());
 
-    // 1-second UI telemetry timer (zero-cost no-op when Profiler and Voice Bridge are OFF)
+    // 1-second UI telemetry timer (live call duration, PCM stats, optional Profiler)
     let telemetry_timer = slint::Timer::default();
     {
         let st_t = runtime.clone();
@@ -224,6 +234,19 @@ pub fn run() -> Result<()> {
             slint::TimerMode::Repeated,
             Duration::from_secs(1),
             move || {
+                if st_t.call_active_state.load(Ordering::Relaxed) {
+                    let secs = st_t
+                        .active_call_start
+                        .lock()
+                        .ok()
+                        .and_then(|g| g.as_ref().map(|(t, _)| t.elapsed().as_secs()))
+                        .unwrap_or(0);
+                    let answered = st_t.call_answered_state.load(Ordering::Relaxed);
+                    let prefix = if answered { "Разговор" } else { "Вызов" };
+                    let dur_txt = format!("{prefix} · {:02}:{:02} ({secs} с)", secs / 60, secs % 60);
+                    st_t.for_each_store(|s| s.set_call_duration_text(dur_txt.clone().into()));
+                }
+
                 if st_t.voice.state.active.load(Ordering::Relaxed) {
                     let tx = st_t.voice.state.tx_bytes.load(Ordering::Relaxed);
                     let rx = st_t.voice.state.rx_bytes.load(Ordering::Relaxed);
@@ -265,10 +288,17 @@ pub fn run() -> Result<()> {
         );
     }
 
-    // Windows System Tray (Показать / Выход)
+    // Windows System Tray (left-click restore + Показать / Выход)
     #[cfg(target_os = "windows")]
     let _tray_guard = {
-        let tray = platform::windows::tray::SystemTrayController::init().ok();
+        let tray = match platform::windows::tray::SystemTrayController::init() {
+            Ok(ctrl) => Some(ctrl),
+            Err(e) => {
+                tracing::warn!("System tray init failed: {e}");
+                runtime.db.log_system("WARN", "TRAY", &format!("Ошибка создания иконки трея: {e}"));
+                None
+            }
+        };
         let tray_timer = slint::Timer::default();
         if let Some(ref ctrl) = tray {
             let show_id = ctrl.show_id.clone();
@@ -279,6 +309,25 @@ pub fn run() -> Result<()> {
                 slint::TimerMode::Repeated,
                 Duration::from_millis(200),
                 move || {
+                    while let Ok(ev) = tray_icon::TrayIconEvent::receiver().try_recv() {
+                        if matches!(
+                            ev,
+                            tray_icon::TrayIconEvent::Click {
+                                button: tray_icon::MouseButton::Left,
+                                button_state: tray_icon::MouseButtonState::Up,
+                                ..
+                            } | tray_icon::TrayIconEvent::DoubleClick {
+                                button: tray_icon::MouseButton::Left,
+                                ..
+                            }
+                        ) {
+                            rt_tray.in_tray.store(false, Ordering::Relaxed);
+                            rt_tray.touch_activity();
+                            if let Some(w) = weak_for_tray.upgrade() {
+                                let _ = w.show();
+                            }
+                        }
+                    }
                     while let Ok(ev) = tray_icon::menu::MenuEvent::receiver().try_recv() {
                         if ev.id() == &show_id {
                             rt_tray.in_tray.store(false, Ordering::Relaxed);

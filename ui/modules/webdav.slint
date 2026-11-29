@@ -4,6 +4,11 @@ import { AppStore } from "../app_store.slint";
 
 export component WebDavModule inherits Rectangle {
     in-out property <string> preset: "yandex";
+    private property <color> status-color: AppStore.webdav-state == "ok"
+        ? FluentTheme.success
+        : (AppStore.webdav-state == "error"
+            ? FluentTheme.warning
+            : (AppStore.webdav-state == "configured" ? FluentTheme.accent-text : FluentTheme.text-muted));
     background: transparent;
 
     VerticalLayout {
@@ -16,51 +21,73 @@ export component WebDavModule inherits Rectangle {
                 spacing: 10px;
                 alignment: start;
 
-                HorizontalLayout {
+                if !FluentTheme.compact-layout: HorizontalLayout {
                     alignment: space-between;
-                    Text { text: @tr("Синхронизация WebDAV (Windows ↔ Android)"); color: FluentTheme.text-primary; font-size: 13px; font-weight: 600; vertical-alignment: center; }
-                    Text { text: "● " + AppStore.webdav-status; color: FluentTheme.success; font-size: 11px; vertical-alignment: center; }
+                    spacing: 8px;
+                    Text { horizontal-stretch: 1; text: @tr("Синхронизация WebDAV (Windows ↔ Android)"); color: FluentTheme.text-primary; font-size: 13px; font-weight: 600; vertical-alignment: center; wrap: word-wrap; }
+                    Text { text: "● " + AppStore.webdav-status; color: root.status-color; font-size: 11px; vertical-alignment: center; }
+                }
+
+                if FluentTheme.compact-layout: VerticalLayout {
+                    spacing: 4px;
+                    Text { text: @tr("Синхронизация WebDAV (Windows ↔ Android)"); color: FluentTheme.text-primary; font-size: 13px; font-weight: 600; wrap: word-wrap; }
+                    Text { text: "● " + AppStore.webdav-status; color: root.status-color; font-size: 11px; wrap: word-wrap; }
                 }
 
                 HorizontalLayout {
-                    spacing: 8px;
+                    spacing: 6px;
                     alignment: start;
                     FluentButton {
+                        horizontal-stretch: FluentTheme.compact-layout ? 1 : 0;
                         compact: true;
                         text: @tr("Яндекс Диск");
                         active: root.preset == "yandex";
                         clicked => { root.preset = "yandex"; AppStore.webdav-url = "https://webdav.yandex.ru"; }
                     }
                     FluentButton {
+                        horizontal-stretch: FluentTheme.compact-layout ? 1 : 0;
                         compact: true;
                         text: @tr("Облако Mail.ru");
                         active: root.preset == "mailru";
                         clicked => { root.preset = "mailru"; AppStore.webdav-url = "https://webdav.cloud.mail.ru"; }
                     }
                     FluentButton {
+                        horizontal-stretch: FluentTheme.compact-layout ? 1 : 0;
                         compact: true;
-                        text: @tr("Произвольный WebDAV");
+                        text: @tr("Произвольный");
                         active: root.preset == "custom";
                         clicked => { root.preset = "custom"; }
                     }
                 }
 
-                HorizontalLayout {
+                if !FluentTheme.compact-layout: HorizontalLayout {
                     spacing: 8px;
                     FluentInput { horizontal-stretch: 2; text <=> AppStore.webdav-url; placeholder: "WebDAV URL"; }
                     FluentInput { horizontal-stretch: 1; text <=> AppStore.webdav-dir; placeholder: "/HuaweiE173Studio"; }
                 }
 
-                HorizontalLayout {
+                if FluentTheme.compact-layout: VerticalLayout {
+                    spacing: 8px;
+                    FluentInput { text <=> AppStore.webdav-url; placeholder: "WebDAV URL"; }
+                    FluentInput { text <=> AppStore.webdav-dir; placeholder: "/HuaweiE173Studio"; }
+                }
+
+                if !FluentTheme.compact-layout: HorizontalLayout {
                     spacing: 8px;
                     FluentInput { horizontal-stretch: 1; text <=> AppStore.webdav-user; placeholder: @tr("Логин"); }
                     FluentInput { horizontal-stretch: 1; password: true; text <=> AppStore.webdav-pass; placeholder: @tr("Пароль приложения"); }
                 }
 
+                if FluentTheme.compact-layout: VerticalLayout {
+                    spacing: 8px;
+                    FluentInput { text <=> AppStore.webdav-user; placeholder: @tr("Логин"); }
+                    FluentInput { password: true; text <=> AppStore.webdav-pass; placeholder: @tr("Пароль приложения"); }
+                }
+
                 FluentToggle { label: @tr("Включать базу данных SQLite (modem_data.db) в синхронизацию"); checked <=> AppStore.webdav-include-db; }
                 FluentToggle { label: @tr("Автосинхронизация при сохранении результатов сценариев"); checked <=> AppStore.webdav-auto-sync; }
 
-                HorizontalLayout {
+                if !FluentTheme.compact-layout: HorizontalLayout {
                     spacing: 8px;
                     alignment: end;
                     FluentButton {
@@ -85,6 +112,45 @@ export component WebDavModule inherits Rectangle {
                         clicked => { AppStore.smart-sync-webdav(AppStore.webdav-url, AppStore.webdav-dir, AppStore.webdav-user, AppStore.webdav-pass, AppStore.webdav-include-db); }
                     }
                 }
+
+                if FluentTheme.compact-layout: VerticalLayout {
+                    spacing: 6px;
+                    HorizontalLayout {
+                        spacing: 6px;
+                        FluentButton {
+                            horizontal-stretch: 1;
+                            compact: true;
+                            text: @tr("Сохранить");
+                            clicked => { AppStore.save-webdav-config(AppStore.webdav-url, AppStore.webdav-dir, AppStore.webdav-user, AppStore.webdav-pass, AppStore.webdav-include-db, AppStore.webdav-auto-sync); }
+                        }
+                        FluentButton {
+                            horizontal-stretch: 1;
+                            compact: true;
+                            text: @tr("Проверить");
+                            clicked => { AppStore.test-webdav(AppStore.webdav-url, AppStore.webdav-dir, AppStore.webdav-user, AppStore.webdav-pass); }
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: 6px;
+                        FluentButton {
+                            horizontal-stretch: 1;
+                            compact: true;
+                            text: @tr("↑ Выгрузить");
+                            clicked => { AppStore.upload-webdav(AppStore.webdav-url, AppStore.webdav-dir, AppStore.webdav-user, AppStore.webdav-pass, AppStore.webdav-include-db); }
+                        }
+                        FluentButton {
+                            horizontal-stretch: 1;
+                            compact: true;
+                            text: @tr("↓ Загрузить");
+                            clicked => { AppStore.download-webdav(AppStore.webdav-url, AppStore.webdav-dir, AppStore.webdav-user, AppStore.webdav-pass, AppStore.webdav-include-db); }
+                        }
+                    }
+                    FluentButton {
+                        primary: true;
+                        text: @tr("Умная синхронизация");
+                        clicked => { AppStore.smart-sync-webdav(AppStore.webdav-url, AppStore.webdav-dir, AppStore.webdav-user, AppStore.webdav-pass, AppStore.webdav-include-db); }
+                    }
+                }
             }
         }
 
@@ -100,6 +166,7 @@ export component WebDavModule inherits Rectangle {
                     color: FluentTheme.warning;
                     font-size: 13px;
                     font-weight: 700;
+                    wrap: word-wrap;
                 }
                 Text {
                     text: @tr("Локальная и облачная версии modem_data.db отличаются по SHA-256. Перед любым действием создаётся автоматическая резервная копия в UserData/Backups/.");
@@ -107,26 +174,18 @@ export component WebDavModule inherits Rectangle {
                     font-size: 11px;
                     wrap: word-wrap;
                 }
-                HorizontalLayout {
+                if !FluentTheme.compact-layout: HorizontalLayout {
                     spacing: 8px;
                     alignment: start;
-                    FluentButton {
-                        primary: true;
-                        compact: true;
-                        text: @tr("Оставить локальную (выгрузить в облако)");
-                        clicked => { AppStore.resolve-webdav-db-conflict("local"); }
-                    }
-                    FluentButton {
-                        danger: true;
-                        compact: true;
-                        text: @tr("Взять облачную (с бэкапом)");
-                        clicked => { AppStore.resolve-webdav-db-conflict("cloud"); }
-                    }
-                    FluentButton {
-                        compact: true;
-                        text: @tr("Сохранить обе (облачную в Exports/)");
-                        clicked => { AppStore.resolve-webdav-db-conflict("both"); }
-                    }
+                    FluentButton { primary: true; compact: true; text: @tr("Оставить локальную (выгрузить в облако)"); clicked => { AppStore.resolve-webdav-db-conflict("local"); } }
+                    FluentButton { danger: true; compact: true; text: @tr("Взять облачную (с бэкапом)"); clicked => { AppStore.resolve-webdav-db-conflict("cloud"); } }
+                    FluentButton { compact: true; text: @tr("Сохранить обе (облачную в Exports/)"); clicked => { AppStore.resolve-webdav-db-conflict("both"); } }
+                }
+                if FluentTheme.compact-layout: VerticalLayout {
+                    spacing: 6px;
+                    FluentButton { primary: true; compact: true; text: @tr("Оставить локальную (выгрузить)"); clicked => { AppStore.resolve-webdav-db-conflict("local"); } }
+                    FluentButton { danger: true; compact: true; text: @tr("Взять облачную (с бэкапом)"); clicked => { AppStore.resolve-webdav-db-conflict("cloud"); } }
+                    FluentButton { compact: true; text: @tr("Сохранить обе (в Exports/)"); clicked => { AppStore.resolve-webdav-db-conflict("both"); } }
                 }
             }
         }

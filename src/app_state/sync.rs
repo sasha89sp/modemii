@@ -101,6 +101,17 @@ impl AppRuntime {
             s_ui.set_webdav_include_db(s.webdav_include_db);
             s_ui.set_webdav_auto_sync(s.webdav_auto_sync);
 
+            let is_configured = !s.webdav_url.trim().is_empty() && !s.webdav_user.trim().is_empty();
+            if let Ok(mut wd) = self.webdav_state.lock() {
+                if !is_configured {
+                    *wd = ("unconfigured".into(), "WebDAV: не настроен".into());
+                } else if wd.0 == "unconfigured" {
+                    *wd = ("configured".into(), "WebDAV: настроен".into());
+                }
+                s_ui.set_webdav_state(wd.0.clone().into());
+                s_ui.set_webdav_status(wd.1.clone().into());
+            }
+
             let ussd_rows: Vec<SavedUssdRowData> = s
                 .saved_ussd
                 .iter()

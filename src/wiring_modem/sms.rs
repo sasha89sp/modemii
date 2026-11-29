@@ -119,11 +119,17 @@ pub fn wire_sms(store: &AppStore<'_>, state: &AppRuntime) {
             let st_bg = st.clone();
             std::thread::spawn(move || {
                 let _com = st_bg.com_lock.lock();
-                let diag = SerialSession::open(&modem.port_at, st_bg.baud_rate())
-                    .map(|mut s| s.query_sms_diagnostics());
+                let diag = SerialSession::open(&modem.port_at, st_bg.baud_rate()).map(|mut s| {
+                    let counts = s.query_sms_storage_usage();
+                    let d = s.query_sms_diagnostics();
+                    (d, counts)
+                });
                 drop(_com);
                 let _ = slint::invoke_from_event_loop(move || match diag {
-                    Ok((cnmi, cpms)) => {
+                    Ok(((cnmi, cpms), counts)) => {
+                        if let Ok(mut u) = st_bg.sms_storage_usage.lock() {
+                            *u = counts;
+                        }
                         if let Ok(mut d) = st_bg.sms_diag_state.lock() {
                             d.0 = cnmi.clone();
                             d.1 = cpms.clone();
@@ -133,6 +139,7 @@ pub fn wire_sms(store: &AppStore<'_>, state: &AppRuntime) {
                             s.set_sms_diag_cpms(cpms.clone().into());
                             s.set_sms_status("Диагностика AT+CNMI? / AT+CPMS? обновлена".into());
                         });
+                        st_bg.refresh_sms_all();
                     }
                     Err(e) => {
                         let msg = format!("Ошибка CNMI/CPMS: {e}");
@@ -191,6 +198,10 @@ pub fn wire_sms(store: &AppStore<'_>, state: &AppRuntime) {
                                 let _ = sess.delete_sms_index(idx);
                             }
                         }
+                    }
+                    let counts = sess.query_sms_storage_usage();
+                    if let Ok(mut u) = st_bg.sms_storage_usage.lock() {
+                        *u = counts;
                     }
                     diag_pair = Some(sess.query_sms_diagnostics());
                     Ok(total_found)
@@ -281,6 +292,10 @@ pub fn wire_sms(store: &AppStore<'_>, state: &AppRuntime) {
                             added += 1;
                         }
                     }
+                    let counts = sess.query_sms_storage_usage();
+                    if let Ok(mut u) = st_bg.sms_storage_usage.lock() {
+                        *u = counts;
+                    }
                     diag_pair = Some(sess.query_sms_diagnostics());
                     Ok(total)
                 })();
@@ -331,6 +346,10 @@ pub fn wire_sms(store: &AppStore<'_>, state: &AppRuntime) {
                     let _com = st_bg.com_lock.lock();
                     let mut sess = SerialSession::open(&modem.port_at, st_bg.baud_rate())?;
                     let deleted = sess.clear_sms_storage("SM")?;
+                    let counts = sess.query_sms_storage_usage();
+                    if let Ok(mut u) = st_bg.sms_storage_usage.lock() {
+                        *u = counts;
+                    }
                     diag_pair = Some(sess.query_sms_diagnostics());
                     Ok(deleted)
                 })();
@@ -355,6 +374,7 @@ pub fn wire_sms(store: &AppStore<'_>, state: &AppRuntime) {
                             st_bg.db.log_operation(&modem.label, "Очистка SMS на SIM (SM)", &msg);
                             st_bg.db.log_system("INFO", "SMS", &msg);
                             st_bg.for_each_store(|s| s.set_sms_status(msg.clone().into()));
+                            st_bg.refresh_sms_all();
                             st_bg.refresh_debug_all();
                         }
                         Err(e) => {

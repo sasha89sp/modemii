@@ -164,6 +164,7 @@ export global AppStore {
     in-out property <string> sms-folder: "inbox";
     in-out property <string> sms-search: "";
     in-out property <string> sms-status: "SQLite + PDU готовы";
+    in-out property <string> sms-memory-summary: "На SIM-карте: не проверено (нажмите «Синхр. SIM+Модем»)";
     in-out property <string> sms-diag-cnmi: "+CNMI: —";
     in-out property <string> sms-diag-cpms: "+CPMS: —";
     in-out property <string> sms-diag-cds: "Отчёты +CDS: ожидание";
@@ -173,13 +174,14 @@ export global AppStore {
     in-out property <[SmsRowData]> sms-model: [];
 
     // USSD
-    in-out property <string> ussd-log: "Готов к отправке USSD-запросов (DCS 15 / 72).";
+    in-out property <string> ussd-log: "Готов к отправке USSD-запросов (DCS 15 / 72). Новые ответы отображаются сверху.";
     in-out property <[SavedUssdRowData]> saved-ussd-model: [];
     in-out property <bool> ussd-batch-running: false;
 
     // Voice Calls & WAV
     in-out property <string> dial-number: "+7";
     in-out property <bool> call-active: false;
+    in-out property <string> call-duration-text: "00:00";
     in-out property <string> call-clcc-state: "Ожидание";
     in-out property <string> active-cvoice-status: "—";
     in-out property <bool> mute-mic: false;
@@ -213,6 +215,8 @@ export global AppStore {
 
     // Contacts
     in-out property <string> contacts-search: "";
+    in-out property <string> contacts-filter: "all";
+    in-out property <string> contacts-memory-summary: "На SIM-карте: не проверено";
     in-out property <string> contacts-status: "SIM (AT+CPBR / UCS-2) + SQLite";
     in-out property <[ContactRowData]> contacts-model: [];
 
@@ -223,7 +227,7 @@ export global AppStore {
     in-out property <string> debug-log-filter: "ALL";
     in-out property <string> debug-status: "Отладка готова — фиксируются TX/RX, сырые +CUSD/+CMTI/+CDS и ошибки COM.";
 
-    // Profiler
+    // Profiler (inside Debug & Diagnostics)
     in-out property <bool> profiler-enabled: false;
     in-out property <string> prof-cpu-total: "0.0%";
     in-out property <string> prof-cpu-detail: "User: 0.0% · Kernel: 0.0% · Пик: 0.0%";
@@ -243,7 +247,8 @@ export global AppStore {
     in-out property <string> webdav-pass: "";
     in-out property <bool> webdav-include-db: false;
     in-out property <bool> webdav-auto-sync: false;
-    in-out property <string> webdav-status: "WebDAV готов";
+    in-out property <string> webdav-state: "unconfigured";
+    in-out property <string> webdav-status: "WebDAV: не настроен";
     in-out property <bool> webdav-db-conflict: false;
 
     // Workspace Builder
@@ -331,6 +336,7 @@ export global AppStore {
     callback delete-excel-preset(string);
 
     callback search-contacts(string);
+    callback set-contacts-filter(string);
     callback add-contact(string, string, bool);
     callback delete-contact(int);
     callback refresh-sim-contacts();

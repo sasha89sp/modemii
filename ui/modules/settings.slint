@@ -18,7 +18,8 @@ export component SettingsModule inherits Rectangle {
 
                 HorizontalLayout {
                     alignment: space-between;
-                    Text { text: @tr("Портативность, тема, язык, COM-порт и уведомления (settings.json)"); color: FluentTheme.text-primary; font-size: 13px; font-weight: 600; vertical-alignment: center; }
+                    spacing: 8px;
+                    Text { horizontal-stretch: 1; text: @tr("Портативность, тема, язык, COM-порт и уведомления (settings.json)"); color: FluentTheme.text-primary; font-size: 13px; font-weight: 600; vertical-alignment: center; wrap: word-wrap; }
                     FluentButton {
                         compact: true;
                         primary: true;
@@ -54,15 +55,19 @@ export component SettingsModule inherits Rectangle {
                     wrap: word-wrap;
                 }
 
-                // Theme Mode (System / Light / Dark), Language (RU / EN), Log Level
+                // Theme Mode (System / Light / Dark)
                 HorizontalLayout {
-                    spacing: 8px;
+                    spacing: 6px;
                     alignment: start;
                     Text { text: @tr("Тема:"); color: FluentTheme.text-muted; font-size: 11px; vertical-alignment: center; }
-                    FluentButton { compact: true; text: @tr("Как в системе"); active: AppStore.theme-mode == "system"; clicked => { AppStore.set-theme-mode("system"); } }
+                    FluentButton { compact: true; text: @tr("Система"); active: AppStore.theme-mode == "system"; clicked => { AppStore.set-theme-mode("system"); } }
                     FluentButton { compact: true; text: @tr("Светлая"); active: AppStore.theme-mode == "light"; clicked => { AppStore.set-theme-mode("light"); } }
                     FluentButton { compact: true; text: @tr("Тёмная"); active: AppStore.theme-mode == "dark"; clicked => { AppStore.set-theme-mode("dark"); } }
+                }
 
+                HorizontalLayout {
+                    spacing: 6px;
+                    alignment: start;
                     Text { text: @tr("Язык:"); color: FluentTheme.text-muted; font-size: 11px; vertical-alignment: center; }
                     FluentButton { compact: true; text: @tr("Русский"); active: AppStore.app-language != "en"; clicked => { AppStore.set-language("ru"); } }
                     FluentButton { compact: true; text: "English"; active: AppStore.app-language == "en"; clicked => { AppStore.set-language("en"); } }
@@ -71,7 +76,7 @@ export component SettingsModule inherits Rectangle {
                 HorizontalLayout {
                     spacing: 6px;
                     alignment: start;
-                    Text { text: @tr("Уровень логов (UserData/Logs/):"); color: FluentTheme.text-muted; font-size: 11px; vertical-alignment: center; }
+                    Text { text: @tr("Логи:"); color: FluentTheme.text-muted; font-size: 11px; vertical-alignment: center; }
                     FluentButton { compact: true; text: "ERROR"; active: AppStore.log-level == "error"; clicked => { AppStore.set-log-level("error"); } }
                     FluentButton { compact: true; text: "WARN"; active: AppStore.log-level == "warn"; clicked => { AppStore.set-log-level("warn"); } }
                     FluentButton { compact: true; text: "INFO"; active: AppStore.log-level == "info"; clicked => { AppStore.set-log-level("info"); } }
@@ -127,9 +132,9 @@ export component SettingsModule inherits Rectangle {
 
                 // Power-Saving Polling Intervals
                 Rectangle { height: 1px; background: FluentTheme.border-subtle; }
-                Text { text: @tr("Интервалы энергосбережения и опроса модема (сек)"); color: FluentTheme.text-primary; font-size: 12px; font-weight: 600; }
+                Text { text: @tr("Интервалы энергосбережения и опроса модема (сек)"); color: FluentTheme.text-primary; font-size: 12px; font-weight: 600; wrap: word-wrap; }
 
-                HorizontalLayout {
+                if !FluentTheme.compact-layout: HorizontalLayout {
                     spacing: 8px;
                     Text { text: @tr("Активный:"); color: FluentTheme.text-muted; font-size: 11px; vertical-alignment: center; }
                     FluentInput { width: 56px; text <=> AppStore.poll-active-sec-text; placeholder: "5"; }
@@ -141,26 +146,43 @@ export component SettingsModule inherits Rectangle {
                     FluentInput { width: 56px; text <=> AppStore.poll-no-sim-sec-text; placeholder: "60"; }
                 }
 
+                if FluentTheme.compact-layout: VerticalLayout {
+                    spacing: 6px;
+                    HorizontalLayout {
+                        spacing: 6px;
+                        Text { text: @tr("Активный:"); color: FluentTheme.text-muted; font-size: 11px; vertical-alignment: center; }
+                        FluentInput { horizontal-stretch: 1; text <=> AppStore.poll-active-sec-text; placeholder: "5"; }
+                        Text { text: @tr("Простой:"); color: FluentTheme.text-muted; font-size: 11px; vertical-alignment: center; }
+                        FluentInput { horizontal-stretch: 1; text <=> AppStore.poll-idle-sec-text; placeholder: "15"; }
+                    }
+                    HorizontalLayout {
+                        spacing: 6px;
+                        Text { text: @tr("В трее:"); color: FluentTheme.text-muted; font-size: 11px; vertical-alignment: center; }
+                        FluentInput { horizontal-stretch: 1; text <=> AppStore.poll-tray-sec-text; placeholder: "30"; }
+                        Text { text: @tr("Без SIM:"); color: FluentTheme.text-muted; font-size: 11px; vertical-alignment: center; }
+                        FluentInput { horizontal-stretch: 1; text <=> AppStore.poll-no-sim-sec-text; placeholder: "60"; }
+                    }
+                }
+
                 HorizontalLayout {
                     spacing: 8px;
-                    FluentButton { compact: true; text: @tr("Тест всплывающего SMS"); clicked => { AppStore.test-sms-popup(); } }
-                    FluentButton { compact: true; text: @tr("Тест входящего звонка"); clicked => { AppStore.test-call-popup(); } }
+                    FluentButton { horizontal-stretch: FluentTheme.compact-layout ? 1 : 0; compact: true; text: @tr("Тест SMS"); clicked => { AppStore.test-sms-popup(); } }
+                    FluentButton { horizontal-stretch: FluentTheme.compact-layout ? 1 : 0; compact: true; text: @tr("Тест звонка"); clicked => { AppStore.test-call-popup(); } }
                 }
 
                 Rectangle {
-                    height: 32px;
+                    min-height: 32px;
                     border-radius: FluentTheme.radius-sm;
                     background: FluentTheme.input-bg;
                     border-width: 1px;
                     border-color: FluentTheme.border;
-                    HorizontalLayout {
-                        padding-left: 10px;
-                        padding-right: 10px;
+                    VerticalLayout {
+                        padding: 8px;
                         Text {
                             text: @tr("Путь данных: ") + AppStore.user-data-path + @tr(" (портативный режим)");
                             color: FluentTheme.text-secondary;
                             font-size: 11px;
-                            vertical-alignment: center;
+                            wrap: word-wrap;
                         }
                     }
                 }
@@ -174,22 +196,24 @@ export component SettingsModule inherits Rectangle {
                 spacing: 8px;
                 alignment: start;
 
-                Text { text: @tr("Безопасность секретов (SecretStore), автозапуск Windows и обновления"); color: FluentTheme.text-primary; font-size: 13px; font-weight: 600; }
+                Text { text: @tr("Безопасность секретов (SecretStore), автозапуск Windows и обновления"); color: FluentTheme.text-primary; font-size: 13px; font-weight: 600; wrap: word-wrap; }
 
                 // SecretStore
+                Text { text: @tr("Шифрование паролей (RAS/WebDAV):"); color: FluentTheme.text-muted; font-size: 11px; wrap: word-wrap; }
                 HorizontalLayout {
                     spacing: 6px;
                     alignment: start;
-                    Text { text: @tr("Шифрование паролей (RAS/WebDAV):"); color: FluentTheme.text-muted; font-size: 11px; vertical-alignment: center; }
                     FluentButton {
+                        horizontal-stretch: FluentTheme.compact-layout ? 1 : 0;
                         compact: true;
                         text: "Windows DPAPI";
                         active: AppStore.secret-mode != "master_password";
                         clicked => { AppStore.set-secret-mode("dpapi", root.master-pass-input); }
                     }
                     FluentButton {
+                        horizontal-stretch: FluentTheme.compact-layout ? 1 : 0;
                         compact: true;
-                        text: @tr("Мастер-пароль (Argon2 + ChaCha20)");
+                        text: @tr("Мастер-пароль (Argon2)");
                         active: AppStore.secret-mode == "master_password";
                         clicked => { AppStore.set-secret-mode("master_password", root.master-pass-input); }
                     }
@@ -201,12 +225,12 @@ export component SettingsModule inherits Rectangle {
                         horizontal-stretch: 1;
                         password: true;
                         text <=> root.master-pass-input;
-                        placeholder: @tr("Мастер-пароль (для портативного шифрования между ПК или разблокировки)");
+                        placeholder: @tr("Мастер-пароль (для переноса между ПК)");
                     }
                     FluentButton {
                         compact: true;
                         primary: true;
-                        text: @tr("Применить / Разблокировать");
+                        text: @tr("Применить");
                         clicked => {
                             AppStore.set-secret-mode("master_password", root.master-pass-input);
                         }
@@ -222,13 +246,13 @@ export component SettingsModule inherits Rectangle {
 
                 // Windows Autostart
                 Rectangle { height: 1px; background: FluentTheme.border-subtle; }
+                Text { text: @tr("Автозапуск Windows (--minimized):"); color: FluentTheme.text-muted; font-size: 11px; wrap: word-wrap; }
                 HorizontalLayout {
                     spacing: 6px;
                     alignment: start;
-                    Text { text: @tr("Автозапуск Windows (--minimized):"); color: FluentTheme.text-muted; font-size: 11px; vertical-alignment: center; }
-                    FluentButton { compact: true; text: @tr("Выкл"); active: AppStore.autostart-mode == "disabled"; clicked => { AppStore.set-autostart-mode("disabled"); } }
-                    FluentButton { compact: true; text: @tr("Реестр (HKCU\\Run)"); active: AppStore.autostart-mode == "registry"; clicked => { AppStore.set-autostart-mode("registry"); } }
-                    FluentButton { compact: true; text: @tr("Ярлык (shell:startup)"); active: AppStore.autostart-mode == "shortcut"; clicked => { AppStore.set-autostart-mode("shortcut"); } }
+                    FluentButton { horizontal-stretch: FluentTheme.compact-layout ? 1 : 0; compact: true; text: @tr("Выкл"); active: AppStore.autostart-mode == "disabled"; clicked => { AppStore.set-autostart-mode("disabled"); } }
+                    FluentButton { horizontal-stretch: FluentTheme.compact-layout ? 1 : 0; compact: true; text: @tr("Реестр (HKCU)"); active: AppStore.autostart-mode == "registry"; clicked => { AppStore.set-autostart-mode("registry"); } }
+                    FluentButton { horizontal-stretch: FluentTheme.compact-layout ? 1 : 0; compact: true; text: @tr("Ярлык (Startup)"); active: AppStore.autostart-mode == "shortcut"; clicked => { AppStore.set-autostart-mode("shortcut"); } }
                 }
 
                 HorizontalLayout {
@@ -292,33 +316,16 @@ export component SettingsModule inherits Rectangle {
                 spacing: 6px;
                 alignment: start;
 
-                HorizontalLayout {
-                    alignment: space-between;
-                    VerticalLayout {
-                        spacing: 2px;
-                        Text { text: @tr("О программе и История изменений (CHANGELOG.md)"); color: FluentTheme.text-primary; font-size: 13px; font-weight: 600; }
-                        Text {
-                            text: "Huawei E173 Studio v" + AppStore.app-version + @tr(" · сборка ") + AppStore.app-build-date + " · Rust + Slint · Portable x86_64 (+crt-static)";
-                            color: FluentTheme.accent-text;
-                            font-size: 11px;
-                        }
-                        Text {
-                            text: @tr("Made with Slint (Royalty-Free License) · Код проекта: MIT License (см. LICENSE)");
-                            color: FluentTheme.text-muted;
-                            font-size: 11px;
-                        }
-                    }
-                    FluentButton {
-                        compact: true;
-                        primary: true;
-                        text: @tr("Собрать диагностику");
-                        clicked => { AppStore.collect-about-diagnostics(); }
-                    }
+                Text { text: @tr("О программе и История изменений (CHANGELOG.md)"); color: FluentTheme.text-primary; font-size: 13px; font-weight: 600; wrap: word-wrap; }
+                Text {
+                    text: "Huawei E173 Studio v" + AppStore.app-version + @tr(" · сборка ") + AppStore.app-build-date + " · Rust + Slint · Portable x86_64 (+crt-static)";
+                    color: FluentTheme.accent-text;
+                    font-size: 11px;
+                    wrap: word-wrap;
                 }
-
-                if AppStore.crash-log-notice != "": Text {
-                    text: AppStore.crash-log-notice;
-                    color: FluentTheme.warning;
+                Text {
+                    text: @tr("Made with Slint (Royalty-Free License) · Код проекта: MIT License (см. LICENSE)");
+                    color: FluentTheme.text-muted;
                     font-size: 11px;
                     wrap: word-wrap;
                 }

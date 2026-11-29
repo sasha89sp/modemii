@@ -8,9 +8,16 @@ export component StatusBar inherits Rectangle {
     in property <string> signal-text: "84%";
     in property <bool> sim-ok: true;
     in property <string> scenario-status: "Ожидание";
-    in property <string> webdav-status: "WebDAV OK";
+    in property <string> webdav-state: "unconfigured";
+    in property <string> webdav-status: "WebDAV: не настроен";
     in property <string> app-version: "1.0.0";
     in property <bool> compact-mobile: false;
+
+    private property <color> webdav-color: root.webdav-state == "ok"
+        ? FluentTheme.success
+        : (root.webdav-state == "error"
+            ? FluentTheme.warning
+            : (root.webdav-state == "configured" ? FluentTheme.accent-text : FluentTheme.text-muted));
 
     height: 30px;
     background: FluentTheme.surface;
@@ -79,12 +86,12 @@ export component StatusBar inherits Rectangle {
                         FluentIcon {
                             name: "webdav";
                             icon-size: 12px;
-                            icon-color: FluentTheme.success;
+                            icon-color: root.webdav-color;
                         }
                     }
                     Text {
                         text: root.webdav-status;
-                        color: FluentTheme.success;
+                        color: root.webdav-color;
                         font-size: 11px;
                         font-weight: 500;
                         vertical-alignment: center;

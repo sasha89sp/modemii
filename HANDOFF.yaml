@@ -7,7 +7,7 @@ build_targets:
   primary: x86_64-pc-windows-msvc (+crt-static)
   planned: x86_64-unknown-linux-gnu, aarch64-linux-android, aarch64-apple-darwin
 
-current_task: "Закрыты все хвосты аудита Мастер-промпта: полная разметка @tr() во всех 12 модулях/Конструкторе/попапах + словари RU/EN, возврат открепления Конструктора ↗ + удаление пресетов + 4-кнопочное перемещение + авто-1 колонка <768px, системный акцент Windows DWM в FluentTheme, 44px touch-mode <768px, 17 SVG в assets/icons/ + assets/app.ico, удалены все 21 рабочий .unwrap()/.expect(), все .rs/.slint <= 500 строк."
+current_task: "Выполнены 9 доработок по итогам реального тестирования на Windows: USSD новые блоки сверху; DSP-аудиомост звонков (антиалиасинг микрофона, линейная интерполяция динамика, jitter 150 мс, pacing 20 мс) + живой таймер разговора (MM:SS / с); чёткая 32×32 RGBA-иконка в трее + клик восстановления; снижение RAM/Handles (лёгкий опрос известных портов без лишних SetupAPI COM_SCAN, освобождение закрытых DetachedWindow, кап UI-логов); объединение Профилировщика и сводной диагностики в единый модуль «Отладка и диагностика» (11 модулей); честный статус WebDAV (не настроен/настроен/OK/ошибка); адаптивный compact-layout без обрезки контента на узких окнах до 360px; явные счётчики SIM/модема/SQLite в SMS (AT+CPMS) и Контактах (AT+CPBS?) + 3 кнопки фильтра контактов (Все / Только SIM / Только SQLite)."
 last_green_commit: "1c317c3 (GitHub Actions Success)"
 
 known_issues:
@@ -21,16 +21,19 @@ modules:
   sqlite_wal_user_version_migrations_checkpoint_vacuum: implemented
   tracing_rotating_logs_and_crash_hook: implemented
   windows_manifest_dpiv2_and_monitor_bounds: implemented
-  tray_run_event_loop_until_quit_and_cli_flags: implemented
+  tray_icon_rgba32_click_restore_and_cli_flags: implemented
   license_royalty_free_slint_attribution_and_docs: implemented
   github_actions_ci_tests_sha256_release: implemented
   secret_store_dpapi_argon2: implemented
   windows_autostart_registry_and_lnk: implemented
-  webdav_sync_provider_conflicts_lock_vacuum_dialog: implemented
-  i18n_tr_all_modules_system_accent_touch44_and_mobile_drawer: implemented
+  webdav_sync_provider_honest_status_conflicts_lock: implemented
+  i18n_tr_all_modules_system_accent_compact_layout_touch44: implemented
   workspace_builder_detach_presets_4way_move_and_narrow_1col: implemented
+  voice_dsp_resampler_and_live_call_duration_timer: implemented
+  unified_debug_diagnostics_profiler_and_low_ram_polling: implemented
+  sim_sms_and_contacts_counters_with_3way_filter: implemented
   strict_500_line_limit_and_zero_unwrap_codebase: implemented
   github_releases_manual_update_check: implemented
 
-next_step: "Запушить изменения в GitHub, дождаться зелёного прогона build-and-test (unit-тесты ядра + готовый .exe), при желании закоммитить Cargo.lock из артефакта Cargo-lock."
+next_step: "Запушить изменения в GitHub, проверить сборку в GitHub Actions и протестировать на реальном Huawei E173: трей, качество голоса и таймер звонка, счётчики SIM в SMS/Контактах, память RAM в простое и сужение окна."
 entry_point: "src/lib.rs::run()"

@@ -1,5 +1,5 @@
 import { FluentTheme } from "../theme.slint";
-import { FluentButton, FluentCard, FluentLogBox } from "../widgets.slint";
+import { FluentButton, FluentCard, FluentKpiCard, FluentLogBox, FluentToggle } from "../widgets.slint";
 import { AppStore } from "../app_store.slint";
 
 export component DebugModule inherits Rectangle {
@@ -10,6 +10,155 @@ export component DebugModule inherits Rectangle {
         spacing: 12px;
         alignment: start;
 
+        // 1. Unified Diagnostics & Reports (AT diagnostics + Full Windows Report + Clipboard + Export)
+        FluentCard {
+            VerticalLayout {
+                padding: 14px;
+                spacing: 10px;
+                alignment: start;
+
+                VerticalLayout {
+                    spacing: 2px;
+                    Text {
+                        text: @tr("Отладка, диагностика модема и отчёты");
+                        color: FluentTheme.text-primary;
+                        font-size: 13px;
+                        font-weight: 600;
+                        wrap: word-wrap;
+                    }
+                    Text {
+                        text: @tr("Активный порт: ") + AppStore.active-ports-summary + @tr(" · Скорость: ") + AppStore.baud-rate-text + @tr(" бод");
+                        color: FluentTheme.text-muted;
+                        font-size: 11px;
+                        wrap: word-wrap;
+                    }
+                }
+
+                // Responsive action rows (split into 2 clean rows on narrow screens < 768px)
+                if !FluentTheme.compact-layout: HorizontalLayout {
+                    spacing: 6px;
+                    alignment: start;
+                    FluentButton { compact: true; primary: true; text: @tr("▶ Полная AT-диагностика"); clicked => { AppStore.run-full-diagnostics(); } }
+                    FluentButton { compact: true; text: @tr("Собрать сводную диагностику"); clicked => { AppStore.collect-about-diagnostics(); } }
+                    FluentButton { compact: true; text: @tr("Копировать отчёт"); clicked => { AppStore.copy-profiler-report(); } }
+                    FluentButton { compact: true; text: @tr("Экспорт дампа (.txt)"); clicked => { AppStore.export-debug-dump(); } }
+                }
+
+                if FluentTheme.compact-layout: VerticalLayout {
+                    spacing: 6px;
+                    HorizontalLayout {
+                        spacing: 6px;
+                        FluentButton { horizontal-stretch: 1; compact: true; primary: true; text: @tr("▶ AT-диагностика"); clicked => { AppStore.run-full-diagnostics(); } }
+                        FluentButton { horizontal-stretch: 1; compact: true; text: @tr("Сводный отчёт"); clicked => { AppStore.collect-about-diagnostics(); } }
+                    }
+                    HorizontalLayout {
+                        spacing: 6px;
+                        FluentButton { horizontal-stretch: 1; compact: true; text: @tr("Копировать"); clicked => { AppStore.copy-profiler-report(); } }
+                        FluentButton { horizontal-stretch: 1; compact: true; text: @tr("Экспорт .txt"); clicked => { AppStore.export-debug-dump(); } }
+                    }
+                }
+
+                if AppStore.debug-status != "": Text {
+                    text: AppStore.debug-status;
+                    color: FluentTheme.accent-text;
+                    font-size: 11px;
+                    wrap: word-wrap;
+                }
+
+                if AppStore.prof-report-status != "" && AppStore.prof-report-status != AppStore.debug-status: Text {
+                    text: AppStore.prof-report-status;
+                    color: FluentTheme.success;
+                    font-size: 11px;
+                    wrap: word-wrap;
+                }
+            }
+        }
+
+        if AppStore.crash-log-notice != "": FluentCard {
+            VerticalLayout {
+                padding: 10px;
+                Text {
+                    text: AppStore.crash-log-notice;
+                    color: FluentTheme.warning;
+                    font-size: 11px;
+                    font-weight: 600;
+                    wrap: word-wrap;
+                }
+            }
+        }
+
+        // 2. Windows Resource Profiler (OFF by default -> 0% idle overhead)
+        FluentCard {
+            VerticalLayout {
+                padding: 14px;
+                spacing: 10px;
+                alignment: start;
+
+                FluentToggle {
+                    label: @tr("Монитор ресурсов Windows (CPU / RAM / Handles · выключен по умолчанию)");
+                    checked <=> AppStore.profiler-enabled;
+                    toggled(on) => { AppStore.toggle-profiler(on); }
+                }
+
+                if AppStore.profiler-enabled && !FluentTheme.compact-layout: HorizontalLayout {
+                    spacing: 10px;
+                    FluentKpiCard {
+                        horizontal-stretch: 1;
+                        label: "CPU (GetProcessTimes)";
+                        value: AppStore.prof-cpu-total;
+                        subtext: AppStore.prof-cpu-detail;
+                        subtext-color: FluentTheme.success;
+                    }
+                    FluentKpiCard {
+                        horizontal-stretch: 1;
+                        label: @tr("RAM (Working Set / Пик)");
+                        value: AppStore.prof-ram-ws;
+                        subtext: AppStore.prof-ram-priv;
+                        subtext-color: FluentTheme.accent-text;
+                    }
+                    FluentKpiCard {
+                        horizontal-stretch: 1;
+                        label: "Win32 Handles";
+                        value: AppStore.prof-handles;
+                        subtext: AppStore.prof-gdi-user;
+                        subtext-color: FluentTheme.warning;
+                    }
+                }
+
+                if AppStore.profiler-enabled && FluentTheme.compact-layout: VerticalLayout {
+                    spacing: 8px;
+                    FluentKpiCard {
+                        label: "CPU (GetProcessTimes)";
+                        value: AppStore.prof-cpu-total;
+                        subtext: AppStore.prof-cpu-detail;
+                        subtext-color: FluentTheme.success;
+                    }
+                    FluentKpiCard {
+                        label: @tr("RAM (Working Set / Пик)");
+                        value: AppStore.prof-ram-ws;
+                        subtext: AppStore.prof-ram-priv;
+                        subtext-color: FluentTheme.accent-text;
+                    }
+                    FluentKpiCard {
+                        label: "Win32 Handles";
+                        value: AppStore.prof-handles;
+                        subtext: AppStore.prof-gdi-user;
+                        subtext-color: FluentTheme.warning;
+                    }
+                }
+
+                if AppStore.profiler-enabled: VerticalLayout {
+                    spacing: 6px;
+                    Rectangle { height: 1px; background: FluentTheme.border-subtle; }
+                    Text { text: @tr("Профиль подсистем (вызовы, среднее/макс. время, доля)"); color: FluentTheme.text-primary; font-size: 12px; font-weight: 600; wrap: word-wrap; }
+                    Text { text: AppStore.prof-subsystems; color: FluentTheme.text-secondary; font-size: 11px; wrap: word-wrap; }
+                    Text { text: @tr("Анализатор узких мест (CPU / RAM / Handles / >100 мс)"); color: FluentTheme.text-primary; font-size: 12px; font-weight: 600; wrap: word-wrap; }
+                    Text { text: AppStore.prof-bottlenecks; color: FluentTheme.warning; font-size: 11px; wrap: word-wrap; }
+                }
+            }
+        }
+
+        // 3. Single Unified Filterable Event Log (TX / RX / URC / INFO / WARN / ERR / DIAG)
         FluentCard {
             VerticalLayout {
                 padding: 14px;
@@ -19,40 +168,10 @@ export component DebugModule inherits Rectangle {
                 HorizontalLayout {
                     alignment: space-between;
                     spacing: 8px;
-
-                    VerticalLayout {
-                        spacing: 2px;
-                        Text {
-                            text: @tr("Отладка, сырые AT/USSD/URC потоки и диагностика модема");
-                            color: FluentTheme.text-primary;
-                            font-size: 13px;
-                            font-weight: 600;
-                        }
-                        Text {
-                            text: @tr("Активный порт: ") + AppStore.active-ports-summary + @tr(" · Скорость: ") + AppStore.baud-rate-text + @tr(" бод");
-                            color: FluentTheme.text-muted;
-                            font-size: 11px;
-                        }
-                    }
-
+                    Text { text: @tr("Единый журнал событий (последние 200 записей)"); color: FluentTheme.text-primary; font-size: 12px; font-weight: 600; vertical-alignment: center; wrap: word-wrap; }
                     HorizontalLayout {
                         spacing: 6px;
-                        FluentButton {
-                            compact: true;
-                            primary: true;
-                            text: @tr("▶ Полная диагностика");
-                            clicked => { AppStore.run-full-diagnostics(); }
-                        }
-                        FluentButton {
-                            compact: true;
-                            text: @tr("Обновить");
-                            clicked => { AppStore.refresh-debug-log(AppStore.debug-log-filter); }
-                        }
-                        FluentButton {
-                            compact: true;
-                            text: @tr("Экспорт .txt");
-                            clicked => { AppStore.export-debug-dump(); }
-                        }
+                        FluentButton { compact: true; text: @tr("Обновить"); clicked => { AppStore.refresh-debug-log(AppStore.debug-log-filter); } }
                         FluentButton {
                             compact: true;
                             danger: true;
@@ -69,14 +188,7 @@ export component DebugModule inherits Rectangle {
                     }
                 }
 
-                Text {
-                    text: AppStore.debug-status;
-                    color: FluentTheme.accent-text;
-                    font-size: 11px;
-                    wrap: word-wrap;
-                }
-
-                HorizontalLayout {
+                if !FluentTheme.compact-layout: HorizontalLayout {
                     spacing: 6px;
                     alignment: start;
                     for lvl in ["ALL", "TX", "RX", "URC", "INFO", "WARN", "ERR", "DIAG"]: FluentButton {
@@ -90,9 +202,39 @@ export component DebugModule inherits Rectangle {
                     }
                 }
 
+                if FluentTheme.compact-layout: VerticalLayout {
+                    spacing: 6px;
+                    HorizontalLayout {
+                        spacing: 4px;
+                        for lvl in ["ALL", "TX", "RX", "URC"]: FluentButton {
+                            horizontal-stretch: 1;
+                            compact: true;
+                            text: lvl;
+                            active: AppStore.debug-log-filter == lvl;
+                            clicked => {
+                                AppStore.debug-log-filter = lvl;
+                                AppStore.refresh-debug-log(lvl);
+                            }
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: 4px;
+                        for lvl in ["INFO", "WARN", "ERR", "DIAG"]: FluentButton {
+                            horizontal-stretch: 1;
+                            compact: true;
+                            text: lvl;
+                            active: AppStore.debug-log-filter == lvl;
+                            clicked => {
+                                AppStore.debug-log-filter = lvl;
+                                AppStore.refresh-debug-log(lvl);
+                            }
+                        }
+                    }
+                }
+
                 FluentLogBox {
-                    height: 360px;
-                    text: AppStore.syslog-output != "" ? AppStore.syslog-output : @tr("Журнал отладки пуст. Отправьте USSD/AT-команду или нажмите «▶ Полная диагностика».");
+                    height: 320px;
+                    text: AppStore.syslog-output != "" ? AppStore.syslog-output : @tr("Журнал отладки пуст. Отправьте USSD/AT-команду или нажмите «▶ Полная AT-диагностика».");
                     text-color: FluentTheme.text-secondary;
                     font-size: 11px;
                 }
