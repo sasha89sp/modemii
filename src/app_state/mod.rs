@@ -21,7 +21,7 @@ use chrono::Local;
 use slint::ComponentHandle;
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 fn now_epoch_secs() -> u64 {
@@ -61,7 +61,7 @@ pub struct AppRuntime {
     pub active_scenario_idx: Arc<Mutex<usize>>,
     pub auto_run_guard: Arc<Mutex<AutoRunGuard>>,
     pub voice: VoiceService,
-    pub rt: Arc<tokio::runtime::Runtime>,
+    rt: Arc<OnceLock<Option<tokio::runtime::Runtime>>>,
     pub ussd_batch_stop: Arc<AtomicBool>,
     pub modem_batch_stop: Arc<AtomicBool>,
     pub rescan_flag: Arc<AtomicBool>,
@@ -95,11 +95,6 @@ impl AppRuntime {
                 .map(|p| p.modules.as_slice())
                 .unwrap_or(&[]),
         );
-
-        let rt = tokio::runtime::Builder::new_multi_thread()
-            .worker_threads(2)
-            .enable_all()
-            .build()?;
 
         let event_bus = Arc::new(EventBus::new(128));
         let modem_manager = Arc::new(ModemManager::new(event_bus.clone(), db.clone()));
@@ -154,7 +149,7 @@ impl AppRuntime {
             active_scenario_idx: Arc::new(Mutex::new(0)),
             auto_run_guard: Arc::new(Mutex::new(AutoRunGuard::default())),
             voice,
-            rt: Arc::new(rt),
+            rt: Arc::new(OnceLock::new()),
             ussd_batch_stop: Arc::new(AtomicBool::new(false)),
             modem_batch_stop: Arc::new(AtomicBool::new(false)),
             rescan_flag: Arc::new(AtomicBool::new(true)),
@@ -422,5 +417,23 @@ impl AppRuntime {
             return;
         };
         self.for_each_store(|s| s.set_ussd_log(next.clone().into()));
+    }
+
+    /// Lazily initializes a lightweight 1-worker Tokio runtime on first async call (WebDAV / GitHub).
+    pub fn spawn_async<F>(&self, fut: F)
+    where
+        F: std::future::Future<Output = ()> + Send + 'static,
+    {
+        let opt_rt = self.rt.get_or_init(|| {
+            tokio::runtime::Builder::new_multi_thread()
+                .worker_threads(1)
+                .thread_name("e173-net")
+                .enable_all()
+                .build()
+                .ok()
+        });
+        if let Some(rt) = opt_rt {
+            let _ = rt.spawn(fut);
+        }
     }
 }

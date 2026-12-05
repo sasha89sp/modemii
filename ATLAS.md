@@ -10,12 +10,12 @@
 | `SPEC.md` | Полная функциональная спецификация 12 модулей |
 | `ARCHITECTURE.md` | Трёхслойная архитектура, EventBus, схема SQLite и миграции |
 | `ATLAS.md` | Данная карта файлов и ответственности каждого модуля |
-| `DECISIONS.md` | Журнал архитектурных решений (ADR-001..ADR-017) |
+| `DECISIONS.md` | Журнал архитектурных решений (ADR-001..ADR-018) |
 | `HANDOFF.yaml` | Машиночитаемый статус проекта и точка входа |
 | `BUGS.md` | Трекер багов, особенностей Huawei E173 и ограничений Windows/Slint |
 | `CHANGELOG.md` | История версий программы (вшивается в UI через `include_str!`) |
 | `rust-toolchain.toml` | Фиксация канала Rust (`stable`, `rustfmt`, `clippy`, `x86_64-pc-windows-msvc`) |
-| `Cargo.toml` | Конфигурация Rust-крейта (`slint ~1.8` за фичей `ui` по умолчанию, `rusqlite bundled`, `argon2`, `chacha20poly1305`, `tracing`, `thiserror`, `windows-sys`, `winres`; быстрый release-профиль: `opt-level = 1` для локального крейта + `package."*".opt-level = 2` для всех зависимостей, `lto = false`, `codegen-units = 16`, `strip = true`) |
+| `Cargo.toml` | Конфигурация Rust-крейта (`slint ~1.8` за фичей `ui` с `backend-winit` + `renderer-software` без GPU-драйверов ради минимальной RAM, `rusqlite bundled`, `argon2`, `chacha20poly1305`, `tracing`, `thiserror`, `windows-sys`, `winres`; быстрый release-профиль) |
 | `build.rs` | Условная сборка Slint UI (`fluent`) и Windows-ресурсов (`assets/app.ico` с откатом на `app_icon.ico`, `app.manifest`, `/STACK:8388608`) при включённой фиче `ui`, плюс `BUILD_DATE` |
 | `assets/app.ico` / `assets/app_icon.png` / `assets/app.manifest` | Иконка окон/бинарника (`app.ico`, резерв `app_icon.ico`) и Windows-манифест (Per-Monitor DPI v2, `longPathAware`, `asInvoker`) |
 | `assets/icons/*.svg` | 17 отдельных векторных SVG-иконок навигации и действий (синхронизированы с `ui/icons.slint`) |
@@ -26,15 +26,15 @@
 | Файл | Назначение |
 | --- | --- |
 | `src/main.rs` | Тонкая обёртка (`windows_subsystem = "windows"`), вызывает `huawei_e173_studio::run()` |
-| `src/lib.rs` | Главная точка входа `pub fn run()`: CLI-флаги (`--data-dir`, `--minimized`), `install_panic_hook`, `SingleInstance` до открытия БД, `init_tracing`, проверка мониторов, `slint::run_event_loop_until_quit()`, живой 1с таймер длительности звонка, автоочистка закрытых `DetachedWindow`, трей (левый клик / двойной клик), `wal_checkpoint(TRUNCATE)` |
+| `src/lib.rs` | Главная точка входа `pub fn run()`: CLI-флаги (`--data-dir`, `--minimized`), `install_panic_hook`, `SingleInstance` до открытия БД, `init_tracing`, проверка мониторов, `slint::run_event_loop_until_quit()`, живой 1с таймер длительности звонка, автоочистка `DetachedWindow` + сброс Working Set при сворачивании в трей, трей, `wal_checkpoint(TRUNCATE)` |
 | `src/background.rs` | Фоновый поток: 4-уровневый опрос телеметрии (лёгкий опрос известных портов без лишних SetupAPI `COM_SCAN`, полное пересканирование по Hotplug/кнопке), URC (`+CLIP`/`+CMTI`/`+CDS`/`+CUSD`/`^CONN:`/`^CEND:`), `AT+CLCC`, автозапуск сценариев по оператору |
-| `src/app_state/mod.rs` | `AppRuntime`: единый реестр окон (`MainWindow` + `DetachedWindow`), `EventBus`, `ModemManager`, `com_lock`, отслеживание активности/трея (`PowerState`), честный статус WebDAV (`unconfigured`/`configured`/`ok`/`error`), буфер USSD (новые блоки сверху, лимит 220 строк), счётчики памяти SIM (SMS/контакты) и WAV-оповещения |
+| `src/app_state/mod.rs` | `AppRuntime`: единый реестр окон (`MainWindow` + `DetachedWindow`), ленивый 1-поточный Tokio (`spawn_async`), `EventBus`, `ModemManager`, `com_lock`, отслеживание активности/трея (`PowerState`), честный статус WebDAV, буфер USSD (новые блоки сверху, 220 строк), счётчики памяти SIM и WAV-оповещения |
 | `src/app_state/scan.rs` | Обнаружение USB-модемов: полное сканирование SetupAPI/PnP (`rescan_hardware_modems`) и лёгкий опрос телеметрии уже известных COM-портов (`try_poll_known_modems_telemetry`) для минимизации RAM и Win32 Handles |
 | `src/app_state/sync.rs` | Вещание настроек, телеметрии, логов, честного статуса WebDAV и Конструктора в `AppStore` всех открытых окон, `storage-warning-banner`, `crash-log-notice`, встроенный `CHANGELOG.md` |
-| `src/app_state/sync_models.rs` | Обновление табличных моделей `AppStore` (SMS с подстановкой контактов и счётчиком SIM/модема/SQLite, USSD, звонки, сценарии, колонки Excel, контакты с 3 фильтрами `all`/`sim`/`local` и счётчиком SIM/SQLite, кап UI-логов 200 строк) |
+| `src/app_state/sync_models.rs` | Обновление табличных моделей `AppStore` (SMS с подстановкой контактов, `sms-selected-count` и счётчиком SIM/модема/SQLite, USSD, звонки, сценарии, колонки Excel, контакты с 3 фильтрами `all`/`sim`/`local` и счётчиком SIM/SQLite, кап UI-логов 200 строк) |
 | `src/app_state/popups.rs` | Всплывающие окна `PopupWindow` (`+CLIP`/`+CMTI` с запуском/сбросом таймера звонка), применение системного акцента Windows к `FluentTheme` (`apply_system_accent_to_theme`) и упаковщик строк Конструктора `pack_builder_rows` (1–3 колонки / авто-1 колонка) |
 | `src/wiring_modem/mod.rs` | Композитор привязок модемных модулей (`network`, `sms`, `ussd`, `voice`) |
-| `src/wiring_modem/network.rs` | Обработчики сети (`AT^SYSCFG`, `AT^U2DIAG`, `AT+CFUN=1,1`, портативный RAS `.pbk`) и Мультимодема |
+| `src/wiring_modem/network.rs` | Обработчики сети (`AT^SYSCFG`, `AT^U2DIAG`, 3-уровневый перезапуск модема `AT+CFUN=0/1`, `AT^RESET`/`AT+CFUN=1,1`, сброс USB PnP через UAC, портативный RAS `.pbk`) и Мультимодема |
 | `src/wiring_modem/sms.rs` | Обработчики SMS (живой поиск, папки, массовое удаление, отправка UCS-2, синхронизация обеих памятей SIM `SM` + модем `ME`, счётчик занятости SIM/модема через `AT+CPMS`, загрузка с SIM, очистка SIM `AT+CMGD`, диагностика `AT+CNMI?`/`AT+CPMS?` и `+CDS:`) |
 | `src/wiring_modem/ussd.rs` | Обработчики USSD (выборочный пакетный запуск, ожидание `+CUSD:`, новые ответы сверху, автобаланс, сохранение пресетов) |
 | `src/wiring_modem/voice.rs` | Обработчики голосовых звонков (`AT^CVOICE?`, `AT^CVOICE=0`, живой таймер длительности разговора, импорт `.wav`, выбор микрофона/динамика, `AT+CLCC`, перезвон, прослушивание/удаление WAV) |
@@ -77,14 +77,14 @@
 | `src/platform/windows/mod.rs` | Сборка Windows-реализации `WindowsPlatform` |
 | `src/platform/windows/single_instance.rs` | Именованный Win32 Mutex (с хэшем `UserData`) + локальный loopback IPC `SHOW` для защиты от двойного запуска |
 | `src/platform/windows/monitors.rs` | Проверка видимости окна на активных мониторах (`MonitorFromPoint` / `GetSystemMetrics`) с возвратом на основной экран |
-| `src/platform/windows/serial_pnp.rs` | Поиск COM-портов с группировкой Huawei VID `0x12D1` (`PC UI`, `Application`, `Modem`), общие COM-порты и Read-Only резервное чтение реестра `HKLM\HARDWARE\DEVICEMAP\SERIALCOMM` |
+| `src/platform/windows/serial_pnp.rs` | Поиск COM-портов с группировкой Huawei VID `0x12D1` (`PC UI`, `Application`, `Modem`), Read-Only чтение `HKLM\HARDWARE\DEVICEMAP\SERIALCOMM` и программный сброс USB-устройства Huawei (`restart_huawei_usb_device` через `pnputil /restart-device` с UAC по запросу) |
 | `src/platform/windows/hotplug.rs` | Невидимое Win32-окно `WM_DEVICECHANGE` (`DBT_DEVICEARRIVAL` / `DBT_DEVICEREMOVECOMPLETE` / `DBT_DEVNODES_CHANGED`) |
 | `src/platform/windows/ras.rs` | Автогенерация портативного `UserData/rasphone.pbk` и подключение/отключение Windows RAS Dial-Up через `rasdial.exe /PHONEBOOK:` с логином/паролем (`CREATE_NO_WINDOW`) |
 | `src/platform/windows/tray.rs` | Системный трей Windows (`tray-icon`): чёткая 32×32 RGBA-иконка Fluent Blue «H» (`Icon::from_rgba`), восстановление по левому клику/двойному клику, меню «Показать» / «Выход» |
 | `src/platform/windows/alerts.rs` | Win32 FFI утилиты: звуковое уведомление (`MessageBeep`), копирование текста в буфер обмена (`CF_UNICODETEXT`) и системный диалог выбора `.wav` (`comdlg32::GetOpenFileNameW`) |
 | `src/platform/windows/autostart.rs` | Автозапуск Windows (взаимоисключающие `HKCU\Run` или ярлык `.lnk` в `shell:startup` с `--minimized` + диагностика перемещения `.exe`) |
 | `src/platform/windows/theme.rs` | Чтение системной темы Windows (`AppsUseLightTheme`) и акцентного цвета DWM |
-| `src/platform/windows/metrics.rs` | Метрики процесса Windows: `GetProcessTimes` (CPU Total/User/Kernel/Peak), Working Set, PeakWorkingSetSize, Private Bytes, Handles, GDI/USER |
+| `src/platform/windows/metrics.rs` | Метрики процесса Windows (`GetProcessTimes`, Working Set, PeakWorkingSetSize, Private Bytes, Handles, GDI/USER) и `trim_process_working_set()` (`SetProcessWorkingSetSize`) для сброса RAM в трее |
 
 ## Слой Slint UI (`ui/`)
 | Файл | Назначение |

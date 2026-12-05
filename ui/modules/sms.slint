@@ -3,6 +3,7 @@ import { FluentButton, FluentCard, FluentInput } from "../widgets.slint";
 import { AppStore } from "../app_store.slint";
 
 component SmsListColumn inherits VerticalLayout {
+    callback request-delete-forever(int, string, string);
     spacing: 8px;
     alignment: start;
 
@@ -69,7 +70,7 @@ component SmsListColumn inherits VerticalLayout {
                     compact: true;
                     danger: true;
                     text: @tr("Навсегда");
-                    clicked => { AppStore.delete-sms-forever(msg.id, msg.pdu-hash); }
+                    clicked => { root.request-delete-forever(msg.id, msg.pdu-hash, msg.sender); }
                 }
             }
         }
@@ -154,6 +155,10 @@ component SmsSidebarColumn inherits VerticalLayout {
 export component SmsModule inherits Rectangle {
     in-out property <string> recipient: "";
     in-out property <string> message-text: "";
+    private property <bool> confirm-trash-bulk: false;
+    private property <int> confirm-trash-single-id: -1;
+    private property <string> confirm-trash-single-hash: "";
+    private property <string> confirm-trash-single-sender: "";
     background: transparent;
 
     VerticalLayout {
@@ -193,11 +198,54 @@ export component SmsModule inherits Rectangle {
 
             HorizontalLayout {
                 spacing: 6px;
-                FluentButton { compact: true; text: @tr("Входящие"); active: AppStore.sms-folder == "inbox"; clicked => { AppStore.change-sms-folder("inbox"); } }
-                FluentButton { compact: true; text: @tr("Отправленные"); active: AppStore.sms-folder == "sent"; clicked => { AppStore.change-sms-folder("sent"); } }
-                FluentButton { compact: true; text: @tr("Корзина"); active: AppStore.sms-folder == "trash"; clicked => { AppStore.change-sms-folder("trash"); } }
+                FluentButton {
+                    compact: true;
+                    text: @tr("Входящие");
+                    active: AppStore.sms-folder == "inbox";
+                    clicked => {
+                        root.confirm-trash-bulk = false;
+                        root.confirm-trash-single-id = -1;
+                        AppStore.change-sms-folder("inbox");
+                    }
+                }
+                FluentButton {
+                    compact: true;
+                    text: @tr("Отправленные");
+                    active: AppStore.sms-folder == "sent";
+                    clicked => {
+                        root.confirm-trash-bulk = false;
+                        root.confirm-trash-single-id = -1;
+                        AppStore.change-sms-folder("sent");
+                    }
+                }
+                FluentButton {
+                    compact: true;
+                    text: @tr("Корзина");
+                    active: AppStore.sms-folder == "trash";
+                    clicked => {
+                        root.confirm-trash-bulk = false;
+                        root.confirm-trash-single-id = -1;
+                        AppStore.change-sms-folder("trash");
+                    }
+                }
                 FluentButton { compact: true; text: @tr("Выбрать все"); clicked => { AppStore.select-all-sms(); } }
-                FluentButton { compact: true; danger: true; text: @tr("Удалить выбранные"); clicked => { AppStore.delete-selected-sms(); } }
+                FluentButton {
+                    compact: true;
+                    danger: true;
+                    text: @tr("Удалить выбранные");
+                    clicked => {
+                        if AppStore.sms-folder == "trash" {
+                            if AppStore.sms-selected-count > 0 {
+                                root.confirm-trash-single-id = -1;
+                                root.confirm-trash-bulk = true;
+                            } else {
+                                AppStore.sms-status = @tr("Сначала отметьте сообщения в корзине для удаления.");
+                            }
+                        } else {
+                            AppStore.delete-selected-sms();
+                        }
+                    }
+                }
             }
 
             FluentButton { compact: true; text: @tr("Синхр. SIM+Модем"); clicked => { AppStore.sync-sms(); } }
@@ -207,15 +255,111 @@ export component SmsModule inherits Rectangle {
             spacing: 6px;
             HorizontalLayout {
                 spacing: 6px;
-                FluentButton { horizontal-stretch: 1; compact: true; text: @tr("Входящие"); active: AppStore.sms-folder == "inbox"; clicked => { AppStore.change-sms-folder("inbox"); } }
-                FluentButton { horizontal-stretch: 1; compact: true; text: @tr("Отправленные"); active: AppStore.sms-folder == "sent"; clicked => { AppStore.change-sms-folder("sent"); } }
-                FluentButton { horizontal-stretch: 1; compact: true; text: @tr("Корзина"); active: AppStore.sms-folder == "trash"; clicked => { AppStore.change-sms-folder("trash"); } }
+                FluentButton {
+                    horizontal-stretch: 1;
+                    compact: true;
+                    text: @tr("Входящие");
+                    active: AppStore.sms-folder == "inbox";
+                    clicked => {
+                        root.confirm-trash-bulk = false;
+                        root.confirm-trash-single-id = -1;
+                        AppStore.change-sms-folder("inbox");
+                    }
+                }
+                FluentButton {
+                    horizontal-stretch: 1;
+                    compact: true;
+                    text: @tr("Отправленные");
+                    active: AppStore.sms-folder == "sent";
+                    clicked => {
+                        root.confirm-trash-bulk = false;
+                        root.confirm-trash-single-id = -1;
+                        AppStore.change-sms-folder("sent");
+                    }
+                }
+                FluentButton {
+                    horizontal-stretch: 1;
+                    compact: true;
+                    text: @tr("Корзина");
+                    active: AppStore.sms-folder == "trash";
+                    clicked => {
+                        root.confirm-trash-bulk = false;
+                        root.confirm-trash-single-id = -1;
+                        AppStore.change-sms-folder("trash");
+                    }
+                }
             }
             HorizontalLayout {
                 spacing: 6px;
                 FluentButton { horizontal-stretch: 1; compact: true; text: @tr("Выбрать все"); clicked => { AppStore.select-all-sms(); } }
-                FluentButton { horizontal-stretch: 1; compact: true; danger: true; text: @tr("Удалить"); clicked => { AppStore.delete-selected-sms(); } }
+                FluentButton {
+                    horizontal-stretch: 1;
+                    compact: true;
+                    danger: true;
+                    text: @tr("Удалить");
+                    clicked => {
+                        if AppStore.sms-folder == "trash" {
+                            if AppStore.sms-selected-count > 0 {
+                                root.confirm-trash-single-id = -1;
+                                root.confirm-trash-bulk = true;
+                            } else {
+                                AppStore.sms-status = @tr("Сначала отметьте сообщения в корзине для удаления.");
+                            }
+                        } else {
+                            AppStore.delete-selected-sms();
+                        }
+                    }
+                }
                 FluentButton { horizontal-stretch: 1; compact: true; text: @tr("Синхр. SIM"); clicked => { AppStore.sync-sms(); } }
+            }
+        }
+
+        // Permanent Trash deletion warning banner (both bulk and single message)
+        if AppStore.sms-folder == "trash" && (root.confirm-trash-bulk || root.confirm-trash-single-id >= 0): Rectangle {
+            border-radius: FluentTheme.radius-sm;
+            background: FluentTheme.danger-soft;
+            border-width: 1px;
+            border-color: FluentTheme.danger;
+            VerticalLayout {
+                padding: 12px;
+                spacing: 8px;
+                Text {
+                    text: root.confirm-trash-bulk
+                        ? (@tr("Внимание! Удалить выбранные сообщения из корзины (") + AppStore.sms-selected-count + @tr(" шт.) навсегда? Восстановить их будет невозможно."))
+                        : (@tr("Внимание! Удалить сообщение от «") + root.confirm-trash-single-sender + @tr("» навсегда? Восстановить его из корзины будет невозможно."));
+                    color: FluentTheme.danger;
+                    font-size: 12px;
+                    font-weight: 600;
+                    wrap: word-wrap;
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: end;
+                    FluentButton {
+                        compact: true;
+                        text: @tr("Отмена");
+                        clicked => {
+                            root.confirm-trash-bulk = false;
+                            root.confirm-trash-single-id = -1;
+                        }
+                    }
+                    FluentButton {
+                        compact: true;
+                        danger: true;
+                        text: @tr("Да, удалить навсегда");
+                        clicked => {
+                            if root.confirm-trash-bulk {
+                                root.confirm-trash-bulk = false;
+                                AppStore.delete-selected-sms();
+                            } else if root.confirm-trash-single-id >= 0 {
+                                AppStore.delete-sms-forever(root.confirm-trash-single-id, root.confirm-trash-single-hash);
+                                root.confirm-trash-single-id = -1;
+                                root.confirm-trash-single-hash = "";
+                                root.confirm-trash-single-sender = "";
+                            }
+                        }
+                    }
+                }
             }
         }
 
@@ -238,13 +382,28 @@ export component SmsModule inherits Rectangle {
 
         if !FluentTheme.compact-layout: HorizontalLayout {
             spacing: 12px;
-            SmsListColumn { horizontal-stretch: 2; }
+            SmsListColumn {
+                horizontal-stretch: 2;
+                request-delete-forever(id, hash, sender) => {
+                    root.confirm-trash-bulk = false;
+                    root.confirm-trash-single-id = id;
+                    root.confirm-trash-single-hash = hash;
+                    root.confirm-trash-single-sender = sender;
+                }
+            }
             SmsSidebarColumn { horizontal-stretch: 1; recipient <=> root.recipient; message-text <=> root.message-text; }
         }
 
         if FluentTheme.compact-layout: VerticalLayout {
             spacing: 12px;
-            SmsListColumn {}
+            SmsListColumn {
+                request-delete-forever(id, hash, sender) => {
+                    root.confirm-trash-bulk = false;
+                    root.confirm-trash-single-id = id;
+                    root.confirm-trash-single-hash = hash;
+                    root.confirm-trash-single-sender = sender;
+                }
+            }
             SmsSidebarColumn { recipient <=> root.recipient; message-text <=> root.message-text; }
         }
     }

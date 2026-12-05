@@ -21,6 +21,8 @@ pub fn open_and_migrate_connection(
         PRAGMA journal_mode = WAL;
         PRAGMA foreign_keys = ON;
         PRAGMA busy_timeout = 5000;
+        PRAGMA cache_size = -2000;
+        PRAGMA mmap_size = 0;
         ",
     )?;
 

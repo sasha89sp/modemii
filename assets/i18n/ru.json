@@ -34,7 +34,10 @@
     "balance_sim": "Баланс / SIM",
     "net_mode": "Режим сети (AT^SYSCFG)",
     "ras_title": "Мобильный интернет (Windows RAS · портативный .pbk)",
-    "service_title": "Сервис Huawei E173 (U2DIAG / CARDLOCK / NCK)"
+    "service_title": "Сервис Huawei E173 (U2DIAG / CARDLOCK / NCK)",
+    "reset_radio": "Переподкл. сеть (CFUN 0/1)",
+    "reboot_modem": "Перезагрузка модема",
+    "restart_usb": "Сброс USB (Админ)"
   },
   "multimodem": {
     "title": "Центр управления модемами (Multi-Modem)",
@@ -51,7 +54,9 @@
     "load_sim": "Загрузить с SIM",
     "clear_sim": "Очистить SIM",
     "check_sim": "Проверить SIM",
-    "send_title": "Отправить SMS (UCS-2 +CDS)"
+    "send_title": "Отправить SMS (UCS-2 +CDS)",
+    "confirm_trash_delete": "Да, удалить навсегда",
+    "cancel": "Отмена"
   },
   "ussd": {
     "title": "USSD-запросы (DCS 15 GSM-7 / DCS 72 UCS-2)",

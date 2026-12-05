@@ -205,6 +205,7 @@ pub fn run() -> Result<()> {
                     let k_drop = key_save.clone();
                     slint::Timer::single_shot(Duration::from_millis(50), move || {
                         map_drop.borrow_mut().remove(&k_drop);
+                        platform::trim_process_working_set();
                     });
                     slint::CloseRequestResponse::HideWindow
                 });
@@ -366,6 +367,7 @@ pub fn run() -> Result<()> {
             if w.global::<AppStore>().get_minimize_to_tray() {
                 rt_close.in_tray.store(true, Ordering::Relaxed);
                 let _ = w.hide();
+                platform::trim_process_working_set();
                 return slint::CloseRequestResponse::KeepWindowShown;
             }
         }
@@ -376,6 +378,7 @@ pub fn run() -> Result<()> {
 
     if launch.start_minimized {
         runtime.in_tray.store(true, Ordering::Relaxed);
+        platform::trim_process_working_set();
     } else {
         main_window.show()?;
     }

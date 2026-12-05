@@ -175,3 +175,92 @@ pub fn enumerate_grouped_huawei_ports() -> Vec<DiscoveredModemPorts> {
     result.sort_by(|a, b| a.pc_ui_port.cmp(&b.pc_ui_port));
     result
 }
+
+/// Restarts the Huawei USB composite device via Windows `pnputil /restart-device` (elevated on demand via UAC).
+/// Works even when the modem's AT COM port is completely frozen.
+pub fn restart_huawei_usb_device(com_port: Option<&str>) -> anyhow::Result<String> {
+    use base64::Engine;
+    use std::os::windows::process::CommandExt;
+    use std::process::Command;
+
+    const CREATE_NO_WINDOW: u32 = 0x08000000;
+
+    // Strictly sanitize COM port token to prevent any script injection (e.g. "COM5")
+    let clean_com = com_port
+        .map(|p| {
+            let up = p.trim().to_ascii_uppercase();
+            if up.starts_with("COM")
+                && up.len() <= 8
+                && up[3..].bytes().all(|b| b.is_ascii_digit())
+            {
+                up
+            } else {
+                String::new()
+            }
+        })
+        .unwrap_or_default();
+
+    let inner_script = format!(
+        "$ids = @(); \
+         $com = '{clean_com}'; \
+         if ($com) {{ \
+           $devs = Get-PnpDevice -Class Ports,Modem -ErrorAction SilentlyContinue | Where-Object {{ $_.FriendlyName -match \"\\($com\\)\" }}; \
+           foreach ($d in $devs) {{ \
+             $p = (Get-PnpDeviceProperty -InstanceId $d.InstanceId -KeyName 'DEVPKEY_Device_Parent' -ErrorAction SilentlyContinue).Data; \
+             if ($p -and $p -like 'USB\\VID_12D1*') {{ $ids += $p }} else {{ $ids += $d.InstanceId }} \
+           }} \
+         }}; \
+         if ($ids.Count -eq 0) {{ \
+           $ids = @(Get-PnpDevice -ErrorAction SilentlyContinue | Where-Object {{ $_.InstanceId -like 'USB\\VID_12D1*' -and $_.InstanceId -notlike '*&MI_*' }} | Select-Object -ExpandProperty InstanceId) \
+         }}; \
+         if ($ids.Count -eq 0) {{ \
+           $ids = @(Get-PnpDevice -ErrorAction SilentlyContinue | Where-Object {{ $_.InstanceId -like 'USB\\VID_12D1*' }} | Select-Object -ExpandProperty InstanceId) \
+         }}; \
+         $ids = $ids | Select-Object -Unique; \
+         if ($ids.Count -eq 0) {{ exit 2 }}; \
+         foreach ($id in $ids) {{ & pnputil.exe /restart-device $id | Out-Null }}; \
+         exit 0"
+    );
+
+    let utf16_bytes: Vec<u8> = inner_script
+        .encode_utf16()
+        .flat_map(|u| u.to_le_bytes())
+        .collect();
+    let encoded = base64::engine::general_purpose::STANDARD.encode(utf16_bytes);
+
+    let launcher = format!(
+        "$ErrorActionPreference = 'Stop'; \
+         try {{ \
+           $p = Start-Process -FilePath 'powershell.exe' -Verb RunAs -WindowStyle Hidden -PassThru -ArgumentList @('-NoProfile','-NonInteractive','-EncodedCommand','{encoded}'); \
+           $p.WaitForExit(); \
+           exit $p.ExitCode \
+         }} catch {{ exit 1223 }}"
+    );
+
+    let output = Command::new("powershell.exe")
+        .creation_flags(CREATE_NO_WINDOW)
+        .args(["-NoProfile", "-NonInteractive", "-Command", &launcher])
+        .output()?;
+
+    match output.status.code() {
+        Some(0) => Ok(if clean_com.is_empty() {
+            "USB-устройство Huawei переподключено (pnputil). Ожидание COM-портов...".into()
+        } else {
+            format!("USB-модем ({clean_com}) переподключён через Windows PnP. Ожидание COM-портов...")
+        }),
+        Some(2) => Err(anyhow::anyhow!(
+            "USB-устройство Huawei (VID_12D1) не найдено в Диспетчере устройств Windows."
+        )),
+        Some(1223) => Err(anyhow::anyhow!(
+            "Сброс USB отменён (не подтверждён запрос прав администратора UAC)."
+        )),
+        code => {
+            let err = String::from_utf8_lossy(&output.stderr).trim().to_string();
+            Err(anyhow::anyhow!(
+                "Сброс USB завершился с кодом {:?}{}",
+                code,
+                if err.is_empty() { String::new() } else { format!(": {err}") }
+            ))
+        }
+    }
+}

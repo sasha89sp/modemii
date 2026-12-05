@@ -34,7 +34,10 @@
     "balance_sim": "Balance / SIM",
     "net_mode": "Network Mode (AT^SYSCFG)",
     "ras_title": "Mobile Internet (Windows RAS · portable .pbk)",
-    "service_title": "Huawei E173 Service (U2DIAG / CARDLOCK / NCK)"
+    "service_title": "Huawei E173 Service (U2DIAG / CARDLOCK / NCK)",
+    "reset_radio": "Reconnect Network (CFUN 0/1)",
+    "reboot_modem": "Reboot Modem",
+    "restart_usb": "Reset USB (Admin)"
   },
   "multimodem": {
     "title": "Multi-Modem Control Center",
@@ -51,7 +54,9 @@
     "load_sim": "Load from SIM",
     "clear_sim": "Clear SIM",
     "check_sim": "Check SIM",
-    "send_title": "Send SMS (UCS-2 +CDS)"
+    "send_title": "Send SMS (UCS-2 +CDS)",
+    "confirm_trash_delete": "Yes, delete permanently",
+    "cancel": "Cancel"
   },
   "ussd": {
     "title": "USSD Queries (DCS 15 GSM-7 / DCS 72 UCS-2)",

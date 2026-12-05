@@ -267,7 +267,7 @@ pub fn wire_stage2_settings_and_sync(store: &AppStore<'_>, state: &AppRuntime) {
             });
 
             let st_bg = st.clone();
-            st.rt.spawn(async move {
+            st.spawn_async(async move {
                 let current = env!("CARGO_PKG_VERSION");
                 let (status, url) = match check_github_release(&repo_clean, current).await {
                     Ok(res) if res.has_update => (
@@ -333,7 +333,7 @@ pub fn wire_stage2_settings_and_sync(store: &AppStore<'_>, state: &AppRuntime) {
             };
             st.for_each_store(|s| s.set_webdav_status("Применение решения конфликта БД...".into()));
             let st_bg = st.clone();
-            st.rt.spawn(async move {
+            st.spawn_async(async move {
                 let client = WebDavClient::new(cfg);
                 let (msg, resolved) = match client
                     .resolve_db_conflict(&st_bg.storage, &st_bg.db, parsed)

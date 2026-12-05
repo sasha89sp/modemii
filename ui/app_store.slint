@@ -151,6 +151,7 @@ export global AppStore {
     in-out property <string> ras-user: "";
     in-out property <string> ras-pass: "";
     in-out property <string> ras-status-note: "";
+    in-out property <string> modem-service-status: "";
     in-out property <int> connected-modem-count: 0;
 
     // Multi-Modem
@@ -171,6 +172,7 @@ export global AppStore {
     in-out property <int> sms-cmti-count: 0;
     in-out property <int> sms-tombstone-count: 0;
     in-out property <int> unread-sms-count: 0;
+    in-out property <int> sms-selected-count: 0;
     in-out property <[SmsRowData]> sms-model: [];
 
     // USSD
@@ -264,7 +266,9 @@ export global AppStore {
     callback set-usb-comp(string);
     callback toggle-ras(string, string, string, string);
     callback send-nck(string);
+    callback reset-modem-radio();
     callback reboot-modem();
+    callback restart-usb-modem();
     callback rescan-modems();
 
     callback select-modem(string);

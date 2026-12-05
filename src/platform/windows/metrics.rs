@@ -35,6 +35,18 @@ extern "system" {
         lpkerneltime: *mut RawFileTime,
         lpusertime: *mut RawFileTime,
     ) -> i32;
+    fn SetProcessWorkingSetSize(
+        hprocess: HANDLE,
+        dwminimumworkingsetsize: usize,
+        dwmaximumworkingsetsize: usize,
+    ) -> i32;
+}
+
+/// Hints Windows memory manager to trim idle pages from the process Working Set (e.g. on minimize to tray).
+pub fn trim_process_working_set() {
+    unsafe {
+        let _ = SetProcessWorkingSetSize(GetCurrentProcess(), usize::MAX, usize::MAX);
+    }
 }
 
 struct CpuSampleState {

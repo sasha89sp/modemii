@@ -7,7 +7,7 @@ build_targets:
   primary: x86_64-pc-windows-msvc (+crt-static)
   planned: x86_64-unknown-linux-gnu, aarch64-linux-android, aarch64-apple-darwin
 
-current_task: "Выполнены 9 доработок по итогам реального тестирования на Windows: USSD новые блоки сверху; DSP-аудиомост звонков (антиалиасинг микрофона, линейная интерполяция динамика, jitter 150 мс, pacing 20 мс) + живой таймер разговора (MM:SS / с); чёткая 32×32 RGBA-иконка в трее + клик восстановления; снижение RAM/Handles (лёгкий опрос известных портов без лишних SetupAPI COM_SCAN, освобождение закрытых DetachedWindow, кап UI-логов); объединение Профилировщика и сводной диагностики в единый модуль «Отладка и диагностика» (11 модулей); честный статус WebDAV (не настроен/настроен/OK/ошибка); адаптивный compact-layout без обрезки контента на узких окнах до 360px; явные счётчики SIM/модема/SQLite в SMS (AT+CPMS) и Контактах (AT+CPBS?) + 3 кнопки фильтра контактов (Все / Только SIM / Только SQLite)."
+current_task: "Выполнены 3 новых улучшения: (1) радикальное снижение RAM — Slint переключён на renderer-software (без GPU-драйверов OpenGL/D3D), ленивый 1-поточный Tokio (OnceLock), ограничение кэша SQLite (2 МБ, mmap=0) и сброс Working Set (SetProcessWorkingSetSize) при сворачивании в трей и закрытии DetachedWindow; (2) 3-уровневый перезапуск модема в «Модем и сеть» — Переподкл. сеть (AT+CFUN=0/1), Перезагрузка модема (AT^RESET / AT+CFUN=1,1 + автопересканирование) и Сброс USB (Админ) через pnputil /restart-device с UAC по клику; (3) плашка-предупреждение перед безвозвратным удалением SMS из Корзины (одиночным и массовым)."
 last_green_commit: "1c317c3 (GitHub Actions Success)"
 
 known_issues:
@@ -31,9 +31,12 @@ modules:
   workspace_builder_detach_presets_4way_move_and_narrow_1col: implemented
   voice_dsp_resampler_and_live_call_duration_timer: implemented
   unified_debug_diagnostics_profiler_and_low_ram_polling: implemented
+  slint_software_renderer_lazy_tokio_and_working_set_trim: implemented
+  modem_3level_reboot_and_windows_usb_pnp_restart: implemented
+  sms_trash_permanent_delete_warning_banner: implemented
   sim_sms_and_contacts_counters_with_3way_filter: implemented
   strict_500_line_limit_and_zero_unwrap_codebase: implemented
   github_releases_manual_update_check: implemented
 
-next_step: "Запушить изменения в GitHub, проверить сборку в GitHub Actions и протестировать на реальном Huawei E173: трей, качество голоса и таймер звонка, счётчики SIM в SMS/Контактах, память RAM в простое и сужение окна."
+next_step: "Запушить изменения в GitHub, дождаться зелёной сборки и проверить на Windows фактическое потребление RAM (в окне и в трее), 3 режима перезагрузки модема и предупреждение при удалении из Корзины SMS."
 entry_point: "src/lib.rs::run()"

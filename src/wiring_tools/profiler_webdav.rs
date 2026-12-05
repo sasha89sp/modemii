@@ -172,7 +172,7 @@ pub fn wire_profiler_and_webdav(store: &AppStore<'_>, state: &AppRuntime) {
             };
             st.set_webdav_status_all("configured", "Проверка WebDAV...");
             let st_bg = st.clone();
-            st.rt.spawn(async move {
+            st.spawn_async(async move {
                 let client = WebDavClient::new(cfg);
                 let (wd_st, msg) = match client.test_connection().await {
                     Ok(true) => (
@@ -289,7 +289,7 @@ fn spawn_webdav_sync(
         app_password: pass,
     };
     let st_bg = st.clone();
-    st.rt.spawn(async move {
+    st.spawn_async(async move {
         let client = WebDavClient::new(cfg);
         let (wd_st, msg, merged_opt, has_conflict) = match client
             .sync_bundle_safe(&st_bg.storage, &st_bg.db, &local_s, inc_db, mode)

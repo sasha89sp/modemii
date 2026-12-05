@@ -33,7 +33,7 @@ impl AppRuntime {
         };
         let inc_db = local_s.webdav_include_db;
         let st_bg = self.clone();
-        self.rt.spawn(async move {
+        self.spawn_async(async move {
             let client = WebDavClient::new(cfg);
             let (wd_state, msg) = match client
                 .sync_bundle_safe(&st_bg.storage, &st_bg.db, &local_s, inc_db, SyncMode::Upload)

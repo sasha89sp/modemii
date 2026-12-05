@@ -143,13 +143,109 @@ pub fn wire_network_and_multimodem(store: &AppStore<'_>, state: &AppRuntime) {
 
     {
         let st = state.clone();
+        store.on_reset_modem_radio(move || {
+            st.touch_activity();
+            st.for_each_store(|s| {
+                s.set_modem_service_status(
+                    "Переподключение к сотовой сети (AT+CFUN=0 → пауза 2с → AT+CFUN=1)...".into(),
+                );
+            });
+            let st_bg = st.clone();
+            std::thread::spawn(move || {
+                let r0 = st_bg
+                    .send_at_active("AT+CFUN=0")
+                    .unwrap_or_else(|e| format!("Ошибка: {e}"));
+                std::thread::sleep(std::time::Duration::from_secs(2));
+                let r1 = st_bg
+                    .send_at_active("AT+CFUN=1")
+                    .unwrap_or_else(|e| format!("Ошибка: {e}"));
+                let ok = !r1.starts_with("Ошибка") && !r1.contains("ERROR");
+                let summary = if ok {
+                    "Радиомодуль перезапущен (AT+CFUN=0/1) — ожидание регистрации в сети...".into()
+                } else {
+                    format!("Ответ AT+CFUN=0/1: {} / {}", r0.trim(), r1.trim())
+                };
+                st_bg.db.log_operation("Модем", "AT+CFUN=0/1", &summary);
+                st_bg.db.log_system("INFO", "MODEM", &summary);
+                let _ = slint::invoke_from_event_loop(move || {
+                    st_bg.append_terminal("AT+CFUN=0; AT+CFUN=1", &format!("{r0}\n{r1}"));
+                    st_bg.for_each_store(|s| s.set_modem_service_status(summary.clone().into()));
+                    st_bg.refresh_debug_all();
+                });
+            });
+        });
+    }
+
+    {
+        let st = state.clone();
         store.on_reboot_modem(move || {
             st.touch_activity();
-            let reply = st
-                .send_at_active("AT+CFUN=1,1")
-                .unwrap_or_else(|e| format!("Ошибка: {e}"));
-            st.db.log_operation("Модем", "AT+CFUN=1,1", reply.trim());
-            st.append_terminal("AT+CFUN=1,1", &reply);
+            st.for_each_store(|s| {
+                s.set_modem_service_status(
+                    "Полная перезагрузка модема (AT^RESET / AT+CFUN=1,1)...".into(),
+                );
+            });
+            let st_bg = st.clone();
+            std::thread::spawn(move || {
+                let (cmd_used, reply) = match st_bg.send_at_active("AT^RESET") {
+                    Ok(r) if !r.contains("ERROR") && !r.contains("COMMAND NOT SUPPORT") => {
+                        ("AT^RESET", r)
+                    }
+                    _ => (
+                        "AT+CFUN=1,1",
+                        st_bg
+                            .send_at_active("AT+CFUN=1,1")
+                            .unwrap_or_else(|e| format!("Ошибка: {e}")),
+                    ),
+                };
+                let note = if reply.starts_with("Ошибка") {
+                    format!("Перезагрузка модема: {reply}")
+                } else {
+                    format!("Команда {cmd_used} принята — модем перезагружается (автопоиск COM через 6с)...")
+                };
+                st_bg.db.log_operation("Модем", cmd_used, &note);
+                st_bg.db.log_system("INFO", "MODEM", &note);
+                let st_ui = st_bg.clone();
+                let _ = slint::invoke_from_event_loop(move || {
+                    st_ui.append_terminal(cmd_used, &reply);
+                    st_ui.for_each_store(|s| s.set_modem_service_status(note.clone().into()));
+                    st_ui.refresh_debug_all();
+                });
+                std::thread::sleep(std::time::Duration::from_secs(6));
+                st_bg.rescan_flag.store(true, Ordering::SeqCst);
+            });
+        });
+    }
+
+    {
+        let st = state.clone();
+        store.on_restart_usb_modem(move || {
+            st.touch_activity();
+            let active_com = st.active_modem().map(|m| m.port_at);
+            st.for_each_store(|s| {
+                s.set_modem_service_status(
+                    "Запрос прав администратора (UAC) для сброса USB-устройства Huawei...".into(),
+                );
+            });
+            let st_bg = st.clone();
+            std::thread::spawn(move || {
+                let res = crate::platform::restart_huawei_usb_device(active_com.as_deref());
+                let (lvl, note, trigger_rescan) = match res {
+                    Ok(msg) => ("INFO", msg, true),
+                    Err(e) => ("WARN", format!("{e}"), false),
+                };
+                st_bg.db.log_operation("USB PnP", "Сброс USB-модема", &note);
+                st_bg.db.log_system(lvl, "USB", &note);
+                let st_ui = st_bg.clone();
+                let _ = slint::invoke_from_event_loop(move || {
+                    st_ui.for_each_store(|s| s.set_modem_service_status(note.clone().into()));
+                    st_ui.refresh_debug_all();
+                });
+                if trigger_rescan {
+                    std::thread::sleep(std::time::Duration::from_secs(4));
+                    st_bg.rescan_flag.store(true, Ordering::SeqCst);
+                }
+            });
         });
     }
 

@@ -82,10 +82,15 @@ impl AppRuntime {
             format!("{sim_part}{me_part} · В базе (SQLite): {db_total}").into(),
         );
 
+        let mut selected_visible = 0i32;
         let rows: Vec<SmsRowData> = self
             .filtered_sms_rows()
             .into_iter()
             .map(|r| {
+                let is_sel = selected.contains(&r.id);
+                if is_sel {
+                    selected_visible += 1;
+                }
                 let display_sender = match self.db.lookup_contact_name(&r.sender) {
                     Some(name) if !name.trim().is_empty() => format!("{name} ({})", r.sender),
                     _ => r.sender,
@@ -97,10 +102,11 @@ impl AppRuntime {
                     timestamp: r.timestamp.into(),
                     unread: r.unread,
                     pdu_hash: r.pdu_hash.into(),
-                    selected: selected.contains(&r.id),
+                    selected: is_sel,
                 }
             })
             .collect();
+        s_ui.set_sms_selected_count(selected_visible);
         s_ui.set_sms_model(ModelRc::new(VecModel::from(rows)));
     }
 

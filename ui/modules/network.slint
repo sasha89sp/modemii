@@ -111,7 +111,7 @@ component RasCard inherits FluentCard {
 
 export component NetworkModule inherits Rectangle {
     in-out property <string> nck-code: "";
-    private property <bool> confirm-reboot: false;
+    private property <string> confirm-action: "";
     background: transparent;
 
     VerticalLayout {
@@ -317,19 +317,131 @@ export component NetworkModule inherits Rectangle {
                     spacing: 6px;
                     FluentInput { horizontal-stretch: 1; text <=> root.nck-code; placeholder: @tr("NCK-код (8 цифр)"); }
                     FluentButton { compact: true; text: "NCK"; clicked => { AppStore.send-nck(root.nck-code); } }
+                }
+
+                Rectangle { height: 1px; background: FluentTheme.border-subtle; }
+
+                Text {
+                    text: @tr("Перезагрузка модема и программное переподключение USB");
+                    color: FluentTheme.text-secondary;
+                    font-size: 11px;
+                    font-weight: 600;
+                    wrap: word-wrap;
+                }
+
+                if !FluentTheme.compact-layout: HorizontalLayout {
+                    spacing: 6px;
                     FluentButton {
+                        horizontal-stretch: 1;
                         compact: true;
-                        danger: root.confirm-reboot;
-                        text: root.confirm-reboot ? @tr("Точно CFUN?") : "CFUN=1,1";
+                        danger: root.confirm-action == "radio";
+                        text: root.confirm-action == "radio" ? @tr("Точно переподкл. сеть?") : @tr("Переподкл. сеть (CFUN 0/1)");
                         clicked => {
-                            if root.confirm-reboot {
-                                root.confirm-reboot = false;
-                                AppStore.reboot-modem();
+                            if root.confirm-action == "radio" {
+                                root.confirm-action = "";
+                                AppStore.reset-modem-radio();
                             } else {
-                                root.confirm-reboot = true;
+                                root.confirm-action = "radio";
                             }
                         }
                     }
+                    FluentButton {
+                        horizontal-stretch: 1;
+                        compact: true;
+                        danger: root.confirm-action == "reboot";
+                        text: root.confirm-action == "reboot" ? @tr("Точно перезагрузить?") : @tr("Перезагрузка модема");
+                        clicked => {
+                            if root.confirm-action == "reboot" {
+                                root.confirm-action = "";
+                                AppStore.reboot-modem();
+                            } else {
+                                root.confirm-action = "reboot";
+                            }
+                        }
+                    }
+                    FluentButton {
+                        horizontal-stretch: 1;
+                        compact: true;
+                        danger: root.confirm-action == "usb";
+                        text: root.confirm-action == "usb" ? @tr("Точно сбросить USB?") : @tr("Сброс USB (Админ)");
+                        clicked => {
+                            if root.confirm-action == "usb" {
+                                root.confirm-action = "";
+                                AppStore.restart-usb-modem();
+                            } else {
+                                root.confirm-action = "usb";
+                            }
+                        }
+                    }
+                    if root.confirm-action != "": FluentButton {
+                        compact: true;
+                        text: @tr("Отмена");
+                        clicked => { root.confirm-action = ""; }
+                    }
+                }
+
+                if FluentTheme.compact-layout: VerticalLayout {
+                    spacing: 6px;
+                    HorizontalLayout {
+                        spacing: 6px;
+                        FluentButton {
+                            horizontal-stretch: 1;
+                            compact: true;
+                            danger: root.confirm-action == "radio";
+                            text: root.confirm-action == "radio" ? @tr("Точно сеть?") : @tr("Переподкл. сеть");
+                            clicked => {
+                                if root.confirm-action == "radio" {
+                                    root.confirm-action = "";
+                                    AppStore.reset-modem-radio();
+                                } else {
+                                    root.confirm-action = "radio";
+                                }
+                            }
+                        }
+                        FluentButton {
+                            horizontal-stretch: 1;
+                            compact: true;
+                            danger: root.confirm-action == "reboot";
+                            text: root.confirm-action == "reboot" ? @tr("Точно ребут?") : @tr("Перезагрузка");
+                            clicked => {
+                                if root.confirm-action == "reboot" {
+                                    root.confirm-action = "";
+                                    AppStore.reboot-modem();
+                                } else {
+                                    root.confirm-action = "reboot";
+                                }
+                            }
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: 6px;
+                        FluentButton {
+                            horizontal-stretch: 1;
+                            compact: true;
+                            danger: root.confirm-action == "usb";
+                            text: root.confirm-action == "usb" ? @tr("Точно сбросить USB?") : @tr("Сброс USB (Админ)");
+                            clicked => {
+                                if root.confirm-action == "usb" {
+                                    root.confirm-action = "";
+                                    AppStore.restart-usb-modem();
+                                } else {
+                                    root.confirm-action = "usb";
+                                }
+                            }
+                        }
+                        if root.confirm-action != "": FluentButton {
+                            compact: true;
+                            text: @tr("Отмена");
+                            clicked => { root.confirm-action = ""; }
+                        }
+                    }
+                }
+
+                if AppStore.modem-service-status != "": Text {
+                    text: AppStore.modem-service-status;
+                    color: FluentTheme.accent-text;
+                    font-size: 11px;
+                    wrap: word-wrap;
                 }
             }
         }

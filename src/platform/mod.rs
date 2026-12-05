@@ -164,3 +164,20 @@ pub fn apply_autostart_mode(mode: AutostartMode) -> anyhow::Result<(AutostartMod
         Err(anyhow::anyhow!("Автозапуск доступен в сборке Windows"))
     }
 }
+
+pub fn trim_process_working_set() {
+    #[cfg(target_os = "windows")]
+    windows::metrics::trim_process_working_set();
+}
+
+pub fn restart_huawei_usb_device(com_port: Option<&str>) -> anyhow::Result<String> {
+    #[cfg(target_os = "windows")]
+    {
+        windows::serial_pnp::restart_huawei_usb_device(com_port)
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = com_port;
+        Err(anyhow::anyhow!("Сброс USB через PnP доступен в сборке Windows"))
+    }
+}
