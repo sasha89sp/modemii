@@ -7,7 +7,7 @@ build_targets:
   primary: x86_64-pc-windows-msvc (+crt-static)
   planned: x86_64-unknown-linux-gnu, aarch64-linux-android, aarch64-apple-darwin
 
-current_task: "Выполнены 3 новых улучшения: (1) радикальное снижение RAM — Slint переключён на renderer-software (без GPU-драйверов OpenGL/D3D), ленивый 1-поточный Tokio (OnceLock), ограничение кэша SQLite (2 МБ, mmap=0) и сброс Working Set (SetProcessWorkingSetSize) при сворачивании в трей и закрытии DetachedWindow; (2) 3-уровневый перезапуск модема в «Модем и сеть» — Переподкл. сеть (AT+CFUN=0/1), Перезагрузка модема (AT^RESET / AT+CFUN=1,1 + автопересканирование) и Сброс USB (Админ) через pnputil /restart-device с UAC по клику; (3) плашка-предупреждение перед безвозвратным удалением SMS из Корзины (одиночным и массовым)."
+current_task: "Исправлен UI-008: возвращён аппаратный GPU-рендерер Slint по умолчанию (убраны подлагивания интерфейса и возвращена отрисовка всех векторных Path-иконок, включая кнопку открепления окна ↗). Сохранены безопасные оптимизации RAM (ленивый Tokio, кэш SQLite 2 МБ, trim Working Set при сворачивании в трей и закрытии DetachedWindow), 3-уровневый перезапуск модема и предупреждение при удалении SMS из Корзины."
 last_green_commit: "1c317c3 (GitHub Actions Success)"
 
 known_issues:
@@ -31,12 +31,12 @@ modules:
   workspace_builder_detach_presets_4way_move_and_narrow_1col: implemented
   voice_dsp_resampler_and_live_call_duration_timer: implemented
   unified_debug_diagnostics_profiler_and_low_ram_polling: implemented
-  slint_software_renderer_lazy_tokio_and_working_set_trim: implemented
+  gpu_fluent_renderer_lazy_tokio_and_working_set_trim: implemented
   modem_3level_reboot_and_windows_usb_pnp_restart: implemented
   sms_trash_permanent_delete_warning_banner: implemented
   sim_sms_and_contacts_counters_with_3way_filter: implemented
   strict_500_line_limit_and_zero_unwrap_codebase: implemented
   github_releases_manual_update_check: implemented
 
-next_step: "Запушить изменения в GitHub, дождаться зелёной сборки и проверить на Windows фактическое потребление RAM (в окне и в трее), 3 режима перезагрузки модема и предупреждение при удалении из Корзины SMS."
+next_step: "Запушить изменения в GitHub, дождаться зелёной сборки и проверить плавность UI, отображение всех иконок (включая ↗) и сброс RAM в трее."
 entry_point: "src/lib.rs::run()"

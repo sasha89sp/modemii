@@ -15,7 +15,7 @@
 | `BUGS.md` | Трекер багов, особенностей Huawei E173 и ограничений Windows/Slint |
 | `CHANGELOG.md` | История версий программы (вшивается в UI через `include_str!`) |
 | `rust-toolchain.toml` | Фиксация канала Rust (`stable`, `rustfmt`, `clippy`, `x86_64-pc-windows-msvc`) |
-| `Cargo.toml` | Конфигурация Rust-крейта (`slint ~1.8` за фичей `ui` с `backend-winit` + `renderer-software` без GPU-драйверов ради минимальной RAM, `rusqlite bundled`, `argon2`, `chacha20poly1305`, `tracing`, `thiserror`, `windows-sys`, `winres`; быстрый release-профиль) |
+| `Cargo.toml` | Конфигурация Rust-крейта (`slint ~1.8` за фичей `ui` с аппаратным GPU-рендерером по умолчанию для плавности 60 FPS и векторных `Path`-иконок, `rusqlite bundled`, `argon2`, `chacha20poly1305`, `tracing`, `thiserror`, `windows-sys`, `winres`; быстрый release-профиль) |
 | `build.rs` | Условная сборка Slint UI (`fluent`) и Windows-ресурсов (`assets/app.ico` с откатом на `app_icon.ico`, `app.manifest`, `/STACK:8388608`) при включённой фиче `ui`, плюс `BUILD_DATE` |
 | `assets/app.ico` / `assets/app_icon.png` / `assets/app.manifest` | Иконка окон/бинарника (`app.ico`, резерв `app_icon.ico`) и Windows-манифест (Per-Monitor DPI v2, `longPathAware`, `asInvoker`) |
 | `assets/icons/*.svg` | 17 отдельных векторных SVG-иконок навигации и действий (синхронизированы с `ui/icons.slint`) |

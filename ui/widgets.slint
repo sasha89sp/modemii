@@ -421,7 +421,9 @@ export component FluentNavItem inherits Rectangle {
                             viewbox-y: 0;
                             viewbox-width: 24;
                             viewbox-height: 24;
-                            stroke: (root.accent-style && root.active) ? #ffffff : FluentTheme.text-secondary;
+                            stroke: det-ta.has-hover
+                                ? FluentTheme.text-primary
+                                : ((root.accent-style && root.active) ? #ffffff : FluentTheme.text-secondary);
                             stroke-width: 2px;
                             fill: transparent;
                             commands: "M 7 17 L 17 7 M 9 7 H 17 V 15";
