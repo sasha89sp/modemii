@@ -469,12 +469,14 @@ impl Database {
             let mut stmt = conn.prepare(
                 "SELECT id, timestamp, level, modem_label, message FROM system_log ORDER BY id DESC LIMIT 150",
             )?;
-            stmt.query_map([], map_row)?.filter_map(Result::ok).collect()
+            let mapped = stmt.query_map([], map_row)?;
+            mapped.filter_map(Result::ok).collect()
         } else {
             let mut stmt = conn.prepare(
                 "SELECT id, timestamp, level, modem_label, message FROM system_log WHERE level = ?1 ORDER BY id DESC LIMIT 150",
             )?;
-            stmt.query_map(params![level_filter], map_row)?.filter_map(Result::ok).collect()
+            let mapped = stmt.query_map(params![level_filter], map_row)?;
+            mapped.filter_map(Result::ok).collect()
         };
         Ok(rows)
     }
