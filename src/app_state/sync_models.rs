@@ -277,7 +277,10 @@ impl AppRuntime {
 
     pub fn sync_syslog_to_store(&self, s_ui: &AppStore<'_>, level: &str) {
         let text = self.format_system_log(level);
+        let (errs, warns) = self.db.count_system_log_issues();
         s_ui.set_debug_log_filter(level.into());
+        s_ui.set_debug_error_count(errs as i32);
+        s_ui.set_debug_warn_count(warns as i32);
         s_ui.set_syslog_output(text.into());
     }
 }

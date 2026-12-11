@@ -79,6 +79,12 @@ export struct BuilderItemData {
     title: string,
     enabled: bool,
     span: int,
+    x: int,
+    y: int,
+    width: int,
+    height: int,
+    minimized: bool,
+    z-order: int,
 }
 
 export struct BuilderCellData {
@@ -117,6 +123,9 @@ export global AppStore {
     in-out property <string> settings-save-status: "";
     in-out property <string> changelog-text: "";
     in-out property <string> theme-mode: "system";
+    in-out property <string> sidebar-mode: "expanded";
+    in-out property <bool> mobile-bottom-bar: true;
+    in-out property <string> mobile-status-bar-pos: "bottom";
     in-out property <string> app-language: "ru";
     in-out property <string> log-level: "info";
     in-out property <string> secret-mode: "dpapi";
@@ -128,6 +137,11 @@ export global AppStore {
     in-out property <string> github-repo: "sasha89sp/modemii";
     in-out property <string> update-status: "";
     in-out property <string> update-url: "";
+    in-out property <bool> scheduled-backup-enabled: false;
+    in-out property <string> scheduled-backup-interval-hours-text: "24";
+    in-out property <bool> scheduled-backup-upload-webdav: true;
+    in-out property <string> scheduled-backup-status: "Автобэкап отключён";
+    in-out property <string> settings-revision-text: "1";
 
     // Active modem & Network / RAS
     in-out property <string> active-modem-id: "";
@@ -171,6 +185,7 @@ export global AppStore {
     in-out property <string> sms-diag-cds: "Отчёты +CDS: ожидание";
     in-out property <int> sms-cmti-count: 0;
     in-out property <int> sms-tombstone-count: 0;
+    in-out property <string> sms-recipient-input: "";
     in-out property <int> unread-sms-count: 0;
     in-out property <int> sms-selected-count: 0;
     in-out property <[SmsRowData]> sms-model: [];
@@ -190,6 +205,8 @@ export global AppStore {
     in-out property <bool> mute-spk: false;
     in-out property <string> selected-mic-device: "По умолчанию";
     in-out property <string> selected-spk-device: "По умолчанию";
+    in-out property <int> call-speaker-gain-pct: 160;
+    in-out property <int> call-mic-gain-pct: 120;
     in-out property <string> pcm-stats: "TX: 0 B · RX: 0 B";
     in-out property <string> voice-status: "Готов к голосовым вызовам";
     in-out property <[CallRowData]> calls-model: [];
@@ -216,6 +233,7 @@ export global AppStore {
     in-out property <string> active-excel-preset: "Полный";
 
     // Contacts
+    in-out property <string> contact-number-input: "";
     in-out property <string> contacts-search: "";
     in-out property <string> contacts-filter: "all";
     in-out property <string> contacts-memory-summary: "На SIM-карте: не проверено";
@@ -227,6 +245,8 @@ export global AppStore {
     in-out property <string> syslog-output: "";
     in-out property <string> ops-export-status: "";
     in-out property <string> debug-log-filter: "ALL";
+    in-out property <int> debug-error-count: 0;
+    in-out property <int> debug-warn-count: 0;
     in-out property <string> debug-status: "Отладка готова — фиксируются TX/RX, сырые +CUSD/+CMTI/+CDS и ошибки COM.";
 
     // Profiler (inside Debug & Diagnostics)
@@ -257,9 +277,11 @@ export global AppStore {
     in-out property <string> builder-active-preset: "Оператор";
     in-out property <bool> builder-single-column: false;
     in-out property <[BuilderItemData]> builder-items-model: [];
+    in-out property <[BuilderItemData]> builder-windows-model: [];
+    in-out property <int> builder-canvas-height: 980;
     in-out property <[BuilderRowData]> builder-rows-model: [];
     in-out property <[string]> builder-presets-model: [];
-    in-out property <string> builder-status: "Настройте видимость, порядок и ширину модулей (1/3–3/3).";
+    in-out property <string> builder-status: "Перетаскивайте мини-окна за заголовок, меняйте размер за края или нажмите «Авто-сетка».";
 
     // Callbacks (shared across MainWindow, WorkspaceBuilder, and all DetachedWindows)
     callback set-network-mode(string);
@@ -291,6 +313,7 @@ export global AppStore {
     callback toggle-sms-selected(int);
     callback select-all-sms();
     callback delete-selected-sms();
+    callback paste-sms-recipient();
 
     callback send-ussd(string, int);
     callback close-ussd();
@@ -303,11 +326,15 @@ export global AppStore {
 
     callback dial-or-hangup(string);
     callback redial-number(string);
+    callback paste-dial-number();
+    callback clear-dial-number();
     callback send-dtmf(string);
     callback check-cvoice();
     callback enable-cvoice();
     callback toggle-mute-mic(bool);
     callback toggle-mute-spk(bool);
+    callback adjust-call-speaker-gain(int);
+    callback adjust-call-mic-gain(int);
     callback cycle-mic-device();
     callback cycle-spk-device();
     callback refresh-audio-devices();
@@ -344,6 +371,7 @@ export global AppStore {
     callback add-contact(string, string, bool);
     callback delete-contact(int);
     callback refresh-sim-contacts();
+    callback paste-contact-number();
 
     callback send-at(string);
     callback clear-terminal-log();
@@ -376,6 +404,9 @@ export global AppStore {
     callback test-sms-popup();
     callback test-call-popup();
     callback set-theme-mode(string);
+    callback set-sidebar-mode(string);
+    callback set-mobile-bottom-bar(bool);
+    callback set-mobile-status-bar-pos(string);
     callback set-language(string);
     callback set-log-level(string);
     callback set-secret-mode(string, string);
@@ -384,6 +415,8 @@ export global AppStore {
     callback toggle-check-updates(bool);
     callback check-github-updates(string);
     callback copy-update-url(string);
+    callback save-backup-schedule(bool, string, bool);
+    callback run-backup-now();
 
     callback select-builder-preset(string);
     callback save-builder-preset(string);
@@ -392,4 +425,10 @@ export global AppStore {
     callback toggle-builder-item(int);
     callback cycle-builder-span(int);
     callback move-builder-item(int, int);
+    callback move-builder-window(string, int, int);
+    callback resize-builder-window(string, int, int);
+    callback focus-builder-window(string);
+    callback toggle-builder-window-min(string);
+    callback close-builder-window(string);
+    callback auto-tile-builder();
 }

@@ -42,10 +42,12 @@ pub fn file_sha256(path: &Path) -> Option<String> {
     Some(hex::encode(Sha256::digest(&bytes)))
 }
 
-/// Merges local and remote `AppSettings` using `updated_at` timestamp & `device_id`.
-/// Newer scalar settings win; named presets (Builder, Excel, Scenarios, USSD) are merged additively by key/name.
+/// Merges local and remote `AppSettings` using monotonic `settings_revision` (clock-drift immune)
+/// with `updated_at` & `device_id` tie-breakers. Named presets are merged additively.
 pub fn merge_settings_with_conflicts(local: &AppSettings, remote: &AppSettings) -> AppSettings {
-    let remote_newer = if remote.updated_at.is_empty() {
+    let remote_newer = if remote.settings_revision != local.settings_revision {
+        remote.settings_revision > local.settings_revision
+    } else if remote.updated_at.is_empty() {
         false
     } else if local.updated_at.is_empty() {
         true
@@ -60,6 +62,10 @@ pub fn merge_settings_with_conflicts(local: &AppSettings, remote: &AppSettings) 
     } else {
         (local.clone(), remote)
     };
+    winner.settings_revision = local
+        .settings_revision
+        .max(remote.settings_revision)
+        .saturating_add(1);
 
     // Never overwrite local machine-bound DPAPI secrets or local window geometry with remote ones
     winner.main_window_geo = local.main_window_geo.clone().or(remote.main_window_geo.clone());
@@ -118,31 +124,25 @@ mod tests {
     use crate::core::storage::{BuilderModuleConfig, BuilderPresetConfig, SavedUssdEntry};
 
     #[test]
-    fn test_merge_settings_newer_wins_and_merges_presets() {
+    fn test_merge_settings_revision_wins_over_clock_drift_and_merges_presets() {
         let mut local = AppSettings::default();
-        local.updated_at = "2026-11-28T10:00:00Z".into();
+        local.settings_revision = 2;
+        local.updated_at = "2026-11-28T12:00:00Z".into();
         local.device_id = "pc-alpha".into();
         local.poll_active_sec = 5;
         local.builder_presets.push(BuilderPresetConfig {
             name: "LocalOnly".into(),
-            modules: vec![BuilderModuleConfig {
-                id: "sms".into(),
-                enabled: true,
-                span: 3,
-            }],
+            modules: vec![BuilderModuleConfig::with_rect("sms", true, 3, 16, 16, 540, 420, 1)],
         });
 
         let mut remote = AppSettings::default();
+        remote.settings_revision = 5;
         remote.updated_at = "2026-11-28T11:30:00Z".into();
         remote.device_id = "pc-beta".into();
         remote.poll_active_sec = 12;
         remote.builder_presets.push(BuilderPresetConfig {
             name: "RemoteOnly".into(),
-            modules: vec![BuilderModuleConfig {
-                id: "ussd".into(),
-                enabled: true,
-                span: 2,
-            }],
+            modules: vec![BuilderModuleConfig::with_rect("ussd", true, 2, 16, 16, 460, 420, 1)],
         });
         remote.saved_ussd.push(SavedUssdEntry {
             name: "Bonus".into(),
@@ -153,6 +153,7 @@ mod tests {
 
         let merged = merge_settings_with_conflicts(&local, &remote);
         assert_eq!(merged.poll_active_sec, 12);
+        assert_eq!(merged.settings_revision, 6);
         assert!(merged.builder_presets.iter().any(|p| p.name == "LocalOnly"));
         assert!(merged.builder_presets.iter().any(|p| p.name == "RemoteOnly"));
         assert!(merged.saved_ussd.iter().any(|u| u.code == "*555#"));

@@ -1,4 +1,4 @@
-use crate::app_state::{merge_builder_with_defaults, AppRuntime};
+use crate::app_state::{auto_tile_builder_items, merge_builder_with_defaults, AppRuntime};
 use crate::core::storage::BuilderPresetConfig;
 use crate::core::voice_service::VoiceService;
 use crate::AppStore;
@@ -293,6 +293,103 @@ pub fn wire_prefs_and_builder(store: &AppStore<'_>, state: &AppRuntime) {
                     items.swap(i as usize, target as usize);
                 }
             }
+            st.refresh_builder_all();
+        });
+    }
+
+    // ---- Freeform Mini-Window Callbacks (16px Snap, Resize, Focus, Min, Close, Auto-Tile) ----
+    {
+        let st = state.clone();
+        store.on_move_builder_window(move |id, raw_x, raw_y| {
+            st.touch_activity();
+            let snap = |v: i32| ((v + 8) / 16) * 16;
+            if let Ok(mut items) = st.builder_items.lock() {
+                let top_z = items.iter().map(|m| m.z_order).max().unwrap_or(0) + 1;
+                if let Some(it) = items.iter_mut().find(|m| m.id == id.as_str()) {
+                    it.x = snap(raw_x).max(8);
+                    it.y = snap(raw_y).max(8);
+                    it.z_order = top_z;
+                }
+            }
+            st.refresh_builder_all();
+        });
+    }
+
+    {
+        let st = state.clone();
+        store.on_resize_builder_window(move |id, raw_w, raw_h| {
+            st.touch_activity();
+            let snap = |v: i32| ((v + 8) / 16) * 16;
+            if let Ok(mut items) = st.builder_items.lock() {
+                let top_z = items.iter().map(|m| m.z_order).max().unwrap_or(0) + 1;
+                if let Some(it) = items.iter_mut().find(|m| m.id == id.as_str()) {
+                    it.width = snap(raw_w).clamp(320, 2200);
+                    it.height = snap(raw_h).clamp(240, 1400);
+                    it.z_order = top_z;
+                }
+            }
+            st.refresh_builder_all();
+        });
+    }
+
+    {
+        let st = state.clone();
+        store.on_focus_builder_window(move |id| {
+            st.touch_activity();
+            let mut changed = false;
+            if let Ok(mut items) = st.builder_items.lock() {
+                let max_z = items.iter().map(|m| m.z_order).max().unwrap_or(0);
+                if let Some(it) = items.iter_mut().find(|m| m.id == id.as_str()) {
+                    if it.z_order < max_z || items.iter().filter(|m| m.z_order == max_z).count() > 1 {
+                        it.z_order = max_z + 1;
+                        changed = true;
+                    }
+                }
+            }
+            if changed {
+                st.refresh_builder_all();
+            }
+        });
+    }
+
+    {
+        let st = state.clone();
+        store.on_toggle_builder_window_min(move |id| {
+            st.touch_activity();
+            if let Ok(mut items) = st.builder_items.lock() {
+                let top_z = items.iter().map(|m| m.z_order).max().unwrap_or(0) + 1;
+                if let Some(it) = items.iter_mut().find(|m| m.id == id.as_str()) {
+                    it.minimized = !it.minimized;
+                    it.z_order = top_z;
+                }
+            }
+            st.refresh_builder_all();
+        });
+    }
+
+    {
+        let st = state.clone();
+        store.on_close_builder_window(move |id| {
+            st.touch_activity();
+            if let Ok(mut items) = st.builder_items.lock() {
+                if let Some(it) = items.iter_mut().find(|m| m.id == id.as_str()) {
+                    it.enabled = false;
+                }
+            }
+            st.refresh_builder_all();
+        });
+    }
+
+    {
+        let st = state.clone();
+        store.on_auto_tile_builder(move || {
+            st.touch_activity();
+            if let Ok(mut items) = st.builder_items.lock() {
+                auto_tile_builder_items(&mut items);
+            }
+            st.for_each_store(|s| {
+                s.set_builder_status("Мини-окна выровнены по сетке 2×N".into());
+            });
             st.refresh_builder_all();
         });
     }

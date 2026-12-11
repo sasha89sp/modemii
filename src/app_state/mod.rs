@@ -4,7 +4,8 @@ mod sync;
 mod sync_models;
 
 pub use popups::{
-    apply_system_accent_to_theme, merge_builder_with_defaults, module_title, pack_builder_rows,
+    apply_system_accent_to_theme, auto_tile_builder_items, merge_builder_with_defaults,
+    module_title, pack_builder_rows,
 };
 
 use crate::core::db::Database;
@@ -68,6 +69,7 @@ pub struct AppRuntime {
     pub ras_connected_state: Arc<AtomicBool>,
     pub call_active_state: Arc<AtomicBool>,
     pub call_answered_state: Arc<AtomicBool>,
+    pub empty_clcc_streak: Arc<AtomicU32>,
     pub in_tray: Arc<AtomicBool>,
     pub last_activity_epoch: Arc<AtomicU64>,
     pub active_call_start: Arc<Mutex<Option<(Instant, String)>>>,
@@ -105,6 +107,14 @@ impl AppRuntime {
         let voice = VoiceService::default();
         voice.set_input_device(&settings.audio_input_device);
         voice.set_output_device(&settings.audio_output_device);
+        voice
+            .state
+            .speaker_gain_pct
+            .store(settings.call_speaker_gain_pct.clamp(25, 300), Ordering::Relaxed);
+        voice
+            .state
+            .mic_gain_pct
+            .store(settings.call_mic_gain_pct.clamp(25, 250), Ordering::Relaxed);
         let (in_devs, out_devs) = VoiceService::list_audio_devices();
 
         let initial_wd = if settings.webdav_url.trim().is_empty() || settings.webdav_user.trim().is_empty() {
@@ -156,6 +166,7 @@ impl AppRuntime {
             ras_connected_state: Arc::new(AtomicBool::new(false)),
             call_active_state: Arc::new(AtomicBool::new(false)),
             call_answered_state: Arc::new(AtomicBool::new(false)),
+            empty_clcc_streak: Arc::new(AtomicU32::new(0)),
             in_tray: Arc::new(AtomicBool::new(false)),
             last_activity_epoch: Arc::new(AtomicU64::new(now_epoch_secs())),
             active_call_start: Arc::new(Mutex::new(None)),
@@ -302,6 +313,7 @@ impl AppRuntime {
                 .settings
                 .lock()
                 .map_err(|_| anyhow!("settings lock poisoned"))?;
+            guard.settings_revision = guard.settings_revision.saturating_add(1).max(1);
             guard.updated_at = Local::now().to_rfc3339();
             guard.clone()
         };

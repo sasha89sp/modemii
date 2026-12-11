@@ -7,7 +7,7 @@ build_targets:
   primary: x86_64-pc-windows-msvc (+crt-static)
   planned: x86_64-unknown-linux-gnu, aarch64-linux-android, aarch64-apple-darwin
 
-current_task: "Исправлен UI-008: возвращён аппаратный GPU-рендерер Slint по умолчанию (убраны подлагивания интерфейса и возвращена отрисовка всех векторных Path-иконок, включая кнопку открепления окна ↗). Сохранены безопасные оптимизации RAM (ленивый Tokio, кэш SQLite 2 МБ, trim Working Set при сворачивании в трей и закрытии DetachedWindow), 3-уровневый перезапуск модема и предупреждение при удалении SMS из Корзины."
+current_task: "Завершён пакет из 10 улучшений v1.5.0: свободный Конструктор рабочего пространства (перетаскиваемые/ресайзные мини-окна с шагом 16px, шторка ⚙ Модули, Авто-сетка 2×N), вставка номера из буфера обмена + санитизация, программное усиление динамика (до 300%) и микрофона (до 250%) с мягким лимитером, исправление зависшего таймера звонка (VOICE-001), прокручиваемые списки истории звонков/SMS/контактов, 3-режимное меню ПК + мобильная нижняя панель и настройка статус-бара, счётчики ошибок в Отладке, ревизия настроек WebDAV, плановые локальные/WebDAV-бэкапы и сгруппированные Настройки."
 last_green_commit: "1c317c3 (GitHub Actions Success)"
 
 known_issues:
@@ -28,9 +28,14 @@ modules:
   windows_autostart_registry_and_lnk: implemented
   webdav_sync_provider_honest_status_conflicts_lock: implemented
   i18n_tr_all_modules_system_accent_compact_layout_touch44: implemented
-  workspace_builder_detach_presets_4way_move_and_narrow_1col: implemented
-  voice_dsp_resampler_and_live_call_duration_timer: implemented
-  unified_debug_diagnostics_profiler_and_low_ram_polling: implemented
+  workspace_builder_freeform_mini_windows_and_mobile_stack: implemented
+  voice_dsp_resampler_soft_gain_and_auto_hangup_fix: implemented
+  dialer_sms_contacts_clipboard_paste_and_sanitizer: implemented
+  bounded_scrollable_histories_and_local_breakpoints: implemented
+  sidebar_3mode_mobile_bottom_dock_and_statusbar_pos: implemented
+  scheduled_full_backups_with_webdav_upload: implemented
+  settings_revision_and_grouped_settings_ui: implemented
+  unified_debug_diagnostics_with_issue_counters: implemented
   gpu_fluent_renderer_lazy_tokio_and_working_set_trim: implemented
   modem_3level_reboot_and_windows_usb_pnp_restart: implemented
   sms_trash_permanent_delete_warning_banner: implemented
@@ -38,5 +43,5 @@ modules:
   strict_500_line_limit_and_zero_unwrap_codebase: implemented
   github_releases_manual_update_check: implemented
 
-next_step: "Запушить изменения в GitHub, дождаться зелёной сборки и проверить плавность UI, отображение всех иконок (включая ↗) и сброс RAM в трее."
+next_step: "Запушить изменения в GitHub, дождаться зелёной сборки Windows CI (cargo test --lib и cargo build --release) и проверить мини-окна Конструктора, громкость звонка, автосброс таймера после отбоя и 3-режимную панель на реальном модеме."
 entry_point: "src/lib.rs::run()"

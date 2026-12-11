@@ -15,6 +15,7 @@ pub fn spawn_background_modem_worker(runtime: AppRuntime, wm_bg: slint::Weak<Mai
     std::thread::spawn(move || {
         let mut last_poll = Instant::now() - Duration::from_secs(120);
         let mut last_clcc = Instant::now() - Duration::from_secs(10);
+        let mut last_backup_check = Instant::now() - Duration::from_secs(55);
         loop {
             let auto_conn = runtime
                 .settings
@@ -73,11 +74,31 @@ pub fn spawn_background_modem_worker(runtime: AppRuntime, wm_bg: slint::Weak<Mai
                                 && last_clcc.elapsed() >= Duration::from_secs(2)
                             {
                                 last_clcc = Instant::now();
-                                poll_clcc_state(&runtime, &mut sess);
+                                poll_clcc_state(&runtime, &modem, &mut sess);
                             }
                         }
                     }
                 }
+            } else if runtime.call_active_state.load(Ordering::Relaxed) {
+                let elapsed_sec = runtime
+                    .active_call_start
+                    .lock()
+                    .ok()
+                    .and_then(|g| g.as_ref().map(|(s, _)| s.elapsed().as_secs()))
+                    .unwrap_or(0);
+                if elapsed_sec >= 5 {
+                    finalize_ended_call(
+                        &runtime,
+                        None,
+                        0,
+                        "Связь с модемом потеряна — вызов завершён",
+                    );
+                }
+            }
+
+            if last_backup_check.elapsed() >= Duration::from_secs(60) {
+                last_backup_check = Instant::now();
+                check_scheduled_backup(&runtime);
             }
 
             std::thread::sleep(Duration::from_millis(750));
@@ -123,6 +144,7 @@ fn handle_urcs(
                 });
             }
             UrcEvent::CallConnected { call_id, .. } => {
+                st_bg.empty_clcc_streak.store(0, Ordering::Relaxed);
                 st_bg.call_answered_state.store(true, Ordering::Relaxed);
                 if let Ok(mut guard) = st_bg.active_call_start.lock() {
                     if let Some((_, num)) = guard.as_ref() {
@@ -130,10 +152,11 @@ fn handle_urcs(
                     }
                 }
                 let _ = sess.send_at("AT^DDSETEX=2", Duration::from_millis(600));
+                let _ = sess.send_at("AT+CLVL=5", Duration::from_millis(400));
                 st_bg.db.log_system(
                     "URC",
                     &modem.label,
-                    &format!("^CONN: собеседник ответил (call_id={call_id}), активирован AT^DDSETEX=2"),
+                    &format!("^CONN: собеседник ответил (call_id={call_id}), активирован AT^DDSETEX=2 + CLVL=5"),
                 );
                 let st_u = st_bg.clone();
                 let _ = slint::invoke_from_event_loop(move || {
@@ -147,46 +170,12 @@ fn handle_urcs(
                 });
             }
             UrcEvent::CallEnded { duration_sec, .. } => {
-                st_bg.voice.stop_bridge();
-                let mut logged_num = String::new();
-                let mut fallback_dur = duration_sec;
-                if let Ok(mut guard) = st_bg.active_call_start.lock() {
-                    if let Some((started, num)) = guard.take() {
-                        logged_num = num;
-                        if fallback_dur == 0 {
-                            fallback_dur = started.elapsed().as_secs() as u32;
-                        }
-                    }
-                }
-                if !logged_num.is_empty() {
-                    let _ = st_bg.db.insert_call(
-                        &modem.imei,
-                        &modem.label,
-                        &logged_num,
-                        "Исходящий",
-                        fallback_dur,
-                    );
-                }
-                st_bg.call_answered_state.store(false, Ordering::Relaxed);
-                st_bg.call_active_state.store(false, Ordering::Relaxed);
-                st_bg.db.log_system(
-                    "URC",
-                    &modem.label,
-                    &format!("^CEND: вызов завершён (длит. {fallback_dur} с)"),
+                finalize_ended_call(
+                    st_bg,
+                    Some(modem),
+                    duration_sec,
+                    "Вызов завершён сетью (^CEND:)",
                 );
-                let st_u = st_bg.clone();
-                let _ = slint::invoke_from_event_loop(move || {
-                    st_u.for_each_store(|s| {
-                        s.set_call_active(false);
-                        s.set_call_duration_text("00:00".into());
-                        s.set_call_clcc_state("Завершён (^CEND:)".into());
-                        s.set_voice_status(
-                            format!("Вызов завершён сетью (^CEND:, {fallback_dur} с)").into(),
-                        );
-                    });
-                    st_u.refresh_calls_and_wavs_all();
-                    st_u.refresh_debug_all();
-                });
             }
             UrcEvent::IncomingSms { .. } => {
                 let cnt = st_bg.sms_cmti_count.fetch_add(1, Ordering::Relaxed) + 1;
@@ -236,11 +225,81 @@ fn handle_urcs(
     }
 }
 
-fn poll_clcc_state(st_bg: &AppRuntime, sess: &mut SerialSession) {
+fn finalize_ended_call(
+    st_bg: &AppRuntime,
+    modem_opt: Option<&ModemSnapshot>,
+    duration_sec: u32,
+    reason: &str,
+) {
+    st_bg.voice.stop_bridge();
+    st_bg.empty_clcc_streak.store(0, Ordering::Relaxed);
+    let mut logged_num = String::new();
+    let mut fallback_dur = duration_sec;
+    if let Ok(mut guard) = st_bg.active_call_start.lock() {
+        if let Some((started, num)) = guard.take() {
+            logged_num = num;
+            if fallback_dur == 0 {
+                fallback_dur = started.elapsed().as_secs() as u32;
+            }
+        }
+    }
+    let (imei, label) = modem_opt
+        .map(|m| (m.imei.as_str(), m.label.as_str()))
+        .unwrap_or(("OFFLINE", "Модем"));
+    if !logged_num.is_empty() {
+        let _ = st_bg
+            .db
+            .insert_call(imei, label, &logged_num, "Исходящий", fallback_dur);
+    }
+    st_bg.call_answered_state.store(false, Ordering::Relaxed);
+    st_bg.call_active_state.store(false, Ordering::Relaxed);
+    st_bg.db.log_system(
+        "URC",
+        label,
+        &format!("{reason} (длит. {fallback_dur} с)"),
+    );
+    let status_line = format!("{reason} ({fallback_dur} с)");
+    let st_u = st_bg.clone();
+    let _ = slint::invoke_from_event_loop(move || {
+        st_u.for_each_store(|s| {
+            s.set_call_active(false);
+            s.set_call_duration_text("00:00".into());
+            s.set_call_clcc_state("Завершён".into());
+            s.set_voice_status(status_line.clone().into());
+        });
+        st_u.refresh_calls_and_wavs_all();
+        st_u.refresh_debug_all();
+    });
+}
+
+fn poll_clcc_state(st_bg: &AppRuntime, modem: &ModemSnapshot, sess: &mut SerialSession) {
     if let Ok(clcc_opt) = sess.query_call_state_clcc() {
+        if clcc_opt.is_none() {
+            let streak = st_bg.empty_clcc_streak.fetch_add(1, Ordering::Relaxed) + 1;
+            let answered = st_bg.call_answered_state.load(Ordering::Relaxed);
+            let elapsed_sec = st_bg
+                .active_call_start
+                .lock()
+                .ok()
+                .and_then(|g| g.as_ref().map(|(s, _)| s.elapsed().as_secs()))
+                .unwrap_or(0);
+            if streak >= 2 && (answered || elapsed_sec >= 4) {
+                finalize_ended_call(
+                    st_bg,
+                    Some(modem),
+                    0,
+                    "Линия свободна (AT+CLCC пуст) — вызов завершён",
+                );
+                return;
+            }
+        } else {
+            st_bg.empty_clcc_streak.store(0, Ordering::Relaxed);
+        }
+
         let label_txt = match clcc_opt {
             Some((0, _)) => {
                 if !st_bg.call_answered_state.swap(true, Ordering::Relaxed) {
+                    let _ = sess.send_at("AT+CLVL=5", Duration::from_millis(400));
                     if let Ok(mut guard) = st_bg.active_call_start.lock() {
                         if let Some((_, num)) = guard.as_ref() {
                             *guard = Some((Instant::now(), num.clone()));
@@ -261,6 +320,33 @@ fn poll_clcc_state(st_bg: &AppRuntime, sess: &mut SerialSession) {
         let _ = slint::invoke_from_event_loop(move || {
             st_u.for_each_store(|s| s.set_call_clcc_state(clcc_s.clone().into()));
         });
+    }
+}
+
+fn check_scheduled_backup(st: &AppRuntime) {
+    if st.storage.is_read_only() {
+        return;
+    }
+    let (enabled, interval_h, last_epoch) = st
+        .settings
+        .lock()
+        .map(|s| {
+            (
+                s.scheduled_backup_enabled,
+                s.scheduled_backup_interval_hours.max(1) as u64,
+                s.last_scheduled_backup_epoch.max(0) as u64,
+            )
+        })
+        .unwrap_or((false, 24, 0));
+    if !enabled {
+        return;
+    }
+    let now_epoch = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    if now_epoch.saturating_sub(last_epoch) >= interval_h.saturating_mul(3600) {
+        st.trigger_scheduled_backup(false);
     }
 }
 

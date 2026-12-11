@@ -241,7 +241,13 @@ impl PortableStorage {
 
         let mut entries: Vec<PathBuf> = fs::read_dir(&backups_dir)?
             .filter_map(|e| e.ok().map(|x| x.path()))
-            .filter(|p| p.is_dir())
+            .filter(|p| {
+                p.is_dir()
+                    && p.file_name()
+                        .and_then(|n| n.to_str())
+                        .map(|n| n.starts_with("backup_"))
+                        .unwrap_or(false)
+            })
             .collect();
         entries.sort();
 
@@ -252,6 +258,50 @@ impl PortableStorage {
             }
         }
         Ok(())
+    }
+
+    /// Creates a scheduled/manual full backup (`settings.json` + consistent `VACUUM INTO` DB snapshot + Excel)
+    /// inside `UserData/Backups/scheduled_YYYYMMDD_HHMMSS/` keeping the last 5 snapshots.
+    pub fn create_scheduled_full_backup(&self, db: &crate::core::db::Database) -> Result<PathBuf> {
+        if self.is_read_only() {
+            return Err(anyhow!("Бэкап недоступен в режиме «только чтение»."));
+        }
+        let backups_dir = self.ensure_subdir("Backups");
+        let stamp = Local::now().format("%Y%m%d_%H%M%S").to_string();
+        let target = backups_dir.join(format!("scheduled_{stamp}"));
+        fs::create_dir_all(&target)?;
+
+        if self.settings_path().exists() {
+            let _ = fs::copy(self.settings_path(), target.join("settings.json"));
+        }
+        let db_snap = target.join("modem_data.db");
+        if db.snapshot_to(&db_snap).is_err() && self.db_path().exists() {
+            let _ = fs::copy(self.db_path(), &db_snap);
+        }
+        let excel = self.excel_path();
+        if excel.exists() {
+            let _ = fs::copy(&excel, target.join("scenario_results.xlsx"));
+        }
+
+        let mut entries: Vec<PathBuf> = fs::read_dir(&backups_dir)?
+            .filter_map(|e| e.ok().map(|x| x.path()))
+            .filter(|p| {
+                p.is_dir()
+                    && p.file_name()
+                        .and_then(|n| n.to_str())
+                        .map(|n| n.starts_with("scheduled_"))
+                        .unwrap_or(false)
+            })
+            .collect();
+        entries.sort();
+
+        while entries.len() > 5 {
+            if let Some(oldest) = entries.first().cloned() {
+                let _ = fs::remove_dir_all(oldest);
+                entries.remove(0);
+            }
+        }
+        Ok(target)
     }
 }
 

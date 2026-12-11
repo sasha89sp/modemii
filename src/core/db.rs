@@ -456,38 +456,38 @@ impl Database {
 
     pub fn list_system_log(&self, level_filter: &str) -> Result<Vec<LogRecord>> {
         let conn = self.lock_conn();
-        let sql = if level_filter == "ALL" {
-            "SELECT id, timestamp, level, modem_label, message FROM system_log ORDER BY id DESC LIMIT 150"
-        } else {
-            "SELECT id, timestamp, level, modem_label, message FROM system_log WHERE level = ?1 ORDER BY id DESC LIMIT 150"
+        let map_row = |r: &rusqlite::Row<'_>| -> rusqlite::Result<LogRecord> {
+            Ok(LogRecord {
+                id: r.get(0)?,
+                timestamp: r.get(1)?,
+                level: r.get(2)?,
+                modem_label: r.get(3)?,
+                message: r.get(4)?,
+            })
         };
-        let mut stmt = conn.prepare(sql)?;
         let rows: Vec<LogRecord> = if level_filter == "ALL" {
-            stmt.query_map([], |r| {
-                Ok(LogRecord {
-                    id: r.get(0)?,
-                    timestamp: r.get(1)?,
-                    level: r.get(2)?,
-                    modem_label: r.get(3)?,
-                    message: r.get(4)?,
-                })
-            })?
-            .filter_map(Result::ok)
-            .collect()
+            let mut stmt = conn.prepare(
+                "SELECT id, timestamp, level, modem_label, message FROM system_log ORDER BY id DESC LIMIT 150",
+            )?;
+            stmt.query_map([], map_row)?.filter_map(Result::ok).collect()
         } else {
-            stmt.query_map(params![level_filter], |r| {
-                Ok(LogRecord {
-                    id: r.get(0)?,
-                    timestamp: r.get(1)?,
-                    level: r.get(2)?,
-                    modem_label: r.get(3)?,
-                    message: r.get(4)?,
-                })
-            })?
-            .filter_map(Result::ok)
-            .collect()
+            let mut stmt = conn.prepare(
+                "SELECT id, timestamp, level, modem_label, message FROM system_log WHERE level = ?1 ORDER BY id DESC LIMIT 150",
+            )?;
+            stmt.query_map(params![level_filter], map_row)?.filter_map(Result::ok).collect()
         };
         Ok(rows)
+    }
+
+    pub fn count_system_log_issues(&self) -> (i64, i64) {
+        let conn = self.lock_conn();
+        let errs = conn
+            .query_row("SELECT COUNT(1) FROM system_log WHERE level = 'ERR'", [], |r| r.get(0))
+            .unwrap_or(0);
+        let warns = conn
+            .query_row("SELECT COUNT(1) FROM system_log WHERE level = 'WARN'", [], |r| r.get(0))
+            .unwrap_or(0);
+        (errs, warns)
     }
 
     pub fn clear_system_log(&self) -> Result<()> {

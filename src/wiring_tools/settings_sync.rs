@@ -357,4 +357,81 @@ pub fn wire_stage2_settings_and_sync(store: &AppStore<'_>, state: &AppRuntime) {
             });
         });
     }
+
+    // 8. 3-Mode Desktop Sidebar, Mobile Bottom Bar, Mobile StatusBar Position
+    {
+        let st = state.clone();
+        store.on_set_sidebar_mode(move |mode| {
+            st.touch_activity();
+            let norm = match mode.as_str() {
+                "icons" | "hidden" => mode.as_str(),
+                _ => "expanded",
+            };
+            if let Ok(mut s) = st.settings.lock() {
+                s.sidebar_mode = norm.to_string();
+            }
+            let _ = st.save_settings_now();
+            st.apply_settings_all();
+        });
+    }
+
+    {
+        let st = state.clone();
+        store.on_set_mobile_bottom_bar(move |enabled| {
+            st.touch_activity();
+            if let Ok(mut s) = st.settings.lock() {
+                s.mobile_bottom_bar = enabled;
+            }
+            let _ = st.save_settings_now();
+            st.apply_settings_all();
+        });
+    }
+
+    {
+        let st = state.clone();
+        store.on_set_mobile_status_bar_pos(move |pos| {
+            st.touch_activity();
+            let norm = match pos.as_str() {
+                "top" | "hidden" => pos.as_str(),
+                _ => "bottom",
+            };
+            if let Ok(mut s) = st.settings.lock() {
+                s.mobile_status_bar_pos = norm.to_string();
+            }
+            let _ = st.save_settings_now();
+            st.apply_settings_all();
+        });
+    }
+
+    // 9. Scheduled Full Backups & Manual Backup Trigger
+    {
+        let st = state.clone();
+        store.on_save_backup_schedule(move |enabled, hours_str, upload_wd| {
+            st.touch_activity();
+            let hours = hours_str.trim().parse::<u32>().unwrap_or(24).clamp(1, 720);
+            if let Ok(mut s) = st.settings.lock() {
+                s.scheduled_backup_enabled = enabled;
+                s.scheduled_backup_interval_hours = hours;
+                s.scheduled_backup_upload_webdav = upload_wd;
+            }
+            let res = st.save_settings_now();
+            st.apply_settings_all();
+            let msg = match res {
+                Ok(()) => format!(
+                    "Расписание бэкапов сохранено ({}, каждые {hours} ч)",
+                    if enabled { "вкл" } else { "выкл" }
+                ),
+                Err(e) => format!("Ошибка сохранения: {e}"),
+            };
+            st.for_each_store(|s| s.set_scheduled_backup_status(msg.clone().into()));
+        });
+    }
+
+    {
+        let st = state.clone();
+        store.on_run_backup_now(move || {
+            st.touch_activity();
+            st.trigger_scheduled_backup(true);
+        });
+    }
 }

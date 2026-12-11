@@ -4,6 +4,7 @@ import { AppStore } from "../app_store.slint";
 
 export component DebugModule inherits Rectangle {
     private property <bool> confirm-clear: false;
+    private property <bool> is-compact: FluentTheme.compact-layout || root.width < 640px;
     background: transparent;
 
     VerticalLayout {
@@ -35,7 +36,7 @@ export component DebugModule inherits Rectangle {
                 }
 
                 // Responsive action rows (split into 2 clean rows on narrow screens < 768px)
-                if !FluentTheme.compact-layout: HorizontalLayout {
+                if !root.is-compact: HorizontalLayout {
                     spacing: 6px;
                     alignment: start;
                     FluentButton { compact: true; primary: true; text: @tr("▶ Полная AT-диагностика"); clicked => { AppStore.run-full-diagnostics(); } }
@@ -44,7 +45,7 @@ export component DebugModule inherits Rectangle {
                     FluentButton { compact: true; text: @tr("Экспорт дампа (.txt)"); clicked => { AppStore.export-debug-dump(); } }
                 }
 
-                if FluentTheme.compact-layout: VerticalLayout {
+                if root.is-compact: VerticalLayout {
                     spacing: 6px;
                     HorizontalLayout {
                         spacing: 6px;
@@ -100,7 +101,7 @@ export component DebugModule inherits Rectangle {
                     toggled(on) => { AppStore.toggle-profiler(on); }
                 }
 
-                if AppStore.profiler-enabled && !FluentTheme.compact-layout: HorizontalLayout {
+                if AppStore.profiler-enabled && !root.is-compact: HorizontalLayout {
                     spacing: 10px;
                     FluentKpiCard {
                         horizontal-stretch: 1;
@@ -125,7 +126,7 @@ export component DebugModule inherits Rectangle {
                     }
                 }
 
-                if AppStore.profiler-enabled && FluentTheme.compact-layout: VerticalLayout {
+                if AppStore.profiler-enabled && root.is-compact: VerticalLayout {
                     spacing: 8px;
                     FluentKpiCard {
                         label: "CPU (GetProcessTimes)";
@@ -188,7 +189,51 @@ export component DebugModule inherits Rectangle {
                     }
                 }
 
-                if !FluentTheme.compact-layout: HorizontalLayout {
+                // Error & Warning issue counters with 1-click quick jump filters
+                Rectangle {
+                    border-radius: FluentTheme.radius-sm;
+                    background: AppStore.debug-error-count > 0 ? FluentTheme.danger-soft : FluentTheme.input-bg;
+                    border-width: 1px;
+                    border-color: AppStore.debug-error-count > 0 ? FluentTheme.danger : FluentTheme.border;
+                    HorizontalLayout {
+                        padding: 8px;
+                        spacing: 8px;
+                        alignment: space-between;
+                        Text {
+                            horizontal-stretch: 1;
+                            text: @tr("Ошибок: ") + AppStore.debug-error-count + @tr(" · Предупреждений: ") + AppStore.debug-warn-count;
+                            color: AppStore.debug-error-count > 0 ? FluentTheme.danger : FluentTheme.text-secondary;
+                            font-size: 11px;
+                            font-weight: 600;
+                            vertical-alignment: center;
+                            wrap: word-wrap;
+                        }
+                        HorizontalLayout {
+                            spacing: 6px;
+                            FluentButton {
+                                compact: true;
+                                danger: AppStore.debug-error-count > 0;
+                                active: AppStore.debug-log-filter == "ERR";
+                                text: "ERR (" + AppStore.debug-error-count + ")";
+                                clicked => {
+                                    AppStore.debug-log-filter = "ERR";
+                                    AppStore.refresh-debug-log("ERR");
+                                }
+                            }
+                            FluentButton {
+                                compact: true;
+                                active: AppStore.debug-log-filter == "WARN";
+                                text: "WARN (" + AppStore.debug-warn-count + ")";
+                                clicked => {
+                                    AppStore.debug-log-filter = "WARN";
+                                    AppStore.refresh-debug-log("WARN");
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if !root.is-compact: HorizontalLayout {
                     spacing: 6px;
                     alignment: start;
                     for lvl in ["ALL", "TX", "RX", "URC", "INFO", "WARN", "ERR", "DIAG"]: FluentButton {
@@ -202,7 +247,7 @@ export component DebugModule inherits Rectangle {
                     }
                 }
 
-                if FluentTheme.compact-layout: VerticalLayout {
+                if root.is-compact: VerticalLayout {
                     spacing: 6px;
                     HorizontalLayout {
                         spacing: 4px;

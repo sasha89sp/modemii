@@ -1,6 +1,6 @@
 use anyhow::Result;
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 
 /// Huawei E173 voice audio frame specification: 8 kHz, 16-bit signed LE, mono = 320 bytes / 20 ms.
 pub const PCM_SAMPLE_RATE: u32 = 8000;
@@ -11,6 +11,8 @@ pub struct AudioBridgeState {
     pub active: AtomicBool,
     pub mute_mic: AtomicBool,
     pub mute_speaker: AtomicBool,
+    pub speaker_gain_pct: AtomicU32,
+    pub mic_gain_pct: AtomicU32,
     pub tx_bytes: AtomicU64,
     pub rx_bytes: AtomicU64,
 }
@@ -21,9 +23,25 @@ impl Default for AudioBridgeState {
             active: AtomicBool::new(false),
             mute_mic: AtomicBool::new(false),
             mute_speaker: AtomicBool::new(false),
+            speaker_gain_pct: AtomicU32::new(160),
+            mic_gain_pct: AtomicU32::new(120),
             tx_bytes: AtomicU64::new(0),
             rx_bytes: AtomicU64::new(0),
         }
+    }
+}
+
+/// Applies percentage gain (25..=300%) with a soft-knee limiter above 0.80 so boosted voices stay clean.
+pub fn apply_soft_gain(sample: f32, gain_pct: u32) -> f32 {
+    let gain = (gain_pct.clamp(25, 300) as f32) / 100.0;
+    let x = sample * gain;
+    let abs = x.abs();
+    if abs <= 0.80 {
+        x
+    } else {
+        let sign = x.signum();
+        let excess = (abs - 0.80) / 0.20;
+        sign * (0.80 + 0.19 * excess.tanh())
     }
 }
 

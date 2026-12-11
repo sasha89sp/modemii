@@ -9,6 +9,7 @@ export component UssdModule inherits Rectangle {
     in-out property <string> new-ussd-code: "";
     in-out property <string> batch-pause-sec: "3";
     in-out property <string> batch-repeats: "1";
+    private property <bool> is-compact: FluentTheme.compact-layout || root.width < 620px;
     background: transparent;
 
     VerticalLayout {
@@ -21,7 +22,7 @@ export component UssdModule inherits Rectangle {
                 spacing: 10px;
                 alignment: start;
 
-                if !FluentTheme.compact-layout: HorizontalLayout {
+                if !root.is-compact: HorizontalLayout {
                     alignment: space-between;
                     spacing: 8px;
                     Text {
@@ -41,7 +42,7 @@ export component UssdModule inherits Rectangle {
                     }
                 }
 
-                if FluentTheme.compact-layout: VerticalLayout {
+                if root.is-compact: VerticalLayout {
                     spacing: 6px;
                     Text {
                         text: @tr("USSD-запросы (DCS 15 GSM-7 / DCS 72 UCS-2 · новые сверху)");
@@ -58,7 +59,7 @@ export component UssdModule inherits Rectangle {
                     }
                 }
 
-                if !FluentTheme.compact-layout: HorizontalLayout {
+                if !root.is-compact: HorizontalLayout {
                     spacing: 8px;
                     FluentInput {
                         horizontal-stretch: 1;
@@ -72,7 +73,7 @@ export component UssdModule inherits Rectangle {
                     FluentButton { text: "CUSD=2"; clicked => { AppStore.close-ussd(); } }
                 }
 
-                if FluentTheme.compact-layout: VerticalLayout {
+                if root.is-compact: VerticalLayout {
                     spacing: 6px;
                     HorizontalLayout {
                         spacing: 6px;
@@ -107,7 +108,7 @@ export component UssdModule inherits Rectangle {
                 spacing: 10px;
                 alignment: start;
 
-                if !FluentTheme.compact-layout: HorizontalLayout {
+                if !root.is-compact: HorizontalLayout {
                     alignment: space-between;
                     spacing: 8px;
                     Text { horizontal-stretch: 1; text: @tr("Сохранённые USSD и пакетный запуск"); color: FluentTheme.text-primary; font-size: 12px; font-weight: 600; vertical-alignment: center; wrap: word-wrap; }
@@ -132,7 +133,7 @@ export component UssdModule inherits Rectangle {
                     }
                 }
 
-                if FluentTheme.compact-layout: VerticalLayout {
+                if root.is-compact: VerticalLayout {
                     spacing: 6px;
                     Text { text: @tr("Сохранённые USSD и пакетный запуск"); color: FluentTheme.text-primary; font-size: 12px; font-weight: 600; wrap: word-wrap; }
                     HorizontalLayout {

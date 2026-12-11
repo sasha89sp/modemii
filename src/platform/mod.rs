@@ -86,6 +86,17 @@ pub fn copy_to_clipboard(text: &str) -> anyhow::Result<()> {
     }
 }
 
+pub fn read_from_clipboard() -> anyhow::Result<String> {
+    #[cfg(target_os = "windows")]
+    {
+        windows::alerts::read_text_from_clipboard()
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        Err(anyhow::anyhow!("Буфер обмена доступен в сборке Windows"))
+    }
+}
+
 pub fn pick_wav_file() -> Option<PathBuf> {
     #[cfg(target_os = "windows")]
     {

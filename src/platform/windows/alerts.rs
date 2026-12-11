@@ -40,6 +40,7 @@ extern "system" {
     fn MessageBeep(utype: u32) -> i32;
     fn OpenClipboard(hwnd_new_owner: isize) -> i32;
     fn EmptyClipboard() -> i32;
+    fn GetClipboardData(u_format: u32) -> *mut c_void;
     fn SetClipboardData(u_format: u32, h_mem: *mut c_void) -> *mut c_void;
     fn CloseClipboard() -> i32;
 }
@@ -96,6 +97,35 @@ pub fn copy_text_to_clipboard(text: &str) -> Result<()> {
         let _ = CloseClipboard();
     }
     Ok(())
+}
+
+/// Reads UTF-8 text from the Windows clipboard (`CF_UNICODETEXT`) safely with length cap.
+pub fn read_text_from_clipboard() -> Result<String> {
+    const MAX_CLIPBOARD_CHARS: usize = 32_768;
+    unsafe {
+        if OpenClipboard(0) == 0 {
+            return Err(anyhow!("Не удалось открыть буфер обмена Windows"));
+        }
+        let h_mem = GetClipboardData(CF_UNICODETEXT);
+        if h_mem.is_null() {
+            let _ = CloseClipboard();
+            return Ok(String::new());
+        }
+        let ptr = GlobalLock(h_mem) as *const u16;
+        if ptr.is_null() {
+            let _ = CloseClipboard();
+            return Err(anyhow!("Ошибка чтения памяти буфера обмена"));
+        }
+        let mut len = 0usize;
+        while len < MAX_CLIPBOARD_CHARS && *ptr.add(len) != 0 {
+            len += 1;
+        }
+        let slice = std::slice::from_raw_parts(ptr, len);
+        let text = String::from_utf16_lossy(slice);
+        let _ = GlobalUnlock(h_mem);
+        let _ = CloseClipboard();
+        Ok(text)
+    }
 }
 
 /// Opens the native Windows file picker filtered to `.wav` audio files.

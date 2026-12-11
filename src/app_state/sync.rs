@@ -53,12 +53,35 @@ impl AppRuntime {
 
             s_ui.set_dark_theme(effective_dark);
             s_ui.set_theme_mode(s.theme_mode.clone().into());
+            s_ui.set_sidebar_mode(s.sidebar_mode.clone().into());
+            s_ui.set_mobile_bottom_bar(s.mobile_bottom_bar);
+            s_ui.set_mobile_status_bar_pos(s.mobile_status_bar_pos.clone().into());
             s_ui.set_app_language(s.language.clone().into());
             s_ui.set_log_level(s.log_level.clone().into());
             s_ui.set_secret_mode(s.secret_mode.clone().into());
             s_ui.set_secret_status(sec_status.into());
             s_ui.set_check_updates_enabled(s.check_updates_enabled);
             s_ui.set_github_repo(s.github_repo.clone().into());
+            s_ui.set_scheduled_backup_enabled(s.scheduled_backup_enabled);
+            s_ui.set_scheduled_backup_interval_hours_text(
+                s.scheduled_backup_interval_hours.max(1).to_string().into(),
+            );
+            s_ui.set_scheduled_backup_upload_webdav(s.scheduled_backup_upload_webdav);
+            s_ui.set_settings_revision_text(s.settings_revision.to_string().into());
+            let backup_note = if !s.scheduled_backup_enabled && s.last_scheduled_backup_epoch == 0 {
+                "Автобэкап отключён".to_string()
+            } else if s.last_scheduled_backup_epoch > 0 {
+                let ts = chrono::DateTime::from_timestamp(s.last_scheduled_backup_epoch, 0)
+                    .map(|dt| dt.with_timezone(&chrono::Local).format("%d.%m %H:%M").to_string())
+                    .unwrap_or_else(|| "—".into());
+                format!(
+                    "{} · посл.: {ts}",
+                    if s.scheduled_backup_enabled { "Вкл" } else { "Выкл" }
+                )
+            } else {
+                format!("Автобэкап включён (каждые {} ч)", s.scheduled_backup_interval_hours.max(1))
+            };
+            s_ui.set_scheduled_backup_status(backup_note.into());
             s_ui.set_minimize_to_tray(s.minimize_to_tray);
             s_ui.set_auto_connect(s.auto_connect);
             s_ui.set_baud_rate_text(s.baud_rate.to_string().into());
@@ -93,6 +116,8 @@ impl AppRuntime {
                     s.audio_output_device.clone().into()
                 },
             );
+            s_ui.set_call_speaker_gain_pct(s.call_speaker_gain_pct.clamp(25, 300) as i32);
+            s_ui.set_call_mic_gain_pct(s.call_mic_gain_pct.clamp(25, 250) as i32);
             s_ui.set_profiler_enabled(s.profiler_enabled);
             s_ui.set_webdav_url(s.webdav_url.clone().into());
             s_ui.set_webdav_dir(s.webdav_remote_dir.clone().into());
@@ -165,16 +190,33 @@ impl AppRuntime {
             s_ui.set_builder_active_preset(p.clone().into());
         }
         if let Ok(items) = self.builder_items.lock() {
-            let rows: Vec<BuilderItemData> = items
+            let map_item = |it: &crate::core::storage::BuilderModuleConfig| BuilderItemData {
+                id: it.id.clone().into(),
+                title: module_title(&it.id).into(),
+                enabled: it.enabled,
+                span: it.span as i32,
+                x: it.x,
+                y: it.y,
+                width: it.width.max(320),
+                height: it.height.max(240),
+                minimized: it.minimized,
+                z_order: it.z_order,
+            };
+            let rows: Vec<BuilderItemData> = items.iter().map(map_item).collect();
+            let mut windows: Vec<BuilderItemData> =
+                items.iter().filter(|it| it.enabled).map(map_item).collect();
+            windows.sort_by_key(|w| w.z_order);
+            let canvas_h = windows
                 .iter()
-                .map(|it| BuilderItemData {
-                    id: it.id.clone().into(),
-                    title: module_title(&it.id).into(),
-                    enabled: it.enabled,
-                    span: it.span as i32,
-                })
-                .collect();
+                .map(|w| w.y + if w.minimized { 44 } else { w.height })
+                .max()
+                .unwrap_or(600)
+                .saturating_add(48)
+                .clamp(560, 4000);
+
             s_ui.set_builder_items_model(ModelRc::new(VecModel::from(rows)));
+            s_ui.set_builder_windows_model(ModelRc::new(VecModel::from(windows)));
+            s_ui.set_builder_canvas_height(canvas_h);
             let packed = pack_builder_rows(&items, single_col);
             s_ui.set_builder_rows_model(ModelRc::new(VecModel::from(packed)));
         }

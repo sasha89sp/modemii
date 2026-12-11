@@ -55,6 +55,69 @@ impl AppRuntime {
         });
     }
 
+    /// Creates a full portable snapshot backup (`settings.json` + `VACUUM INTO` DB + Excel)
+    /// and optionally uploads it to WebDAV `backups/<stamp>/`.
+    pub fn trigger_scheduled_backup(&self, manual: bool) {
+        let dir = match self.storage.create_scheduled_full_backup(&self.db) {
+            Ok(d) => d,
+            Err(e) => {
+                let err_msg = format!("Ошибка бэкапа: {e}");
+                self.db.log_system("ERR", "Backup", &err_msg);
+                self.for_each_store(|s| s.set_scheduled_backup_status(err_msg.clone().into()));
+                return;
+            }
+        };
+        let now_epoch = super::now_epoch_secs() as i64;
+        let stamp_txt = Local::now().format("%d.%m %H:%M").to_string();
+        let (upload_wd, wd_url, wd_user, wd_pass_obf, wd_dir) = self
+            .settings
+            .lock()
+            .map(|mut s| {
+                s.last_scheduled_backup_epoch = now_epoch;
+                (
+                    s.scheduled_backup_upload_webdav,
+                    s.webdav_url.clone(),
+                    s.webdav_user.clone(),
+                    s.webdav_pass_obf.clone(),
+                    s.webdav_remote_dir.clone(),
+                )
+            })
+            .unwrap_or((false, String::new(), String::new(), String::new(), String::new()));
+        let _ = self.save_settings_now();
+
+        let dir_name = dir
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("scheduled")
+            .to_string();
+        let prefix = if manual { "Ручной бэкап" } else { "Автобэкап" };
+        let base_msg = format!("{prefix} OK ({stamp_txt}) → {dir_name}");
+        self.db.log_system("INFO", "Backup", &base_msg);
+        self.for_each_store(|s| s.set_scheduled_backup_status(base_msg.clone().into()));
+        self.apply_settings_all();
+
+        if upload_wd && !wd_url.trim().is_empty() && !wd_user.trim().is_empty() {
+            let cfg = WebDavConfig {
+                base_url: wd_url,
+                remote_dir: wd_dir,
+                username: wd_user,
+                app_password: self.unprotect_setting_secret(&wd_pass_obf),
+            };
+            let st_bg = self.clone();
+            self.spawn_async(async move {
+                let client = WebDavClient::new(cfg);
+                let msg = match client.upload_backup_folder(&dir).await {
+                    Ok(n) => format!("{prefix} + WebDAV OK ({stamp_txt}, {n} ф.)"),
+                    Err(e) => format!("{prefix} сохранён локально, WebDAV ошибка: {e}"),
+                };
+                st_bg.db.log_system("INFO", "Backup", &msg);
+                let _ = slint::invoke_from_event_loop(move || {
+                    st_bg.for_each_store(|s| s.set_scheduled_backup_status(msg.clone().into()));
+                });
+            });
+        }
+    }
+
     /// Plays configured custom WAV alert (scaled by 0..100% volume) or falls back to Windows beep.
     pub fn play_notification_sound(&self, is_call: bool, ignore_enabled_flag: bool) {
         let (enabled, file, volume, out_dev) = self
@@ -122,11 +185,13 @@ impl AppRuntime {
         popup.on_accept_call(move || {
             let _ = st_acc.send_at_active("ATA");
             let _ = st_acc.send_at_active("AT^DDSETEX=2");
+            let _ = st_acc.send_at_active("AT+CLVL=5");
             let audio_port = st_acc.active_modem().and_then(|m| m.port_audio);
             st_acc.voice.start_bridge(audio_port, st_acc.baud_rate());
             if let Ok(mut guard) = st_acc.active_call_start.lock() {
                 *guard = Some((std::time::Instant::now(), sender_acc.clone()));
             }
+            st_acc.empty_clcc_streak.store(0, Ordering::Relaxed);
             st_acc.call_answered_state.store(true, Ordering::Relaxed);
             st_acc.call_active_state.store(true, Ordering::Relaxed);
             st_acc.for_each_store(|s| {
@@ -234,33 +299,78 @@ pub fn module_title(id: &str) -> &'static str {
 
 pub fn default_builder_items() -> Vec<BuilderModuleConfig> {
     vec![
-        BuilderModuleConfig { id: "network".into(), enabled: true, span: 3 },
-        BuilderModuleConfig { id: "ussd".into(), enabled: true, span: 1 },
-        BuilderModuleConfig { id: "sms".into(), enabled: true, span: 2 },
-        BuilderModuleConfig { id: "calls".into(), enabled: true, span: 3 },
-        BuilderModuleConfig { id: "multimodem".into(), enabled: false, span: 3 },
-        BuilderModuleConfig { id: "scenarios".into(), enabled: false, span: 2 },
-        BuilderModuleConfig { id: "contacts".into(), enabled: false, span: 1 },
-        BuilderModuleConfig { id: "terminal".into(), enabled: false, span: 2 },
-        BuilderModuleConfig { id: "debug".into(), enabled: false, span: 2 },
+        BuilderModuleConfig::with_rect("network", true, 2, 16, 16, 560, 420, 1),
+        BuilderModuleConfig::with_rect("ussd", true, 1, 592, 16, 460, 420, 2),
+        BuilderModuleConfig::with_rect("sms", true, 2, 16, 452, 560, 520, 3),
+        BuilderModuleConfig::with_rect("calls", true, 2, 592, 452, 460, 520, 4),
+        BuilderModuleConfig::with_rect("multimodem", false, 3, 16, 16, 860, 400, 5),
+        BuilderModuleConfig::with_rect("scenarios", false, 2, 48, 48, 620, 480, 6),
+        BuilderModuleConfig::with_rect("contacts", false, 1, 80, 80, 500, 460, 7),
+        BuilderModuleConfig::with_rect("terminal", false, 2, 112, 112, 560, 400, 8),
+        BuilderModuleConfig::with_rect("debug", false, 2, 144, 144, 620, 480, 9),
     ]
+}
+
+/// Tiles all currently enabled mini-windows into a tidy 2-column grid with snap alignment.
+pub fn auto_tile_builder_items(items: &mut [BuilderModuleConfig]) {
+    let mut col = 0i32;
+    let mut y_cursor = 16i32;
+    let mut row_max_h = 0i32;
+    let col_w = 500i32;
+    let gap = 16i32;
+    let mut z = 1i32;
+    for it in items.iter_mut() {
+        if it.width < 320 {
+            it.width = col_w;
+        }
+        if it.height < 260 {
+            it.height = 440;
+        }
+        if !it.enabled {
+            continue;
+        }
+        it.minimized = false;
+        it.width = col_w;
+        it.height = it.height.clamp(380, 540);
+        it.x = 16 + col * (col_w + gap);
+        it.y = y_cursor;
+        it.z_order = z;
+        z += 1;
+        row_max_h = row_max_h.max(it.height);
+        col += 1;
+        if col >= 2 {
+            col = 0;
+            y_cursor += row_max_h + gap;
+            row_max_h = 0;
+        }
+    }
 }
 
 pub fn merge_builder_with_defaults(saved: &[BuilderModuleConfig]) -> Vec<BuilderModuleConfig> {
     if saved.is_empty() {
         return default_builder_items();
     }
-    let mut out = Vec::new();
-    for s in saved {
-        out.push(s.clone());
+    let mut out: Vec<BuilderModuleConfig> = saved.to_vec();
+    let needs_legacy_layout = out.iter().any(|m| m.enabled && m.width < 320);
+    for (idx, it) in out.iter_mut().enumerate() {
+        if it.z_order <= 0 {
+            it.z_order = (idx as i32) + 1;
+        }
+        if it.width < 320 {
+            it.width = 500;
+        }
+        if it.height < 240 {
+            it.height = 440;
+        }
+    }
+    if needs_legacy_layout {
+        auto_tile_builder_items(&mut out);
     }
     for def in default_builder_items() {
         if !out.iter().any(|x| x.id == def.id) {
-            out.push(BuilderModuleConfig {
-                id: def.id,
-                enabled: false,
-                span: def.span,
-            });
+            let mut add = def;
+            add.enabled = false;
+            out.push(add);
         }
     }
     out

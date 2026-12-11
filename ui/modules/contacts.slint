@@ -1,11 +1,12 @@
+import { ScrollView } from "std-widgets.slint";
 import { FluentTheme } from "../theme.slint";
 import { FluentButton, FluentCard, FluentInput } from "../widgets.slint";
 import { AppStore } from "../app_store.slint";
 
 export component ContactsModule inherits Rectangle {
     in-out property <string> new-name: "";
-    in-out property <string> new-number: "";
     in-out property <bool> write-to-sim: false;
+    private property <bool> is-compact: FluentTheme.compact-layout || root.width < 640px;
     private property <int> confirm-delete-id: -1;
     background: transparent;
 
@@ -92,10 +93,11 @@ export component ContactsModule inherits Rectangle {
                     }
                 }
 
-                if !FluentTheme.compact-layout: HorizontalLayout {
+                if !root.is-compact: HorizontalLayout {
                     spacing: 8px;
                     FluentInput { horizontal-stretch: 1; text <=> root.new-name; placeholder: @tr("Имя контакта"); }
-                    FluentInput { horizontal-stretch: 1; text <=> root.new-number; placeholder: "+79180000000"; }
+                    FluentInput { horizontal-stretch: 1; text <=> AppStore.contact-number-input; placeholder: "+79180000000"; }
+                    FluentButton { compact: true; text: @tr("Вст."); clicked => { AppStore.paste-contact-number(); } }
                     FluentButton {
                         compact: true;
                         active: root.write-to-sim;
@@ -106,19 +108,20 @@ export component ContactsModule inherits Rectangle {
                         primary: true;
                         text: @tr("+ Добавить");
                         clicked => {
-                            AppStore.add-contact(root.new-name, root.new-number, root.write-to-sim);
+                            AppStore.add-contact(root.new-name, AppStore.contact-number-input, root.write-to-sim);
                             root.new-name = "";
-                            root.new-number = "";
+                            AppStore.contact-number-input = "";
                         }
                     }
                 }
 
-                if FluentTheme.compact-layout: VerticalLayout {
+                if root.is-compact: VerticalLayout {
                     spacing: 8px;
                     HorizontalLayout {
                         spacing: 6px;
                         FluentInput { horizontal-stretch: 1; text <=> root.new-name; placeholder: @tr("Имя контакта"); }
-                        FluentInput { horizontal-stretch: 1; text <=> root.new-number; placeholder: "+79180000000"; }
+                        FluentInput { horizontal-stretch: 1; text <=> AppStore.contact-number-input; placeholder: "+79180000000"; }
+                        FluentButton { compact: true; text: @tr("Вст."); clicked => { AppStore.paste-contact-number(); } }
                     }
                     HorizontalLayout {
                         spacing: 6px;
@@ -134,9 +137,9 @@ export component ContactsModule inherits Rectangle {
                             primary: true;
                             text: @tr("+ Добавить");
                             clicked => {
-                                AppStore.add-contact(root.new-name, root.new-number, root.write-to-sim);
+                                AppStore.add-contact(root.new-name, AppStore.contact-number-input, root.write-to-sim);
                                 root.new-name = "";
-                                root.new-number = "";
+                                AppStore.contact-number-input = "";
                             }
                         }
                     }
@@ -181,42 +184,49 @@ export component ContactsModule inherits Rectangle {
                     wrap: word-wrap;
                 }
 
-                for c in AppStore.contacts-model: VerticalLayout {
-                    spacing: 6px;
-                    HorizontalLayout {
-                        alignment: space-between;
-                        spacing: 8px;
-                        VerticalLayout {
-                            horizontal-stretch: 1;
-                            Text { text: c.name; color: FluentTheme.text-primary; font-size: 12px; font-weight: 600; overflow: elide; }
-                            Text { text: c.number; color: FluentTheme.text-muted; font-size: 11px; overflow: elide; }
-                        }
-                        HorizontalLayout {
-                            spacing: 8px;
-                            Text {
-                                text: c.sim-index > 0 ? ("SIM #" + c.sim-index) : c.storage;
-                                color: c.storage == "SIM" ? FluentTheme.accent-text : FluentTheme.text-secondary;
-                                font-size: 11px;
-                                vertical-alignment: center;
-                            }
-                            FluentButton {
-                                compact: true;
-                                danger: true;
-                                text: root.confirm-delete-id == c.id
-                                    ? @tr("Подтвердить?")
-                                    : (c.sim-index > 0 ? @tr("Удалить (SIM+БД)") : @tr("Удалить"));
-                                clicked => {
-                                    if root.confirm-delete-id == c.id {
-                                        root.confirm-delete-id = -1;
-                                        AppStore.delete-contact(c.id);
-                                    } else {
-                                        root.confirm-delete-id = c.id;
+                if AppStore.contacts-model.length > 0: ScrollView {
+                    height: 370px;
+                    VerticalLayout {
+                        spacing: 6px;
+                        alignment: start;
+                        for c in AppStore.contacts-model: VerticalLayout {
+                            spacing: 6px;
+                            HorizontalLayout {
+                                alignment: space-between;
+                                spacing: 8px;
+                                VerticalLayout {
+                                    horizontal-stretch: 1;
+                                    Text { text: c.name; color: FluentTheme.text-primary; font-size: 12px; font-weight: 600; overflow: elide; }
+                                    Text { text: c.number; color: FluentTheme.text-muted; font-size: 11px; overflow: elide; }
+                                }
+                                HorizontalLayout {
+                                    spacing: 8px;
+                                    Text {
+                                        text: c.sim-index > 0 ? ("SIM #" + c.sim-index) : c.storage;
+                                        color: c.storage == "SIM" ? FluentTheme.accent-text : FluentTheme.text-secondary;
+                                        font-size: 11px;
+                                        vertical-alignment: center;
+                                    }
+                                    FluentButton {
+                                        compact: true;
+                                        danger: true;
+                                        text: root.confirm-delete-id == c.id
+                                            ? @tr("Подтвердить?")
+                                            : (c.sim-index > 0 ? @tr("Удалить (SIM+БД)") : @tr("Удалить"));
+                                        clicked => {
+                                            if root.confirm-delete-id == c.id {
+                                                root.confirm-delete-id = -1;
+                                                AppStore.delete-contact(c.id);
+                                            } else {
+                                                root.confirm-delete-id = c.id;
+                                            }
+                                        }
                                     }
                                 }
                             }
+                            Rectangle { height: 1px; background: FluentTheme.border-subtle; }
                         }
                     }
-                    Rectangle { height: 1px; background: FluentTheme.border-subtle; }
                 }
             }
         }

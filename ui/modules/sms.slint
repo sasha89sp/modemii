@@ -1,3 +1,4 @@
+import { ScrollView } from "std-widgets.slint";
 import { FluentTheme } from "../theme.slint";
 import { FluentButton, FluentCard, FluentInput } from "../widgets.slint";
 import { AppStore } from "../app_store.slint";
@@ -19,58 +20,65 @@ component SmsListColumn inherits VerticalLayout {
         }
     }
 
-    for msg in AppStore.sms-model: FluentCard {
+    if AppStore.sms-model.length > 0: ScrollView {
+        height: 400px;
         VerticalLayout {
-            padding: 12px;
-            spacing: 6px;
-            HorizontalLayout {
-                alignment: space-between;
-                spacing: 6px;
-                HorizontalLayout {
-                    horizontal-stretch: 1;
+            spacing: 8px;
+            alignment: start;
+            for msg in AppStore.sms-model: FluentCard {
+                VerticalLayout {
+                    padding: 12px;
                     spacing: 6px;
-                    FluentButton {
-                        icon-only: true;
-                        active: msg.selected;
-                        text: msg.selected ? "✓" : "○";
-                        clicked => { AppStore.toggle-sms-selected(msg.id); }
+                    HorizontalLayout {
+                        alignment: space-between;
+                        spacing: 6px;
+                        HorizontalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 6px;
+                            FluentButton {
+                                icon-only: true;
+                                active: msg.selected;
+                                text: msg.selected ? "✓" : "○";
+                                clicked => { AppStore.toggle-sms-selected(msg.id); }
+                            }
+                            Text {
+                                horizontal-stretch: 1;
+                                text: (msg.unread ? "● " : "") + msg.sender;
+                                color: FluentTheme.text-primary;
+                                font-size: 12px;
+                                font-weight: 600;
+                                vertical-alignment: center;
+                                overflow: elide;
+                            }
+                        }
+                        Text { text: msg.timestamp; color: FluentTheme.text-muted; font-size: 11px; vertical-alignment: center; }
                     }
-                    Text {
-                        horizontal-stretch: 1;
-                        text: (msg.unread ? "● " : "") + msg.sender;
-                        color: FluentTheme.text-primary;
-                        font-size: 12px;
-                        font-weight: 600;
-                        vertical-alignment: center;
-                        overflow: elide;
+                    Text { text: msg.body; color: FluentTheme.text-secondary; font-size: 12px; wrap: word-wrap; }
+                    HorizontalLayout {
+                        spacing: 6px;
+                        alignment: end;
+                        if msg.unread: FluentButton {
+                            compact: true;
+                            text: @tr("✓ Прочитано");
+                            clicked => { AppStore.mark-sms-read(msg.id); }
+                        }
+                        if AppStore.sms-folder != "trash": FluentButton {
+                            compact: true;
+                            text: @tr("В корзину");
+                            clicked => { AppStore.trash-sms(msg.id); }
+                        }
+                        if AppStore.sms-folder == "trash": FluentButton {
+                            compact: true;
+                            text: @tr("Восстановить");
+                            clicked => { AppStore.restore-sms(msg.id); }
+                        }
+                        if AppStore.sms-folder == "trash": FluentButton {
+                            compact: true;
+                            danger: true;
+                            text: @tr("Навсегда");
+                            clicked => { root.request-delete-forever(msg.id, msg.pdu-hash, msg.sender); }
+                        }
                     }
-                }
-                Text { text: msg.timestamp; color: FluentTheme.text-muted; font-size: 11px; vertical-alignment: center; }
-            }
-            Text { text: msg.body; color: FluentTheme.text-secondary; font-size: 12px; wrap: word-wrap; }
-            HorizontalLayout {
-                spacing: 6px;
-                alignment: end;
-                if msg.unread: FluentButton {
-                    compact: true;
-                    text: @tr("✓ Прочитано");
-                    clicked => { AppStore.mark-sms-read(msg.id); }
-                }
-                if AppStore.sms-folder != "trash": FluentButton {
-                    compact: true;
-                    text: @tr("В корзину");
-                    clicked => { AppStore.trash-sms(msg.id); }
-                }
-                if AppStore.sms-folder == "trash": FluentButton {
-                    compact: true;
-                    text: @tr("Восстановить");
-                    clicked => { AppStore.restore-sms(msg.id); }
-                }
-                if AppStore.sms-folder == "trash": FluentButton {
-                    compact: true;
-                    danger: true;
-                    text: @tr("Навсегда");
-                    clicked => { root.request-delete-forever(msg.id, msg.pdu-hash, msg.sender); }
                 }
             }
         }
@@ -78,7 +86,6 @@ component SmsListColumn inherits VerticalLayout {
 }
 
 component SmsSidebarColumn inherits VerticalLayout {
-    in-out property <string> recipient: "";
     in-out property <string> message-text: "";
     private property <bool> confirm-clear-sim: false;
 
@@ -90,13 +97,17 @@ component SmsSidebarColumn inherits VerticalLayout {
             padding: 14px;
             spacing: 8px;
             Text { text: @tr("Отправить SMS (UCS-2 +CDS)"); color: FluentTheme.text-primary; font-size: 12px; font-weight: 600; wrap: word-wrap; }
-            FluentInput { text <=> root.recipient; placeholder: @tr("Номер получателя (+7...)"); }
+            HorizontalLayout {
+                spacing: 6px;
+                FluentInput { horizontal-stretch: 1; text <=> AppStore.sms-recipient-input; placeholder: @tr("Номер получателя (+7...)"); }
+                FluentButton { compact: true; text: @tr("Вст."); clicked => { AppStore.paste-sms-recipient(); } }
+            }
             FluentInput { text <=> root.message-text; placeholder: @tr("Текст сообщения..."); }
             FluentButton {
                 primary: true;
                 text: @tr("Отправить SMS");
                 clicked => {
-                    AppStore.send-sms(root.recipient, root.message-text);
+                    AppStore.send-sms(AppStore.sms-recipient-input, root.message-text);
                     root.message-text = "";
                 }
             }
@@ -153,8 +164,8 @@ component SmsSidebarColumn inherits VerticalLayout {
 }
 
 export component SmsModule inherits Rectangle {
-    in-out property <string> recipient: "";
     in-out property <string> message-text: "";
+    private property <bool> is-compact: FluentTheme.compact-layout || root.width < 660px;
     private property <bool> confirm-trash-bulk: false;
     private property <int> confirm-trash-single-id: -1;
     private property <string> confirm-trash-single-hash: "";
@@ -192,7 +203,7 @@ export component SmsModule inherits Rectangle {
             }
         }
 
-        if !FluentTheme.compact-layout: HorizontalLayout {
+        if !root.is-compact: HorizontalLayout {
             alignment: space-between;
             spacing: 8px;
 
@@ -251,7 +262,7 @@ export component SmsModule inherits Rectangle {
             FluentButton { compact: true; text: @tr("Синхр. SIM+Модем"); clicked => { AppStore.sync-sms(); } }
         }
 
-        if FluentTheme.compact-layout: VerticalLayout {
+        if root.is-compact: VerticalLayout {
             spacing: 6px;
             HorizontalLayout {
                 spacing: 6px;
@@ -380,7 +391,7 @@ export component SmsModule inherits Rectangle {
             }
         }
 
-        if !FluentTheme.compact-layout: HorizontalLayout {
+        if !root.is-compact: HorizontalLayout {
             spacing: 12px;
             SmsListColumn {
                 horizontal-stretch: 2;
@@ -391,10 +402,10 @@ export component SmsModule inherits Rectangle {
                     root.confirm-trash-single-sender = sender;
                 }
             }
-            SmsSidebarColumn { horizontal-stretch: 1; recipient <=> root.recipient; message-text <=> root.message-text; }
+            SmsSidebarColumn { horizontal-stretch: 1; message-text <=> root.message-text; }
         }
 
-        if FluentTheme.compact-layout: VerticalLayout {
+        if root.is-compact: VerticalLayout {
             spacing: 12px;
             SmsListColumn {
                 request-delete-forever(id, hash, sender) => {
@@ -404,7 +415,7 @@ export component SmsModule inherits Rectangle {
                     root.confirm-trash-single-sender = sender;
                 }
             }
-            SmsSidebarColumn { recipient <=> root.recipient; message-text <=> root.message-text; }
+            SmsSidebarColumn { message-text <=> root.message-text; }
         }
     }
 }

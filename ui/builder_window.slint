@@ -1,0 +1,333 @@
+import { ScrollView } from "std-widgets.slint";
+import { FluentTheme } from "theme.slint";
+import { AppStore } from "app_store.slint";
+import { NetworkModule } from "modules/network.slint";
+import { UssdModule } from "modules/ussd.slint";
+import { SmsModule } from "modules/sms.slint";
+import { CallsModule } from "modules/calls.slint";
+import { MultimodemModule } from "modules/multimodem.slint";
+import { ScenariosModule } from "modules/scenarios.slint";
+import { TerminalModule } from "modules/terminal.slint";
+import { DebugModule } from "modules/debug.slint";
+import { ContactsModule } from "modules/contacts.slint";
+
+export component BuilderCell inherits Rectangle {
+    in property <string> mod-id: "";
+    background: transparent;
+
+    VerticalLayout {
+        alignment: start;
+        if root.mod-id == "network": NetworkModule {}
+        if root.mod-id == "multimodem": MultimodemModule {}
+        if root.mod-id == "sms": SmsModule {}
+        if root.mod-id == "ussd": UssdModule {}
+        if root.mod-id == "calls": CallsModule {}
+        if root.mod-id == "scenarios": ScenariosModule {}
+        if root.mod-id == "contacts": ContactsModule {}
+        if root.mod-id == "terminal": TerminalModule {}
+        if root.mod-id == "debug": DebugModule {}
+    }
+}
+
+export component BuilderMiniWindow inherits Rectangle {
+    in property <string> mod-id: "";
+    in property <string> title: "";
+    in property <int> win-x: 16;
+    in property <int> win-y: 16;
+    in property <int> win-w: 500;
+    in property <int> win-h: 440;
+    in property <bool> minimized: false;
+
+    callback moved(int, int);
+    callback resized(int, int);
+    callback focused();
+    callback toggle-min();
+    callback closed();
+
+    private property <length> drag-dx: 0px;
+    private property <length> drag-dy: 0px;
+    private property <length> resize-dw: 0px;
+    private property <length> resize-dh: 0px;
+    private property <bool> dragging: false;
+    private property <bool> resizing-x: false;
+    private property <bool> resizing-y: false;
+    private property <bool> resizing-xy: false;
+
+    x: Math.max(8px, root.win-x * 1px + root.drag-dx);
+    y: Math.max(8px, root.win-y * 1px + root.drag-dy);
+    width: Math.max(320px, root.win-w * 1px + root.resize-dw);
+    height: root.minimized ? 36px : Math.max(240px, root.win-h * 1px + root.resize-dh);
+
+    background: FluentTheme.surface;
+    border-width: 1px;
+    border-color: (root.dragging || root.resizing-x || root.resizing-y || root.resizing-xy)
+        ? FluentTheme.accent
+        : FluentTheme.border;
+    border-radius: FluentTheme.radius;
+    drop-shadow-blur: 14px;
+    drop-shadow-color: #00000038;
+    clip: true;
+
+    // Clicking frame brings mini-window to front on release (avoids rebuilding model mid-drag)
+    TouchArea {
+        x: 0px;
+        y: 0px;
+        width: 100%;
+        height: 100%;
+        clicked => {
+            root.focused();
+        }
+    }
+
+    VerticalLayout {
+        x: 0px;
+        y: 0px;
+        width: 100%;
+        height: 100%;
+        spacing: 0px;
+
+        // Draggable title bar
+        Rectangle {
+            height: 34px;
+            background: hdr-ta.has-hover || root.dragging ? FluentTheme.card-hover : FluentTheme.card;
+
+            hdr-ta := TouchArea {
+                mouse-cursor: move;
+                pointer-event(ev) => {
+                    if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left) {
+                        root.dragging = true;
+                        root.drag-dx = 0px;
+                        root.drag-dy = 0px;
+                    } else if (ev.kind == PointerEventKind.up && root.dragging) {
+                        root.dragging = false;
+                        if (Math.abs(root.drag-dx / 1px) < 2 && Math.abs(root.drag-dy / 1px) < 2) {
+                            root.focused();
+                        } else {
+                            root.moved(
+                                Math.round((root.win-x * 1px + root.drag-dx) / 1px),
+                                Math.round((root.win-y * 1px + root.drag-dy) / 1px)
+                            );
+                        }
+                        root.drag-dx = 0px;
+                        root.drag-dy = 0px;
+                    } else if (ev.kind == PointerEventKind.cancel) {
+                        root.dragging = false;
+                        root.drag-dx = 0px;
+                        root.drag-dy = 0px;
+                    }
+                }
+                moved => {
+                    if (root.dragging && self.pressed) {
+                        root.drag-dx = Math.max(8px - root.win-x * 1px, root.drag-dx + (self.mouse-x - self.pressed-x));
+                        root.drag-dy = Math.max(8px - root.win-y * 1px, root.drag-dy + (self.mouse-y - self.pressed-y));
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                padding-left: 10px;
+                padding-right: 6px;
+                spacing: 6px;
+                alignment: space-between;
+
+                HorizontalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 8px;
+                    Text {
+                        text: "⋮⋮";
+                        color: FluentTheme.text-muted;
+                        font-size: 12px;
+                        vertical-alignment: center;
+                    }
+                    Text {
+                        horizontal-stretch: 1;
+                        text: root.title;
+                        color: FluentTheme.text-primary;
+                        font-size: 12px;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 4px;
+                    VerticalLayout {
+                        alignment: center;
+                        Rectangle {
+                            width: 24px;
+                            height: 22px;
+                            border-radius: 4px;
+                            background: min-ta.has-hover ? FluentTheme.border : transparent;
+                            min-ta := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.toggle-min(); }
+                            }
+                            Text {
+                                text: root.minimized ? "□" : "—";
+                                color: FluentTheme.text-primary;
+                                font-size: 11px;
+                                font-weight: 700;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        Rectangle {
+                            width: 24px;
+                            height: 22px;
+                            border-radius: 4px;
+                            background: cls-ta.has-hover ? FluentTheme.danger-bg : transparent;
+                            cls-ta := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.closed(); }
+                            }
+                            Text {
+                                text: "×";
+                                color: cls-ta.has-hover ? #ffffff : FluentTheme.text-secondary;
+                                font-size: 13px;
+                                font-weight: 700;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if !root.minimized: Rectangle { height: 1px; background: FluentTheme.border; }
+
+        if !root.minimized: ScrollView {
+            vertical-stretch: 1;
+
+            VerticalLayout {
+                padding: 10px;
+                alignment: start;
+                BuilderCell {
+                    mod-id: root.mod-id;
+                }
+            }
+        }
+    }
+
+    // Right edge resize handle
+    if !root.minimized: TouchArea {
+        x: parent.width - 7px;
+        y: 36px;
+        width: 7px;
+        height: parent.height - 48px;
+        mouse-cursor: ew-resize;
+        pointer-event(ev) => {
+            if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left) {
+                root.resizing-x = true;
+                root.resize-dw = 0px;
+            } else if (ev.kind == PointerEventKind.up && root.resizing-x) {
+                root.resizing-x = false;
+                if (Math.abs(root.resize-dw / 1px) >= 2) {
+                    root.resized(
+                        Math.round((root.win-w * 1px + root.resize-dw) / 1px),
+                        root.win-h
+                    );
+                } else {
+                    root.focused();
+                }
+                root.resize-dw = 0px;
+            } else if (ev.kind == PointerEventKind.cancel) {
+                root.resizing-x = false;
+                root.resize-dw = 0px;
+            }
+        }
+        moved => {
+            if (root.resizing-x && self.pressed) {
+                root.resize-dw = Math.max(320px - root.win-w * 1px, root.resize-dw + (self.mouse-x - self.pressed-x));
+            }
+        }
+    }
+
+    // Bottom edge resize handle
+    if !root.minimized: TouchArea {
+        x: 8px;
+        y: parent.height - 7px;
+        width: parent.width - 20px;
+        height: 7px;
+        mouse-cursor: ns-resize;
+        pointer-event(ev) => {
+            if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left) {
+                root.resizing-y = true;
+                root.resize-dh = 0px;
+            } else if (ev.kind == PointerEventKind.up && root.resizing-y) {
+                root.resizing-y = false;
+                if (Math.abs(root.resize-dh / 1px) >= 2) {
+                    root.resized(
+                        root.win-w,
+                        Math.round((root.win-h * 1px + root.resize-dh) / 1px)
+                    );
+                } else {
+                    root.focused();
+                }
+                root.resize-dh = 0px;
+            } else if (ev.kind == PointerEventKind.cancel) {
+                root.resizing-y = false;
+                root.resize-dh = 0px;
+            }
+        }
+        moved => {
+            if (root.resizing-y && self.pressed) {
+                root.resize-dh = Math.max(240px - root.win-h * 1px, root.resize-dh + (self.mouse-y - self.pressed-y));
+            }
+        }
+    }
+
+    // Bottom-right corner resize grip
+    if !root.minimized: Rectangle {
+        x: parent.width - 14px;
+        y: parent.height - 14px;
+        width: 14px;
+        height: 14px;
+        background: transparent;
+
+        Text {
+            text: "◢";
+            color: FluentTheme.text-muted;
+            font-size: 10px;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+
+        TouchArea {
+            mouse-cursor: nwse-resize;
+            pointer-event(ev) => {
+                if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left) {
+                    root.resizing-xy = true;
+                    root.resize-dw = 0px;
+                    root.resize-dh = 0px;
+                } else if (ev.kind == PointerEventKind.up && root.resizing-xy) {
+                    root.resizing-xy = false;
+                    if (Math.abs(root.resize-dw / 1px) >= 2 || Math.abs(root.resize-dh / 1px) >= 2) {
+                        root.resized(
+                            Math.round((root.win-w * 1px + root.resize-dw) / 1px),
+                            Math.round((root.win-h * 1px + root.resize-dh) / 1px)
+                        );
+                    } else {
+                        root.focused();
+                    }
+                    root.resize-dw = 0px;
+                    root.resize-dh = 0px;
+                } else if (ev.kind == PointerEventKind.cancel) {
+                    root.resizing-xy = false;
+                    root.resize-dw = 0px;
+                    root.resize-dh = 0px;
+                }
+            }
+            moved => {
+                if (root.resizing-xy && self.pressed) {
+                    root.resize-dw = Math.max(320px - root.win-w * 1px, root.resize-dw + (self.mouse-x - self.pressed-x));
+                    root.resize-dh = Math.max(240px - root.win-h * 1px, root.resize-dh + (self.mouse-y - self.pressed-y));
+                }
+            }
+        }
+    }
+}

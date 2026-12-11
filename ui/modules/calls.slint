@@ -1,8 +1,10 @@
+import { ScrollView } from "std-widgets.slint";
 import { FluentTheme } from "../theme.slint";
 import { FluentButton, FluentCard, FluentIconButton, FluentInput } from "../widgets.slint";
 import { AppStore } from "../app_store.slint";
 
 component CallControlCard inherits FluentCard {
+    in property <bool> is-compact: false;
     VerticalLayout {
         padding: 14px;
         spacing: 10px;
@@ -59,12 +61,22 @@ component CallControlCard inherits FluentCard {
         }
 
         HorizontalLayout {
-            spacing: 8px;
+            spacing: 6px;
             FluentInput { horizontal-stretch: 1; text <=> AppStore.dial-number; placeholder: "+7..."; }
+            FluentButton {
+                compact: true;
+                text: @tr("Вст.");
+                clicked => { AppStore.paste-dial-number(); }
+            }
+            FluentButton {
+                icon-only: true;
+                text: "×";
+                clicked => { AppStore.clear-dial-number(); }
+            }
             FluentButton {
                 primary: !AppStore.call-active;
                 danger: AppStore.call-active;
-                text: AppStore.call-active ? @tr("Сбросить (CHUP)") : @tr("Позвонить");
+                text: AppStore.call-active ? @tr("Сброс") : @tr("Позвонить");
                 clicked => { AppStore.dial-or-hangup(AppStore.dial-number); }
             }
         }
@@ -93,7 +105,7 @@ component CallControlCard inherits FluentCard {
                     }
                 }
             }
-            if !FluentTheme.compact-layout: Text {
+            if !root.is-compact: Text {
                 text: AppStore.pcm-stats;
                 color: FluentTheme.text-muted;
                 font-size: 11px;
@@ -101,7 +113,35 @@ component CallControlCard inherits FluentCard {
             }
         }
 
-        if FluentTheme.compact-layout && AppStore.pcm-stats != "": Text {
+        // Software Gain Boost for Call Audio (+soft limiter)
+        HorizontalLayout {
+            spacing: 6px;
+            alignment: space-between;
+            HorizontalLayout {
+                spacing: 4px;
+                FluentButton { icon-only: true; text: "−"; clicked => { AppStore.adjust-call-speaker-gain(-20); } }
+                Text {
+                    text: @tr("Громк. дин.: ") + AppStore.call-speaker-gain-pct + "%";
+                    color: FluentTheme.text-secondary;
+                    font-size: 11px;
+                    vertical-alignment: center;
+                }
+                FluentButton { icon-only: true; text: "+"; clicked => { AppStore.adjust-call-speaker-gain(20); } }
+            }
+            HorizontalLayout {
+                spacing: 4px;
+                FluentButton { icon-only: true; text: "−"; clicked => { AppStore.adjust-call-mic-gain(-20); } }
+                Text {
+                    text: @tr("Микр.: ") + AppStore.call-mic-gain-pct + "%";
+                    color: FluentTheme.text-secondary;
+                    font-size: 11px;
+                    vertical-alignment: center;
+                }
+                FluentButton { icon-only: true; text: "+"; clicked => { AppStore.adjust-call-mic-gain(20); } }
+            }
+        }
+
+        if root.is-compact && AppStore.pcm-stats != "": Text {
             text: AppStore.pcm-stats;
             color: FluentTheme.text-muted;
             font-size: 11px;
@@ -109,7 +149,7 @@ component CallControlCard inherits FluentCard {
         }
 
         // Audio Device Selector (Mic / Speaker)
-        if !FluentTheme.compact-layout: HorizontalLayout {
+        if !root.is-compact: HorizontalLayout {
             spacing: 6px;
             FluentButton {
                 horizontal-stretch: 1;
@@ -130,7 +170,7 @@ component CallControlCard inherits FluentCard {
             }
         }
 
-        if FluentTheme.compact-layout: VerticalLayout {
+        if root.is-compact: VerticalLayout {
             spacing: 6px;
             FluentButton {
                 compact: true;
@@ -155,7 +195,7 @@ component CallControlCard inherits FluentCard {
 
         Text { text: AppStore.voice-status; color: FluentTheme.accent-text; font-size: 11px; wrap: word-wrap; }
 
-        if !FluentTheme.compact-layout: HorizontalLayout {
+        if !root.is-compact: HorizontalLayout {
             spacing: 4px;
             for d in ["1", "2", "3", "4", "5", "6", "7", "8", "9", "*", "0", "#"]: FluentButton {
                 horizontal-stretch: 1;
@@ -166,7 +206,7 @@ component CallControlCard inherits FluentCard {
             }
         }
 
-        if FluentTheme.compact-layout: VerticalLayout {
+        if root.is-compact: VerticalLayout {
             spacing: 4px;
             HorizontalLayout {
                 spacing: 4px;
@@ -207,64 +247,72 @@ component CallHistoryCard inherits FluentCard {
             wrap: word-wrap;
         }
 
-        for row in AppStore.calls-model: VerticalLayout {
-            spacing: 6px;
-            HorizontalLayout {
-                alignment: space-between;
+        if AppStore.calls-model.length > 0: ScrollView {
+            height: 310px;
+            VerticalLayout {
                 spacing: 6px;
-                VerticalLayout {
-                    horizontal-stretch: 1;
-                    Text {
-                        text: row.number + (row.contact-name != "" ? " (" + row.contact-name + ")" : "");
-                        color: FluentTheme.text-primary;
-                        font-size: 12px;
-                        overflow: elide;
+                alignment: start;
+                for row in AppStore.calls-model: VerticalLayout {
+                    spacing: 6px;
+                    HorizontalLayout {
+                        alignment: space-between;
+                        spacing: 6px;
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            Text {
+                                text: row.number + (row.contact-name != "" ? " (" + row.contact-name + ")" : "");
+                                color: FluentTheme.text-primary;
+                                font-size: 12px;
+                                overflow: elide;
+                            }
+                            Text {
+                                text: row.direction + " · " + row.duration-text + " · " + row.timestamp;
+                                color: FluentTheme.text-muted;
+                                font-size: 11px;
+                                wrap: word-wrap;
+                            }
+                        }
+                        HorizontalLayout {
+                            spacing: 4px;
+                            FluentIconButton {
+                                icon-only: true;
+                                primary: true;
+                                icon-name: "calls";
+                                text: "";
+                                clicked => { AppStore.redial-number(row.number); }
+                            }
+                            if row.contact-name == "": FluentButton {
+                                compact: true;
+                                text: @tr("+ Контакт");
+                                clicked => { AppStore.add-call-contact(row.number); }
+                            }
+                        }
                     }
-                    Text {
-                        text: row.direction + " · " + row.duration-text + " · " + row.timestamp;
-                        color: FluentTheme.text-muted;
-                        font-size: 11px;
-                        wrap: word-wrap;
-                    }
-                }
-                HorizontalLayout {
-                    spacing: 4px;
-                    FluentIconButton {
-                        icon-only: true;
-                        primary: true;
-                        icon-name: "calls";
-                        text: "";
-                        clicked => { AppStore.redial-number(row.number); }
-                    }
-                    if row.contact-name == "": FluentButton {
-                        compact: true;
-                        text: @tr("+ Контакт");
-                        clicked => { AppStore.add-call-contact(row.number); }
-                    }
+                    Rectangle { height: 1px; background: FluentTheme.border-subtle; }
                 }
             }
-            Rectangle { height: 1px; background: FluentTheme.border-subtle; }
         }
     }
 }
 
 export component CallsModule inherits Rectangle {
     in-out property <string> record-name: "phrase_1";
+    private property <bool> is-compact: FluentTheme.compact-layout || root.width < 660px;
     background: transparent;
 
     VerticalLayout {
         spacing: 12px;
         alignment: start;
 
-        if !FluentTheme.compact-layout: HorizontalLayout {
+        if !root.is-compact: HorizontalLayout {
             spacing: 12px;
-            CallControlCard { horizontal-stretch: 1; }
+            CallControlCard { horizontal-stretch: 1; is-compact: root.is-compact; }
             CallHistoryCard { horizontal-stretch: 1; }
         }
 
-        if FluentTheme.compact-layout: VerticalLayout {
+        if root.is-compact: VerticalLayout {
             spacing: 12px;
-            CallControlCard {}
+            CallControlCard { is-compact: root.is-compact; }
             CallHistoryCard {}
         }
 
@@ -274,7 +322,7 @@ export component CallsModule inherits Rectangle {
                 spacing: 10px;
                 alignment: start;
 
-                if !FluentTheme.compact-layout: HorizontalLayout {
+                if !root.is-compact: HorizontalLayout {
                     alignment: space-between;
                     spacing: 8px;
                     Text {
@@ -295,7 +343,7 @@ export component CallsModule inherits Rectangle {
                     }
                 }
 
-                if FluentTheme.compact-layout: VerticalLayout {
+                if root.is-compact: VerticalLayout {
                     spacing: 8px;
                     Text {
                         text: @tr("Библиотека WAV-фраз (UserData/Sounds/ · 8 кГц 16-бит моно)");

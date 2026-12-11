@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::PathBuf;
 
-pub const CURRENT_SETTINGS_SCHEMA: u32 = 7;
+pub const CURRENT_SETTINGS_SCHEMA: u32 = 8;
 
 fn default_true() -> bool {
     true
@@ -61,6 +61,34 @@ pub struct BuilderModuleConfig {
     pub id: String,
     pub enabled: bool,
     pub span: u8,
+    #[serde(default)]
+    pub x: i32,
+    #[serde(default)]
+    pub y: i32,
+    #[serde(default)]
+    pub width: i32,
+    #[serde(default)]
+    pub height: i32,
+    #[serde(default)]
+    pub minimized: bool,
+    #[serde(default)]
+    pub z_order: i32,
+}
+
+impl BuilderModuleConfig {
+    pub fn with_rect(id: &str, enabled: bool, span: u8, x: i32, y: i32, width: i32, height: i32, z_order: i32) -> Self {
+        Self {
+            id: id.into(),
+            enabled,
+            span,
+            x,
+            y,
+            width,
+            height,
+            minimized: false,
+            z_order,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -154,6 +182,8 @@ pub struct AppSettings {
     pub call_ringtone_file: String,
     pub audio_input_device: String,
     pub audio_output_device: String,
+    pub call_speaker_gain_pct: u32,
+    pub call_mic_gain_pct: u32,
     pub profiler_enabled: bool,
     pub webdav_url: String,
     pub webdav_user: String,
@@ -161,6 +191,10 @@ pub struct AppSettings {
     pub webdav_remote_dir: String,
     pub webdav_include_db: bool,
     pub webdav_auto_sync: bool,
+    pub scheduled_backup_enabled: bool,
+    pub scheduled_backup_interval_hours: u32,
+    pub scheduled_backup_upload_webdav: bool,
+    pub last_scheduled_backup_epoch: i64,
     pub saved_ussd: Vec<SavedUssdEntry>,
     pub excel_columns: Vec<ExcelColumnConfig>,
     pub excel_presets: Vec<ExcelPresetConfig>,
@@ -172,10 +206,14 @@ pub struct AppSettings {
     pub log_level: String,
     pub check_updates_enabled: bool,
     pub theme_mode: String,
+    pub sidebar_mode: String,
+    pub mobile_bottom_bar: bool,
+    pub mobile_status_bar_pos: String,
     pub language: String,
     pub secret_mode: String,
     pub github_repo: String,
     pub updated_at: String,
+    pub settings_revision: u64,
     pub device_id: String,
     #[serde(flatten)]
     pub extra: HashMap<String, serde_json::Value>,
@@ -271,6 +309,8 @@ impl Default for AppSettings {
             call_ringtone_file: String::new(),
             audio_input_device: String::new(),
             audio_output_device: String::new(),
+            call_speaker_gain_pct: 160,
+            call_mic_gain_pct: 120,
             profiler_enabled: false,
             webdav_url: "https://webdav.yandex.ru".to_string(),
             webdav_user: String::new(),
@@ -278,6 +318,10 @@ impl Default for AppSettings {
             webdav_remote_dir: "/HuaweiE173Studio".to_string(),
             webdav_include_db: false,
             webdav_auto_sync: false,
+            scheduled_backup_enabled: false,
+            scheduled_backup_interval_hours: 24,
+            scheduled_backup_upload_webdav: true,
+            last_scheduled_backup_epoch: 0,
             saved_ussd: vec![
                 SavedUssdEntry { name: "Баланс".into(), code: "*100#".into(), dcs: 15, enabled: true },
                 SavedUssdEntry { name: "Мой номер (МТС)".into(), code: "*111*0887#".into(), dcs: 15, enabled: true },
@@ -289,18 +333,18 @@ impl Default for AppSettings {
                 BuilderPresetConfig {
                     name: "Оператор".into(),
                     modules: vec![
-                        BuilderModuleConfig { id: "network".into(), enabled: true, span: 3 },
-                        BuilderModuleConfig { id: "ussd".into(), enabled: true, span: 1 },
-                        BuilderModuleConfig { id: "sms".into(), enabled: true, span: 2 },
-                        BuilderModuleConfig { id: "calls".into(), enabled: true, span: 3 },
+                        BuilderModuleConfig::with_rect("network", true, 2, 16, 16, 560, 420, 1),
+                        BuilderModuleConfig::with_rect("ussd", true, 1, 592, 16, 460, 420, 2),
+                        BuilderModuleConfig::with_rect("sms", true, 2, 16, 452, 560, 520, 3),
+                        BuilderModuleConfig::with_rect("calls", true, 2, 592, 452, 460, 520, 4),
                     ],
                 },
                 BuilderPresetConfig {
                     name: "Автоматизация".into(),
                     modules: vec![
-                        BuilderModuleConfig { id: "multimodem".into(), enabled: true, span: 3 },
-                        BuilderModuleConfig { id: "scenarios".into(), enabled: true, span: 2 },
-                        BuilderModuleConfig { id: "terminal".into(), enabled: true, span: 1 },
+                        BuilderModuleConfig::with_rect("multimodem", true, 3, 16, 16, 1036, 360, 1),
+                        BuilderModuleConfig::with_rect("scenarios", true, 2, 16, 392, 560, 480, 2),
+                        BuilderModuleConfig::with_rect("terminal", true, 1, 592, 392, 460, 480, 3),
                     ],
                 },
             ],
@@ -311,10 +355,14 @@ impl Default for AppSettings {
             log_level: "info".to_string(),
             check_updates_enabled: false,
             theme_mode: "system".to_string(),
+            sidebar_mode: "expanded".to_string(),
+            mobile_bottom_bar: true,
+            mobile_status_bar_pos: "bottom".to_string(),
             language: "ru".to_string(),
             secret_mode: "dpapi".to_string(),
             github_repo: crate::core::updater::DEFAULT_GITHUB_REPO.to_string(),
             updated_at: Local::now().to_rfc3339(),
+            settings_revision: 1,
             device_id: default_device_id(),
             extra: HashMap::new(),
         }

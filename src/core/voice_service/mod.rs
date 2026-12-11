@@ -1,7 +1,8 @@
 mod wav_io;
 
 use crate::core::audio_bridge::{
-    load_and_resample_wav, AudioBridgeState, PCM_FRAME_BYTES, PCM_FRAME_MS, PCM_SAMPLE_RATE,
+    apply_soft_gain, load_and_resample_wav, AudioBridgeState, PCM_FRAME_BYTES, PCM_FRAME_MS,
+    PCM_SAMPLE_RATE,
 };
 use anyhow::Result;
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
@@ -252,10 +253,11 @@ impl VoiceService {
                                     return;
                                 }
                                 if let Ok(mut guard) = q.lock() {
+                                    let gain = st.mic_gain_pct.load(Ordering::Relaxed);
                                     for frame in data.chunks(channels) {
                                         let mono = frame.iter().copied().sum::<f32>()
                                             / (frame.len().max(1) as f32);
-                                        dec.push_sample(mono, &mut guard);
+                                        dec.push_sample(apply_soft_gain(mono, gain), &mut guard);
                                     }
                                 }
                             },
@@ -275,13 +277,14 @@ impl VoiceService {
                                     return;
                                 }
                                 if let Ok(mut guard) = q.lock() {
+                                    let gain = st.mic_gain_pct.load(Ordering::Relaxed);
                                     for frame in data.chunks(channels) {
                                         let mono = frame
                                             .iter()
                                             .map(|&s| s as f32 / i16::MAX as f32)
                                             .sum::<f32>()
                                             / (frame.len().max(1) as f32);
-                                        dec.push_sample(mono, &mut guard);
+                                        dec.push_sample(apply_soft_gain(mono, gain), &mut guard);
                                     }
                                 }
                             },
@@ -318,8 +321,9 @@ impl VoiceService {
                                     return;
                                 }
                                 if let Ok(mut guard) = q.lock() {
+                                    let gain = st.speaker_gain_pct.load(Ordering::Relaxed);
                                     for frame in data.chunks_mut(channels) {
-                                        let s = interp.next_sample(&mut guard);
+                                        let s = apply_soft_gain(interp.next_sample(&mut guard), gain);
                                         frame.fill(s);
                                     }
                                 }
@@ -341,10 +345,10 @@ impl VoiceService {
                                     return;
                                 }
                                 if let Ok(mut guard) = q.lock() {
+                                    let gain = st.speaker_gain_pct.load(Ordering::Relaxed);
                                     for frame in data.chunks_mut(channels) {
-                                        let s = (interp.next_sample(&mut guard).clamp(-1.0, 1.0)
-                                            * i16::MAX as f32)
-                                            as i16;
+                                        let boosted = apply_soft_gain(interp.next_sample(&mut guard), gain);
+                                        let s = (boosted.clamp(-1.0, 1.0) * i16::MAX as f32) as i16;
                                         frame.fill(s);
                                     }
                                 }

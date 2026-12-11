@@ -115,6 +115,43 @@ impl WebDavClient {
         Ok(())
     }
 
+    pub async fn ensure_remote_subdir(&self, sub: &str) -> Result<()> {
+        let mkcol = reqwest::Method::from_bytes(b"MKCOL")?;
+        let _ = self
+            .http
+            .request(mkcol, self.remote_url(sub))
+            .basic_auth(&self.cfg.username, Some(&self.cfg.app_password))
+            .send()
+            .await;
+        Ok(())
+    }
+
+    /// Uploads a scheduled backup folder (`settings.json`, `modem_data.db`, `scenario_results.xlsx`) under `backups/<folder>/`.
+    pub async fn upload_backup_folder(&self, backup_dir: &Path) -> Result<usize> {
+        let folder_name = backup_dir
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("scheduled");
+        self.ensure_remote_dir().await?;
+        self.ensure_remote_subdir("backups").await?;
+        let remote_sub = format!("backups/{folder_name}");
+        self.ensure_remote_subdir(&remote_sub).await?;
+
+        let mut count = 0usize;
+        if let Ok(entries) = std::fs::read_dir(backup_dir) {
+            for entry in entries.flatten() {
+                let path = entry.path();
+                if path.is_file() {
+                    if let Some(name) = path.file_name().and_then(|n| n.to_str()) {
+                        self.upload_file(&path, &format!("{remote_sub}/{name}")).await?;
+                        count += 1;
+                    }
+                }
+            }
+        }
+        Ok(count)
+    }
+
     pub async fn upload_bytes_raw(&self, remote_name: &str, data: Vec<u8>) -> Result<()> {
         let resp = self
             .http

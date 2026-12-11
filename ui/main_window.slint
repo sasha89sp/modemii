@@ -55,10 +55,11 @@ export {
 export component MainWindow inherits Window {
     in-out property <bool> dark-theme <=> FluentTheme.dark;
     in-out property <string> active-tab: "network";
-    in-out property <bool> sidebar-collapsed: false;
     in-out property <bool> mobile-drawer-open: false;
+    private property <bool> is-icons-only: AppStore.sidebar-mode == "icons";
+    private property <length> desktop-sidebar-width: AppStore.sidebar-mode == "hidden" ? 0px : (root.is-icons-only ? 56px : 224px);
     out property <bool> is-narrow: root.width < 768px;
-    out property <bool> is-compact-content: (root.width - (root.is-narrow ? 0px : (root.sidebar-collapsed ? 56px : 224px))) < 760px;
+    out property <bool> is-compact-content: (root.width - (root.is-narrow ? 0px : root.desktop-sidebar-width)) < 760px;
     changed is-narrow => {
         FluentTheme.touch-mode = root.is-narrow;
         AppStore.set-builder-single-column(root.is-narrow);
@@ -111,7 +112,10 @@ export component MainWindow inherits Window {
                                     if (root.is-narrow) {
                                         root.mobile-drawer-open = !root.mobile-drawer-open;
                                     } else {
-                                        root.sidebar-collapsed = !root.sidebar-collapsed;
+                                        AppStore.set-sidebar-mode(
+                                            AppStore.sidebar-mode == "expanded" ? "icons" :
+                                            (AppStore.sidebar-mode == "icons" ? "hidden" : "expanded")
+                                        );
                                     }
                                 }
                             }
@@ -210,12 +214,25 @@ export component MainWindow inherits Window {
 
         Rectangle { height: 1px; background: FluentTheme.border; }
 
+        if root.is-narrow && AppStore.mobile-status-bar-pos == "top": StatusBar {
+            active-modem: AppStore.active-modem-label;
+            connected-count: AppStore.connected-modem-count;
+            operator-net: AppStore.active-operator + " · " + AppStore.active-net-type;
+            signal-text: AppStore.active-signal + "%";
+            sim-ok: AppStore.active-sim-ready;
+            scenario-status: AppStore.scenario-bar-status;
+            webdav-state: AppStore.webdav-state;
+            webdav-status: AppStore.webdav-status;
+            app-version: AppStore.app-version;
+            compact-mobile: true;
+        }
+
         HorizontalLayout {
             vertical-stretch: 1;
             spacing: 0px;
 
-            if !root.is-narrow: Rectangle {
-                width: root.sidebar-collapsed ? 56px : 224px;
+            if !root.is-narrow && AppStore.sidebar-mode != "hidden": Rectangle {
+                width: root.is-icons-only ? 56px : 224px;
                 background: FluentTheme.surface;
                 animate width { duration: 160ms; easing: ease-out; }
 
@@ -228,17 +245,17 @@ export component MainWindow inherits Window {
                         spacing: 2px;
                         alignment: start;
 
-                        FluentNavItem { icon: "network"; label: root.is-en ? "Modem & Network" : @tr("Модем и сеть"); active: root.active-tab == "network"; collapsed: root.sidebar-collapsed; selected => { root.active-tab = "network"; } detached => { root.detach-module("network"); } }
-                        FluentNavItem { icon: "multimodem"; label: root.is-en ? "Multi-Modem" : @tr("Мультимодем"); active: root.active-tab == "multimodem"; collapsed: root.sidebar-collapsed; selected => { root.active-tab = "multimodem"; } detached => { root.detach-module("multimodem"); } }
-                        FluentNavItem { icon: "sms"; label: @tr("SMS"); badge-count: AppStore.unread-sms-count; active: root.active-tab == "sms"; collapsed: root.sidebar-collapsed; selected => { root.active-tab = "sms"; AppStore.change-sms-folder(AppStore.sms-folder); } detached => { root.detach-module("sms"); } }
-                        FluentNavItem { icon: "ussd"; label: @tr("USSD"); active: root.active-tab == "ussd"; collapsed: root.sidebar-collapsed; selected => { root.active-tab = "ussd"; } detached => { root.detach-module("ussd"); } }
-                        FluentNavItem { icon: "calls"; label: root.is-en ? "Calls" : @tr("Звонки"); active: root.active-tab == "calls"; collapsed: root.sidebar-collapsed; selected => { root.active-tab = "calls"; AppStore.refresh-wavs(); } detached => { root.detach-module("calls"); } }
-                        FluentNavItem { icon: "scenarios"; label: root.is-en ? "Scenarios & Excel" : @tr("Сценарии и Excel"); active: root.active-tab == "scenarios"; collapsed: root.sidebar-collapsed; selected => { root.active-tab = "scenarios"; } detached => { root.detach-module("scenarios"); } }
-                        FluentNavItem { icon: "contacts"; label: root.is-en ? "Contacts" : @tr("Контакты"); active: root.active-tab == "contacts"; collapsed: root.sidebar-collapsed; selected => { root.active-tab = "contacts"; } detached => { root.detach-module("contacts"); } }
-                        FluentNavItem { icon: "terminal"; label: root.is-en ? "AT Terminal" : @tr("AT-терминал"); active: root.active-tab == "terminal"; collapsed: root.sidebar-collapsed; selected => { root.active-tab = "terminal"; } detached => { root.detach-module("terminal"); } }
-                        FluentNavItem { icon: "debug"; label: root.is-en ? "Debug & Diagnostics" : @tr("Отладка"); active: root.active-tab == "debug"; collapsed: root.sidebar-collapsed; selected => { root.active-tab = "debug"; AppStore.refresh-debug-log(AppStore.debug-log-filter); } detached => { root.detach-module("debug"); } }
-                        FluentNavItem { icon: "webdav"; label: @tr("WebDAV"); active: root.active-tab == "webdav"; collapsed: root.sidebar-collapsed; selected => { root.active-tab = "webdav"; } detached => { root.detach-module("webdav"); } }
-                        FluentNavItem { icon: "settings"; label: root.is-en ? "Settings" : @tr("Настройки"); active: root.active-tab == "settings"; collapsed: root.sidebar-collapsed; selected => { root.active-tab = "settings"; } detached => { root.detach-module("settings"); } }
+                        FluentNavItem { icon: "network"; label: root.is-en ? "Modem & Network" : @tr("Модем и сеть"); active: root.active-tab == "network"; collapsed: root.is-icons-only; selected => { root.active-tab = "network"; } detached => { root.detach-module("network"); } }
+                        FluentNavItem { icon: "multimodem"; label: root.is-en ? "Multi-Modem" : @tr("Мультимодем"); active: root.active-tab == "multimodem"; collapsed: root.is-icons-only; selected => { root.active-tab = "multimodem"; } detached => { root.detach-module("multimodem"); } }
+                        FluentNavItem { icon: "sms"; label: @tr("SMS"); badge-count: AppStore.unread-sms-count; active: root.active-tab == "sms"; collapsed: root.is-icons-only; selected => { root.active-tab = "sms"; AppStore.change-sms-folder(AppStore.sms-folder); } detached => { root.detach-module("sms"); } }
+                        FluentNavItem { icon: "ussd"; label: @tr("USSD"); active: root.active-tab == "ussd"; collapsed: root.is-icons-only; selected => { root.active-tab = "ussd"; } detached => { root.detach-module("ussd"); } }
+                        FluentNavItem { icon: "calls"; label: root.is-en ? "Calls" : @tr("Звонки"); active: root.active-tab == "calls"; collapsed: root.is-icons-only; selected => { root.active-tab = "calls"; AppStore.refresh-wavs(); } detached => { root.detach-module("calls"); } }
+                        FluentNavItem { icon: "scenarios"; label: root.is-en ? "Scenarios & Excel" : @tr("Сценарии и Excel"); active: root.active-tab == "scenarios"; collapsed: root.is-icons-only; selected => { root.active-tab = "scenarios"; } detached => { root.detach-module("scenarios"); } }
+                        FluentNavItem { icon: "contacts"; label: root.is-en ? "Contacts" : @tr("Контакты"); active: root.active-tab == "contacts"; collapsed: root.is-icons-only; selected => { root.active-tab = "contacts"; } detached => { root.detach-module("contacts"); } }
+                        FluentNavItem { icon: "terminal"; label: root.is-en ? "AT Terminal" : @tr("AT-терминал"); active: root.active-tab == "terminal"; collapsed: root.is-icons-only; selected => { root.active-tab = "terminal"; } detached => { root.detach-module("terminal"); } }
+                        FluentNavItem { icon: "debug"; label: root.is-en ? "Debug & Diagnostics" : @tr("Отладка"); active: root.active-tab == "debug"; collapsed: root.is-icons-only; selected => { root.active-tab = "debug"; AppStore.refresh-debug-log(AppStore.debug-log-filter); } detached => { root.detach-module("debug"); } }
+                        FluentNavItem { icon: "webdav"; label: @tr("WebDAV"); active: root.active-tab == "webdav"; collapsed: root.is-icons-only; selected => { root.active-tab = "webdav"; } detached => { root.detach-module("webdav"); } }
+                        FluentNavItem { icon: "settings"; label: root.is-en ? "Settings" : @tr("Настройки"); active: root.active-tab == "settings"; collapsed: root.is-icons-only; selected => { root.active-tab = "settings"; } detached => { root.detach-module("settings"); } }
                     }
 
                     VerticalLayout {
@@ -249,7 +266,7 @@ export component MainWindow inherits Window {
                             label: root.is-en ? "Workspace Builder" : @tr("Конструктор");
                             accent-style: true;
                             active: root.active-tab == "builder";
-                            collapsed: root.sidebar-collapsed;
+                            collapsed: root.is-icons-only;
                             show-detach: true;
                             selected => { root.active-tab = "builder"; }
                             detached => { root.detach-module("builder"); }
@@ -258,7 +275,7 @@ export component MainWindow inherits Window {
                 }
             }
 
-            if !root.is-narrow: Rectangle { width: 1px; background: FluentTheme.border; }
+            if !root.is-narrow && AppStore.sidebar-mode != "hidden": Rectangle { width: 1px; background: FluentTheme.border; }
 
             ScrollView {
                 horizontal-stretch: 1;
@@ -299,7 +316,7 @@ export component MainWindow inherits Window {
             }
         }
 
-        StatusBar {
+        if !root.is-narrow || AppStore.mobile-status-bar-pos == "bottom": StatusBar {
             active-modem: AppStore.active-modem-label;
             connected-count: AppStore.connected-modem-count;
             operator-net: AppStore.active-operator + " · " + AppStore.active-net-type;
@@ -310,6 +327,70 @@ export component MainWindow inherits Window {
             webdav-status: AppStore.webdav-status;
             app-version: AppStore.app-version;
             compact-mobile: root.is-narrow;
+        }
+
+        if root.is-narrow && AppStore.mobile-bottom-bar: Rectangle {
+            height: 50px;
+            background: FluentTheme.surface;
+            VerticalLayout {
+                spacing: 0px;
+                Rectangle { height: 1px; background: FluentTheme.border; }
+                HorizontalLayout {
+                    vertical-stretch: 1;
+                    padding-left: 4px;
+                    padding-right: 4px;
+                    spacing: 2px;
+
+                    for nav in [
+                        { id: "network", icon: "network", title: root.is-en ? "Net" : @tr("Сеть"), badge: 0 },
+                        { id: "sms", icon: "sms", title: "SMS", badge: AppStore.unread-sms-count },
+                        { id: "calls", icon: "calls", title: root.is-en ? "Calls" : @tr("Звонки"), badge: 0 },
+                        { id: "ussd", icon: "ussd", title: "USSD", badge: 0 },
+                        { id: "_menu", icon: "menu", title: root.is-en ? "Menu" : @tr("Меню"), badge: 0 },
+                    ]: Rectangle {
+                        horizontal-stretch: 1;
+                        border-radius: 6px;
+                        background: (nav.id == "_menu" ? root.mobile-drawer-open : root.active-tab == nav.id)
+                            ? FluentTheme.accent-soft
+                            : (dock-ta.has-hover ? FluentTheme.card-hover : transparent);
+                        dock-ta := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => {
+                                if (nav.id == "_menu") {
+                                    root.mobile-drawer-open = !root.mobile-drawer-open;
+                                } else {
+                                    root.active-tab = nav.id;
+                                    root.mobile-drawer-open = false;
+                                    if (nav.id == "sms") { AppStore.change-sms-folder(AppStore.sms-folder); }
+                                    if (nav.id == "calls") { AppStore.refresh-wavs(); }
+                                }
+                            }
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            spacing: 2px;
+                            HorizontalLayout {
+                                alignment: center;
+                                FluentIcon {
+                                    name: nav.icon;
+                                    icon-size: 16px;
+                                    icon-color: (nav.id == "_menu" ? root.mobile-drawer-open : root.active-tab == nav.id)
+                                        ? FluentTheme.accent-text : FluentTheme.text-secondary;
+                                }
+                            }
+                            Text {
+                                text: nav.badge > 0 ? (nav.title + " (" + nav.badge + ")") : nav.title;
+                                font-size: 10px;
+                                font-weight: (nav.id != "_menu" && root.active-tab == nav.id) ? 600 : 500;
+                                color: (nav.id == "_menu" ? root.mobile-drawer-open : root.active-tab == nav.id)
+                                    ? FluentTheme.accent-text : FluentTheme.text-muted;
+                                horizontal-alignment: center;
+                                overflow: elide;
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 

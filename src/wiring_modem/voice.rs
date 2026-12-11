@@ -23,7 +23,7 @@ pub fn wire_voice(store: &AppStore<'_>, state: &AppRuntime) {
         let st = state.clone();
         store.on_redial_number(move |number| {
             st.touch_activity();
-            let num = number.trim().to_string();
+            let num = sanitize_phone_number(number.as_str());
             if num.is_empty() {
                 return;
             }
@@ -32,6 +32,61 @@ pub fn wire_voice(store: &AppStore<'_>, state: &AppRuntime) {
             }
             st.for_each_store(|s| s.set_dial_number(num.clone().into()));
             start_outgoing_call(&st, &num);
+        });
+    }
+
+    {
+        let st = state.clone();
+        store.on_paste_dial_number(move || {
+            st.touch_activity();
+            match crate::platform::read_from_clipboard() {
+                Ok(raw) => {
+                    let clean = sanitize_phone_number(&raw);
+                    if clean.is_empty() {
+                        st.for_each_store(|s| s.set_voice_status("В буфере обмена нет номера телефона".into()));
+                    } else {
+                        st.for_each_store(|s| {
+                            s.set_dial_number(clean.clone().into());
+                            s.set_voice_status(format!("Вставлен номер: {clean}").into());
+                        });
+                    }
+                }
+                Err(e) => st.for_each_store(|s| s.set_voice_status(format!("Ошибка буфера обмена: {e}").into())),
+            }
+        });
+    }
+
+    {
+        let st = state.clone();
+        store.on_clear_dial_number(move || {
+            st.touch_activity();
+            st.for_each_store(|s| s.set_dial_number("".into()));
+        });
+    }
+
+    {
+        let st = state.clone();
+        store.on_paste_sms_recipient(move || {
+            st.touch_activity();
+            if let Ok(raw) = crate::platform::read_from_clipboard() {
+                let clean = sanitize_phone_number(&raw);
+                if !clean.is_empty() {
+                    st.for_each_store(|s| s.set_sms_recipient_input(clean.clone().into()));
+                }
+            }
+        });
+    }
+
+    {
+        let st = state.clone();
+        store.on_paste_contact_number(move || {
+            st.touch_activity();
+            if let Ok(raw) = crate::platform::read_from_clipboard() {
+                let clean = sanitize_phone_number(&raw);
+                if !clean.is_empty() {
+                    st.for_each_store(|s| s.set_contact_number_input(clean.clone().into()));
+                }
+            }
         });
     }
 
@@ -119,6 +174,50 @@ pub fn wire_voice(store: &AppStore<'_>, state: &AppRuntime) {
             st.touch_activity();
             st.voice.state.mute_speaker.store(muted, Ordering::Relaxed);
             st.for_each_store(|s| s.set_mute_spk(muted));
+        });
+    }
+
+    {
+        let st = state.clone();
+        store.on_adjust_call_speaker_gain(move |delta| {
+            st.touch_activity();
+            let next = st
+                .settings
+                .lock()
+                .map(|mut s| {
+                    let v = (s.call_speaker_gain_pct as i32 + delta).clamp(25, 300) as u32;
+                    s.call_speaker_gain_pct = v;
+                    v
+                })
+                .unwrap_or(160);
+            st.voice.state.speaker_gain_pct.store(next, Ordering::Relaxed);
+            let _ = st.save_settings_now();
+            st.for_each_store(|s| {
+                s.set_call_speaker_gain_pct(next as i32);
+                s.set_voice_status(format!("Усиление динамика разговора: {next}%").into());
+            });
+        });
+    }
+
+    {
+        let st = state.clone();
+        store.on_adjust_call_mic_gain(move |delta| {
+            st.touch_activity();
+            let next = st
+                .settings
+                .lock()
+                .map(|mut s| {
+                    let v = (s.call_mic_gain_pct as i32 + delta).clamp(25, 250) as u32;
+                    s.call_mic_gain_pct = v;
+                    v
+                })
+                .unwrap_or(120);
+            st.voice.state.mic_gain_pct.store(next, Ordering::Relaxed);
+            let _ = st.save_settings_now();
+            st.for_each_store(|s| {
+                s.set_call_mic_gain_pct(next as i32);
+                s.set_voice_status(format!("Усиление микрофона: {next}%").into());
+            });
         });
     }
 
@@ -323,17 +422,35 @@ pub fn wire_voice(store: &AppStore<'_>, state: &AppRuntime) {
     }
 }
 
-fn start_outgoing_call(st: &AppRuntime, num: &str) {
+pub fn sanitize_phone_number(raw: &str) -> String {
+    let filtered: String = raw
+        .chars()
+        .filter(|c| c.is_ascii_digit() || matches!(c, '+' | '*' | '#'))
+        .collect();
+    if let Some(stripped) = filtered.strip_prefix("+7+7") {
+        format!("+7{stripped}")
+    } else if filtered.starts_with("++") {
+        format!("+{}", filtered.trim_start_matches('+'))
+    } else {
+        filtered
+    }
+}
+
+fn start_outgoing_call(st: &AppRuntime, raw_num: &str) {
+    let num = sanitize_phone_number(raw_num);
     if num.is_empty() {
         return;
     }
+    st.for_each_store(|s| s.set_dial_number(num.clone().into()));
     let dial_res = st.send_at_active(&format!("ATD{num};"));
     let _ = st.send_at_active("AT^DDSETEX=2");
+    let _ = st.send_at_active("AT+CLVL=5");
     let audio_port = st.active_modem().and_then(|m| m.port_audio);
     st.voice.start_bridge(audio_port, st.baud_rate());
     if let Ok(mut guard) = st.active_call_start.lock() {
-        *guard = Some((Instant::now(), num.to_string()));
+        *guard = Some((Instant::now(), num.clone()));
     }
+    st.empty_clcc_streak.store(0, Ordering::Relaxed);
     st.call_answered_state.store(false, Ordering::Relaxed);
     st.call_active_state.store(true, Ordering::Relaxed);
     let status = match dial_res {
@@ -351,6 +468,7 @@ fn start_outgoing_call(st: &AppRuntime, num: &str) {
 fn hangup_active_call(st: &AppRuntime) {
     let _ = st.send_at_active("AT+CHUP");
     st.voice.stop_bridge();
+    st.empty_clcc_streak.store(0, Ordering::Relaxed);
     if let Ok(mut guard) = st.active_call_start.lock() {
         if let Some((started, num)) = guard.take() {
             let dur = started.elapsed().as_secs() as u32;
