@@ -6,7 +6,8 @@ import { AppStore } from "../app_store.slint";
 export component ContactsModule inherits Rectangle {
     in-out property <string> new-name: "";
     in-out property <bool> write-to-sim: false;
-    private property <bool> is-compact: FluentTheme.compact-layout || root.width < 640px;
+    in property <bool> compact-override: false;
+    private property <bool> is-compact: FluentTheme.compact-layout || root.compact-override;
     private property <int> confirm-delete-id: -1;
     background: transparent;
 

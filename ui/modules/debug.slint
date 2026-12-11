@@ -4,7 +4,8 @@ import { AppStore } from "../app_store.slint";
 
 export component DebugModule inherits Rectangle {
     private property <bool> confirm-clear: false;
-    private property <bool> is-compact: FluentTheme.compact-layout || root.width < 640px;
+    in property <bool> compact-override: false;
+    private property <bool> is-compact: FluentTheme.compact-layout || root.compact-override;
     background: transparent;
 
     VerticalLayout {

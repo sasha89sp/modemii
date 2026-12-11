@@ -9,7 +9,8 @@ export component UssdModule inherits Rectangle {
     in-out property <string> new-ussd-code: "";
     in-out property <string> batch-pause-sec: "3";
     in-out property <string> batch-repeats: "1";
-    private property <bool> is-compact: FluentTheme.compact-layout || root.width < 620px;
+    in property <bool> compact-override: false;
+    private property <bool> is-compact: FluentTheme.compact-layout || root.compact-override;
     background: transparent;
 
     VerticalLayout {

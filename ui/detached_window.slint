@@ -32,15 +32,15 @@ export component DetachedWindow inherits Window {
             alignment: start;
             if root.module-id == "network": NetworkModule {}
             if root.module-id == "multimodem": MultimodemModule {}
-            if root.module-id == "sms": SmsModule {}
-            if root.module-id == "ussd": UssdModule {}
-            if root.module-id == "calls": CallsModule {}
+            if root.module-id == "sms": SmsModule { compact-override: root.width < 680px; }
+            if root.module-id == "ussd": UssdModule { compact-override: root.width < 680px; }
+            if root.module-id == "calls": CallsModule { compact-override: root.width < 680px; }
             if root.module-id == "scenarios": ScenariosModule {}
-            if root.module-id == "contacts": ContactsModule {}
+            if root.module-id == "contacts": ContactsModule { compact-override: root.width < 680px; }
             if root.module-id == "terminal": TerminalModule {}
-            if root.module-id == "debug": DebugModule {}
+            if root.module-id == "debug": DebugModule { compact-override: root.width < 680px; }
             if root.module-id == "webdav": WebDavModule {}
-            if root.module-id == "settings": SettingsModule {}
+            if root.module-id == "settings": SettingsModule { compact-override: root.width < 680px; }
             if root.module-id == "builder": WorkspaceBuilder {}
         }
     }

@@ -297,7 +297,8 @@ component CallHistoryCard inherits FluentCard {
 
 export component CallsModule inherits Rectangle {
     in-out property <string> record-name: "phrase_1";
-    private property <bool> is-compact: FluentTheme.compact-layout || root.width < 660px;
+    in property <bool> compact-override: false;
+    private property <bool> is-compact: FluentTheme.compact-layout || root.compact-override;
     background: transparent;
 
     VerticalLayout {

@@ -165,7 +165,8 @@ component SmsSidebarColumn inherits VerticalLayout {
 
 export component SmsModule inherits Rectangle {
     in-out property <string> message-text: "";
-    private property <bool> is-compact: FluentTheme.compact-layout || root.width < 660px;
+    in property <bool> compact-override: false;
+    private property <bool> is-compact: FluentTheme.compact-layout || root.compact-override;
     private property <bool> confirm-trash-bulk: false;
     private property <int> confirm-trash-single-id: -1;
     private property <string> confirm-trash-single-hash: "";

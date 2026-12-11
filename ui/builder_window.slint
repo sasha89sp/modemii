@@ -13,19 +13,20 @@ import { ContactsModule } from "modules/contacts.slint";
 
 export component BuilderCell inherits Rectangle {
     in property <string> mod-id: "";
+    in property <bool> is-compact: false;
     background: transparent;
 
     VerticalLayout {
         alignment: start;
         if root.mod-id == "network": NetworkModule {}
         if root.mod-id == "multimodem": MultimodemModule {}
-        if root.mod-id == "sms": SmsModule {}
-        if root.mod-id == "ussd": UssdModule {}
-        if root.mod-id == "calls": CallsModule {}
+        if root.mod-id == "sms": SmsModule { compact-override: root.is-compact; }
+        if root.mod-id == "ussd": UssdModule { compact-override: root.is-compact; }
+        if root.mod-id == "calls": CallsModule { compact-override: root.is-compact; }
         if root.mod-id == "scenarios": ScenariosModule {}
-        if root.mod-id == "contacts": ContactsModule {}
+        if root.mod-id == "contacts": ContactsModule { compact-override: root.is-compact; }
         if root.mod-id == "terminal": TerminalModule {}
-        if root.mod-id == "debug": DebugModule {}
+        if root.mod-id == "debug": DebugModule { compact-override: root.is-compact; }
     }
 }
 
@@ -208,6 +209,7 @@ export component BuilderMiniWindow inherits Rectangle {
                 alignment: start;
                 BuilderCell {
                     mod-id: root.mod-id;
+                    is-compact: (root.win-w * 1px + root.resize-dw) < 640px;
                 }
             }
         }

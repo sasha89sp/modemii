@@ -7,7 +7,7 @@ import { BuilderCell, BuilderMiniWindow } from "builder_window.slint";
 export component WorkspaceBuilder inherits Rectangle {
     in-out property <string> new-preset-name: "";
     in-out property <bool> show-modules-drawer: false;
-    private property <bool> is-compact: FluentTheme.compact-layout || root.width < 760px;
+    private property <bool> is-compact: FluentTheme.compact-layout || AppStore.builder-single-column;
     background: transparent;
 
     VerticalLayout {
@@ -209,12 +209,11 @@ export component WorkspaceBuilder inherits Rectangle {
         }
 
         // Desktop Freeform Draggable + Resizable Mini-Window Canvas
-        if !AppStore.builder-single-column && !FluentTheme.touch-mode: ScrollView {
-            min-height: 540px;
+        if !AppStore.builder-single-column && !FluentTheme.touch-mode: canvas-scroll := ScrollView {
             height: Math.max(580px, AppStore.builder-canvas-height * 1px);
 
             Rectangle {
-                width: Math.max(parent.width, 1100px);
+                width: Math.max(canvas-scroll.width - 4px, 1100px);
                 height: Math.max(580px, AppStore.builder-canvas-height * 1px);
                 background: FluentTheme.terminal-bg;
                 border-width: 1px;
@@ -270,7 +269,7 @@ export component WorkspaceBuilder inherits Rectangle {
                             clicked => { AppStore.close-builder-window(win.id); }
                         }
                     }
-                    BuilderCell { mod-id: win.id; }
+                    BuilderCell { mod-id: win.id; is-compact: true; }
                 }
             }
         }
