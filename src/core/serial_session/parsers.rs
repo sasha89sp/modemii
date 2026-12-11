@@ -179,3 +179,19 @@ pub fn decode_ussd_payload(raw: &str, dcs: u8) -> String {
     }
     clean.to_string()
 }
+
+/// Parses MSISDN own phone number from `AT+CNUM` response (`+CNUM: "Name","+79161234567",145`).
+pub(super) fn parse_cnum_response(raw: &str) -> String {
+    for line in raw.lines() {
+        if let Some(rest) = line.trim().strip_prefix("+CNUM:") {
+            let parts: Vec<&str> = rest.split(',').collect();
+            if let Some(raw_num) = parts.get(1) {
+                let num = raw_num.trim().trim_matches('"').trim();
+                if num.len() >= 3 && num.chars().any(|c| c.is_ascii_digit()) {
+                    return num.to_string();
+                }
+            }
+        }
+    }
+    String::new()
+}

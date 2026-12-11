@@ -20,6 +20,7 @@ pub struct SmsRecord {
 #[derive(Debug, Clone)]
 pub struct CallHistoryRecord {
     pub id: i64,
+    pub modem_imei: String,
     pub modem_label: String,
     pub number: String,
     pub contact_name: String,
@@ -246,24 +247,22 @@ impl Database {
     pub fn list_calls(&self) -> Result<Vec<CallHistoryRecord>> {
         let conn = self.lock_conn();
         let mut stmt = conn.prepare(
-            "SELECT id, modem_label, number, COALESCE(contact_name, ''), direction, duration_sec, timestamp
-             FROM call_history ORDER BY id DESC LIMIT 100",
+            "SELECT id, COALESCE(modem_imei, ''), modem_label, number, COALESCE(contact_name, ''), direction, duration_sec, timestamp
+             FROM call_history ORDER BY id DESC LIMIT 150",
         )?;
-        let rows = stmt
-            .query_map([], |r| {
-                Ok(CallHistoryRecord {
-                    id: r.get(0)?,
-                    modem_label: r.get(1)?,
-                    number: r.get(2)?,
-                    contact_name: r.get(3)?,
-                    direction: r.get(4)?,
-                    duration_sec: r.get(5)?,
-                    timestamp: r.get(6)?,
-                })
-            })?
-            .filter_map(Result::ok)
-            .collect();
-        Ok(rows)
+        let mapped = stmt.query_map([], |r| {
+            Ok(CallHistoryRecord {
+                id: r.get(0)?,
+                modem_imei: r.get(1)?,
+                modem_label: r.get(2)?,
+                number: r.get(3)?,
+                contact_name: r.get(4)?,
+                direction: r.get(5)?,
+                duration_sec: r.get(6)?,
+                timestamp: r.get(7)?,
+            })
+        })?;
+        Ok(mapped.filter_map(Result::ok).collect())
     }
 
     // ---- Contacts ----
@@ -483,12 +482,8 @@ impl Database {
 
     pub fn count_system_log_issues(&self) -> (i64, i64) {
         let conn = self.lock_conn();
-        let errs = conn
-            .query_row("SELECT COUNT(1) FROM system_log WHERE level = 'ERR'", [], |r| r.get(0))
-            .unwrap_or(0);
-        let warns = conn
-            .query_row("SELECT COUNT(1) FROM system_log WHERE level = 'WARN'", [], |r| r.get(0))
-            .unwrap_or(0);
+        let errs = conn.query_row("SELECT COUNT(1) FROM system_log WHERE level = 'ERR'", [], |r| r.get(0)).unwrap_or(0);
+        let warns = conn.query_row("SELECT COUNT(1) FROM system_log WHERE level = 'WARN'", [], |r| r.get(0)).unwrap_or(0);
         (errs, warns)
     }
 

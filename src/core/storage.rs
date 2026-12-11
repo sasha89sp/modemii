@@ -186,6 +186,9 @@ impl PortableStorage {
                 || settings.schema_version < CURRENT_SETTINGS_SCHEMA)
         {
             self.create_migration_backup()?;
+            if settings.schema_version < 9 {
+                settings.delete_sms_from_modem = true;
+            }
             settings.app_version = current_ver.to_string();
             settings.schema_version = CURRENT_SETTINGS_SCHEMA;
             self.save_settings(&settings)?;

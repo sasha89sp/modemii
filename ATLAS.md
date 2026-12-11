@@ -10,7 +10,7 @@
 | `SPEC.md` | Полная функциональная спецификация 12 модулей |
 | `ARCHITECTURE.md` | Трёхслойная архитектура, EventBus, схема SQLite и миграции |
 | `ATLAS.md` | Данная карта файлов и ответственности каждого модуля |
-| `DECISIONS.md` | Журнал архитектурных решений (ADR-001..ADR-019) |
+| `DECISIONS.md` | Журнал архитектурных решений (ADR-001..ADR-020) |
 | `HANDOFF.yaml` | Машиночитаемый статус проекта и точка входа |
 | `BUGS.md` | Трекер багов, особенностей Huawei E173 и ограничений Windows/Slint |
 | `CHANGELOG.md` | История версий программы (вшивается в UI через `include_str!`) |
@@ -27,17 +27,18 @@
 | --- | --- |
 | `src/main.rs` | Тонкая обёртка (`windows_subsystem = "windows"`), вызывает `huawei_e173_studio::run()` |
 | `src/lib.rs` | Главная точка входа `pub fn run()`: CLI-флаги (`--data-dir`, `--minimized`), `install_panic_hook`, `SingleInstance` до открытия БД, `init_tracing`, проверка мониторов, `slint::run_event_loop_until_quit()`, живой 1с таймер длительности звонка, автоочистка `DetachedWindow` + сброс Working Set при сворачивании в трей, трей, `wal_checkpoint(TRUNCATE)` |
-| `src/background.rs` | Фоновый поток: 4-уровневый опрос телеметрии (лёгкий опрос известных портов без лишних SetupAPI `COM_SCAN`, полное пересканирование по Hotplug/кнопке), URC (`+CLIP`/`+CMTI`/`+CDS`/`+CUSD`/`^CONN:`/`^CEND:`), авто-завершение звонка при 2 пустых ответах `AT+CLCC` / потере модема, `AT+CLVL=5`, автозапуск сценариев и проверка расписания бэкапов |
-| `src/app_state/mod.rs` | `AppRuntime`: единый реестр окон (`MainWindow` + `DetachedWindow`), ленивый 1-поточный Tokio (`spawn_async`), `EventBus`, `ModemManager`, `com_lock`, счётчик `empty_clcc_streak`, отслеживание активности/трея (`PowerState`), честный статус WebDAV, монотонный `settings_revision`, буфер USSD (220 строк), счётчики памяти SIM и WAV-оповещения |
-| `src/app_state/scan.rs` | Обнаружение USB-модемов: полное сканирование SetupAPI/PnP (`rescan_hardware_modems`) и лёгкий опрос телеметрии уже известных COM-портов (`try_poll_known_modems_telemetry`) для минимизации RAM и Win32 Handles |
-| `src/app_state/sync.rs` | Вещание настроек (`sidebar_mode`, `mobile_bottom_bar`, `mobile_status_bar_pos`, гейны звонка, расписание бэкапов, `settings_revision`), телеметрии, логов, честного статуса WebDAV и z-отсортированных мини-окон Конструктора в `AppStore`, `storage-warning-banner`, `crash-log-notice`, `CHANGELOG.md` |
-| `src/app_state/sync_models.rs` | Обновление табличных моделей `AppStore` (SMS с подстановкой контактов, `sms-selected-count` и счётчиком SIM/модема/SQLite, USSD, звонки, сценарии, колонки Excel, контакты с 3 фильтрами `all`/`sim`/`local`, счётчики ошибок/предупреждений `debug_error_count`/`debug_warn_count`, кап UI-логов 200 строк) |
-| `src/app_state/popups.rs` | Всплывающие окна `PopupWindow` (`+CLIP`/`+CMTI` с запуском/сбросом таймера звонка и `AT+CLVL=5`), системный акцент `FluentTheme`, раскладка и авто-сетка `auto_tile_builder_items` для мини-окон Конструктора и триггер плановых бэкапов |
+| `src/background.rs` | Фоновый поток: 4-уровневый опрос телеметрии, URC (`+CLIP` с дедупликацией 25с / `+CMTI` с мгновенной выгрузкой SMS / `+CDS` / `+CUSD` / `^CONN:` / `^CEND:`), авто-учёт входящих и пропущенных звонков, авто-выгрузка SMS и одноразовый авто-PIN при подключении модема, автозапуск сценариев и расписание бэкапов |
+| `src/app_state/mod.rs` | `AppRuntime`: единый реестр окон (`MainWindow` + `DetachedWindow`), ленивый 1-поточный Tokio (`spawn_async`), `EventBus`, `ModemManager`, `com_lock`, состояние выгруженных SMS/авто-PIN/фильтров модемов и входящих/пропущенных звонков |
+| `src/app_state/scan.rs` | Обнаружение USB-модемов (`rescan_hardware_modems`), лёгкий опрос (`try_poll_known_modems_telemetry`), кэш `own_number` по IMSI и очистка сессионных ключей при отключении/смене SIM |
+| `src/app_state/sms_offload.rs` | Автовыгрузка и очистка SMS (`SM`+`ME`) по всем готовым модемам с сохранением в SQLite, предупреждением >=80% заполнения SIM, безопасной 1-разовой разблокировкой SIM PIN и финализацией входящих/пропущенных звонков |
+| `src/app_state/sync.rs` | Вещание настроек (вкл. `auto_sync_sms_on_attach`, `auto_unlock_sim_pin`, `sim_pin`, `active_own_number`), телеметрии, логов, честного статуса WebDAV и мини-окон Конструктора в `AppStore` |
+| `src/app_state/sync_models.rs` | Обновление табличных моделей `AppStore` (`SmsRowData` и `CallRowData` с `modem_imei`/`modem_label`, фильтрация по активному модему, баннер `sms_sim_warning` >=80%, контакты, сценарии, отладка) |
+| `src/app_state/popups.rs` | Всплывающие окна `PopupWindow` (`+CLIP` с логированием «Входящий»/«Пропущенный» и `AT+CLVL=5`, `+CMTI`), системный акцент `FluentTheme`, раскладка мини-окон и триггер бэкапов |
 | `src/wiring_modem/mod.rs` | Композитор привязок модемных модулей (`network`, `sms`, `ussd`, `voice`) |
-| `src/wiring_modem/network.rs` | Обработчики сети (`AT^SYSCFG`, `AT^U2DIAG`, 3-уровневый перезапуск модема `AT+CFUN=0/1`, `AT^RESET`/`AT+CFUN=1,1`, сброс USB PnP через UAC, портативный RAS `.pbk`) и Мультимодема |
-| `src/wiring_modem/sms.rs` | Обработчики SMS (живой поиск, папки, массовое удаление, отправка UCS-2, синхронизация `SM`/`ME`, счётчик `AT+CPMS`, загрузка/очистка SIM, диагностика `+CDS:`/`AT+CNMI?`) |
+| `src/wiring_modem/network.rs` | Обработчики сети, переключения активного модема (`cycle_active_modem`, обновление SMS/звонков), фильтра звонков по модему и Мультимодема |
+| `src/wiring_modem/sms.rs` | Обработчики SMS (единая выгрузка по всем модемам, фильтр по активному модему, «Ответить» в 1 клик с автовыбором SIM-модема, многочастная отправка UCS-2, папки/корзина, очистка SIM) |
 | `src/wiring_modem/ussd.rs` | Обработчики USSD (выборочный пакетный запуск, ожидание `+CUSD:`, новые ответы сверху, автобаланс, сохранение пресетов) |
-| `src/wiring_modem/voice.rs` | Обработчики голосовых звонков (`AT^CVOICE?`/`=0`, живой таймер, санитизация номера, вставка из буфера обмена для звонилки/SMS/контактов, live-регулировка громкости динамика и микрофона, `AT+CLVL=5`, `AT+CLCC`, перезвон, прослушивание/удаление WAV) |
+| `src/wiring_modem/voice.rs` | Обработчики голосовых звонков (`AT^CVOICE?`/`=0`, живой таймер, санитизация номера, вставка из буфера обмена, live-усиление звука, учёт направления `Исходящий`/`Входящий`, WAV) |
 | `src/wiring_tools/mod.rs` | Композитор привязок инструментальных модулей (`scenarios`, `excel`, `contacts_debug`, `profiler_webdav`, `builder_prefs`, `settings_sync`) |
 | `src/wiring_tools/scenarios.rs` | Обработчики редактора сценариев (7 типов шагов, редактирование на месте, автозапуск, публикация прогресса в `EventBus`) |
 | `src/wiring_tools/excel.rs` | Обработчики конструктора колонок Excel (порядок, переименование, сброс, пресеты) |
@@ -53,11 +54,11 @@
 | `src/core/errors.rs` | Структурированные ошибки `AppError` на `thiserror` + `user_message()` для UI |
 | `src/core/logging.rs` | Ротируемый файловый логгер `tracing` (`UserData/Logs/`, 3×1 МБ), `install_panic_hook` (`crash.log`) и `crash_log_notice()` |
 | `src/core/events.rs` | Шина событий `EventBus` и типы событий (`ModemEvent`, `UrcEvent`, `ModemSnapshot` с `cardlock` и `cvoice_status`) |
-| `src/core/storage.rs` / `storage_types.rs` / `storage_tests.rs` | Портативное хранилище `UserData/`, `--data-dir`/`--minimized`, ленивые каталоги, режим «только чтение» и защита от даунгрейда, структуры `AppSettings` (`storage_types.rs`, v8: координаты мини-окон, гейны звонка, расписание бэкапов, режимы панелей, `settings_revision`, `#[serde(flatten)]`), атомарная запись `settings.json`, ротация миграционных (`backup_*`, 3) и плановых (`scheduled_*`, 5) бэкапов и unit-тесты |
+| `src/core/storage.rs` / `storage_types.rs` / `storage_tests.rs` | Портативное хранилище `UserData/`, схема v9 (`auto_sync_sms_on_attach`, `delete_sms_from_modem = true` по умолчанию с миграцией `< 9`, `auto_unlock_sim_pin`, `sim_pin_obf`, `#[serde(flatten)]`), атомарная запись, ротация бэкапов |
 | `src/core/at_parser.rs` | Парсер AT-ответов, URC-диспетчер (`+CMTI`, `+CDS`, `+CLIP`, `^CONN`, `^CEND`, `+CUSD`, `^RSSI`), приоритетная очередь |
-| `src/core/serial_session/` (`mod.rs`, `sms_ussd_sim.rs`, `parsers.rs`) | Живая COM-сессия `SerialSession`: зондирование телеметрии + `AT^CARDLOCK?` + `AT^CVOICE?`, полная AT-диагностика, `AT+CMGL=4` и счётчики `AT+CPMS` по `SM`/`ME`, очистка SIM (`AT+CMGD`), `AT+CMGS` UCS-2, многострочный USSD `+CUSD:`, `AT+CLCC`, SIM `AT+CPBS?`/`AT+CPBR`/`AT+CPBW` и парсеры AT-ответов |
+| `src/core/serial_session/` (`mod.rs`, `sms_ussd_sim.rs`, `parsers.rs`) | Живая COM-сессия `SerialSession`: зондирование (`AT+CPMS="ME","ME","ME"`, `AT+CNUM`, статус `SIM PIN`), выгрузка SMS с учётом сырых слотов, многочастная отправка UCS-2, `unlock_sim_pin`, USSD `+CUSD:`, `AT+CLCC`, SIM-контакты |
 | `src/core/modem_manager.rs` | `ModemManager`, `ModemInstance`, 4-уровневое энергосбережение (`compute_poll_interval`) и диффинг снимков (`sync_snapshots`) для пропуска лишних UI-обновлений и публикации событий в `EventBus` |
-| `src/core/pdu.rs` | Полный PDU-кодек (GSM-7, UCS-2, 8-bit, UDH multipart склейка, SMS-SUBMIT UCS-2, USSD DCS 15/72) |
+| `src/core/pdu.rs` | Полный PDU-кодек (GSM-7, UCS-2, 8-bit, UDH multipart склейка, многочастный SMS-SUBMIT UCS-2 `>70` симв. с суррогатными парами, USSD DCS 15/72) |
 | `src/core/scenarios.rs` | Структуры 7 типов шагов сценариев, `ScenarioRunResult`, `AutoRunGuard` |
 | `src/core/scenario_runner.rs` / `scenario_parsers.rs` | Исполнитель пошаговых и мультимодемных сценариев с IMSI-кэшем, `sender_filter` в SMS-фолбэке баланса, ожиданием `AT+CLCC`/`^CONN:`, живым прогрессом (`ProgressCallback`), отменой (`stop_flag`), парсерами номера/баланса (`scenario_parsers.rs`) и автоэкспортом Excel |
 | `src/core/db.rs` / `db_migrations.rs` | Слой SQLite (`rusqlite` bundled, без `.unwrap()`/`.expect()` в рабочем коде): `WAL`, `foreign_keys=ON`, `busy_timeout`, транзакционные миграции `PRAGMA user_version`, read-only `mode=ro&immutable=1`, `wal_checkpoint(TRUNCATE)`, `VACUUM INTO` снапшоты, CRUD SMS/звонков/контактов/сценариев/логов и `count_system_log_issues` |

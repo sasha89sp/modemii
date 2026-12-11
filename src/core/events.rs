@@ -21,6 +21,10 @@ pub struct ModemSnapshot {
     pub signal_dbm: i16,
     pub sim_ready: bool,
     pub balance: Option<String>,
+    #[serde(default)]
+    pub own_number: String,
+    #[serde(default)]
+    pub sim_pin_required: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

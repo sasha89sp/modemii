@@ -272,6 +272,35 @@ pub fn wire_network_and_multimodem(store: &AppStore<'_>, state: &AppRuntime) {
                 *guard = Some(id.to_string());
             }
             st.refresh_modems_all();
+            st.refresh_sms_all();
+            st.refresh_calls_and_wavs_all();
+        });
+    }
+
+    {
+        let st = state.clone();
+        store.on_cycle_active_modem(move || {
+            st.touch_activity();
+            let list = st.modems.lock().map(|g| g.clone()).unwrap_or_default();
+            if list.len() > 1 {
+                if let Ok(mut guard) = st.active_modem_id.lock() {
+                    let cur = guard.as_deref().unwrap_or("");
+                    let pos = list.iter().position(|m| m.modem_id == cur).unwrap_or(0);
+                    *guard = Some(list[(pos + 1) % list.len()].modem_id.clone());
+                }
+                st.refresh_modems_all();
+                st.refresh_sms_all();
+                st.refresh_calls_and_wavs_all();
+            }
+        });
+    }
+
+    {
+        let st = state.clone();
+        store.on_toggle_calls_modem_filter(move || {
+            st.touch_activity();
+            st.calls_modem_filter_active.fetch_xor(true, Ordering::Relaxed);
+            st.refresh_calls_and_wavs_all();
         });
     }
 

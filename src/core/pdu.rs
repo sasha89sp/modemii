@@ -220,6 +220,60 @@ pub fn decode_sms_deliver_pdu(raw_hex: &str) -> Option<DecodedSmsPart> {
 
 /// Encodes an outbound SMS-SUBMIT UCS-2 PDU (`AT+CMGS=<tpdu_len>`). Returns `(tpdu_byte_len, pdu_hex)`.
 pub fn encode_sms_submit_ucs2(recipient: &str, text: &str, status_report: bool) -> (usize, String) {
+    encode_ucs2_segment_units(recipient, &text.encode_utf16().collect::<Vec<_>>(), status_report, None)
+}
+
+/// Encodes long text (>70 UCS-2 code units) into concatenated UDH multipart SMS-SUBMIT PDUs (67 code units per part).
+pub fn encode_sms_submit_ucs2_multipart(
+    recipient: &str,
+    text: &str,
+    status_report: bool,
+) -> Vec<(usize, String)> {
+    let units: Vec<u16> = text.encode_utf16().collect();
+    if units.len() <= 70 {
+        return vec![encode_ucs2_segment_units(recipient, &units, status_report, None)];
+    }
+
+    let mut chunks: Vec<&[u16]> = Vec::new();
+    let mut pos = 0usize;
+    while pos < units.len() {
+        let mut end = (pos + 67).min(units.len());
+        // Avoid splitting a UTF-16 surrogate pair across SMS segments
+        if end < units.len() && end > pos && (0xD800..=0xDBFF).contains(&units[end - 1]) {
+            end -= 1;
+        }
+        chunks.push(&units[pos..end]);
+        pos = end;
+    }
+
+    let total = chunks.len().min(255) as u8;
+    let ref_byte = next_sms_ref_byte();
+    chunks
+        .into_iter()
+        .take(255)
+        .enumerate()
+        .map(|(idx, chunk)| {
+            encode_ucs2_segment_units(
+                recipient,
+                chunk,
+                status_report,
+                Some((ref_byte, total, (idx + 1) as u8)),
+            )
+        })
+        .collect()
+}
+
+fn next_sms_ref_byte() -> u8 {
+    static COUNTER: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(1);
+    COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+}
+
+fn encode_ucs2_segment_units(
+    recipient: &str,
+    units: &[u16],
+    status_report: bool,
+    udh: Option<(u8, u8, u8)>,
+) -> (usize, String) {
     let clean: String = recipient.chars().filter(|c| c.is_ascii_digit()).collect();
     let is_intl = recipient.trim().starts_with('+');
     let toa: u8 = if is_intl { 0x91 } else { 0x81 };
@@ -235,11 +289,21 @@ pub fn encode_sms_submit_ucs2(recipient: &str, text: &str, status_report: bool) 
         da_swapped.push(pair[0]);
     }
 
-    let first_octet: u8 = if status_report { 0x31 } else { 0x11 };
-    let ucs2_hex = encode_ucs2_hex(text);
-    let udl = (ucs2_hex.len() / 2).min(140);
-    let ucs2_clipped = &ucs2_hex[..udl * 2];
+    let base_octet: u8 = if status_report { 0x31 } else { 0x11 };
+    let first_octet: u8 = if udh.is_some() { base_octet | 0x40 } else { base_octet };
 
+    let mut ud_bytes = Vec::with_capacity(6 + units.len() * 2);
+    if let Some((ref_num, total, seq)) = udh {
+        ud_bytes.extend_from_slice(&[0x05, 0x00, 0x03, ref_num, total, seq]);
+    }
+    let max_units = if udh.is_some() { 67 } else { 70 };
+    for &u in units.iter().take(max_units) {
+        ud_bytes.push((u >> 8) as u8);
+        ud_bytes.push((u & 0xFF) as u8);
+    }
+
+    let udl = ud_bytes.len().min(140);
+    let ud_hex = hex::encode_upper(&ud_bytes[..udl]);
     let tpdu = format!(
         "{:02X}00{:02X}{:02X}{}0008AA{:02X}{}",
         first_octet,
@@ -247,15 +311,33 @@ pub fn encode_sms_submit_ucs2(recipient: &str, text: &str, status_report: bool) 
         toa,
         da_swapped,
         udl,
-        ucs2_clipped
+        ud_hex
     );
-    let tpdu_len = tpdu.len() / 2;
-    let full_pdu = format!("00{tpdu}");
-    (tpdu_len, full_pdu)
+    (tpdu.len() / 2, format!("00{tpdu}"))
 }
 
 /// Merges multipart UDH SMS fragments into a single assembled message body.
 pub fn merge_multipart(mut parts: Vec<DecodedSmsPart>) -> String {
     parts.sort_by_key(|p| p.part_num);
     parts.into_iter().map(|p| p.body).collect::<Vec<_>>().join("")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_ucs2_multipart_splits_over_70_chars() {
+        let short = "Привет";
+        let single = encode_sms_submit_ucs2_multipart("+79161234567", short, false);
+        assert_eq!(single.len(), 1);
+
+        let long_txt: String = "А".repeat(140);
+        let parts = encode_sms_submit_ucs2_multipart("+79161234567", &long_txt, true);
+        assert_eq!(parts.len(), 3); // 67 + 67 + 6
+        for (tpdu_len, pdu_hex) in &parts {
+            assert_eq!(pdu_hex.len(), tpdu_len * 2 + 2);
+            assert!(pdu_hex.starts_with("0071")); // 0x31 | 0x40 (UDHI)
+        }
+    }
 }

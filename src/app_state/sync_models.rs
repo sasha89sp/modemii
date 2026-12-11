@@ -10,6 +10,26 @@ use slint::{ModelRc, SharedString, VecModel};
 use std::sync::atomic::Ordering;
 
 impl AppRuntime {
+    fn resolve_modem_label(&self, imei: &str) -> String {
+        if imei.trim().is_empty() || imei == "OFFLINE" {
+            return "Локально".into();
+        }
+        if let Ok(list) = self.modems.lock() {
+            if let Some(m) = list.iter().find(|m| m.imei == imei || m.modem_id == imei) {
+                return m.label.clone();
+            }
+        }
+        if let Ok(s) = self.settings.lock() {
+            if let Some(custom) = s.modem_labels.get(imei) {
+                if !custom.trim().is_empty() {
+                    return custom.clone();
+                }
+            }
+        }
+        let tail = if imei.len() > 4 { &imei[imei.len() - 4..] } else { imei };
+        format!("SIM •{tail}")
+    }
+
     pub fn filtered_sms_rows(&self) -> Vec<crate::core::db::SmsRecord> {
         let folder = self
             .sms_folder_state
@@ -21,23 +41,28 @@ impl AppRuntime {
             .lock()
             .map(|g| g.trim().to_lowercase())
             .unwrap_or_default();
+        let filter_active = self.sms_modem_filter_active.load(Ordering::Relaxed);
+        let active_imei = self.active_modem().map(|m| m.imei).unwrap_or_default();
+
         let list = self.db.list_sms(&folder).unwrap_or_default();
-        if query.is_empty() {
-            list
-        } else {
-            list.into_iter()
-                .filter(|r| {
-                    let contact = self
-                        .db
-                        .lookup_contact_name(&r.sender)
-                        .unwrap_or_default()
-                        .to_lowercase();
-                    r.sender.to_lowercase().contains(&query)
-                        || contact.contains(&query)
-                        || r.body.to_lowercase().contains(&query)
-                })
-                .collect()
-        }
+        list.into_iter()
+            .filter(|r| {
+                if filter_active && !active_imei.is_empty() && r.modem_imei != active_imei {
+                    return false;
+                }
+                if query.is_empty() {
+                    return true;
+                }
+                let contact = self
+                    .db
+                    .lookup_contact_name(&r.sender)
+                    .unwrap_or_default()
+                    .to_lowercase();
+                r.sender.to_lowercase().contains(&query)
+                    || contact.contains(&query)
+                    || r.body.to_lowercase().contains(&query)
+            })
+            .collect()
     }
 
     pub fn sync_sms_to_store(&self, s_ui: &AppStore<'_>) {
@@ -56,9 +81,11 @@ impl AppRuntime {
             .lock()
             .map(|g| g.clone())
             .unwrap_or_default();
+        let filter_active = self.sms_modem_filter_active.load(Ordering::Relaxed);
 
         s_ui.set_sms_folder(folder.into());
         s_ui.set_sms_search(query.into());
+        s_ui.set_sms_modem_filter_active(filter_active);
         s_ui.set_sms_cmti_count(self.sms_cmti_count.load(Ordering::Relaxed) as i32);
         s_ui.set_sms_tombstone_count(self.db.tombstone_count() as i32);
         s_ui.set_unread_sms_count(self.db.unread_sms_count() as i32);
@@ -81,6 +108,13 @@ impl AppRuntime {
         s_ui.set_sms_memory_summary(
             format!("{sim_part}{me_part} · В базе (SQLite): {db_total}").into(),
         );
+        let sim_warn = match sm_u {
+            Some((used, total)) if total > 0 && used.saturating_mul(100) / total >= 80 => {
+                format!("SIM-память SMS почти заполнена ({used} из {total}) — рекомендуется очистка SIM.")
+            }
+            _ => String::new(),
+        };
+        s_ui.set_sms_sim_warning(sim_warn.into());
 
         let mut selected_visible = 0i32;
         let rows: Vec<SmsRowData> = self
@@ -95,6 +129,7 @@ impl AppRuntime {
                     Some(name) if !name.trim().is_empty() => format!("{name} ({})", r.sender),
                     _ => r.sender,
                 };
+                let m_lbl = self.resolve_modem_label(&r.modem_imei);
                 SmsRowData {
                     id: r.id as i32,
                     sender: display_sender.into(),
@@ -103,6 +138,8 @@ impl AppRuntime {
                     unread: r.unread,
                     pdu_hash: r.pdu_hash.into(),
                     selected: is_sel,
+                    modem_imei: r.modem_imei.into(),
+                    modem_label: m_lbl.into(),
                 }
             })
             .collect();
@@ -111,16 +148,30 @@ impl AppRuntime {
     }
 
     pub fn sync_calls_and_wavs_to_store(&self, s_ui: &AppStore<'_>) {
+        let filter_active = self.calls_modem_filter_active.load(Ordering::Relaxed);
+        let active_imei = self.active_modem().map(|m| m.imei).unwrap_or_default();
+        s_ui.set_calls_modem_filter_active(filter_active);
+
         let calls = self.db.list_calls().unwrap_or_default();
         let rows: Vec<CallRowData> = calls
             .into_iter()
-            .map(|c| CallRowData {
-                number: c.number.into(),
-                contact_name: c.contact_name.into(),
-                direction: c.direction.into(),
-                duration_text: format!("{:02}:{:02}", c.duration_sec / 60, c.duration_sec % 60)
-                    .into(),
-                timestamp: c.timestamp.into(),
+            .filter(|c| !filter_active || active_imei.is_empty() || c.modem_imei == active_imei)
+            .map(|c| {
+                let lbl = if c.modem_label.trim().is_empty() {
+                    self.resolve_modem_label(&c.modem_imei)
+                } else {
+                    c.modem_label
+                };
+                CallRowData {
+                    number: c.number.into(),
+                    contact_name: c.contact_name.into(),
+                    direction: c.direction.into(),
+                    duration_text: format!("{:02}:{:02}", c.duration_sec / 60, c.duration_sec % 60)
+                        .into(),
+                    timestamp: c.timestamp.into(),
+                    modem_imei: c.modem_imei.into(),
+                    modem_label: lbl.into(),
+                }
             })
             .collect();
         s_ui.set_calls_model(ModelRc::new(VecModel::from(rows)));

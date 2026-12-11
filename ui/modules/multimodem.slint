@@ -184,7 +184,7 @@ export component MultimodemModule inherits Rectangle {
                                         }
                                     }
                                     Text {
-                                        text: m.ports + " · " + m.operator + " · " + m.net-type + @tr(" · Сигнал: ") + m.signal + "%";
+                                        text: m.ports + (m.own-number != "—" && m.own-number != "" ? " · " + m.own-number : "") + " · " + m.operator + " · " + m.net-type + @tr(" · Сигнал: ") + m.signal + "%";
                                         color: FluentTheme.text-secondary;
                                         font-size: 11px;
                                         wrap: word-wrap;

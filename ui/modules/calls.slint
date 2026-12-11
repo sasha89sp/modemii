@@ -238,7 +238,17 @@ component CallHistoryCard inherits FluentCard {
         spacing: 8px;
         alignment: start;
 
-        Text { text: @tr("История звонков (SQLite)"); color: FluentTheme.text-primary; font-size: 12px; font-weight: 600; wrap: word-wrap; }
+        HorizontalLayout {
+            alignment: space-between;
+            spacing: 6px;
+            Text { horizontal-stretch: 1; text: @tr("История звонков (SQLite)"); color: FluentTheme.text-primary; font-size: 12px; font-weight: 600; vertical-alignment: center; wrap: word-wrap; }
+            FluentButton {
+                compact: true;
+                active: AppStore.calls-modem-filter-active;
+                text: AppStore.calls-modem-filter-active ? @tr("Текущий модем") : @tr("Все модемы");
+                clicked => { AppStore.toggle-calls-modem-filter(); }
+            }
+        }
 
         if AppStore.calls-model.length == 0: Text {
             text: @tr("История звонков пока пуста.");
@@ -266,8 +276,8 @@ component CallHistoryCard inherits FluentCard {
                                 overflow: elide;
                             }
                             Text {
-                                text: row.direction + " · " + row.duration-text + " · " + row.timestamp;
-                                color: FluentTheme.text-muted;
+                                text: row.direction + " · " + row.duration-text + " · " + row.modem-label + " · " + row.timestamp;
+                                color: row.direction == "Пропущенный" ? FluentTheme.danger : (row.direction == "Входящий" ? FluentTheme.accent-text : FluentTheme.text-muted);
                                 font-size: 11px;
                                 wrap: word-wrap;
                             }

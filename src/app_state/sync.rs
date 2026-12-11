@@ -94,7 +94,10 @@ impl AppRuntime {
             s_ui.set_sms_sound_volume_text(s.sms_sound_volume.to_string().into());
             s_ui.set_sms_sound_file(s.sms_sound_file.clone().into());
             s_ui.set_sms_popup(s.sms_popup_enabled);
+            s_ui.set_auto_sync_sms_on_attach(s.auto_sync_sms_on_attach);
             s_ui.set_delete_sms_from_modem(s.delete_sms_from_modem);
+            s_ui.set_auto_unlock_sim_pin(s.auto_unlock_sim_pin);
+            s_ui.set_sim_pin(self.unprotect_setting_secret(&s.sim_pin_obf).into());
             s_ui.set_call_ringtone(s.call_ringtone_enabled);
             s_ui.set_call_ringtone_volume_text(s.call_ringtone_volume.to_string().into());
             s_ui.set_call_ringtone_file(s.call_ringtone_file.clone().into());
@@ -269,6 +272,7 @@ impl AppRuntime {
                     net_type: m.network_type.clone().into(),
                     signal: m.signal_percent as i32,
                     balance: m.balance.clone().unwrap_or_else(|| "—".into()).into(),
+                    own_number: if m.own_number.is_empty() { "—".into() } else { m.own_number.clone().into() },
                     sim_ok: m.sim_ready,
                     status: live_status.into(),
                     progress: pct as i32,
@@ -286,6 +290,9 @@ impl AppRuntime {
             s_ui.set_active_signal(m.signal_percent as i32);
             s_ui.set_active_dbm(m.signal_dbm as i32);
             s_ui.set_active_balance(m.balance.clone().unwrap_or_else(|| "—".into()).into());
+            s_ui.set_active_own_number(
+                if m.own_number.is_empty() { "—".into() } else { m.own_number.clone().into() },
+            );
             s_ui.set_active_sim_ready(m.sim_ready);
             s_ui.set_active_imei(m.imei.clone().into());
             s_ui.set_active_imsi(m.imsi.clone().into());
@@ -312,6 +319,7 @@ impl AppRuntime {
             s_ui.set_active_net_type("—".into());
             s_ui.set_active_signal(0);
             s_ui.set_active_dbm(-113);
+            s_ui.set_active_own_number("—".into());
             s_ui.set_active_sim_ready(false);
             s_ui.set_active_cardlock("—".into());
             s_ui.set_active_cvoice_status("—".into());

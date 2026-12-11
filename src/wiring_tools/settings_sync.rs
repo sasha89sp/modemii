@@ -83,10 +83,10 @@ pub fn wire_stage2_settings_and_sync(store: &AppStore<'_>, state: &AppRuntime) {
             }
 
             let prev_mp = st.master_password.lock().ok().and_then(|g| g.clone());
-            let (old_ras, old_wd) = st
+            let (old_ras, old_wd, old_pin) = st
                 .settings
                 .lock()
-                .map(|s| (s.ras_password_obf.clone(), s.webdav_pass_obf.clone()))
+                .map(|s| (s.ras_password_obf.clone(), s.webdav_pass_obf.clone(), s.sim_pin_obf.clone()))
                 .unwrap_or_default();
 
             // Try decrypting with previous password first, then with newly entered password (unlock case)
@@ -120,6 +120,8 @@ pub fn wire_stage2_settings_and_sync(store: &AppStore<'_>, state: &AppRuntime) {
                 }
             };
 
+            let pin_plain = decrypt_any(&old_pin).unwrap_or_default();
+
             let mp_opt = if target_mode == SecretMode::MasterPassword {
                 Some(mp_clean.as_str())
             } else {
@@ -142,6 +144,11 @@ pub fn wire_stage2_settings_and_sync(store: &AppStore<'_>, state: &AppRuntime) {
                     return;
                 }
             };
+            let new_pin = if pin_plain.is_empty() {
+                String::new()
+            } else {
+                protect_secret(&pin_plain, target_mode, mp_opt).unwrap_or_default()
+            };
 
             if let Ok(mut guard) = st.master_password.lock() {
                 *guard = if target_mode == SecretMode::MasterPassword {
@@ -154,6 +161,7 @@ pub fn wire_stage2_settings_and_sync(store: &AppStore<'_>, state: &AppRuntime) {
                 s.secret_mode = target_mode.as_str().to_string();
                 s.ras_password_obf = new_ras;
                 s.webdav_pass_obf = new_wd;
+                s.sim_pin_obf = new_pin;
             }
             let save_res = st.save_settings_now();
             st.apply_settings_all();
@@ -432,6 +440,41 @@ pub fn wire_stage2_settings_and_sync(store: &AppStore<'_>, state: &AppRuntime) {
         store.on_run_backup_now(move || {
             st.touch_activity();
             st.trigger_scheduled_backup(true);
+        });
+    }
+
+    // 10. Auto-offload SMS on attach & Safe SIM PIN auto-unlock
+    {
+        let st = state.clone();
+        store.on_set_auto_sync_sms_on_attach(move |enabled| {
+            st.touch_activity();
+            if let Ok(mut s) = st.settings.lock() { s.auto_sync_sms_on_attach = enabled; }
+            let _ = st.save_settings_now();
+            st.apply_settings_all();
+            let note = if enabled { "Автовыгрузка SMS в SQLite при подключении включена" } else { "Автовыгрузка SMS при подключении отключена" };
+            st.for_each_store(|s| s.set_settings_save_status(note.into()));
+        });
+    }
+
+    {
+        let st = state.clone();
+        store.on_save_sim_pin_settings(move |enabled, pin_plain| {
+            st.touch_activity();
+            let pin = pin_plain.trim().to_string();
+            if !pin.is_empty() && (!(4..=8).contains(&pin.len()) || !pin.chars().all(|c| c.is_ascii_digit())) {
+                st.for_each_store(|s| s.set_settings_save_status("PIN SIM должен содержать 4–8 цифр (или оставьте пустым)".into()));
+                return;
+            }
+            let enc = if pin.is_empty() { String::new() } else { st.protect_setting_secret(&pin).unwrap_or_default() };
+            if let Ok(mut s) = st.settings.lock() { s.auto_unlock_sim_pin = enabled; s.sim_pin_obf = enc; }
+            if let Ok(mut guard) = st.pin_attempted_keys.lock() { guard.clear(); }
+            let res = st.save_settings_now();
+            st.apply_settings_all();
+            let msg = match res {
+                Ok(()) => format!("Авто-PIN SIM: {}", if enabled && !pin.is_empty() { "включён (1 попытка за сессию)" } else if enabled { "вкл, но PIN пуст" } else { "выключен" }),
+                Err(e) => format!("Ошибка сохранения PIN: {e}"),
+            };
+            st.for_each_store(|s| s.set_settings_save_status(msg.clone().into()));
         });
     }
 }

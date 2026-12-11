@@ -1,7 +1,7 @@
 use super::parsers::{decode_ussd_payload, extract_cusd_from_raw, is_hex_ucs2};
 use super::SerialSession;
 use crate::core::pdu::{
-    decode_sms_deliver_pdu, decode_ucs2_hex, encode_gsm7_packed, encode_sms_submit_ucs2,
+    decode_sms_deliver_pdu, decode_ucs2_hex, encode_gsm7_packed, encode_sms_submit_ucs2_multipart,
     encode_ucs2_hex, merge_multipart, DecodedSmsPart,
 };
 use anyhow::{anyhow, Result};
@@ -9,26 +9,43 @@ use std::collections::HashMap;
 use std::io::Write;
 use std::time::Duration;
 
+#[derive(Debug, Clone)]
+pub struct SmsSyncBundle {
+    pub decoded: Vec<(String, Vec<u32>, DecodedSmsPart)>,
+    pub raw_slots: Vec<(String, u32)>,
+}
+
 impl SerialSession {
     /// Reads all SMS from modem memory via `AT+CMGF=0` + `AT+CMGL=4` and assembles UDH multipart SMS.
     pub fn sync_sms_cmgl(&mut self) -> Result<Vec<(Vec<u32>, DecodedSmsPart)>> {
+        self.sync_sms_cmgl_with_raw().map(|(decoded, _)| decoded)
+    }
+
+    /// Reads SMS via `AT+CMGL=4` and returns both decoded messages and all raw slot indices (including undecodable slots).
+    pub fn sync_sms_cmgl_with_raw(
+        &mut self,
+    ) -> Result<(Vec<(Vec<u32>, DecodedSmsPart)>, Vec<u32>)> {
         self.drain_rx();
         let _ = self.send_at("AT+CMGF=0", Duration::from_millis(800))?;
         let raw = self.send_at("AT+CMGL=4", Duration::from_secs(4))?;
 
         let lines: Vec<&str> = raw.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
         let mut single_items = Vec::new();
+        let mut raw_indices = Vec::new();
         let mut multipart_groups: HashMap<(String, u16), (Vec<u32>, Vec<DecodedSmsPart>)> =
             HashMap::new();
 
         let mut i = 0;
         while i < lines.len() {
             if let Some(rest) = lines[i].strip_prefix("+CMGL:") {
-                let idx = rest
+                let idx_opt = rest
                     .split(',')
                     .next()
-                    .and_then(|s| s.trim().parse::<u32>().ok())
-                    .unwrap_or(0);
+                    .and_then(|s| s.trim().parse::<u32>().ok());
+                let idx = idx_opt.unwrap_or(0);
+                if let Some(raw_idx) = idx_opt {
+                    raw_indices.push(raw_idx);
+                }
                 if let Some(pdu_hex) = lines.get(i + 1) {
                     if let Some(part) = decode_sms_deliver_pdu(pdu_hex) {
                         if let Some(ref_num) = part.ref_num {
@@ -64,7 +81,7 @@ impl SerialSession {
                 ));
             }
         }
-        Ok(single_items)
+        Ok((single_items, raw_indices))
     }
 
     pub fn delete_sms_index(&mut self, idx: u32) -> Result<String> {
@@ -89,26 +106,41 @@ impl SerialSession {
     }
 
     /// Reads all SMS from both SIM (`"SM"`) and modem memory (`"ME"`), returning `(storage, indices, part)`.
-    /// Falls back to default active storage if the modem rejects explicit `AT+CPMS` switching.
     pub fn sync_sms_all_storages(&mut self) -> Result<Vec<(String, Vec<u32>, DecodedSmsPart)>> {
-        let mut all = Vec::new();
+        self.sync_sms_all_storages_with_raw().map(|b| b.decoded)
+    }
+
+    /// Reads both `"SM"` and `"ME"`, returning decoded messages AND every raw slot index (including stuck slots).
+    pub fn sync_sms_all_storages_with_raw(&mut self) -> Result<SmsSyncBundle> {
+        let mut decoded = Vec::new();
+        let mut raw_slots = Vec::new();
         let mut any_ok = false;
         for storage in ["SM", "ME"] {
             if self.select_sms_storage(storage).is_ok() {
                 any_ok = true;
-                if let Ok(items) = self.sync_sms_cmgl() {
+                if let Ok((items, raw_idx)) = self.sync_sms_cmgl_with_raw() {
                     for (indices, part) in items {
-                        all.push((storage.to_string(), indices, part));
+                        decoded.push((storage.to_string(), indices, part));
+                    }
+                    for idx in raw_idx {
+                        raw_slots.push((storage.to_string(), idx));
                     }
                 }
             }
         }
         if !any_ok {
-            for (indices, part) in self.sync_sms_cmgl()? {
-                all.push((String::new(), indices, part));
+            let (items, raw_idx) = self.sync_sms_cmgl_with_raw()?;
+            for (indices, part) in items {
+                decoded.push((String::new(), indices, part));
             }
+            for idx in raw_idx {
+                raw_slots.push((String::new(), idx));
+            }
+        } else {
+            // Keep modem storage active so new incoming SMS land in ME rather than 5-slot SM
+            let _ = self.select_sms_storage("ME");
         }
-        Ok(all)
+        Ok(SmsSyncBundle { decoded, raw_slots })
     }
 
     /// Lists raw slot indices currently present in the active SMS storage (including undecodable slots).
@@ -134,7 +166,6 @@ impl SerialSession {
     }
 
     /// Clears all SMS messages from the given storage (`"SM"` for SIM card, `"ME"` for modem).
-    /// Tries bulk `AT+CMGD=1,4` first and falls back to deleting each slot via `AT+CMGD=<idx>`.
     pub fn clear_sms_storage(&mut self, storage: &str) -> Result<usize> {
         self.select_sms_storage(storage)?;
         let indices = self.list_sms_slot_indices();
@@ -159,30 +190,48 @@ impl SerialSession {
         Ok(deleted)
     }
 
-    /// Sends an SMS in UCS-2 PDU mode (`AT+CMGF=0` -> `AT+CMGS=<tpdu_len>` -> `<pdu>\x1A`).
+    /// Unlocks SIM card using `AT+CPIN="<pin>"` (should be called at most once per modem session).
+    pub fn unlock_sim_pin(&mut self, pin: &str) -> Result<bool> {
+        let clean = pin.trim();
+        if clean.len() < 4 || clean.len() > 8 || !clean.chars().all(|c| c.is_ascii_digit()) {
+            return Err(anyhow!("PIN должен содержать от 4 до 8 цифр"));
+        }
+        self.drain_rx();
+        let resp = self.send_at(&format!("AT+CPIN=\"{clean}\""), Duration::from_secs(3))?;
+        Ok(!resp.contains("ERROR") && !resp.contains("+CME ERROR"))
+    }
+
+    /// Sends an SMS (or UDH multipart SMS if > 70 UCS-2 code units) via `AT+CMGF=0` + `AT+CMGS`.
     pub fn send_sms_ucs2(&mut self, recipient: &str, text: &str, status_report: bool) -> Result<String> {
         self.drain_rx();
         self.send_at("AT+CMGF=0", Duration::from_secs(2))?;
-        let (tpdu_len, pdu_hex) = encode_sms_submit_ucs2(recipient, text, status_report);
-        let cmd = format!("AT+CMGS={tpdu_len}\r");
-        self.port.write_all(cmd.as_bytes())?;
-        let _ = self.port.flush();
+        let parts = encode_sms_submit_ucs2_multipart(recipient, text, status_report);
+        let mut last_resp = String::new();
+        for (part_idx, (tpdu_len, pdu_hex)) in parts.iter().enumerate() {
+            if part_idx > 0 {
+                std::thread::sleep(Duration::from_millis(250));
+            }
+            let cmd = format!("AT+CMGS={tpdu_len}\r");
+            self.port.write_all(cmd.as_bytes())?;
+            let _ = self.port.flush();
 
-        let prompt = self.read_until_terminal(Duration::from_secs(3), &[">"])?;
-        if !prompt.contains('>') {
-            return Err(anyhow!("Модем не выдал приглашение '>' на AT+CMGS: {}", prompt.trim()));
+            let prompt = self.read_until_terminal(Duration::from_secs(3), &[">"])?;
+            if !prompt.contains('>') {
+                return Err(anyhow!("Модем не выдал приглашение '>' на AT+CMGS: {}", prompt.trim()));
+            }
+
+            let mut body = pdu_hex.as_bytes().to_vec();
+            body.push(0x1A); // Ctrl+Z
+            self.port.write_all(&body)?;
+            let _ = self.port.flush();
+
+            let resp = self.read_until_terminal(Duration::from_secs(15), &[])?;
+            if resp.contains("ERROR") || resp.contains("+CMS ERROR") {
+                return Err(anyhow!("Ошибка отправки SMS (часть {}): {}", part_idx + 1, resp.trim()));
+            }
+            last_resp = resp;
         }
-
-        let mut body = pdu_hex.into_bytes();
-        body.push(0x1A); // Ctrl+Z
-        self.port.write_all(&body)?;
-        let _ = self.port.flush();
-
-        let resp = self.read_until_terminal(Duration::from_secs(15), &[])?;
-        if resp.contains("ERROR") {
-            return Err(anyhow!("Ошибка отправки SMS: {}", resp.trim()));
-        }
-        Ok(resp)
+        Ok(last_resp)
     }
 
     /// Sends a USSD query on Huawei E173 with GSM-7 (DCS 15) or UCS-2 (DCS 72), waiting for actual `+CUSD:`.

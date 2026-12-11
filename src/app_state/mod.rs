@@ -1,5 +1,6 @@
 mod popups;
 mod scan;
+mod sms_offload;
 mod sync;
 mod sync_models;
 
@@ -51,6 +52,10 @@ pub struct AppRuntime {
     pub sms_cmti_count: Arc<AtomicU32>,
     pub sms_diag_state: Arc<Mutex<(String, String, String)>>,
     pub sms_storage_usage: Arc<Mutex<(Option<(u32, u32)>, Option<(u32, u32)>)>>,
+    pub sms_auto_offloaded_keys: Arc<Mutex<HashSet<String>>>,
+    pub pin_attempted_keys: Arc<Mutex<HashSet<String>>>,
+    pub sms_modem_filter_active: Arc<AtomicBool>,
+    pub calls_modem_filter_active: Arc<AtomicBool>,
     pub contacts_search_state: Arc<Mutex<String>>,
     pub contacts_filter_state: Arc<Mutex<String>>,
     pub sim_contacts_usage: Arc<Mutex<Option<(u32, u32)>>>,
@@ -73,6 +78,8 @@ pub struct AppRuntime {
     pub in_tray: Arc<AtomicBool>,
     pub last_activity_epoch: Arc<AtomicU64>,
     pub active_call_start: Arc<Mutex<Option<(Instant, String)>>>,
+    pub incoming_call_pending: Arc<Mutex<Option<(String, String, String, Instant, bool)>>>,
+    pub call_direction_state: Arc<Mutex<String>>,
     pub builder_items: Arc<Mutex<Vec<BuilderModuleConfig>>>,
     pub builder_active_preset: Arc<Mutex<String>>,
     pub builder_single_column: Arc<AtomicBool>,
@@ -145,6 +152,10 @@ impl AppRuntime {
                 "Отчёты +CDS: ожидание".into(),
             ))),
             sms_storage_usage: Arc::new(Mutex::new((None, None))),
+            sms_auto_offloaded_keys: Arc::new(Mutex::new(HashSet::new())),
+            pin_attempted_keys: Arc::new(Mutex::new(HashSet::new())),
+            sms_modem_filter_active: Arc::new(AtomicBool::new(false)),
+            calls_modem_filter_active: Arc::new(AtomicBool::new(false)),
             contacts_search_state: Arc::new(Mutex::new(String::new())),
             contacts_filter_state: Arc::new(Mutex::new("all".into())),
             sim_contacts_usage: Arc::new(Mutex::new(None)),
@@ -170,6 +181,8 @@ impl AppRuntime {
             in_tray: Arc::new(AtomicBool::new(false)),
             last_activity_epoch: Arc::new(AtomicU64::new(now_epoch_secs())),
             active_call_start: Arc::new(Mutex::new(None)),
+            incoming_call_pending: Arc::new(Mutex::new(None)),
+            call_direction_state: Arc::new(Mutex::new("Исходящий".into())),
             builder_items: Arc::new(Mutex::new(initial_builder)),
             builder_active_preset: Arc::new(Mutex::new(initial_preset_name)),
             builder_single_column: Arc::new(AtomicBool::new(false)),

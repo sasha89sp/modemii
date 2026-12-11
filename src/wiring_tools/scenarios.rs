@@ -261,6 +261,8 @@ pub fn wire_scenarios(store: &AppStore<'_>, state: &AppRuntime) {
                 signal_dbm: -113,
                 sim_ready: false,
                 balance: None,
+                own_number: String::new(),
+                sim_pin_required: false,
             });
 
             st.modem_batch_stop.store(false, Ordering::SeqCst);

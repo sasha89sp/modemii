@@ -183,13 +183,23 @@ impl AppRuntime {
         let st_acc = self.clone();
         let sender_acc = sender.to_string();
         popup.on_accept_call(move || {
+            let mut raw_num = sender_acc.clone();
+            if let Ok(mut guard) = st_acc.incoming_call_pending.lock() {
+                if let Some(ref mut pending) = *guard {
+                    raw_num = pending.2.clone();
+                    pending.4 = true;
+                }
+            }
+            if let Ok(mut dir) = st_acc.call_direction_state.lock() {
+                *dir = "Входящий".into();
+            }
             let _ = st_acc.send_at_active("ATA");
             let _ = st_acc.send_at_active("AT^DDSETEX=2");
             let _ = st_acc.send_at_active("AT+CLVL=5");
             let audio_port = st_acc.active_modem().and_then(|m| m.port_audio);
             st_acc.voice.start_bridge(audio_port, st_acc.baud_rate());
             if let Ok(mut guard) = st_acc.active_call_start.lock() {
-                *guard = Some((std::time::Instant::now(), sender_acc.clone()));
+                *guard = Some((std::time::Instant::now(), raw_num));
             }
             st_acc.empty_clcc_streak.store(0, Ordering::Relaxed);
             st_acc.call_answered_state.store(true, Ordering::Relaxed);
@@ -197,7 +207,7 @@ impl AppRuntime {
             st_acc.for_each_store(|s| {
                 s.set_call_active(true);
                 s.set_call_duration_text("Разговор · 00:00 (0 с)".into());
-                s.set_call_clcc_state("Разговор (ATA)".into());
+                s.set_call_clcc_state("Разговор (ATA · Входящий)".into());
             });
             if let Some(mw) = st_acc
                 .main_weak
@@ -219,12 +229,21 @@ impl AppRuntime {
         popup.on_reject_call(move || {
             let _ = st_rej.send_at_active("AT+CHUP");
             st_rej.voice.stop_bridge();
+            if let Ok(mut guard) = st_rej.incoming_call_pending.lock() {
+                if let Some((imei, label, num, _, false)) = guard.take() {
+                    let _ = st_rej.db.insert_call(&imei, &label, &num, "Пропущенный", 0);
+                }
+            }
+            if let Ok(mut dir) = st_rej.call_direction_state.lock() {
+                *dir = "Исходящий".into();
+            }
             st_rej.call_answered_state.store(false, Ordering::Relaxed);
             st_rej.call_active_state.store(false, Ordering::Relaxed);
             st_rej.for_each_store(|s| {
                 s.set_call_active(false);
                 s.set_call_duration_text("00:00".into());
             });
+            st_rej.refresh_calls_and_wavs_all();
             if let Some(p) = wp_rej.upgrade() {
                 let _ = p.hide();
             }

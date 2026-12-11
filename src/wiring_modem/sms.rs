@@ -154,106 +154,49 @@ pub fn wire_sms(store: &AppStore<'_>, state: &AppRuntime) {
         let st = state.clone();
         store.on_sync_sms(move || {
             st.touch_activity();
-            let Some(modem) = st.active_modem() else {
-                st.for_each_store(|s| {
-                    s.set_sms_status("Модем не подключён — показаны сохранённые SMS из SQLite".into());
-                });
-                st.refresh_sms_all();
-                return;
-            };
+            st.for_each_store(|s| {
+                s.set_sms_status("Выгрузка SMS с подключённых модемов...".into());
+            });
             let st_bg = st.clone();
             std::thread::spawn(move || {
-                let del_after = st_bg
-                    .settings
-                    .lock()
-                    .map(|s| s.delete_sms_from_modem)
-                    .unwrap_or(false);
-                let mut added = 0usize;
-                let mut newest_preview: Option<(String, String)> = None;
-                let mut diag_pair: Option<(String, String)> = None;
-                let res: anyhow::Result<usize> = (|| {
-                    let _com = st_bg.com_lock.lock();
-                    let mut sess = SerialSession::open(&modem.port_at, st_bg.baud_rate())?;
-                    let items = sess.sync_sms_all_storages()?;
-                    let total_found = items.len();
-                    for (storage, indices, part) in items {
-                        let inserted = st_bg.db.insert_sms_if_new(
-                            &modem.imei,
-                            "inbox",
-                            &part.sender,
-                            &part.body,
-                            &part.timestamp,
-                            true,
-                            &part.pdu_hash,
-                        )?;
-                        if inserted {
-                            added += 1;
-                            newest_preview = Some((part.sender, part.body));
-                        }
-                        if del_after {
-                            if !storage.is_empty() {
-                                let _ = sess.select_sms_storage(&storage);
-                            }
-                            for idx in indices {
-                                let _ = sess.delete_sms_index(idx);
-                            }
-                        }
-                    }
-                    let counts = sess.query_sms_storage_usage();
-                    if let Ok(mut u) = st_bg.sms_storage_usage.lock() {
-                        *u = counts;
-                    }
-                    diag_pair = Some(sess.query_sms_diagnostics());
-                    Ok(total_found)
-                })();
+                st_bg.offload_sms_for_modems(None, true);
+            });
+        });
+    }
 
-                let _ = slint::invoke_from_event_loop(move || {
-                    if let Some((cnmi, cpms)) = diag_pair {
-                        if let Ok(mut d) = st_bg.sms_diag_state.lock() {
-                            d.0 = cnmi.clone();
-                            d.1 = cpms.clone();
-                        }
-                        st_bg.for_each_store(|s| {
-                            s.set_sms_diag_cnmi(cnmi.clone().into());
-                            s.set_sms_diag_cpms(cpms.clone().into());
-                        });
-                    }
-                    match res {
-                        Ok(total) => {
-                            let msg = format!(
-                                "Синхронизация SIM+Модем завершена (прочитано {total}, +{added} новых)"
-                            );
-                            st_bg.for_each_store(|s| s.set_sms_status(msg.clone().into()));
-                            st_bg.refresh_sms_all();
-                            let show_pop = st_bg
-                                .settings
-                                .lock()
-                                .map(|s| s.sms_popup_enabled)
-                                .unwrap_or(true);
-                            if show_pop {
-                                if let Some((sender, body)) = newest_preview {
-                                    let sender_disp = match st_bg.db.lookup_contact_name(&sender) {
-                                        Some(name) if !name.trim().is_empty() => {
-                                            format!("{name} ({sender})")
-                                        }
-                                        _ => sender,
-                                    };
-                                    st_bg.show_popup(
-                                        "sms",
-                                        "Новое SMS",
-                                        &sender_disp,
-                                        &body,
-                                        &modem.label,
-                                    );
-                                }
-                            }
-                        }
-                        Err(e) => {
-                            let msg = format!("Ошибка синхронизации SMS: {e}");
-                            st_bg.for_each_store(|s| s.set_sms_status(msg.clone().into()));
-                        }
-                    }
+    {
+        let st = state.clone();
+        store.on_toggle_sms_modem_filter(move || {
+            st.touch_activity();
+            st.sms_modem_filter_active
+                .fetch_xor(true, std::sync::atomic::Ordering::Relaxed);
+            st.refresh_sms_all();
+        });
+    }
+
+    {
+        let st = state.clone();
+        store.on_reply_sms(move |sender, imei| {
+            st.touch_activity();
+            let recipient = extract_reply_recipient(sender.as_str());
+            if !imei.trim().is_empty() {
+                let matched_id = st.modems.lock().ok().and_then(|list| {
+                    list.iter()
+                        .find(|m| m.imei == imei.as_str() || m.modem_id == imei.as_str())
+                        .map(|m| m.modem_id.clone())
                 });
+                if let Some(mid) = matched_id {
+                    if let Ok(mut guard) = st.active_modem_id.lock() {
+                        *guard = Some(mid);
+                    }
+                    st.refresh_modems_all();
+                    st.refresh_sms_all();
+                    st.refresh_calls_and_wavs_all();
+                }
+            }
+            st.for_each_store(|s| {
+                s.set_sms_recipient_input(recipient.clone().into());
+                s.set_sms_status(format!("Ответ для {recipient} — введите текст SMS").into());
             });
         });
     }
@@ -467,4 +410,17 @@ pub fn wire_sms(store: &AppStore<'_>, state: &AppRuntime) {
             st.refresh_sms_all();
         });
     }
+}
+
+fn extract_reply_recipient(display: &str) -> String {
+    let t = display.trim();
+    if t.ends_with(')') {
+        if let Some(open) = t.rfind('(') {
+            let inner = t[open + 1..t.len() - 1].trim();
+            if !inner.is_empty() {
+                return inner.to_string();
+            }
+        }
+    }
+    t.to_string()
 }

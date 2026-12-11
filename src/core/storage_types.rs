@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::PathBuf;
 
-pub const CURRENT_SETTINGS_SCHEMA: u32 = 8;
+pub const CURRENT_SETTINGS_SCHEMA: u32 = 9;
 
 fn default_true() -> bool {
     true
@@ -176,7 +176,10 @@ pub struct AppSettings {
     pub sms_sound_volume: u8,
     pub sms_sound_file: String,
     pub sms_popup_enabled: bool,
+    pub auto_sync_sms_on_attach: bool,
     pub delete_sms_from_modem: bool,
+    pub auto_unlock_sim_pin: bool,
+    pub sim_pin_obf: String,
     pub call_ringtone_enabled: bool,
     pub call_ringtone_volume: u8,
     pub call_ringtone_file: String,
@@ -303,7 +306,10 @@ impl Default for AppSettings {
             sms_sound_volume: 80,
             sms_sound_file: String::new(),
             sms_popup_enabled: true,
-            delete_sms_from_modem: false,
+            auto_sync_sms_on_attach: true,
+            delete_sms_from_modem: true,
+            auto_unlock_sim_pin: false,
+            sim_pin_obf: String::new(),
             call_ringtone_enabled: true,
             call_ringtone_volume: 85,
             call_ringtone_file: String::new(),

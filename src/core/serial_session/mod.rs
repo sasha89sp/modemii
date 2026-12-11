@@ -7,8 +7,8 @@ use crate::core::at_parser::parse_urc;
 use crate::core::events::{ModemSnapshot, UrcEvent};
 use anyhow::{Context, Result};
 use parsers::{
-    extract_first_value, is_cusd_complete, parse_cardlock_response, parse_cops_response,
-    parse_csq_response, parse_cvoice_response, parse_sysinfo_response,
+    extract_first_value, is_cusd_complete, parse_cardlock_response, parse_cnum_response,
+    parse_cops_response, parse_csq_response, parse_cvoice_response, parse_sysinfo_response,
 };
 use serialport::SerialPort;
 use std::io::{Read, Write};
@@ -171,6 +171,7 @@ impl SerialSession {
         let _ = self.send_at("AT+CMEE=2", Duration::from_millis(500));
         let _ = self.send_at("AT+CLIP=1", Duration::from_millis(500));
         let _ = self.send_at("AT+CNMI=2,1,0,2,0", Duration::from_millis(500));
+        let _ = self.send_at("AT+CPMS=\"ME\",\"ME\",\"ME\"", Duration::from_millis(500));
 
         let imei = extract_first_value(&self.send_at("AT+CGSN", Duration::from_millis(800)).unwrap_or_default())
             .unwrap_or_else(|| format!("UNKNOWN_{}", self.port_name));
@@ -185,6 +186,7 @@ impl SerialSession {
 
         let cpin_raw = self.send_at("AT+CPIN?", Duration::from_millis(800)).unwrap_or_default();
         let sim_ready = cpin_raw.contains("READY");
+        let sim_pin_required = !sim_ready && cpin_raw.contains("SIM PIN");
 
         let (signal_percent, signal_dbm) = if sim_ready {
             let csq_raw = self.send_at("AT+CSQ", Duration::from_millis(800)).unwrap_or_default();
@@ -196,6 +198,8 @@ impl SerialSession {
         let operator_name = if sim_ready {
             let cops_raw = self.send_at("AT+COPS?", Duration::from_millis(1200)).unwrap_or_default();
             parse_cops_response(&cops_raw, &imsi)
+        } else if sim_pin_required {
+            "Требуется PIN-код SIM".into()
         } else {
             "Нет SIM-карты".into()
         };
@@ -203,8 +207,17 @@ impl SerialSession {
         let network_type = if sim_ready {
             let sys_raw = self.send_at("AT^SYSINFO", Duration::from_millis(800)).unwrap_or_default();
             parse_sysinfo_response(&sys_raw)
+        } else if sim_pin_required {
+            "SIM PIN".into()
         } else {
             "SIM отсутствует".into()
+        };
+
+        let own_number = if sim_ready {
+            let cnum_raw = self.send_at("AT+CNUM", Duration::from_millis(500)).unwrap_or_default();
+            parse_cnum_response(&cnum_raw)
+        } else {
+            String::new()
         };
 
         let cvoice_status = self.query_cvoice_status();
@@ -229,6 +242,8 @@ impl SerialSession {
             signal_dbm,
             sim_ready,
             balance: None,
+            own_number,
+            sim_pin_required,
         })
     }
 

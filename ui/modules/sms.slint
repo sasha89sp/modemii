@@ -1,6 +1,6 @@
 import { ScrollView } from "std-widgets.slint";
 import { FluentTheme } from "../theme.slint";
-import { FluentButton, FluentCard, FluentInput } from "../widgets.slint";
+import { FluentButton, FluentCard, FluentInput, FluentToggle } from "../widgets.slint";
 import { AppStore } from "../app_store.slint";
 
 component SmsListColumn inherits VerticalLayout {
@@ -51,12 +51,21 @@ component SmsListColumn inherits VerticalLayout {
                                 overflow: elide;
                             }
                         }
-                        Text { text: msg.timestamp; color: FluentTheme.text-muted; font-size: 11px; vertical-alignment: center; }
+                        HorizontalLayout {
+                            spacing: 6px;
+                            Text { text: msg.modem-label; color: FluentTheme.accent-text; font-size: 10px; font-weight: 600; vertical-alignment: center; }
+                            Text { text: msg.timestamp; color: FluentTheme.text-muted; font-size: 11px; vertical-alignment: center; }
+                        }
                     }
                     Text { text: msg.body; color: FluentTheme.text-secondary; font-size: 12px; wrap: word-wrap; }
                     HorizontalLayout {
                         spacing: 6px;
                         alignment: end;
+                        FluentButton {
+                            compact: true;
+                            text: @tr("Ответить");
+                            clicked => { AppStore.reply-sms(msg.sender, msg.modem-imei); }
+                        }
                         if msg.unread: FluentButton {
                             compact: true;
                             text: @tr("✓ Прочитано");
@@ -102,7 +111,7 @@ component SmsSidebarColumn inherits VerticalLayout {
                 FluentInput { horizontal-stretch: 1; text <=> AppStore.sms-recipient-input; placeholder: @tr("Номер получателя (+7...)"); }
                 FluentButton { compact: true; text: @tr("Вст."); clicked => { AppStore.paste-sms-recipient(); } }
             }
-            FluentInput { text <=> root.message-text; placeholder: @tr("Текст сообщения..."); }
+            FluentInput { text <=> root.message-text; placeholder: @tr("Текст (>70 симв. режется на части UDH)..."); }
             FluentButton {
                 primary: true;
                 text: @tr("Отправить SMS");
@@ -129,6 +138,11 @@ component SmsSidebarColumn inherits VerticalLayout {
             Text { text: AppStore.sms-diag-cpms; color: FluentTheme.text-muted; font-size: 11px; wrap: word-wrap; }
             Text { text: AppStore.sms-diag-cds; color: FluentTheme.accent-text; font-size: 11px; wrap: word-wrap; }
             Text { text: @tr("+CMTI событий: ") + AppStore.sms-cmti-count + " · tombstones: " + AppStore.sms-tombstone-count; color: FluentTheme.text-muted; font-size: 11px; wrap: word-wrap; }
+            FluentToggle {
+                label: @tr("Автовыгрузка SMS в SQLite при подключении");
+                checked <=> AppStore.auto-sync-sms-on-attach;
+                toggled(v) => { AppStore.set-auto-sync-sms-on-attach(v); }
+            }
 
             HorizontalLayout {
                 spacing: 6px;
@@ -201,6 +215,21 @@ export component SmsModule inherits Rectangle {
                     text: @tr("Проверить SIM");
                     clicked => { AppStore.refresh-sms-diag(); }
                 }
+            }
+        }
+
+        if AppStore.sms-sim-warning != "": Rectangle {
+            border-radius: FluentTheme.radius-sm;
+            background: FluentTheme.danger-soft;
+            border-width: 1px;
+            border-color: FluentTheme.danger;
+            HorizontalLayout {
+                padding: 9px; spacing: 8px; alignment: space-between;
+                Text {
+                    horizontal-stretch: 1; text: "⚠ " + AppStore.sms-sim-warning;
+                    color: FluentTheme.danger; font-size: 11px; font-weight: 600; vertical-alignment: center; wrap: word-wrap;
+                }
+                FluentButton { compact: true; danger: true; text: @tr("Очистить SIM"); clicked => { AppStore.clear-sim-sms(); } }
             }
         }
 
@@ -383,6 +412,12 @@ export component SmsModule inherits Rectangle {
                 placeholder: @tr("Живой поиск по отправителю или тексту SMS...");
                 edited(q) => { AppStore.search-sms(q); }
                 accepted => { AppStore.search-sms(AppStore.sms-search); }
+            }
+            FluentButton {
+                compact: true;
+                active: AppStore.sms-modem-filter-active;
+                text: AppStore.sms-modem-filter-active ? @tr("Текущий модем") : @tr("Все модемы");
+                clicked => { AppStore.toggle-sms-modem-filter(); }
             }
             FluentButton { compact: true; text: @tr("Найти"); clicked => { AppStore.search-sms(AppStore.sms-search); } }
             if AppStore.sms-search != "": FluentButton {

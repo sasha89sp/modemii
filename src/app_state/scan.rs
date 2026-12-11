@@ -53,6 +53,7 @@ impl AppRuntime {
         if any_failed {
             return Some(self.rescan_hardware_modems_inner());
         }
+        self.reconcile_scanned_modems(&mut snapshots);
         if let Ok(mut guard) = self.modems.lock() {
             *guard = snapshots.clone();
         }
@@ -140,6 +141,7 @@ impl AppRuntime {
             }
         }
 
+        self.reconcile_scanned_modems(&mut snapshots);
         if let Ok(mut guard) = self.modems.lock() {
             *guard = snapshots.clone();
         }
@@ -151,5 +153,33 @@ impl AppRuntime {
         let changed = self.modem_manager.sync_snapshots(&snapshots);
         self.profiler.record("COM_SCAN", t0.elapsed(), false);
         (snapshots, changed)
+    }
+
+    fn reconcile_scanned_modems(&self, snapshots: &mut [ModemSnapshot]) {
+        for m in snapshots.iter_mut() {
+            if !m.imsi.is_empty() && m.imsi != "—" {
+                if !m.own_number.trim().is_empty() {
+                    self.db.set_cached_own_number(&m.imsi, &m.own_number);
+                } else if let Some(cached) = self.db.get_cached_own_number(&m.imsi) {
+                    m.own_number = cached;
+                }
+            }
+        }
+
+        if let Ok(mut offloaded) = self.sms_auto_offloaded_keys.lock() {
+            offloaded.retain(|key| {
+                let (imei, imsi) = key.split_once(':').unwrap_or((key.as_str(), ""));
+                snapshots
+                    .iter()
+                    .any(|m| m.sim_ready && m.imei == imei && m.imsi == imsi)
+            });
+        }
+        if let Ok(mut pin_keys) = self.pin_attempted_keys.lock() {
+            pin_keys.retain(|imei| {
+                snapshots
+                    .iter()
+                    .any(|m| &m.imei == imei && (m.sim_pin_required || m.sim_ready))
+            });
+        }
     }
 }

@@ -6,6 +6,7 @@ export struct ModemRowData {
     net-type: string,
     signal: int,
     balance: string,
+    own-number: string,
     sim-ok: bool,
     status: string,
     progress: int,
@@ -20,6 +21,8 @@ export struct SmsRowData {
     unread: bool,
     pdu-hash: string,
     selected: bool,
+    modem-imei: string,
+    modem-label: string,
 }
 
 export struct SavedUssdRowData {
@@ -35,6 +38,8 @@ export struct CallRowData {
     direction: string,
     duration-text: string,
     timestamp: string,
+    modem-imei: string,
+    modem-label: string,
 }
 
 export struct ScenarioListItemData {
@@ -107,7 +112,10 @@ export global AppStore {
     in-out property <string> sms-sound-volume-text: "80";
     in-out property <string> sms-sound-file: "";
     in-out property <bool> sms-popup: true;
-    in-out property <bool> delete-sms-from-modem: false;
+    in-out property <bool> auto-sync-sms-on-attach: true;
+    in-out property <bool> delete-sms-from-modem: true;
+    in-out property <bool> auto-unlock-sim-pin: false;
+    in-out property <string> sim-pin: "";
     in-out property <bool> call-ringtone: true;
     in-out property <string> call-ringtone-volume-text: "85";
     in-out property <string> call-ringtone-file: "";
@@ -151,6 +159,7 @@ export global AppStore {
     in-out property <int> active-signal: 0;
     in-out property <int> active-dbm: -113;
     in-out property <string> active-balance: "—";
+    in-out property <string> active-own-number: "—";
     in-out property <bool> active-sim-ready: false;
     in-out property <string> active-imei: "—";
     in-out property <string> active-imsi: "—";
@@ -180,6 +189,8 @@ export global AppStore {
     in-out property <string> sms-search: "";
     in-out property <string> sms-status: "SQLite + PDU готовы";
     in-out property <string> sms-memory-summary: "На SIM-карте: не проверено (нажмите «Синхр. SIM+Модем»)";
+    in-out property <string> sms-sim-warning: "";
+    in-out property <bool> sms-modem-filter-active: false;
     in-out property <string> sms-diag-cnmi: "+CNMI: —";
     in-out property <string> sms-diag-cpms: "+CPMS: —";
     in-out property <string> sms-diag-cds: "Отчёты +CDS: ожидание";
@@ -209,6 +220,7 @@ export global AppStore {
     in-out property <int> call-mic-gain-pct: 120;
     in-out property <string> pcm-stats: "TX: 0 B · RX: 0 B";
     in-out property <string> voice-status: "Готов к голосовым вызовам";
+    in-out property <bool> calls-modem-filter-active: false;
     in-out property <[CallRowData]> calls-model: [];
     in-out property <[string]> wav-files-model: [];
 
@@ -294,6 +306,7 @@ export global AppStore {
     callback rescan-modems();
 
     callback select-modem(string);
+    callback cycle-active-modem();
     callback toggle-modem-selected(string);
     callback rename-modem(string, string);
     callback start-batch-modems(string, int, string);
@@ -301,6 +314,8 @@ export global AppStore {
 
     callback change-sms-folder(string);
     callback search-sms(string);
+    callback toggle-sms-modem-filter();
+    callback reply-sms(string, string);
     callback send-sms(string, string);
     callback sync-sms();
     callback sync-sms-sim();
@@ -345,6 +360,7 @@ export global AppStore {
     callback import-wav();
     callback refresh-wavs();
     callback add-call-contact(string);
+    callback toggle-calls-modem-filter();
 
     callback select-scenario(int);
     callback create-scenario();
@@ -417,6 +433,8 @@ export global AppStore {
     callback copy-update-url(string);
     callback save-backup-schedule(bool, string, bool);
     callback run-backup-now();
+    callback set-auto-sync-sms-on-attach(bool);
+    callback save-sim-pin-settings(bool, string);
 
     callback select-builder-preset(string);
     callback save-builder-preset(string);

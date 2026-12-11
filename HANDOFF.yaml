@@ -7,7 +7,7 @@ build_targets:
   primary: x86_64-pc-windows-msvc (+crt-static)
   planned: x86_64-unknown-linux-gnu, aarch64-linux-android, aarch64-apple-darwin
 
-current_task: "Завершён пакет из 10 улучшений v1.5.0: свободный Конструктор рабочего пространства (перетаскиваемые/ресайзные мини-окна с шагом 16px, шторка ⚙ Модули, Авто-сетка 2×N), вставка номера из буфера обмена + санитизация, программное усиление динамика (до 300%) и микрофона (до 250%) с мягким лимитером, исправление зависшего таймера звонка (VOICE-001), прокручиваемые списки истории звонков/SMS/контактов, 3-режимное меню ПК + мобильная нижняя панель и настройка статус-бара, счётчики ошибок в Отладке, ревизия настроек WebDAV, плановые локальные/WebDAV-бэкапы и сгруппированные Настройки."
+current_task: "Реализован пакет ключевых улучшений v1.5.0 (декабрь 2026): автовыгрузка SMS в SQLite при подключении модема и +CMTI со всех готовых SIM (`SM`+`ME`), приоритет хранения в модеме `AT+CPMS=\"ME\"`, очистка декодированных и битых слотов SIM по умолчанию (схема v9), предупреждение при заполнении SIM >=80%, учёт входящих и пропущенных звонков (+CLIP / AT+CHUP / ^CEND: / таймер CLCC), бейдж и фильтр по активному модему в SMS и Звонках, кликабельный переключатель активного модема в шапке, кнопка «Ответить» на карточке SMS, многочастные исходящие UCS-2 SMS (>70 симв., UDH), автоопределение своего номера SIM (`AT+CNUM` + кэш IMSI) и одноразовая за сессию авторазблокировка SIM PIN (`AT+CPIN=`)."
 last_green_commit: "1c317c3 (GitHub Actions Success)"
 
 known_issues:
@@ -30,7 +30,12 @@ modules:
   i18n_tr_all_modules_system_accent_compact_layout_touch44: implemented
   workspace_builder_freeform_mini_windows_and_mobile_stack: implemented
   voice_dsp_resampler_soft_gain_and_auto_hangup_fix: implemented
+  incoming_and_missed_call_history_accounting: implemented
   dialer_sms_contacts_clipboard_paste_and_sanitizer: implemented
+  auto_sms_offload_me_routing_raw_cleanup_and_full_warning: implemented
+  sms_multipart_ucs2_send_and_one_click_reply: implemented
+  modem_badges_filters_and_header_switcher: implemented
+  sim_cnum_own_number_and_safe_auto_pin_unlock: implemented
   bounded_scrollable_histories_and_local_breakpoints: implemented
   sidebar_3mode_mobile_bottom_dock_and_statusbar_pos: implemented
   scheduled_full_backups_with_webdav_upload: implemented
@@ -43,5 +48,5 @@ modules:
   strict_500_line_limit_and_zero_unwrap_codebase: implemented
   github_releases_manual_update_check: implemented
 
-next_step: "Запушить изменения в GitHub, дождаться зелёной сборки Windows CI (cargo test --lib и cargo build --release) и проверить мини-окна Конструктора, громкость звонка, автосброс таймера после отбоя и 3-режимную панель на реальном модеме."
+next_step: "Запушить изменения в GitHub и дождаться зелёной сборки Windows CI (cargo test --lib --no-default-features и cargo build --release), после чего протестировать автовыгрузку SMS с SIM при подключении, учёт пропущенных звонков, многочастные UCS-2 SMS и переключение активного модема."
 entry_point: "src/lib.rs::run()"

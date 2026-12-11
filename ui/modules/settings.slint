@@ -98,6 +98,11 @@ export component SettingsModule inherits Rectangle {
                 FluentToggle { label: @tr("Автоподключение COM-портов Huawei при запуске и USB Hotplug"); checked <=> AppStore.auto-connect; }
                 FluentToggle { label: @tr("Звуковой сигнал при входящем SMS"); checked <=> AppStore.sms-sound; }
                 FluentToggle { label: @tr("Всплывающее окно поверх всех окон при новом SMS (+CMTI)"); checked <=> AppStore.sms-popup; }
+                FluentToggle {
+                    label: @tr("Автоматически выгружать SMS в SQLite при подключении модема");
+                    checked <=> AppStore.auto-sync-sms-on-attach;
+                    toggled(v) => { AppStore.set-auto-sync-sms-on-attach(v); }
+                }
                 FluentToggle { label: @tr("Удалять SMS из памяти модема после сохранения в SQLite"); checked <=> AppStore.delete-sms-from-modem; }
                 FluentToggle { label: @tr("Рингтон и всплывающее окно при входящем звонке (+CLIP)"); checked <=> AppStore.call-ringtone; }
 
@@ -105,6 +110,14 @@ export component SettingsModule inherits Rectangle {
                     spacing: 8px;
                     FluentInput { horizontal-stretch: 1; text <=> AppStore.baud-rate-text; placeholder: @tr("Скорость (115200)"); }
                     FluentInput { horizontal-stretch: 1; text <=> AppStore.preferred-port; placeholder: @tr("Ручной COM-порт (опц., например COM3)"); }
+                }
+
+                Rectangle { height: 1px; background: FluentTheme.border-subtle; }
+                FluentToggle { label: @tr("Авторазблокировка SIM PIN-кодом (1 попытка за сессию для защиты от PUK)"); checked <=> AppStore.auto-unlock-sim-pin; }
+                HorizontalLayout {
+                    spacing: 8px;
+                    FluentInput { horizontal-stretch: 1; password: true; text <=> AppStore.sim-pin; placeholder: @tr("PIN-код SIM (4–8 цифр, пусто = сброс)"); }
+                    FluentButton { compact: true; primary: true; text: @tr("Сохранить PIN"); clicked => { AppStore.save-sim-pin-settings(AppStore.auto-unlock-sim-pin, AppStore.sim-pin); } }
                 }
 
                 Rectangle { height: 1px; background: FluentTheme.border-subtle; }

@@ -186,11 +186,24 @@ export component MainWindow inherits Window {
                     spacing: 10px;
                     alignment: end;
 
-                    if !root.is-narrow: Text {
-                        text: AppStore.active-modem-label + " · " + AppStore.active-signal + "%";
-                        color: FluentTheme.text-muted;
-                        font-size: 11px;
-                        vertical-alignment: center;
+                    if !root.is-narrow: VerticalLayout {
+                        alignment: center;
+                        Rectangle {
+                            height: 26px; border-radius: 5px;
+                            background: sw-ta.has-hover && AppStore.connected-modem-count > 1 ? FluentTheme.card-hover : transparent;
+                            HorizontalLayout {
+                                padding-left: 8px; padding-right: 8px;
+                                Text {
+                                    text: AppStore.active-modem-label + " · " + AppStore.active-signal + "%" + (AppStore.connected-modem-count > 1 ? " ↻" : "");
+                                    color: sw-ta.has-hover && AppStore.connected-modem-count > 1 ? FluentTheme.accent-text : FluentTheme.text-muted;
+                                    font-size: 11px; vertical-alignment: center;
+                                }
+                            }
+                            sw-ta := TouchArea {
+                                mouse-cursor: AppStore.connected-modem-count > 1 ? pointer : default;
+                                clicked => { AppStore.cycle-active-modem(); }
+                            }
+                        }
                     }
 
                     VerticalLayout {

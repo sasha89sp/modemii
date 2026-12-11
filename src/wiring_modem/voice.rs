@@ -447,9 +447,9 @@ fn start_outgoing_call(st: &AppRuntime, raw_num: &str) {
     let _ = st.send_at_active("AT+CLVL=5");
     let audio_port = st.active_modem().and_then(|m| m.port_audio);
     st.voice.start_bridge(audio_port, st.baud_rate());
-    if let Ok(mut guard) = st.active_call_start.lock() {
-        *guard = Some((Instant::now(), num.clone()));
-    }
+    if let Ok(mut p) = st.incoming_call_pending.lock() { *p = None; }
+    if let Ok(mut d) = st.call_direction_state.lock() { *d = "Исходящий".into(); }
+    if let Ok(mut guard) = st.active_call_start.lock() { *guard = Some((Instant::now(), num.clone())); }
     st.empty_clcc_streak.store(0, Ordering::Relaxed);
     st.call_answered_state.store(false, Ordering::Relaxed);
     st.call_active_state.store(true, Ordering::Relaxed);
@@ -469,14 +469,15 @@ fn hangup_active_call(st: &AppRuntime) {
     let _ = st.send_at_active("AT+CHUP");
     st.voice.stop_bridge();
     st.empty_clcc_streak.store(0, Ordering::Relaxed);
+    if let Ok(mut p) = st.incoming_call_pending.lock() { *p = None; }
+    let dir = st.call_direction_state.lock()
+        .map(|mut d| std::mem::replace(&mut *d, "Исходящий".into()))
+        .unwrap_or_else(|_| "Исходящий".into());
     if let Ok(mut guard) = st.active_call_start.lock() {
         if let Some((started, num)) = guard.take() {
             let dur = started.elapsed().as_secs() as u32;
-            let (imei, label) = st
-                .active_modem()
-                .map(|m| (m.imei, m.label))
-                .unwrap_or_else(|| ("OFFLINE".into(), "Локально".into()));
-            let _ = st.db.insert_call(&imei, &label, &num, "Исходящий", dur);
+            let (imei, label) = st.active_modem().map(|m| (m.imei, m.label)).unwrap_or_else(|| ("OFFLINE".into(), "Локально".into()));
+            let _ = st.db.insert_call(&imei, &label, &num, &dir, dur);
         }
     }
     st.call_answered_state.store(false, Ordering::Relaxed);
