@@ -339,8 +339,9 @@ pub fn wire_prefs_and_builder(store: &AppStore<'_>, state: &AppRuntime) {
             let mut changed = false;
             if let Ok(mut items) = st.builder_items.lock() {
                 let max_z = items.iter().map(|m| m.z_order).max().unwrap_or(0);
+                let tie_at_top = items.iter().filter(|m| m.z_order == max_z).count() > 1;
                 if let Some(it) = items.iter_mut().find(|m| m.id == id.as_str()) {
-                    if it.z_order < max_z || items.iter().filter(|m| m.z_order == max_z).count() > 1 {
+                    if it.z_order < max_z || tie_at_top {
                         it.z_order = max_z + 1;
                         changed = true;
                     }
