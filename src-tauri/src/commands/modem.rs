@@ -9,7 +9,7 @@ use huawei_e173_studio::core::scenario_runner::run_batch_and_export;
 use huawei_e173_studio::core::secrets::{protect_secret, unprotect_secret, SecretMode};
 use huawei_e173_studio::core::serial_session::SerialSession;
 use huawei_e173_studio::platform::restart_huawei_usb_device;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, State};
@@ -902,7 +902,7 @@ pub async fn multimodem_run_batch(
             voice,
             db,
             stop_flag,
-            Some(&progress_cb),
+            Some(progress_cb),
         );
         let elapsed = t0.elapsed().as_millis() as u64;
         let msg = match exp_res {

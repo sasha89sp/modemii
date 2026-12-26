@@ -1,5 +1,11 @@
 # CHANGELOG.md — История версий Huawei E173 Studio
 
+## [1.7.5] — 2026-12-27 (Фикс сборки Rust CI `CI-010`)
+### Исправлено
+- **Ошибки компиляции `src-tauri` на Linux и Windows (`CI-010`):**
+  - В `src-tauri/src/commands/modem.rs` исправлена передача owned `ProgressCallback` (`Some(progress_cb)` вместо `Some(&progress_cb)`) в `run_batch_and_export` и удалён неиспользуемый импорт `AtomicBool`.
+  - В `src-tauri/src/commands/automation.rs` добавлена точка с запятой для `g.activity.record(...)` в ветках `match res` внутри `dispatch_automation_async` (`E0317`).
+
 ## [1.7.4] — 2026-12-27 (Фикс автообновления RC и пакет новых функций: per-port locks, OTP, CLCC, Argon2, восстановление бэкапов, Telegram/Webhook, планировщик, экспорт SMS, LAC/Cell ID)
 ### Исправлено
 - **Кнопка автообновления RC в статус-баре (`UPD-001`, `src-tauri/src/updater/mod.rs`, `src-tauri/src/updater/network.rs`, `src-tauri/src/commands/updater.rs`):** найдена и устранена точная причина сбоя — `scripts/get-version.js` формирует теги `v1.7.3.65` и заголовки `(Build 65)`, но `extract_build_number` искал только `+`, `-`, `#` (возвращал `0`), `is_tag_prerelease` не считал 4-сегментный тег пре-релизом, а `is_newer_release` всегда возвращал `false` при `current_build == 0`. Также расширен лимит GitHub API (`per_page=100`) и добавлен подробный `DIAG`/`ERR`-лог в `Отладка` (проверка, бэкап, горячая замена).

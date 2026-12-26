@@ -330,24 +330,28 @@ pub fn dispatch_automation_async(st: &AppState, kind: &str, sender: &str, body: 
         let res = send_payload(payload).await;
         if let Ok(mut g) = inner.lock() {
             match res {
-                Ok(note) => g.activity.record(
-                    "INFO",
-                    "Automation",
-                    "",
-                    "",
-                    &format!("Пересылка ({k}): {note}"),
-                    None,
-                    None,
-                ),
-                Err(err) => g.activity.record(
-                    "WARN",
-                    "Automation",
-                    "",
-                    "",
-                    &format!("Ошибка пересылки ({k}): {err}"),
-                    None,
-                    Some("AUTO_FWD_ERR".into()),
-                ),
+                Ok(note) => {
+                    g.activity.record(
+                        "INFO",
+                        "Automation",
+                        "",
+                        "",
+                        &format!("Пересылка ({k}): {note}"),
+                        None,
+                        None,
+                    );
+                }
+                Err(err) => {
+                    g.activity.record(
+                        "WARN",
+                        "Automation",
+                        "",
+                        "",
+                        &format!("Ошибка пересылки ({k}): {err}"),
+                        None,
+                        Some("AUTO_FWD_ERR".into()),
+                    );
+                }
             }
         }
     });

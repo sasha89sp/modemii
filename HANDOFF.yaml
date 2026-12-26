@@ -1,5 +1,5 @@
 project: Huawei E173 Studio
-version: "1.7.4"
+version: "1.7.5"
 versioning_rule: "На любой пуш с правками обязательно увеличивать версию на +0.01 синхронно во всех манифестах (src-tauri/Cargo.toml, tauri.conf.json, tauri.android.conf.json, dto.rs, models.ts, CHANGELOG.md, HANDOFF.yaml)."
 license: "MIT (Slint rollback branch v1.5.0 frozen)"
 stack:
@@ -9,7 +9,7 @@ build_targets:
   mobile: aarch64-linux-android (Tauri v2 from 360px)
   planned: x86_64-unknown-linux-gnu, aarch64-apple-darwin
 
-current_task: "В v1.7.4 исправлено автообновление RC из статус-бара (UPD-001: разбор 4-сегментных тегов vX.Y.Z.N и (Build N), per_page=100, DIAG-логи) и добавлен пакет функций: per-port COM-локи + прогресс Мультимодема, OTP-кнопка в SMS-попапах, CLCC-статус/длительность звонка, миграция DPAPI->Argon2, список/восстановление бэкапов, автопересылка Telegram/Webhook, планировщик сценариев, экспорт SMS CSV/TXT и LAC/Cell ID."
+current_task: "Исправлены ошибки компиляции Rust CI-010 (v1.7.5): Some(progress_cb) и убран unused AtomicBool в src-tauri/src/commands/modem.rs; исправлено возвращаемое значение () в dispatch_automation_async в src-tauri/src/commands/automation.rs."
 last_green_commit: "1c317c3 (GitHub Actions Success — Slint v1.5.0)"
 
 known_issues:
@@ -58,5 +58,5 @@ modules:
   tauri_debug_passport_and_port_diagnostics: implemented
   task_presets_table_calls_ussd_sms_contacts: implemented
 
-next_step: "Дождаться зелёного прогона GitHub Actions CI для v1.7.4 и проверить на Windows: кнопку ↓ Обновить RC, OTP-копирование в SMS-попапах, CLCC-статус/длительность звонка, перешифровку в Argon2, восстановление бэкапа, Telegram/Webhook, планировщик сценариев, экспорт SMS CSV/TXT и LAC/Cell ID."
+next_step: "Дождаться зелёного прогона GitHub Actions CI для v1.7.5 и проверить на Windows: кнопку ↓ Обновить RC, OTP-копирование в SMS-попапах, CLCC-статус/длительность звонка, перешифровку в Argon2, восстановление бэкапа, Telegram/Webhook, планировщик сценариев, экспорт SMS CSV/TXT и LAC/Cell ID."
 entry_point: "src-tauri/src/lib.rs::run() + src/main.tsx"
