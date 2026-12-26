@@ -5,6 +5,7 @@ import {
   createInitialPreviewSnapshot,
   isTauriRuntime,
   listenPopupAction,
+  listenScenarioProgress,
   listenStateSync,
   listenUpdateProgress,
   listenUrcCall,
@@ -41,6 +42,8 @@ import type {
   NavTabId,
   PopupAlert,
   RasConfigDto,
+  ScenarioListStateDto,
+  ScenarioProgressEventDto,
   ScenarioStepDto,
   StatusBarButtonId,
   TaskPresetKind,
@@ -60,6 +63,8 @@ export default function App() {
   const [multiMode, setMultiMode] = useState<'parallel' | 'sequential'>('parallel');
   const [multiScenario, setMultiScenario] = useState('Проверка номера + Баланс + SMS');
   const [multiRunning, setMultiRunning] = useState(false);
+  const [scenarioRunning, setScenarioRunning] = useState(false);
+  const [scenarioProgress, setScenarioProgress] = useState<ScenarioProgressEventDto | null>(null);
 
   const [smsDraftTo, setSmsDraftTo] = useState('');
   const [smsDraftText, setSmsDraftText] = useState('');
@@ -265,8 +270,14 @@ export default function App() {
     let unlistenSync: () => void = () => {};
     let unlistenCall: () => void = () => {};
     let unlistenPopupAct: () => void = () => {};
+    let unlistenScenarioProg: () => void = () => {};
 
     if (isTauriRuntime()) {
+      void listenScenarioProgress((ev) => {
+        setScenarioProgress(ev);
+      }).then((fn) => {
+        unlistenScenarioProg = fn;
+      });
       void listenStateSync((ev) => {
         setSnap((prev) => ({
           ...prev,
@@ -306,6 +317,7 @@ export default function App() {
       unlistenSync();
       unlistenCall();
       unlistenPopupAct();
+      unlistenScenarioProg();
     };
   }, [pushPopupAlert, notify]);
 
@@ -1093,29 +1105,106 @@ export default function App() {
             onNotify={notify}
           />
         );
-      case 'scenarios':
+      case 'scenarios': {
+        const applyListState = (st: ScenarioListStateDto) => {
+          const active = st.items[st.activeIndex] ?? st.items[0];
+          setSnap((prev) => ({
+            ...prev,
+            scenarios: st.items,
+            activeScenarioIdx: st.activeIndex,
+            scenarioNames: st.items.map((x) => x.name),
+            scenarioName: active?.name ?? prev.scenarioName,
+            scenarioOp: active?.opFilter ?? '',
+            scenarioAutoStart: active?.autoStart ?? false,
+            scenarioContinueOnErr: active?.continueOnErr ?? true,
+            scenarioSteps: active?.steps ?? [],
+          }));
+        };
+        const currentScenarios =
+          snap.scenarios && snap.scenarios.length > 0
+            ? snap.scenarios
+            : [
+                {
+                  id: 'sc_0',
+                  name: snap.scenarioName,
+                  opFilter: snap.scenarioOp,
+                  autoStart: snap.scenarioAutoStart,
+                  continueOnErr: snap.scenarioContinueOnErr,
+                  steps: snap.scenarioSteps,
+                },
+              ];
+        const currentIdx = snap.activeScenarioIdx ?? 0;
+
         return (
           <ScenariosScreen
+            scenarios={currentScenarios}
+            activeScenarioIdx={currentIdx}
             name={snap.scenarioName}
             opFilter={snap.scenarioOp}
             autoStart={snap.scenarioAutoStart}
             continueOnErr={snap.scenarioContinueOnErr}
             steps={snap.scenarioSteps}
+            running={scenarioRunning}
+            progress={scenarioProgress}
             excelPreset={snap.excelPreset}
             excelPresets={snap.excelPresets}
             excelCols={snap.excelCols}
             excelPresetCols={snap.excelPresetCols}
             runs={snap.scenarioRuns}
+            onSelectScenario={async (idx) => {
+              try {
+                const res = await tauriBridge.scenarioSelect(idx, currentScenarios);
+                applyListState(res.data);
+              } catch (err) {
+                notify(err instanceof Error ? err.message : 'Ошибка переключения сценария', 'rose');
+              }
+            }}
+            onCreateScenario={async (newName) => {
+              try {
+                const res = await tauriBridge.scenarioCreate(newName, currentScenarios);
+                applyListState(res.data);
+                notify(res.message, 'emerald');
+              } catch (err) {
+                notify(err instanceof Error ? err.message : 'Ошибка создания сценария', 'rose');
+              }
+            }}
+            onDuplicateScenario={async (idx) => {
+              try {
+                const res = await tauriBridge.scenarioDuplicate(idx, currentScenarios);
+                applyListState(res.data);
+                notify(res.message, 'emerald');
+              } catch (err) {
+                notify(err instanceof Error ? err.message : 'Ошибка дублирования сценария', 'rose');
+              }
+            }}
+            onDeleteScenario={async (idx) => {
+              try {
+                const res = await tauriBridge.scenarioDelete(idx, currentScenarios);
+                applyListState(res.data);
+                notify(res.message, 'amber');
+              } catch (err) {
+                notify(err instanceof Error ? err.message : 'Ошибка удаления сценария', 'rose');
+              }
+            }}
             onSaveHeader={async (name, op, autoStart, cont) => {
               try {
                 await tauriBridge.scenarioSaveHeader(name, op, autoStart, cont);
-                setSnap((prev) => ({
-                  ...prev,
-                  scenarioName: name,
-                  scenarioOp: op,
-                  scenarioAutoStart: autoStart,
-                  scenarioContinueOnErr: cont,
-                }));
+                setSnap((prev) => {
+                  const list = (prev.scenarios ?? currentScenarios).map((s, i) =>
+                    i === (prev.activeScenarioIdx ?? 0)
+                      ? { ...s, name, opFilter: op, autoStart, continueOnErr: cont }
+                      : s,
+                  );
+                  return {
+                    ...prev,
+                    scenarios: list,
+                    scenarioNames: list.map((x) => x.name),
+                    scenarioName: name,
+                    scenarioOp: op,
+                    scenarioAutoStart: autoStart,
+                    scenarioContinueOnErr: cont,
+                  };
+                });
               } catch (err) {
                 notify(err instanceof Error ? err.message : 'Ошибка сохранения шапки сценария', 'rose');
               }
@@ -1123,18 +1212,39 @@ export default function App() {
             onSaveSteps={async (steps: ScenarioStepDto[]) => {
               try {
                 await tauriBridge.scenarioSaveSteps(steps);
-                setSnap((prev) => ({ ...prev, scenarioSteps: steps }));
+                setSnap((prev) => {
+                  const list = (prev.scenarios ?? currentScenarios).map((s, i) =>
+                    i === (prev.activeScenarioIdx ?? 0) ? { ...s, steps } : s,
+                  );
+                  return { ...prev, scenarios: list, scenarioSteps: steps };
+                });
               } catch (err) {
                 notify(err instanceof Error ? err.message : 'Ошибка сохранения шагов сценария', 'rose');
               }
             }}
             onRun={async () => {
+              if (scenarioRunning) return;
+              setScenarioRunning(true);
+              setScenarioProgress({ modemId: activeModem.id, pct: 2, text: `Запуск «${snap.scenarioName}»...` });
               try {
                 const res = await activityLogger.track('Scenario', `Запуск «${snap.scenarioName}»`, () => tauriBridge.scenarioRun(activeModem));
                 setSnap((prev) => ({ ...prev, scenarioRuns: [res.data, ...prev.scenarioRuns] }));
+                setScenarioProgress({ modemId: activeModem.id, pct: 100, text: res.message });
                 notify(res.message, 'emerald');
               } catch (err) {
-                notify(err instanceof Error ? err.message : 'Ошибка выполнения сценария', 'rose');
+                const msg = err instanceof Error ? err.message : 'Ошибка выполнения сценария';
+                setScenarioProgress({ modemId: activeModem.id, pct: 0, text: `Ошибка: ${msg}` });
+                notify(msg, 'rose');
+              } finally {
+                setScenarioRunning(false);
+              }
+            }}
+            onStop={async () => {
+              try {
+                const res = await tauriBridge.scenarioStop();
+                notify(res.message, 'amber');
+              } catch (err) {
+                notify(err instanceof Error ? err.message : 'Ошибка остановки сценария', 'rose');
               }
             }}
             onSaveExcel={async (preset, presets, cols: ExcelColumnDto[]) => {
@@ -1163,6 +1273,7 @@ export default function App() {
             onNotify={notify}
           />
         );
+      }
       case 'tasks':
         return (
           <TaskPresetsScreen
@@ -1520,7 +1631,7 @@ export default function App() {
         activeModem={activeModem}
         modemsCount={snap.modems.length}
         unreadSms={unreadSms}
-        multiRunning={multiRunning}
+        multiRunning={multiRunning || scenarioRunning}
         webdavStatus={snap.webdav.status}
         resources={snap.resources}
         isLight={isLight}

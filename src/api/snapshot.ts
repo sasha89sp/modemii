@@ -55,6 +55,12 @@ export function normalizeBootstrapSnapshot(
     callHistory: Array.isArray(raw.callHistory) ? raw.callHistory : [],
     wavFiles: Array.isArray(raw.wavFiles) ? raw.wavFiles : [],
     scenarioSteps: Array.isArray(raw.scenarioSteps) ? raw.scenarioSteps : [],
+    activeScenarioIdx:
+      typeof raw.activeScenarioIdx === 'number' ? raw.activeScenarioIdx : 0,
+    scenarios:
+      Array.isArray(raw.scenarios) && raw.scenarios.length > 0
+        ? raw.scenarios
+        : fallback.scenarios,
     excelPresets:
       Array.isArray(raw.excelPresets) && raw.excelPresets.length > 0
         ? raw.excelPresets

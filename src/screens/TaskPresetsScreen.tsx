@@ -247,6 +247,7 @@ export function TaskPresetsScreen({
   const [draftB, setDraftB] = useState('');
   const [draftDelay, setDraftDelay] = useState(2);
   const [draftNote, setDraftNote] = useState('');
+  const csvFileRef = useRef<HTMLInputElement | null>(null);
 
   const updateProfile = (updater: (p: TaskPresetProfile) => TaskPresetProfile) => {
     const next: TaskPresetsStore = {
@@ -361,6 +362,83 @@ export function TaskPresetsScreen({
     onNotify('Экспорт CSV выполнен', 'emerald');
   };
 
+  const parseCsvLine = (line: string): string[] => {
+    const out: string[] = [];
+    let cur = '';
+    let inQ = false;
+    for (let i = 0; i < line.length; i += 1) {
+      const ch = line[i];
+      if (ch === '"') {
+        if (inQ && line[i + 1] === '"') {
+          cur += '"';
+          i += 1;
+        } else {
+          inQ = !inQ;
+        }
+      } else if ((ch === ';' || ch === ',') && !inQ) {
+        out.push(cur.trim());
+        cur = '';
+      } else {
+        cur += ch;
+      }
+    }
+    out.push(cur.trim());
+    return out;
+  };
+
+  const importCsv = async (file: File) => {
+    try {
+      const raw = await file.text();
+      const text = raw.replace(/^\uFEFF/, '');
+      const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+      const imported: TaskPresetRow[] = [];
+      for (let i = 0; i < lines.length; i += 1) {
+        const cols = parseCsvLine(lines[i]);
+        if (i === 0) {
+          const head = (cols[0] ?? '').toLowerCase();
+          if (
+            head.includes('номер') ||
+            head.includes('ussd') ||
+            head.includes('получ') ||
+            head.includes('имя') ||
+            head === 'target'
+          ) {
+            continue;
+          }
+        }
+        const target = (cols[0] ?? '').trim();
+        if (!target) continue;
+        imported.push({
+          id: `tr_${Date.now()}_${i}_${Math.random().toString(36).slice(2, 6)}`,
+          checked: true,
+          target,
+          paramA: (cols[1] ?? '').trim(),
+          paramB: (cols[2] ?? '').trim(),
+          delaySec: Math.max(0, Number(cols[3]) || 2),
+          note: (cols[4] ?? '').trim(),
+          status: 'idle',
+          lastResult: '',
+        });
+      }
+      if (!imported.length) {
+        onNotify('В CSV не найдено подходящих строк для импорта', 'amber');
+        return;
+      }
+      updateProfile((p) => ({ ...p, rows: [...p.rows, ...imported] }));
+      onNotify(`Импортировано строк из CSV: ${imported.length}`, 'emerald');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Ошибка импорта CSV', 'rose');
+    }
+  };
+
+  const resetStatuses = () => {
+    updateProfile((p) => ({
+      ...p,
+      rows: p.rows.map((r) => ({ ...r, status: 'idle', lastResult: '' })),
+    }));
+    onNotify('Статусы строк сброшены');
+  };
+
   const visibleCols = activeProfile.columns.filter((c) => c.visible);
 
   return (
@@ -406,6 +484,23 @@ export function TaskPresetsScreen({
             >
               ⚙ Колонки
             </button>
+            <button className="btn btn-xs" onClick={resetStatuses} title="Сбросить статусы выполнения">
+              Сброс статусов
+            </button>
+            <button className="btn btn-xs" onClick={() => csvFileRef.current?.click()}>
+              Импорт CSV
+            </button>
+            <input
+              ref={csvFileRef}
+              type="file"
+              accept=".csv,text/csv"
+              style={{ display: 'none' }}
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) void importCsv(f);
+                e.target.value = '';
+              }}
+            />
             <button className="btn btn-xs" onClick={exportCsv}>
               Экспорт CSV
             </button>
@@ -649,28 +744,29 @@ export function TaskPresetsScreen({
                       );
                     })}
                     <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
-                      <button
-                        className="btn btn-xs"
-                        disabled={runningBatch}
-                        onClick={() => void runRows([row])}
-                        title="Выполнить только эту строку"
-                        style={{ marginRight: 4 }}
-                      >
-                        ▶
-                      </button>
-                      <button
-                        className="btn btn-xs btn-danger"
-                        disabled={runningBatch}
-                        onClick={() =>
-                          updateProfile((p) => ({
-                            ...p,
-                            rows: p.rows.filter((x) => x.id !== row.id),
-                          }))
-                        }
-                        title="Удалить строку"
-                      >
-                        ×
-                      </button>
+                      <div className="row-actions-inline">
+                        <button
+                          className="btn btn-xs"
+                          disabled={runningBatch}
+                          onClick={() => void runRows([row])}
+                          title="Выполнить только эту строку"
+                        >
+                          ▶
+                        </button>
+                        <button
+                          className="btn btn-xs btn-solid-danger"
+                          disabled={runningBatch}
+                          onClick={() =>
+                            updateProfile((p) => ({
+                              ...p,
+                              rows: p.rows.filter((x) => x.id !== row.id),
+                            }))
+                          }
+                          title="Удалить строку"
+                        >
+                          ×
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))

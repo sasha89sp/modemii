@@ -1,5 +1,14 @@
 # CHANGELOG.md — История версий Huawei E173 Studio
 
+## [1.6.8] — 2026-12-27 (Фикс CI-009 E0502, полноценные Сценарии с прогрессом/Стоп и импорт CSV в Пресетах задач)
+### Исправлено и добавлено
+- **`CI-009` (`src-tauri/src/commands/settings_backup.rs`):** устранён конфликт заимствований `E0502` в `settings_set_master_password` (первый `argon2:` секрет клонируется до вызова `g.activity.record(...)`).
+- **Типы шагов сценариев (`SCENARIO-001`, `src-tauri/src/core_bridge/mod.rs`):** выровнены все 7 названий UI ↔ Rust (`Номер USSD`, `Произв. USSD`, `Баланс`, `Отпр. SMS`, `Пауза (с)`, `Звонок+WAV/DTMF`, `DTMF`) с обратной совместимостью по старым алиасам (`USSD`, `SMS`, `Звонок`) и поддержкой `.wav`/DTMF таймлайна.
+- **Управление несколькими сценариями (`src-tauri/src/dto.rs`, `state.rs`, `commands/modem.rs`, `commands/scenarios_excel.rs`, `lib.rs`, `src/screens/ScenariosScreen.tsx`, `src/App.tsx`, `src/api/tauriBridge.ts`, `snapshot.ts`):** добавлены `scenarios` и `active_scenario_idx` в снимок; команды `scenario_select`, `scenario_create`, `scenario_duplicate`, `scenario_delete`, `scenario_stop`; мгновенная синхронизация списка сценариев с «Мультимодемом».
+- **Живой прогресс и отмена (`scenario_run`, `asrx://scenario-progress`):** добавлены общий `scenario_stop_flag`, кнопка **`■ Стоп`**, прогресс-бар шагов в `ScenariosScreen` и статус-баре, а каждый шаг и его статус теперь логируются в «Единый журнал событий» (`Отладка`).
+- **Редактирование шагов на месте (`src/screens/ScenariosScreen.tsx`):** кнопка `Ред.` переводит форму в режим `Сохранить шаг` / `Отм.` вместо создания дубликата; добавлены динамические подсказки параметров для каждого типа шага и пустые состояния таблиц.
+- **Пресеты задач (`src/screens/TaskPresetsScreen.tsx`):** добавлены **импорт CSV** (UTF-8/BOM, `;` и `,`, пропуск заголовка), кнопка **`Сброс статусов`** и ровное выравнивание кнопок строки (`row-actions-inline`).
+
 ## [1.6.7] — 2026-12-27 (Фикс TypeScript TS2345: сужение типа `sidebarMode` в `App.tsx`)
 ### Исправлено
 - **`src/App.tsx`:** явная аннотация `AppSettingsDto['sidebarMode']` и `AppSettingsDto` в `handleToggleMenu` (убрано расширение `'icons' | 'full'` до `string`, вызывавшее `TS2345` в `tsc --noEmit`).

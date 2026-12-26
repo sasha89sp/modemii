@@ -1,26 +1,59 @@
 import { useCallback, useRef, useState } from 'react';
-import type { ExcelColumnDto, ScenarioRunDto, ScenarioStepDto } from '../types/models';
+import type {
+  ExcelColumnDto,
+  ScenarioItemDto,
+  ScenarioProgressEventDto,
+  ScenarioRunDto,
+  ScenarioStepDto,
+} from '../types/models';
 
 interface ScenariosScreenProps {
+  scenarios: ScenarioItemDto[];
+  activeScenarioIdx: number;
   name: string;
   opFilter: string;
   autoStart: boolean;
   continueOnErr: boolean;
   steps: ScenarioStepDto[];
+  running: boolean;
+  progress: ScenarioProgressEventDto | null;
   excelPreset: string;
   excelPresets: string[];
   excelCols: ExcelColumnDto[];
   excelPresetCols?: Record<string, ExcelColumnDto[]>;
   runs: ScenarioRunDto[];
+  onSelectScenario: (index: number) => void;
+  onCreateScenario: (name: string) => void;
+  onDuplicateScenario: (index: number) => void;
+  onDeleteScenario: (index: number) => void;
   onSaveHeader: (name: string, opFilter: string, autoStart: boolean, continueOnErr: boolean) => void;
   onSaveSteps: (steps: ScenarioStepDto[]) => void;
   onRun: () => void;
+  onStop: () => void;
   onSaveExcel: (preset: string, presets: string[], cols: ExcelColumnDto[]) => void;
   onRebuildExcel: () => void;
-  onNotify: (msg: string, variant?: 'cyan' | 'emerald' | 'amber') => void;
+  onNotify: (msg: string, variant?: 'cyan' | 'emerald' | 'amber' | 'rose') => void;
 }
 
-const STEP_TYPES = ['Номер USSD', 'Произв. USSD', 'Баланс', 'Отпр. SMS', 'Пауза (с)', 'Звонок+WAV/DTMF', 'DTMF'];
+const STEP_TYPES = [
+  'Номер USSD',
+  'Произв. USSD',
+  'Баланс',
+  'Отпр. SMS',
+  'Пауза (с)',
+  'Звонок+WAV/DTMF',
+  'DTMF',
+];
+
+const STEP_HINTS: Record<string, [string, string, string]> = {
+  'Номер USSD': ['USSD-код (*111*0887#)', 'DCS (DCS 15 / DCS 72)', '—'],
+  'Произв. USSD': ['USSD-код (*100#)', 'DCS (DCS 15 / DCS 72)', '—'],
+  'Баланс': ['USSD-код (*100#)', 'Ожидание SMS (с, напр. 3)', 'Фильтр отправителя (опц.)'],
+  'Отпр. SMS': ['Номер получателя (+7...)', 'Текст SMS', 'Мин. баланс (₽, опц.)'],
+  'Пауза (с)': ['Секунды (напр. 2)', '—', '—'],
+  'Звонок+WAV/DTMF': ['Номер абонента', 'Длит. разговора (с)', 'DTMF или имя .wav (опц.)'],
+  'DTMF': ['Цифры DTMF (напр. 12#)', '—', '—'],
+};
 
 function usePointerReorder<T>(listKey: string, items: T[], onReorder: (next: T[]) => void) {
   const [dragState, setDragState] = useState<{ from: number; over: number } | null>(null);
@@ -30,62 +63,79 @@ function usePointerReorder<T>(listKey: string, items: T[], onReorder: (next: T[]
   itemsRef.current = items;
   onReorderRef.current = onReorder;
 
-  const findTargetIndex = useCallback((clientY: number, fallback: number) => {
-    const rows = Array.from(document.querySelectorAll<HTMLElement>(`tr[data-drag-list="${listKey}"]`));
-    if (rows.length === 0) return fallback;
-    for (let i = 0; i < rows.length; i += 1) {
-      const rect = rows[i].getBoundingClientRect();
-      if (clientY < rect.top + rect.height / 2) {
-        return i;
+  const findTargetIndex = useCallback(
+    (clientY: number, fallback: number) => {
+      const rows = Array.from(document.querySelectorAll<HTMLElement>(`tr[data-drag-list="${listKey}"]`));
+      if (rows.length === 0) return fallback;
+      for (let i = 0; i < rows.length; i += 1) {
+        const rect = rows[i].getBoundingClientRect();
+        if (clientY < rect.top + rect.height / 2) return i;
       }
-    }
-    return rows.length - 1;
-  }, [listKey]);
+      return rows.length - 1;
+    },
+    [listKey],
+  );
 
-  const startDrag = useCallback((from: number, e: React.PointerEvent, fromHandle: boolean) => {
-    if (e.pointerType === 'mouse' && e.button !== 0) return;
-    if (!fromHandle) {
-      const target = e.target as HTMLElement | null;
-      if (target?.closest('input, button, select, textarea, label, a')) return;
-    }
-    e.preventDefault();
-    const init = { from, over: from };
-    stateRef.current = init;
-    setDragState(init);
-
-    const onMove = (ev: PointerEvent) => {
-      const cur = stateRef.current;
-      if (!cur) return;
-      const over = findTargetIndex(ev.clientY, cur.over);
-      if (over !== cur.over) {
-        const next = { from: cur.from, over };
-        stateRef.current = next;
-        setDragState(next);
+  const startDrag = useCallback(
+    (from: number, e: React.PointerEvent, fromHandle: boolean) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      if (!fromHandle) {
+        const target = e.target as HTMLElement | null;
+        if (target?.closest('button, input, select, textarea, a, label')) return;
       }
-    };
+      const startY = e.clientY;
+      let started = fromHandle;
 
-    const cleanup = () => {
-      window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('pointerup', onUp);
-      window.removeEventListener('pointercancel', onUp);
-    };
+      const begin = () => {
+        started = true;
+        const init = { from, over: from };
+        stateRef.current = init;
+        setDragState(init);
+        document.body.style.userSelect = 'none';
+      };
 
-    const onUp = () => {
-      cleanup();
-      const cur = stateRef.current;
-      stateRef.current = null;
-      setDragState(null);
-      if (!cur || cur.from === cur.over) return;
-      const copy = [...itemsRef.current];
-      const [moved] = copy.splice(cur.from, 1);
-      copy.splice(cur.over, 0, moved);
-      onReorderRef.current(copy);
-    };
+      if (fromHandle) {
+        e.preventDefault();
+        begin();
+      }
 
-    window.addEventListener('pointermove', onMove);
-    window.addEventListener('pointerup', onUp);
-    window.addEventListener('pointercancel', onUp);
-  }, [findTargetIndex]);
+      const onMove = (ev: PointerEvent) => {
+        if (!started) {
+          if (Math.abs(ev.clientY - startY) < 6) return;
+          begin();
+        }
+        const cur = stateRef.current;
+        if (!cur) return;
+        const over = findTargetIndex(ev.clientY, cur.over);
+        if (over !== cur.over) {
+          const next = { from: cur.from, over };
+          stateRef.current = next;
+          setDragState(next);
+        }
+      };
+
+      const finish = () => {
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', finish);
+        window.removeEventListener('pointercancel', finish);
+        document.body.style.userSelect = '';
+        const cur = stateRef.current;
+        stateRef.current = null;
+        setDragState(null);
+        if (cur && cur.from !== cur.over) {
+          const copy = [...itemsRef.current];
+          const [moved] = copy.splice(cur.from, 1);
+          copy.splice(cur.over, 0, moved);
+          onReorderRef.current(copy);
+        }
+      };
+
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', finish);
+      window.addEventListener('pointercancel', finish);
+    },
+    [findTargetIndex],
+  );
 
   const rowClass = (idx: number) => {
     if (!dragState) return '';
@@ -100,19 +150,28 @@ function usePointerReorder<T>(listKey: string, items: T[], onReorder: (next: T[]
 }
 
 export function ScenariosScreen({
+  scenarios,
+  activeScenarioIdx,
   name,
   opFilter,
   autoStart,
   continueOnErr,
   steps,
+  running,
+  progress,
   excelPreset,
   excelPresets,
   excelCols,
   excelPresetCols = {},
   runs,
+  onSelectScenario,
+  onCreateScenario,
+  onDuplicateScenario,
+  onDeleteScenario,
   onSaveHeader,
   onSaveSteps,
   onRun,
+  onStop,
   onSaveExcel,
   onRebuildExcel,
   onNotify,
@@ -121,25 +180,131 @@ export function ScenariosScreen({
   const [p1, setP1] = useState('*100#');
   const [p2, setP2] = useState('');
   const [p3, setP3] = useState('');
+  const [editingStepId, setEditingStepId] = useState<string | null>(null);
+  const [newScenarioName, setNewScenarioName] = useState('');
   const [newPreset, setNewPreset] = useState('');
 
   const stepDrag = usePointerReorder('scenario-steps', steps, onSaveSteps);
   const colDrag = usePointerReorder('excel-cols', excelCols, (next) =>
     onSaveExcel(excelPreset, excelPresets, next),
   );
+  const hints = STEP_HINTS[stepType] ?? ['Параметр 1', 'Параметр 2', 'Параметр 3'];
+
+  const resetStepForm = () => {
+    setEditingStepId(null);
+    setP1('*100#');
+    setP2('');
+    setP3('');
+  };
+
+  const handleSubmitStep = () => {
+    const val1 = p1.trim() || (stepType === 'Пауза (с)' ? '2' : '*100#');
+    if (editingStepId) {
+      const updated = steps.map((s) =>
+        s.id === editingStepId ? { ...s, stepType, param1: val1, param2: p2, param3: p3 } : s,
+      );
+      onSaveSteps(updated);
+      resetStepForm();
+      onNotify('Шаг обновлён', 'emerald');
+    } else {
+      onSaveSteps([...steps, { id: `st_${Date.now()}`, stepType, param1: val1, param2: p2, param3: p3 }]);
+      setP2('');
+      setP3('');
+      onNotify('Шаг добавлен', 'emerald');
+    }
+  };
 
   return (
     <>
       <div className="card">
         <div className="card-hdr">
-          <span className="card-title">Параметры сценария</span>
           <div className="row wrap">
-            <button className="btn btn-xs" onClick={() => onSaveHeader(name, opFilter, autoStart, continueOnErr)}>
-              Сохранить шапку
+            <span className="card-title">Сценарии ({scenarios.length || 1})</span>
+            <div className="seg-group">
+              {(scenarios.length
+                ? scenarios
+                : [{ id: 'sc_0', name: name || 'Основной', opFilter, autoStart, continueOnErr, steps }]
+              ).map((sc, idx) => (
+                <button
+                  key={sc.id}
+                  className={`seg-btn ${idx === activeScenarioIdx ? 'active' : ''}`}
+                  onClick={() => {
+                    resetStepForm();
+                    onSelectScenario(idx);
+                  }}
+                >
+                  {sc.name || `Сценарий #${idx + 1}`}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="row wrap">
+            <input
+              className="input"
+              style={{ width: 136, padding: '3px 7px' }}
+              value={newScenarioName}
+              onChange={(e) => setNewScenarioName(e.target.value)}
+              placeholder="Новый сценарий..."
+            />
+            <button
+              className="btn btn-xs"
+              onClick={() => {
+                onCreateScenario(newScenarioName);
+                setNewScenarioName('');
+                resetStepForm();
+              }}
+            >
+              + Новый
             </button>
-            <button className="btn btn-xs btn-primary" onClick={onRun}>▶ Запустить</button>
+            <button className="btn btn-xs" onClick={() => onDuplicateScenario(activeScenarioIdx)}>
+              Дублировать
+            </button>
+            <button
+              className="btn btn-xs btn-danger"
+              disabled={scenarios.length <= 1}
+              onClick={() => {
+                resetStepForm();
+                onDeleteScenario(activeScenarioIdx);
+              }}
+            >
+              Удалить
+            </button>
+            {running ? (
+              <button className="btn btn-xs btn-solid-danger" onClick={onStop}>
+                ■ Стоп
+              </button>
+            ) : (
+              <button className="btn btn-xs btn-primary" onClick={onRun}>
+                ▶ Запустить
+              </button>
+            )}
           </div>
         </div>
+
+        {(running || progress) && (
+          <div
+            className="card-body"
+            style={{ padding: '8px 12px', gap: 5, borderBottom: '1px solid var(--border-hairline)' }}
+          >
+            <div className="row-between wrap">
+              <span className="mono" style={{ fontSize: 11.5, color: 'var(--cyan-bright)' }}>
+                {progress?.text || (running ? 'Подготовка к запуску сценария...' : 'Готово')}
+              </span>
+              <span className="mono card-sub">{progress?.pct ?? 0}%</span>
+            </div>
+            <div style={{ width: '100%', height: 6, borderRadius: 99, background: 'var(--bg-well)', overflow: 'hidden' }}>
+              <div
+                style={{
+                  width: `${Math.max(0, Math.min(100, progress?.pct ?? (running ? 5 : 100)))}%`,
+                  height: '100%',
+                  background: 'linear-gradient(90deg, #0891b2 0%, #22d3ee 100%)',
+                  transition: 'width 0.16s ease',
+                }}
+              />
+            </div>
+          </div>
+        )}
+
         <div className="card-body flush">
           <table className="prop-table">
             <tbody>
@@ -147,7 +312,11 @@ export function ScenariosScreen({
                 <td className="p-label">Название сценария</td>
                 <td className="p-ctrl">
                   <div className="ctrl-box">
-                    <input className="input" value={name} onChange={(e) => onSaveHeader(e.target.value, opFilter, autoStart, continueOnErr)} />
+                    <input
+                      className="input"
+                      value={name}
+                      onChange={(e) => onSaveHeader(e.target.value, opFilter, autoStart, continueOnErr)}
+                    />
                   </div>
                 </td>
               </tr>
@@ -200,7 +369,7 @@ export function ScenariosScreen({
 
       <div className="card">
         <div className="card-hdr">
-          <span className="card-title">Шаги сценария (7 типов)</span>
+          <span className="card-title">Шаги сценария ({steps.length} · 7 типов)</span>
           <span className="card-sub">Перетащите строку за ⋮⋮ для смены порядка</span>
         </div>
         <div className="table-wrap">
@@ -209,57 +378,71 @@ export function ScenariosScreen({
               <tr>
                 <th style={{ width: 32 }} />
                 <th style={{ width: 36 }}>#</th>
-                <th style={{ width: 150 }}>Тип</th>
+                <th style={{ width: 158 }}>Тип</th>
                 <th>Параметры</th>
-                <th className="act">Управление</th>
+                <th className="act" style={{ width: 112 }}>Управление</th>
               </tr>
             </thead>
             <tbody>
-              {steps.map((st, i) => (
-                <tr
-                  key={st.id}
-                  data-drag-list="scenario-steps"
-                  className={stepDrag.rowClass(i)}
-                  onPointerDown={(e) => stepDrag.startDrag(i, e, false)}
-                >
-                  <td className="drag-handle-cell">
-                    <span
-                      className="drag-handle"
-                      title="Перетащите, чтобы изменить порядок"
-                      onPointerDown={(e) => {
-                        e.stopPropagation();
-                        stepDrag.startDrag(i, e, true);
-                      }}
-                    >
-                      ⋮⋮
-                    </span>
-                  </td>
-                  <td className="mono card-sub">{i + 1}</td>
-                  <td><span className="pill pill-cyan">{st.stepType}</span></td>
-                  <td className="mono">
-                    {[st.param1, st.param2, st.param3].filter(Boolean).join(' · ')}
-                  </td>
-                  <td className="act">
-                    <div className="row" style={{ justifyContent: 'flex-end' }}>
-                      <button
-                        className="btn btn-xs"
-                        onClick={() => {
-                          setStepType(st.stepType);
-                          setP1(st.param1);
-                          setP2(st.param2);
-                          setP3(st.param3);
-                          onNotify(`Шаг #${i + 1} загружен в форму`);
+              {steps.length ? (
+                steps.map((st, i) => (
+                  <tr
+                    key={st.id}
+                    data-drag-list="scenario-steps"
+                    className={`${stepDrag.rowClass(i)} ${editingStepId === st.id ? 'row-active' : ''}`}
+                    onPointerDown={(e) => stepDrag.startDrag(i, e, false)}
+                  >
+                    <td className="drag-handle-cell">
+                      <span
+                        className="drag-handle"
+                        title="Перетащите, чтобы изменить порядок"
+                        onPointerDown={(e) => {
+                          e.stopPropagation();
+                          stepDrag.startDrag(i, e, true);
                         }}
                       >
-                        Ред.
-                      </button>
-                      <button className="btn btn-xs btn-solid-danger" onClick={() => onSaveSteps(steps.filter((x) => x.id !== st.id))}>
-                        ×
-                      </button>
-                    </div>
+                        ⋮⋮
+                      </span>
+                    </td>
+                    <td className="mono card-sub">{i + 1}</td>
+                    <td><span className="pill pill-cyan">{st.stepType}</span></td>
+                    <td className="mono" style={{ overflowWrap: 'anywhere' }}>
+                      {[st.param1, st.param2, st.param3].filter(Boolean).join(' · ') || '—'}
+                    </td>
+                    <td className="act">
+                      <div className="row-actions-inline">
+                        <button
+                          className="btn btn-xs"
+                          onClick={() => {
+                            setEditingStepId(st.id);
+                            setStepType(st.stepType);
+                            setP1(st.param1);
+                            setP2(st.param2);
+                            setP3(st.param3);
+                          }}
+                        >
+                          Ред.
+                        </button>
+                        <button
+                          className="btn btn-xs btn-solid-danger"
+                          onClick={() => {
+                            if (editingStepId === st.id) resetStepForm();
+                            onSaveSteps(steps.filter((x) => x.id !== st.id));
+                          }}
+                        >
+                          ×
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))
+              ) : (
+                <tr>
+                  <td colSpan={5} className="table-empty-cell">
+                    В сценарии пока нет шагов — выберите тип и добавьте ниже
                   </td>
                 </tr>
-              ))}
+              )}
             </tbody>
           </table>
         </div>
@@ -272,19 +455,29 @@ export function ScenariosScreen({
             ))}
           </div>
           <div className="argus-grid grid-4" style={{ gap: 8 }}>
-            <input className="input mono" value={p1} onChange={(e) => setP1(e.target.value)} placeholder="Параметр 1" />
-            <input className="input" value={p2} onChange={(e) => setP2(e.target.value)} placeholder="Параметр 2 (DCS/текст)" />
-            <input className="input" value={p3} onChange={(e) => setP3(e.target.value)} placeholder="Параметр 3 (порог/DTMF)" />
-            <button
-              className="btn btn-primary"
-              onClick={() => {
-                onSaveSteps([...steps, { id: `st_${Date.now()}`, stepType, param1: p1 || '*100#', param2: p2, param3: p3 }]);
-                setP2('');
-                setP3('');
-              }}
-            >
-              + Добавить шаг
-            </button>
+            <input className="input mono" value={p1} onChange={(e) => setP1(e.target.value)} placeholder={hints[0]} />
+            <input
+              className="input"
+              value={p2}
+              onChange={(e) => setP2(e.target.value)}
+              placeholder={hints[1]}
+              disabled={hints[1] === '—'}
+            />
+            <input
+              className="input"
+              value={p3}
+              onChange={(e) => setP3(e.target.value)}
+              placeholder={hints[2]}
+              disabled={hints[2] === '—'}
+            />
+            <div className="row" style={{ gap: 6 }}>
+              <button className="btn btn-primary" style={{ flex: 1 }} onClick={handleSubmitStep}>
+                {editingStepId ? 'Сохранить шаг' : '+ Добавить шаг'}
+              </button>
+              {editingStepId && (
+                <button className="btn" onClick={resetStepForm}>Отм.</button>
+              )}
+            </div>
           </div>
         </div>
       </div>
@@ -323,7 +516,8 @@ export function ScenariosScreen({
               + Пресет
             </button>
             <button
-              className="btn btn-xs"
+              className="btn btn-xs btn-danger"
+              disabled={excelPresets.length <= 1}
               onClick={() => {
                 if (excelPresets.length <= 1) return;
                 const next = excelPresets.filter((x) => x !== excelPreset);
@@ -425,15 +619,27 @@ export function ScenariosScreen({
               </tr>
             </thead>
             <tbody>
-              {runs.map((r, idx) => (
-                <tr key={`${r.ts}-${idx}`}>
-                  <td className="card-sub">{r.ts}</td>
-                  <td>{r.cachedLabel}</td>
-                  <td className="card-sub">{r.num}</td>
-                  <td>{r.balStart} → {r.balEnd}</td>
-                  <td className="act"><span className="pill pill-emerald">{r.status}</span></td>
+              {runs.length ? (
+                runs.map((r, i) => (
+                  <tr key={`${r.ts}-${i}`}>
+                    <td className="card-sub">{r.ts}</td>
+                    <td>{r.cachedLabel}</td>
+                    <td style={{ color: 'var(--cyan-bright)' }}>{r.num}</td>
+                    <td>{r.balStart} → {r.balEnd}</td>
+                    <td className="act">
+                      <span className={`pill ${r.status === 'СОВПАЛ' ? 'pill-emerald' : 'pill-amber'}`}>
+                        {r.status}
+                      </span>
+                    </td>
+                  </tr>
+                ))
+              ) : (
+                <tr>
+                  <td colSpan={5} className="table-empty-cell">
+                    Прогонов ещё нет — нажмите «▶ Запустить» выше
+                  </td>
                 </tr>
-              ))}
+              )}
             </tbody>
           </table>
         </div>

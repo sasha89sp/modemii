@@ -17,6 +17,9 @@ import {
   type ModemDto,
   type PopupAlert,
   type RasConfigDto,
+  type ScenarioItemDto,
+  type ScenarioListStateDto,
+  type ScenarioProgressEventDto,
   type ScenarioRunDto,
   type ScenarioStepDto,
   type ScreenshotResultDto,
@@ -80,6 +83,12 @@ export function listenStateSync(handler: (ev: StateSyncEventDto) => void): Promi
 
 export function listenUrcCall(handler: (number: string) => void): Promise<() => void> {
   return listenTauriEvent<string>('asrx://urc-call', handler);
+}
+
+export function listenScenarioProgress(
+  handler: (ev: ScenarioProgressEventDto) => void,
+): Promise<() => void> {
+  return listenTauriEvent<ScenarioProgressEventDto>('asrx://scenario-progress', handler);
 }
 
 export function listenPopupSync(handler: (popups: PopupAlert[]) => void): Promise<() => void> {
@@ -591,6 +600,69 @@ export const tauriBridge = {
   callWavDelete: (name: string) =>
     invokeOrFallback<boolean>('call_wav_delete', { name }, () => ({
       ok: true, data: true, message: `Удалено: ${name}`, durationMs: 4,
+    })),
+
+  scenarioSelect: (index: number, current: ScenarioItemDto[] = []) =>
+    invokeOrFallback<ScenarioListStateDto>('scenario_select', { index }, () => ({
+      ok: true,
+      data: { activeIndex: index, items: current },
+      message: 'Сценарий переключён',
+      durationMs: 2,
+    })),
+
+  scenarioCreate: (name: string, current: ScenarioItemDto[] = []) =>
+    invokeOrFallback<ScenarioListStateDto>('scenario_create', { name }, () => {
+      const next: ScenarioItemDto = {
+        id: `sc_${Date.now()}`,
+        name: name.trim() || `Сценарий #${current.length + 1}`,
+        opFilter: '',
+        autoStart: false,
+        continueOnErr: true,
+        steps: [],
+      };
+      const items = [...current, next];
+      return {
+        ok: true,
+        data: { activeIndex: items.length - 1, items },
+        message: `Создан сценарий «${next.name}»`,
+        durationMs: 3,
+      };
+    }),
+
+  scenarioDuplicate: (index: number, current: ScenarioItemDto[] = []) =>
+    invokeOrFallback<ScenarioListStateDto>('scenario_duplicate', { index }, () => {
+      const src = current[index];
+      if (!src) throw new Error('Сценарий не найден');
+      const copy: ScenarioItemDto = {
+        ...src,
+        id: `sc_${Date.now()}`,
+        name: `${src.name} (копия)`,
+        steps: src.steps.map((s) => ({ ...s })),
+      };
+      const items = [...current, copy];
+      return {
+        ok: true,
+        data: { activeIndex: items.length - 1, items },
+        message: `Создана копия «${copy.name}»`,
+        durationMs: 3,
+      };
+    }),
+
+  scenarioDelete: (index: number, current: ScenarioItemDto[] = []) =>
+    invokeOrFallback<ScenarioListStateDto>('scenario_delete', { index }, () => {
+      if (current.length <= 1) throw new Error('Нельзя удалить последний сценарий');
+      const items = current.filter((_, i) => i !== index);
+      return {
+        ok: true,
+        data: { activeIndex: Math.min(index, items.length - 1), items },
+        message: 'Сценарий удалён',
+        durationMs: 3,
+      };
+    }),
+
+  scenarioStop: () =>
+    invokeOrFallback<boolean>('scenario_stop', {}, () => ({
+      ok: true, data: true, message: 'Запрошена остановка сценария', durationMs: 1,
     })),
 
   scenarioSaveHeader: (name: string, opFilter: string, autoStart: boolean, continueOnErr: boolean) =>

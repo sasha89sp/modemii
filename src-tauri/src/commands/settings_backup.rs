@@ -82,27 +82,29 @@ pub fn settings_set_master_password(
     let trimmed = password.trim().to_string();
     let mut g = state.inner.lock().map_err(|_| "State lock poisoned".to_string())?;
     if !trimmed.is_empty() {
-        // Validate against any existing Argon2 secret so wrong passwords fail immediately.
-        for candidate in [
+        // Clone the first Argon2 secret before calling activity.record() to avoid E0502 borrow conflict on `g`.
+        let argon2_candidate = [
             g.settings.sim_pin_obf.as_str(),
             g.settings.webdav_pass_obf.as_str(),
             g.settings.ras_password_obf.as_str(),
-        ] {
-            if candidate.starts_with("argon2:") {
-                if let Err(err) = unprotect_secret(candidate, Some(&trimmed)) {
-                    let elapsed = t0.elapsed().as_millis() as u64;
-                    g.activity.record(
-                        "WARN",
-                        "SecretStore",
-                        "",
-                        "",
-                        "Неверный мастер-пароль при проверке сохранённого секрета (***)",
-                        Some(elapsed),
-                        Some("SECRET_MP_MISMATCH".into()),
-                    );
-                    return Err(format!("Проверка мастер-пароля не пройдена: {err}"));
-                }
-                break;
+        ]
+        .into_iter()
+        .find(|s| s.starts_with("argon2:"))
+        .map(ToString::to_string);
+
+        if let Some(candidate) = argon2_candidate {
+            if let Err(err) = unprotect_secret(&candidate, Some(&trimmed)) {
+                let elapsed = t0.elapsed().as_millis() as u64;
+                g.activity.record(
+                    "WARN",
+                    "SecretStore",
+                    "",
+                    "",
+                    "Неверный мастер-пароль при проверке сохранённого секрета (***)",
+                    Some(elapsed),
+                    Some("SECRET_MP_MISMATCH".into()),
+                );
+                return Err(format!("Проверка мастер-пароля не пройдена: {err}"));
             }
         }
     }

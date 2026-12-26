@@ -1,16 +1,21 @@
 use crate::com_guard::acquire_com_lock;
 use crate::core_bridge::{
     dto_to_excel_cols, dto_to_modem_snapshot, dto_to_scenario_steps, scenario_run_to_dto,
+    scenarios_list_to_dto,
 };
-use crate::dto::{ApiResult, ExcelColumnDto, ScenarioRunDto, ScenarioStepDto};
+use crate::dto::{
+    ApiResult, ExcelColumnDto, ScenarioListStateDto, ScenarioProgressEventDto, ScenarioRunDto,
+    ScenarioStepDto,
+};
 use crate::state::{save_settings_checked, AppState};
 use huawei_e173_studio::core::excel::export_results;
-use huawei_e173_studio::core::scenario_runner::run_scenario_for_modem;
+use huawei_e173_studio::core::scenario_runner::{run_scenario_for_modem, ProgressCallback};
 use huawei_e173_studio::core::scenarios::{ErrorPolicy, Scenario};
 use huawei_e173_studio::core::storage::ExcelPresetConfig;
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::Ordering;
+use std::sync::Arc;
 use std::time::Instant;
-use tauri::State;
+use tauri::{AppHandle, Emitter, State};
 
 fn ensure_active_scenario(g: &mut crate::state::AppInnerState) -> usize {
     if g.settings.scenarios.is_empty() {
@@ -27,6 +32,164 @@ fn ensure_active_scenario(g: &mut crate::state::AppInnerState) -> usize {
         g.active_scenario_idx = 0;
     }
     g.active_scenario_idx
+}
+
+fn list_state(g: &mut crate::state::AppInnerState) -> ScenarioListStateDto {
+    let idx = ensure_active_scenario(g);
+    ScenarioListStateDto {
+        active_index: idx,
+        items: scenarios_list_to_dto(&g.settings.scenarios),
+    }
+}
+
+#[tauri::command]
+pub fn scenario_select(
+    state: State<'_, AppState>,
+    index: usize,
+) -> Result<ApiResult<ScenarioListStateDto>, String> {
+    let t0 = Instant::now();
+    let mut g = state.inner.lock().map_err(|_| "State lock poisoned".to_string())?;
+    if index >= g.settings.scenarios.len() {
+        return Err("Сценарий не найден".into());
+    }
+    g.active_scenario_idx = index;
+    let payload = list_state(&mut g);
+    let name = payload
+        .items
+        .get(payload.active_index)
+        .map(|s| s.name.clone())
+        .unwrap_or_default();
+    Ok(ApiResult::ok(
+        payload,
+        format!("Открыт сценарий «{name}»"),
+        t0.elapsed().as_millis() as u64,
+    ))
+}
+
+#[tauri::command]
+pub fn scenario_create(
+    state: State<'_, AppState>,
+    name: String,
+) -> Result<ApiResult<ScenarioListStateDto>, String> {
+    let t0 = Instant::now();
+    let trimmed = name.trim();
+    let mut g = state.inner.lock().map_err(|_| "State lock poisoned".to_string())?;
+    let sc_name = if trimmed.is_empty() {
+        format!("Сценарий #{}", g.settings.scenarios.len() + 1)
+    } else {
+        trimmed.to_string()
+    };
+    let sc_id = format!("sc_{}", chrono::Local::now().timestamp_millis());
+    g.settings.scenarios.push(Scenario {
+        id: sc_id,
+        name: sc_name.clone(),
+        operator_filter: None,
+        auto_run_on_register: false,
+        error_policy: ErrorPolicy::ContinueAndLog,
+        steps: Vec::new(),
+    });
+    g.active_scenario_idx = g.settings.scenarios.len() - 1;
+    g.settings.settings_revision = g.settings.settings_revision.saturating_add(1);
+    save_settings_checked(&g.storage, &g.settings)?;
+    let elapsed = t0.elapsed().as_millis() as u64;
+    g.activity.record(
+        "INFO",
+        "Scenario",
+        "",
+        "",
+        &format!("Создан сценарий «{sc_name}»"),
+        Some(elapsed),
+        None,
+    );
+    Ok(ApiResult::ok(
+        list_state(&mut g),
+        format!("Создан сценарий «{sc_name}»"),
+        elapsed,
+    ))
+}
+
+#[tauri::command]
+pub fn scenario_duplicate(
+    state: State<'_, AppState>,
+    index: usize,
+) -> Result<ApiResult<ScenarioListStateDto>, String> {
+    let t0 = Instant::now();
+    let mut g = state.inner.lock().map_err(|_| "State lock poisoned".to_string())?;
+    let src = g
+        .settings
+        .scenarios
+        .get(index)
+        .cloned()
+        .ok_or_else(|| "Сценарий не найден".to_string())?;
+    let new_name = format!("{} (копия)", src.name);
+    g.settings.scenarios.push(Scenario {
+        id: format!("sc_{}", chrono::Local::now().timestamp_millis()),
+        name: new_name.clone(),
+        ..src
+    });
+    g.active_scenario_idx = g.settings.scenarios.len() - 1;
+    g.settings.settings_revision = g.settings.settings_revision.saturating_add(1);
+    save_settings_checked(&g.storage, &g.settings)?;
+    let elapsed = t0.elapsed().as_millis() as u64;
+    g.activity.record(
+        "INFO",
+        "Scenario",
+        "",
+        "",
+        &format!("Дублирован сценарий -> «{new_name}»"),
+        Some(elapsed),
+        None,
+    );
+    Ok(ApiResult::ok(
+        list_state(&mut g),
+        format!("Создана копия «{new_name}»"),
+        elapsed,
+    ))
+}
+
+#[tauri::command]
+pub fn scenario_delete(
+    state: State<'_, AppState>,
+    index: usize,
+) -> Result<ApiResult<ScenarioListStateDto>, String> {
+    let t0 = Instant::now();
+    let mut g = state.inner.lock().map_err(|_| "State lock poisoned".to_string())?;
+    if g.settings.scenarios.len() <= 1 {
+        return Err("Нельзя удалить последний сценарий".into());
+    }
+    if index >= g.settings.scenarios.len() {
+        return Err("Сценарий не найден".into());
+    }
+    let removed = g.settings.scenarios.remove(index);
+    if g.active_scenario_idx >= g.settings.scenarios.len() {
+        g.active_scenario_idx = g.settings.scenarios.len() - 1;
+    }
+    g.settings.settings_revision = g.settings.settings_revision.saturating_add(1);
+    save_settings_checked(&g.storage, &g.settings)?;
+    let elapsed = t0.elapsed().as_millis() as u64;
+    g.activity.record(
+        "WARN",
+        "Scenario",
+        "",
+        "",
+        &format!("Удалён сценарий «{}»", removed.name),
+        Some(elapsed),
+        None,
+    );
+    Ok(ApiResult::ok(
+        list_state(&mut g),
+        format!("Удалён сценарий «{}»", removed.name),
+        elapsed,
+    ))
+}
+
+#[tauri::command]
+pub fn scenario_stop(state: State<'_, AppState>) -> Result<ApiResult<bool>, String> {
+    state.scenario_stop_flag.store(true, Ordering::SeqCst);
+    if let Ok(mut g) = state.inner.lock() {
+        g.activity.record("WARN", "Scenario", "", "", "Запрошена остановка сценария", None, None);
+    }
+    Ok(ApiResult::ok(true, "Запрошена остановка сценария", 1))
 }
 
 #[tauri::command]
@@ -51,7 +214,7 @@ pub fn scenario_save_header(
         };
     }
     g.settings.settings_revision = g.settings.settings_revision.saturating_add(1);
-    let _ = save_settings_checked(&g.storage, &g.settings);
+    save_settings_checked(&g.storage, &g.settings)?;
     let elapsed = t0.elapsed().as_millis() as u64;
     g.activity
         .record("INFO", "Scenario", "", "", "Сохранена шапка сценария", Some(elapsed), None);
@@ -70,20 +233,35 @@ pub fn scenario_save_steps(
         sc.steps = dto_to_scenario_steps(&steps);
     }
     g.settings.settings_revision = g.settings.settings_revision.saturating_add(1);
-    let _ = save_settings_checked(&g.storage, &g.settings);
+    save_settings_checked(&g.storage, &g.settings)?;
+    let elapsed = t0.elapsed().as_millis() as u64;
+    g.activity.record(
+        "INFO",
+        "Scenario",
+        "",
+        "",
+        &format!("Сохранены шаги сценария ({})", steps.len()),
+        Some(elapsed),
+        None,
+    );
     Ok(ApiResult::ok(
         steps,
         "Шаги сценария сохранены в settings.json",
-        t0.elapsed().as_millis() as u64,
+        elapsed,
     ))
 }
 
 #[tauri::command]
-pub async fn scenario_run(state: State<'_, AppState>) -> Result<ApiResult<ScenarioRunDto>, String> {
+pub async fn scenario_run(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<ApiResult<ScenarioRunDto>, String> {
     let t0 = Instant::now();
     let inner = state.inner.clone();
     let com_mutex = state.com_mutex.clone();
     let com_owner = state.com_owner.clone();
+    let stop_flag = state.scenario_stop_flag.clone();
+    stop_flag.store(false, Ordering::SeqCst);
 
     tauri::async_runtime::spawn_blocking(move || {
         let _com_guard = acquire_com_lock(&com_mutex, &com_owner, "scenario_run", std::time::Duration::from_secs(10))?;
@@ -97,6 +275,15 @@ pub async fn scenario_run(state: State<'_, AppState>) -> Result<ApiResult<Scenar
                 .ok_or_else(|| "Нет активного модема для запуска сценария".to_string())?;
             let idx = ensure_active_scenario(&mut g);
             let sc = g.settings.scenarios[idx].clone();
+            g.activity.record(
+                "INFO",
+                "Scenario",
+                &active.active_port,
+                &active.active_port,
+                &format!("Старт сценария «{}» ({} шагов)", sc.name, sc.steps.len()),
+                None,
+                None,
+            );
             (
                 dto_to_modem_snapshot(&active),
                 sc,
@@ -108,27 +295,58 @@ pub async fn scenario_run(state: State<'_, AppState>) -> Result<ApiResult<Scenar
                 g.db.clone(),
             )
         };
-        let stop_flag = AtomicBool::new(false);
-        let res = run_scenario_for_modem(&snap, &sc, baud, &sounds_dir, &voice, &db, &stop_flag, None);
+
+        let app_cb = app.clone();
+        let inner_cb = inner.clone();
+        let port_cb = snap.port_at.clone();
+        let progress_cb: ProgressCallback = Arc::new(move |modem_id: &str, pct: u8, text: &str| {
+            let ev = ScenarioProgressEventDto {
+                modem_id: modem_id.to_string(),
+                pct,
+                text: text.to_string(),
+            };
+            let _ = app_cb.emit("asrx://scenario-progress", &ev);
+            if let Ok(mut g) = inner_cb.lock() {
+                g.activity
+                    .record("DIAG", "Scenario", &port_cb, &port_cb, text, None, None);
+            }
+        });
+
+        let res = run_scenario_for_modem(
+            &snap,
+            &sc,
+            baud,
+            &sounds_dir,
+            &voice,
+            &db,
+            &stop_flag,
+            Some(&progress_cb),
+        );
+        let was_stopped = stop_flag.load(Ordering::SeqCst);
         let all_rows = db.list_scenario_runs().unwrap_or_else(|_| vec![res.clone()]);
-        let _ = export_results(&excel_path, &cols, &all_rows);
+        let exp_note = match export_results(&excel_path, &cols, &all_rows) {
+            Ok(_) => "scenario_results.xlsx обновлён".to_string(),
+            Err(e) => format!("Excel ошибка: {e}"),
+        };
         let dto = scenario_run_to_dto(&res);
         let elapsed = t0.elapsed().as_millis() as u64;
-        let mut g = inner.lock().map_err(|_| "State lock poisoned".to_string())?;
-        g.activity.record(
-            "INFO",
-            "Scenario",
-            &snap.port_at,
-            &snap.port_at,
-            &format!("Выполнен «{}» -> scenario_results.xlsx ({})", sc.name, dto.status),
-            Some(elapsed),
-            None,
-        );
-        Ok(ApiResult::ok(
-            dto,
-            "Сценарий выполнен и записан в Excel",
-            elapsed,
-        ))
+        let msg = if was_stopped {
+            format!("Сценарий «{}» остановлен ({})", sc.name, exp_note)
+        } else {
+            format!("Сценарий «{}» завершён: {} ({})", sc.name, dto.status, exp_note)
+        };
+        if let Ok(mut g) = inner.lock() {
+            g.activity.record(
+                if was_stopped { "WARN" } else { "INFO" },
+                "Scenario",
+                &snap.port_at,
+                &snap.port_at,
+                &msg,
+                Some(elapsed),
+                None,
+            );
+        }
+        Ok(ApiResult::ok(dto, msg, elapsed))
     })
     .await
     .map_err(|e| format!("Ошибка потока: {e}"))?

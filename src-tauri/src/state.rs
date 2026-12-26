@@ -69,6 +69,7 @@ pub struct AppState {
     pub com_mutex: Arc<Mutex<()>>,
     pub com_owner: ComOwnerSlot,
     pub rescan_flag: Arc<AtomicBool>,
+    pub scenario_stop_flag: Arc<AtomicBool>,
     pub minimized_to_tray: Arc<AtomicBool>,
     tokio_rt: OnceLock<Arc<tokio::runtime::Runtime>>,
 }
@@ -255,6 +256,7 @@ impl AppState {
             com_mutex: Arc::new(Mutex::new(())),
             com_owner: Arc::new(Mutex::new(None)),
             rescan_flag: Arc::new(AtomicBool::new(false)),
+            scenario_stop_flag: Arc::new(AtomicBool::new(false)),
             minimized_to_tray: Arc::new(AtomicBool::new(launch_opts.start_minimized)),
             tokio_rt: OnceLock::new(),
         }
@@ -426,6 +428,12 @@ impl AppState {
             .map(|s| s.name.clone())
             .collect();
 
+        let scenarios = crate::core_bridge::scenarios_list_to_dto(&g.settings.scenarios);
+        let active_scenario_idx = if g.active_scenario_idx < scenarios.len() {
+            g.active_scenario_idx
+        } else {
+            0
+        };
         Ok(BootstrapSnapshotDto {
             version: APP_VERSION.to_string(),
             session_id: g.activity.session_id.clone(),
@@ -455,6 +463,8 @@ impl AppState {
             scenario_auto_start,
             scenario_continue_on_err,
             scenario_steps,
+            active_scenario_idx,
+            scenarios,
             excel_preset: g.excel_preset.clone(),
             excel_presets,
             excel_cols: excel_cols_to_dto(&g.settings.excel_columns),

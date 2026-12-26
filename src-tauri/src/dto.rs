@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
-pub const APP_VERSION: &str = "1.6.7";
+pub const APP_VERSION: &str = "1.6.8";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -156,6 +156,32 @@ pub struct ScenarioStepDto {
     pub param1: String,
     pub param2: String,
     pub param3: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ScenarioItemDto {
+    pub id: String,
+    pub name: String,
+    pub op_filter: String,
+    pub auto_start: bool,
+    pub continue_on_err: bool,
+    pub steps: Vec<ScenarioStepDto>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ScenarioListStateDto {
+    pub active_index: usize,
+    pub items: Vec<ScenarioItemDto>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ScenarioProgressEventDto {
+    pub modem_id: String,
+    pub pct: u8,
+    pub text: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -489,6 +515,10 @@ pub struct BootstrapSnapshotDto {
     pub scenario_auto_start: bool,
     pub scenario_continue_on_err: bool,
     pub scenario_steps: Vec<ScenarioStepDto>,
+    #[serde(default)]
+    pub active_scenario_idx: usize,
+    #[serde(default)]
+    pub scenarios: Vec<ScenarioItemDto>,
     pub excel_preset: String,
     pub excel_presets: Vec<String>,
     pub excel_cols: Vec<ExcelColumnDto>,

@@ -9,13 +9,15 @@ pub use settings::{
 };
 
 use crate::dto::{
-    CallHistoryDto, ContactDto, ExcelColumnDto, ModemDto, ScenarioRunDto, ScenarioStepDto,
-    SmsMessageDto,
+    CallHistoryDto, ContactDto, ExcelColumnDto, ModemDto, ScenarioItemDto, ScenarioRunDto,
+    ScenarioStepDto, SmsMessageDto,
 };
 use huawei_e173_studio::core::db::{CallHistoryRecord, ContactRecord, SmsRecord};
 use huawei_e173_studio::core::events::ModemSnapshot;
 use huawei_e173_studio::core::excel::ExcelColumnConfig;
-use huawei_e173_studio::core::scenarios::{CallTimelineAction, ScenarioRunResult, ScenarioStep};
+use huawei_e173_studio::core::scenarios::{
+    CallTimelineAction, ErrorPolicy, Scenario, ScenarioRunResult, ScenarioStep,
+};
 use std::collections::HashMap;
 
 /// Extracts a historical COM port token from a label such as `"МТС-1 (COM22)"` -> `"COM22"`.
@@ -260,6 +262,21 @@ pub fn dto_to_excel_cols(cols: &[ExcelColumnDto]) -> Vec<ExcelColumnConfig> {
         .collect()
 }
 
+pub fn scenario_item_to_dto(sc: &Scenario) -> ScenarioItemDto {
+    ScenarioItemDto {
+        id: sc.id.clone(),
+        name: sc.name.clone(),
+        op_filter: sc.operator_filter.clone().unwrap_or_default(),
+        auto_start: sc.auto_run_on_register,
+        continue_on_err: !matches!(sc.error_policy, ErrorPolicy::Stop),
+        steps: scenario_steps_to_dto(&sc.steps),
+    }
+}
+
+pub fn scenarios_list_to_dto(list: &[Scenario]) -> Vec<ScenarioItemDto> {
+    list.iter().map(scenario_item_to_dto).collect()
+}
+
 pub fn scenario_steps_to_dto(steps: &[ScenarioStep]) -> Vec<ScenarioStepDto> {
     steps
         .iter()
@@ -276,7 +293,7 @@ pub fn scenario_steps_to_dto(steps: &[ScenarioStep]) -> Vec<ScenarioStepDto> {
                 },
                 ScenarioStep::UssdQuery { ussd_code, dcs } => ScenarioStepDto {
                     id,
-                    step_type: "USSD".into(),
+                    step_type: "Произв. USSD".into(),
                     param1: ussd_code.clone(),
                     param2: format!("DCS {dcs}"),
                     param3: String::new(),
@@ -298,7 +315,7 @@ pub fn scenario_steps_to_dto(steps: &[ScenarioStep]) -> Vec<ScenarioStepDto> {
                     min_balance_threshold,
                 } => ScenarioStepDto {
                     id,
-                    step_type: "SMS".into(),
+                    step_type: "Отпр. SMS".into(),
                     param1: recipient.clone(),
                     param2: text.clone(),
                     param3: min_balance_threshold.map(|v| v.to_string()).unwrap_or_default(),
@@ -313,14 +330,23 @@ pub fn scenario_steps_to_dto(steps: &[ScenarioStep]) -> Vec<ScenarioStepDto> {
                 ScenarioStep::VoiceCall {
                     number,
                     duration_sec,
-                    ..
-                } => ScenarioStepDto {
-                    id,
-                    step_type: "Звонок".into(),
-                    param1: number.clone(),
-                    param2: duration_sec.to_string(),
-                    param3: String::new(),
-                },
+                    timeline,
+                } => {
+                    let dtmf = timeline
+                        .iter()
+                        .find_map(|a| match a {
+                            CallTimelineAction::SendDtmf { digits, .. } => Some(digits.clone()),
+                            _ => None,
+                        })
+                        .unwrap_or_default();
+                    ScenarioStepDto {
+                        id,
+                        step_type: "Звонок+WAV/DTMF".into(),
+                        param1: number.clone(),
+                        param2: duration_sec.to_string(),
+                        param3: dtmf,
+                    }
+                }
                 ScenarioStep::SendDtmf { digits } => ScenarioStepDto {
                     id,
                     step_type: "DTMF".into(),
@@ -340,7 +366,7 @@ pub fn dto_to_scenario_steps(dtos: &[ScenarioStepDto]) -> Vec<ScenarioStep> {
                 ussd_code: d.param1.trim().to_string(),
                 parse_balance_too: true,
             },
-            "USSD" => ScenarioStep::UssdQuery {
+            "Произв. USSD" | "USSD" => ScenarioStep::UssdQuery {
                 ussd_code: d.param1.trim().to_string(),
                 dcs: if d.param2.contains("72") { 72 } else { 15 },
             },
@@ -349,7 +375,7 @@ pub fn dto_to_scenario_steps(dtos: &[ScenarioStepDto]) -> Vec<ScenarioStep> {
                 wait_sms_timeout_sec: d.param2.trim().parse::<u32>().ok(),
                 sender_filter: (!d.param3.trim().is_empty()).then(|| d.param3.trim().to_string()),
             },
-            "SMS" => ScenarioStep::SendSms {
+            "Отпр. SMS" | "SMS" => ScenarioStep::SendSms {
                 recipient: d.param1.trim().to_string(),
                 text: d.param2.clone(),
                 min_balance_threshold: d.param3.trim().parse::<f64>().ok(),
@@ -357,14 +383,26 @@ pub fn dto_to_scenario_steps(dtos: &[ScenarioStepDto]) -> Vec<ScenarioStep> {
             "Пауза (с)" => ScenarioStep::Pause {
                 duration_sec: d.param1.trim().parse::<u32>().unwrap_or(2),
             },
-            "Звонок" => ScenarioStep::VoiceCall {
-                number: d.param1.trim().to_string(),
-                duration_sec: d.param2.trim().parse::<u32>().unwrap_or(10),
-                timeline: vec![CallTimelineAction::SendDtmf {
-                    at_sec: 3,
-                    digits: "1".into(),
-                }],
-            },
+            "Звонок+WAV/DTMF" | "Звонок" => {
+                let mut timeline = Vec::new();
+                let p3 = d.param3.trim();
+                if p3.to_ascii_lowercase().ends_with(".wav") {
+                    timeline.push(CallTimelineAction::PlayWav {
+                        at_sec: 3,
+                        file_name: p3.to_string(),
+                    });
+                } else if !p3.is_empty() {
+                    timeline.push(CallTimelineAction::SendDtmf {
+                        at_sec: 3,
+                        digits: p3.to_string(),
+                    });
+                }
+                ScenarioStep::VoiceCall {
+                    number: d.param1.trim().to_string(),
+                    duration_sec: d.param2.trim().parse::<u32>().unwrap_or(10),
+                    timeline,
+                }
+            }
             _ => ScenarioStep::SendDtmf {
                 digits: d.param1.trim().to_string(),
             },

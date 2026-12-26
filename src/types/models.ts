@@ -1,4 +1,4 @@
-export const APP_VERSION_FALLBACK = '1.6.7';
+export const APP_VERSION_FALLBACK = '1.6.8';
 
 export type NavTabId =
   | 'modem'
@@ -182,6 +182,26 @@ export interface ScenarioStepDto {
   param1: string;
   param2: string;
   param3: string;
+}
+
+export interface ScenarioItemDto {
+  id: string;
+  name: string;
+  opFilter: string;
+  autoStart: boolean;
+  continueOnErr: boolean;
+  steps: ScenarioStepDto[];
+}
+
+export interface ScenarioListStateDto {
+  activeIndex: number;
+  items: ScenarioItemDto[];
+}
+
+export interface ScenarioProgressEventDto {
+  modemId: string;
+  pct: number;
+  text: string;
 }
 
 export interface ExcelColumnDto {
@@ -519,6 +539,8 @@ export interface BootstrapSnapshotDto {
   scenarioAutoStart: boolean;
   scenarioContinueOnErr: boolean;
   scenarioSteps: ScenarioStepDto[];
+  activeScenarioIdx?: number;
+  scenarios?: ScenarioItemDto[];
   excelPreset: string;
   excelPresets: string[];
   excelCols: ExcelColumnDto[];
