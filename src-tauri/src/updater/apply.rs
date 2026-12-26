@@ -51,7 +51,7 @@ pub fn create_profile_backup_zip(user_data_dir: &Path, version: &str) -> Result<
         .map_err(|e| format!("Не удалось создать архив бэкапа {}: {e}", zip_path.display()))?;
 
     let mut writer = ZipWriter::new(out_file);
-    let options = SimpleFileOptions::default().compression_method(CompressionMethod::Deflate);
+    let options = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
 
     let mut stack = vec![user_data_dir.to_path_buf()];
     while let Some(dir) = stack.pop() {

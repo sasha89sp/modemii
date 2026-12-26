@@ -282,14 +282,15 @@ pub fn sms_delete_selected(
         }
     }
     g.sms_counters.db_total = AppState::load_all_sms_dtos(&g).len() as u32;
-    g.sms_counters.tombstones_count = g.db.tombstone_count().max(0) as u32;
+    let tombstones = g.db.tombstone_count().max(0) as u32;
+    g.sms_counters.tombstones_count = tombstones;
     let elapsed = t0.elapsed().as_millis() as u64;
     g.activity.record(
         "INFO",
         "SMS",
         "",
         "",
-        &format!("Удалено SMS из {folder}: {removed} (tombstones={})", g.sms_counters.tombstones_count),
+        &format!("Удалено SMS из {folder}: {removed} (tombstones={tombstones})"),
         Some(elapsed),
         None,
     );

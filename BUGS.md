@@ -97,4 +97,9 @@
 - **Проблема:** В репозитории используется `bun.lock` без `package-lock.json` / `yarn.lock`, из-за чего `cache: 'npm'` в `actions/setup-node@v4` (в `.github/workflows/ci-check.yml`) прерывал сборку ошибкой `Dependencies lock file is not found`.
 - **Решение (исправлено):** Опция `cache: 'npm'` удалена из `setup-node@v4`; во все джобы `.github/workflows/ci-check.yml` и `.github/workflows/build.yml` добавлено явное кэширование `node_modules` через `actions/cache@v4` по ключу `runner.os + runner.arch + hashFiles('package.json', 'bun.lock')`, а в `ci-check.yml` добавлен `Swatinem/rust-cache@v2` и `cargo check --tests` (без тяжёлой линковки). Также в `build.yml` исправлена обработка булева входа `is_prerelease == false` и ad-hoc переупаковка подписанного `.app` в macOS `.dmg`.
 
+### CI-003: Ошибки компиляции Rust `CompressionMethod::Deflate` (E0599) и заимствование в `sms_delete` (E0502) (исправлено в v1.5.3)
+- **Проблема:** При первом успешном прогоне `tauri 2.13.1` на Windows CI компилятор `rustc` выявил 2 ошибки в `huawei_e173_studio_tauri`: (1) в `src-tauri/src/updater/apply.rs:54` указан вариант `CompressionMethod::Deflate` вместо `CompressionMethod::Deflated` (`zip 2.x`); (2) в `src-tauri/src/commands/sms_ussd.rs:292` внутри `&mut g.activity.record(...)` читалось поле `g.sms_counters.tombstones_count` (`error[E0502]`).
+- **Решение (исправлено):** Вариант заменён на `CompressionMethod::Deflated`, счётчик `tombstones` вынесен в локальную переменную до мутабельного заимствования `g.activity`; проверено отсутствие аналогичных конфликтов во всём `src-tauri/src/`.
+
+
 
