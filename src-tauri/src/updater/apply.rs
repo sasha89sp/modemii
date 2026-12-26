@@ -21,7 +21,7 @@ fn should_skip_backup_entry(rel: &Path) -> bool {
         let name = comp.as_os_str().to_string_lossy().to_ascii_lowercase();
         if matches!(
             name.as_str(),
-            "logs" | "updates" | "backups" | "_staging"
+            "logs" | "updates" | "backups" | "_staging" | "webview2"
         ) {
             return true;
         }

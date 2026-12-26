@@ -376,3 +376,26 @@ pub fn popup_action(
     }
     Ok(ApiResult::ok(true, "OK", 1))
 }
+
+#[tauri::command]
+pub fn test_alert_sound(
+    state: State<'_, AppState>,
+    kind: String,
+) -> Result<ApiResult<String>, String> {
+    let t0 = Instant::now();
+    let (sounds_dir, file) = {
+        let g = state.inner.lock().map_err(|_| "State lock poisoned".to_string())?;
+        let f = if kind == "call" {
+            g.settings.call_ringtone_file.clone()
+        } else {
+            g.settings.sms_sound_file.clone()
+        };
+        (g.storage.sounds_dir(), f)
+    };
+    let msg = crate::sound::play_alert_sound(&sounds_dir, &file, &kind);
+    let elapsed = t0.elapsed().as_millis() as u64;
+    if let Ok(mut g) = state.inner.lock() {
+        g.activity.record("DIAG", "Sound", "", "", &msg, Some(elapsed), None);
+    }
+    Ok(ApiResult::ok(msg.clone(), msg, elapsed))
+}

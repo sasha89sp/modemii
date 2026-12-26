@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { tauriBridge } from '../api/tauriBridge';
 import { AboutUpdateCard } from '../components/AboutUpdateCard';
 import type { AppSettingsDto, PopupCorner, SidebarMode, StatusBarPos, ThemeMode } from '../types/models';
 
@@ -189,7 +190,17 @@ export function SettingsScreen({
                 </td>
                 <td className="mono">{settings.smsVol}%</td>
                 <td className="act">
-                  <button className="btn btn-xs" onClick={() => onNotify('Тест звука SMS')}>▶ Тест</button>
+                  <button
+                    className="btn btn-xs"
+                    onClick={() =>
+                      void tauriBridge
+                        .testAlertSound('sms')
+                        .then((r) => onNotify(r.message, 'emerald'))
+                        .catch(() => onNotify('Ошибка воспроизведения звука SMS', 'amber'))
+                    }
+                  >
+                    ▶ Тест
+                  </button>
                 </td>
               </tr>
               <tr>
@@ -207,7 +218,17 @@ export function SettingsScreen({
                 </td>
                 <td className="mono">{settings.ringVol}%</td>
                 <td className="act">
-                  <button className="btn btn-xs" onClick={() => onNotify('Тест рингтона')}>▶ Тест</button>
+                  <button
+                    className="btn btn-xs"
+                    onClick={() =>
+                      void tauriBridge
+                        .testAlertSound('call')
+                        .then((r) => onNotify(r.message, 'emerald'))
+                        .catch(() => onNotify('Ошибка воспроизведения рингтона', 'amber'))
+                    }
+                  >
+                    ▶ Тест
+                  </button>
                 </td>
               </tr>
             </tbody>
@@ -403,7 +424,10 @@ export function SettingsScreen({
                 </td>
               </tr>
               <tr>
-                <td className="p-label">Шифрование паролей (RAS / WebDAV)</td>
+                <td className="p-label">
+                  Шифрование паролей (RAS / WebDAV)
+                  <span className="p-hint">Для переноса на другой ПК выберите Argon2 + мастер-пароль</span>
+                </td>
                 <td className="p-ctrl">
                   <div className="seg-group">
                     {([

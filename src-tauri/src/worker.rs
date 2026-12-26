@@ -2,7 +2,7 @@ use crate::com_guard::{acquire_com_lock, try_acquire_com_lock};
 use crate::core_bridge::{
     modem_snapshot_to_dto, offload_sms_from_port, scan_huawei_ports,
 };
-use crate::dto::ModemDto;
+use crate::dto::{ModemDto, PopupAlertDto};
 use crate::state::AppState;
 use chrono::Local;
 use huawei_e173_studio::core::events::UrcEvent;
@@ -209,7 +209,7 @@ fn run_scan_and_sync(app: &AppHandle<Wry>, st: &AppState, forced: bool) -> bool 
         }
     }
 
-    let sync_payload_opt = {
+    let (sync_payload_opt, total_sms_added_outer) = {
         let Ok(mut g) = st.inner.lock() else {
             return false;
         };
@@ -359,7 +359,7 @@ fn run_scan_and_sync(app: &AppHandle<Wry>, st: &AppState, forced: bool) -> bool 
             );
         }
 
-        if forced || modems_changed || total_sms_added > 0 || total_sms_cleared > 0 || any_offload_done {
+        let sync_ev = if forced || modems_changed || total_sms_added > 0 || total_sms_cleared > 0 || any_offload_done {
             Some(AppState::build_state_sync_event(
                 &g,
                 if total_sms_added > 0 || total_sms_cleared > 0 {
@@ -370,10 +370,27 @@ fn run_scan_and_sync(app: &AppHandle<Wry>, st: &AppState, forced: bool) -> bool 
             ))
         } else {
             None
-        }
+        };
+        (sync_ev, total_sms_added)
     };
 
     if let Some(payload) = sync_payload_opt {
+        if total_sms_added_outer > 0 {
+            if let Some(latest) = payload.sms_messages.iter().find(|m| m.folder == "inbox" && m.unread) {
+                crate::popups::trigger_rust_popup(
+                    app,
+                    st,
+                    PopupAlertDto {
+                        id: format!("sms_{}", latest.id),
+                        kind: "sms".into(),
+                        title: "Новое SMS (автовыгрузка)".into(),
+                        subtitle: format!("{} ({})", latest.sender, latest.cached_label),
+                        phone: latest.sender.clone(),
+                        body: latest.text.clone(),
+                    },
+                );
+            }
+        }
         let _ = app.emit("asrx://state-sync", &payload);
     }
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
@@ -424,6 +441,7 @@ fn poll_active_modem_urcs(app: &AppHandle<Wry>, st: &AppState) {
     }
 
     let mut need_sms_offload = false;
+    let mut call_alerts: Vec<String> = Vec::new();
     {
         if let Ok(mut g) = st.inner.lock() {
             for u in &urcs {
@@ -451,6 +469,7 @@ fn poll_active_modem_urcs(app: &AppHandle<Wry>, st: &AppState) {
                             None,
                             None,
                         );
+                        call_alerts.push(number.clone());
                         let _ = app.emit("asrx://urc-call", number);
                     }
                     UrcEvent::UssdResponse { status, text, dcs } => {
@@ -470,9 +489,24 @@ fn poll_active_modem_urcs(app: &AppHandle<Wry>, st: &AppState) {
         }
     }
 
+    for number in call_alerts {
+        crate::popups::trigger_rust_popup(
+            app,
+            st,
+            PopupAlertDto {
+                id: format!("call_{number}"),
+                kind: "call".into(),
+                title: "Входящий звонок (+CLIP)".into(),
+                subtitle: number.clone(),
+                phone: number,
+                body: String::new(),
+            },
+        );
+    }
+
     if need_sms_offload && auto_sync {
         let stats = offload_sms_from_port(&port, baud, &imei, &imsi, delete_after_db, read_only, &db);
-        if let Ok(mut g) = st.inner.lock() {
+        let cmti_payload = if let Ok(mut g) = st.inner.lock() {
             if let Some((u, t)) = stats.sim_used {
                 g.sms_counters.sim_used = u;
                 g.sms_counters.sim_total = t;
@@ -504,7 +538,27 @@ fn poll_active_modem_urcs(app: &AppHandle<Wry>, st: &AppState) {
                     }
                 }
             }
-            let payload = AppState::build_state_sync_event(&g, "urc_cmti");
+            Some(AppState::build_state_sync_event(&g, "urc_cmti"))
+        } else {
+            None
+        };
+        if let Some(payload) = cmti_payload {
+            if stats.added_count > 0 {
+                if let Some(latest) = payload.sms_messages.iter().find(|m| m.folder == "inbox" && m.unread) {
+                    crate::popups::trigger_rust_popup(
+                        app,
+                        st,
+                        PopupAlertDto {
+                            id: format!("sms_{}", latest.id),
+                            kind: "sms".into(),
+                            title: "Новое SMS (+CMTI)".into(),
+                            subtitle: format!("{} ({})", latest.sender, latest.cached_label),
+                            phone: latest.sender.clone(),
+                            body: latest.text.clone(),
+                        },
+                    );
+                }
+            }
             let _ = app.emit("asrx://state-sync", &payload);
         }
         #[cfg(not(any(target_os = "android", target_os = "ios")))]

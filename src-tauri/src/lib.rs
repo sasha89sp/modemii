@@ -5,6 +5,7 @@ pub mod core_bridge;
 pub mod diagnostics;
 pub mod dto;
 pub mod popups;
+pub mod sound;
 pub mod state;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub mod tray;
@@ -36,7 +37,18 @@ pub fn run() {
         let pre_storage = PortableStorage::initialize_with_dir(custom_dir.clone())
             .or_else(|_| PortableStorage::initialize_with_dir(Some(PathBuf::from("UserData"))));
         if let Ok(st_pre) = pre_storage {
+            #[cfg(target_os = "windows")]
+            if !st_pre.is_read_only() && std::env::var_os("WEBVIEW2_USER_DATA_FOLDER").is_none() {
+                let wv2_dir = st_pre.root_dir().join("WebView2");
+                if std::fs::create_dir_all(&wv2_dir).is_ok() {
+                    std::env::set_var("WEBVIEW2_USER_DATA_FOLDER", &wv2_dir);
+                }
+            }
             let waiting_restart = std::env::args().any(|a| a == "--wait-pid");
+            if waiting_restart {
+                // Allow the exiting process to finish closing SQLite & releasing Mutex without a spurious SHOW.
+                std::thread::sleep(std::time::Duration::from_millis(650));
+            }
             let max_attempts = if waiting_restart { 20 } else { 1 };
             let mut acquired = None;
             for attempt in 0..max_attempts {
@@ -208,6 +220,7 @@ pub fn run() {
             commands::settings_backup::popup_dismiss,
             commands::settings_backup::popup_get_all,
             commands::settings_backup::popup_action,
+            commands::settings_backup::test_alert_sound,
             commands::updater::check_app_update,
             commands::updater::download_and_install_app_update,
             commands::updater::open_updates_folder,

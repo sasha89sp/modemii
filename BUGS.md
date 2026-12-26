@@ -145,6 +145,10 @@
 - **Проблема:** Все COM-команды (включая аппаратный `usb_reset` через `pnputil`) брали общий `com_mutex.lock()` без таймаута; при зависании чтения/записи в драйвере Windows `usbser.sys` программа переставала выполнять любые команды и даже сброс USB, помогал только полный перезапуск.
 - **Решение (исправлено):** Создан `src-tauri/src/com_guard.rs` (`acquire_com_lock` с таймаутом 5–12 с и отслеживанием команды-владельца); `usb_reset` вынесен из-под `com_mutex`; добавлен полный автоматический перезапуск `app_restart` с ожиданием освобождения `SingleInstance` (`--wait-pid`).
 
+### PORT-001 / ALERT-001: Профиль WebView2 в `%LOCALAPPDATA%`, незапуск после обновления и отсутствие звуков уведомлений (исправлено в v1.5.8)
+- **Проблема:** (1) Tauri v2 WebView2 писал кэш в `%LOCALAPPDATA%\com.huaweie173.studio\EBWebView\` вместо `UserData/`; (2) до `v1.5.7` флаг `--wait-pid` после обновления игнорировался, из-за чего новый процесс упирался в `SingleInstance` старого и закрывался; (3) `sms_sound_enabled` / `call_ringtone_enabled` сохранялись, но нигде не воспроизводились; (4) уведомления SMS зависели от JS-слушателя и только `urc_cmti`.
+- **Решение (исправлено):** В `src-tauri/src/lib.rs` задаётся `WEBVIEW2_USER_DATA_FOLDER = UserData/WebView2/` (исключено из ZIP-бэкапов в `updater/apply.rs`) и пауза `650 мс` при `--wait-pid`; создан `src-tauri/src/sound.rs` (`PlaySoundW` + `MessageBeep`, `test_alert_sound`); показ desktop-уведомлений и звук перенесены в `popups::trigger_rust_popup`, вызываемый из `worker.rs` на `scan_and_sms`, `urc_cmti` и `+CLIP`.
+
 
 
 

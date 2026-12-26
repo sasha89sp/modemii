@@ -186,44 +186,20 @@ export default function App() {
 
     if (isTauriRuntime()) {
       void listenStateSync((ev) => {
-        setSnap((prev) => {
-          const prevIds = new Set(prev.smsMessages.map((m) => m.id));
-          const newlyAdded = ev.smsMessages.filter((m) => m.folder === 'inbox' && !prevIds.has(m.id));
-          if (ev.reason === 'urc_cmti' && prev.settings.smsPopup && newlyAdded.length > 0) {
-            const latest = newlyAdded[0];
-            pushPopupAlert({
-              id: `p_${Date.now()}_${latest.id}`,
-              kind: 'sms',
-              title: 'Новое SMS (+CMTI)',
-              subtitle: `${latest.sender} (${latest.cachedLabel})`,
-              phone: latest.sender,
-              body: latest.text,
-            });
-          }
-          return {
-            ...prev,
-            modems: ev.modems,
-            activeModemId: ev.activeModemId || (ev.modems[0]?.id ?? ''),
-            smsMessages: ev.smsMessages,
-            smsCounters: ev.smsCounters,
-            callHistory: ev.callHistory,
-          };
-        });
+        setSnap((prev) => ({
+          ...prev,
+          modems: ev.modems,
+          activeModemId: ev.activeModemId || (ev.modems[0]?.id ?? ''),
+          smsMessages: ev.smsMessages,
+          smsCounters: ev.smsCounters,
+          callHistory: ev.callHistory,
+        }));
       }).then((fn) => {
         unlistenSync = fn;
       });
 
-      void listenUrcCall((number) => {
-        if (snapRef.current.settings.callPopup) {
-          pushPopupAlert({
-            id: `pc_${Date.now()}`,
-            kind: 'call',
-            title: 'Входящий звонок (+CLIP)',
-            subtitle: number,
-            phone: number,
-            body: '',
-          });
-        }
+      void listenUrcCall(() => {
+        // Desktop popup & ringtone are triggered directly from Rust worker (works even when main window sleeps in tray).
       }).then((fn) => {
         unlistenCall = fn;
       });
@@ -449,6 +425,7 @@ export default function App() {
   };
 
   const spawnSmsPopup = () => {
+    void tauriBridge.testAlertSound('sms').catch(() => {});
     pushPopupAlert({
       id: `p_${Date.now()}`,
       kind: 'sms',
@@ -463,6 +440,7 @@ export default function App() {
   };
 
   const spawnCallPopup = () => {
+    void tauriBridge.testAlertSound('call').catch(() => {});
     pushPopupAlert({
       id: `p_${Date.now()}`,
       kind: 'call',

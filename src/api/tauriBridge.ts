@@ -247,7 +247,7 @@ export function createInitialPreviewSnapshot(): BootstrapSnapshotDto {
     },
     settings: {
       theme: 'dark', lang: 'ru', logLevel: 'INFO', autoConnect: true,
-      smsSound: true, smsPopup: true, smsAutoDb: true, smsDeleteAfterDb: true, callPopup: false,
+      smsSound: true, smsPopup: true, smsAutoDb: true, smsDeleteAfterDb: true, callPopup: true,
       baud: '115200', manualPort: '', autoPin: false, hasSavedPin: false,
       smsSoundFile: 'Системный звук Windows', ringSoundFile: 'Системный звук Windows',
       smsVol: 80, ringVol: 85, intActive: 5, intIdle: 15, intTray: 30, intNoSim: 60,
@@ -920,6 +920,11 @@ export const tauriBridge = {
   popupAction: (id: string, action: string) =>
     invokeOrFallback<boolean>('popup_action', { id, action }, () => ({
       ok: true, data: true, message: 'OK', durationMs: 1,
+    })),
+
+  testAlertSound: (kind: 'sms' | 'call') =>
+    invokeOrFallback<string>('test_alert_sound', { kind }, () => ({
+      ok: true, data: `Тест звука (${kind})`, message: `Тест звука (${kind}) — preview`, durationMs: 5,
     })),
 
   taskPresetsSave: (presets: TaskPresetsStore) =>
