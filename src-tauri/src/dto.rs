@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
-pub const APP_VERSION: &str = "1.7.5";
+pub const APP_VERSION: &str = "1.7.6";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -512,6 +512,14 @@ pub struct BackupEntryDto {
     pub modified: String,
 }
 
+fn default_sms_forward_mode() -> String {
+    "new_only".to_string()
+}
+
+fn default_true() -> bool {
+    true
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AutomationConfigDto {
@@ -524,6 +532,10 @@ pub struct AutomationConfigDto {
     pub webhook_enabled: bool,
     pub webhook_url: String,
     pub sender_filter: String,
+    #[serde(default = "default_sms_forward_mode")]
+    pub sms_forward_mode: String,
+    #[serde(default = "default_true")]
+    pub gateway_use_proxy_fallback: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

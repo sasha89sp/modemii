@@ -1,4 +1,5 @@
 pub mod activity;
+pub mod automation_outbox;
 pub mod com_guard;
 pub mod commands;
 pub mod core_bridge;
@@ -351,6 +352,7 @@ pub fn run() {
             commands::automation::automation_get_config,
             commands::automation::automation_save_config,
             commands::automation::automation_test_send,
+            commands::automation::automation_detect_telegram_chat_id,
             commands::automation::scheduler_save_config,
             commands::updater::check_app_update,
             commands::updater::download_and_install_app_update,

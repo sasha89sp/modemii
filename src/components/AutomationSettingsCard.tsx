@@ -18,6 +18,8 @@ export function AutomationSettingsCard({ scenarioNames, onNotify }: AutomationSe
     webhookEnabled: false,
     webhookUrl: '',
     senderFilter: '',
+    smsForwardMode: 'new_only',
+    gatewayUseProxyFallback: true,
   });
   const [tgToken, setTgToken] = useState('');
   const [schedCfg, setSchedCfg] = useState<SchedulerConfigDto>({
@@ -34,7 +36,11 @@ export function AutomationSettingsCard({ scenarioNames, onNotify }: AutomationSe
       .automationGetConfig()
       .then((res) => {
         if (Array.isArray(res.data) && res.data.length === 2) {
-          setAutoCfg(res.data[0]);
+          setAutoCfg({
+            ...res.data[0],
+            smsForwardMode: res.data[0].smsForwardMode || 'new_only',
+            gatewayUseProxyFallback: res.data[0].gatewayUseProxyFallback ?? true,
+          });
           setSchedCfg(res.data[1]);
         }
       })
@@ -51,6 +57,20 @@ export function AutomationSettingsCard({ scenarioNames, onNotify }: AutomationSe
       onNotify(res.message, 'emerald');
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Ошибка сохранения правил пересылки', 'rose');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const detectChatId = async () => {
+    setBusy(true);
+    try {
+      const res = await tauriBridge.automationDetectTelegramChatId(tgToken.trim() || null);
+      const next = { ...autoCfg, telegramEnabled: true, telegramChatId: res.data };
+      setAutoCfg(next);
+      onNotify(`${res.message} — нажмите «Сохранить правила»`, 'emerald');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Не удалось определить Chat ID', 'amber');
     } finally {
       setBusy(false);
     }
@@ -81,11 +101,23 @@ export function AutomationSettingsCard({ scenarioNames, onNotify }: AutomationSe
     }
   };
 
+  const gatewayReady =
+    autoCfg.enabled &&
+    autoCfg.forwardSms &&
+    autoCfg.telegramEnabled &&
+    Boolean(autoCfg.telegramChatId.trim()) &&
+    (autoCfg.hasTelegramToken || Boolean(tgToken.trim()));
+
   return (
     <>
       <div className="card">
         <div className="card-hdr">
-          <span className="card-title">8. Автопересылка (Telegram Bot / Webhook)</span>
+          <div className="row wrap" style={{ gap: 8 }}>
+            <span className="card-title">8. Автопересылка и SMS-шлюз (Telegram / Webhook)</span>
+            <span className={`pill ${gatewayReady ? 'pill-emerald' : 'pill-slate'}`}>
+              {gatewayReady ? 'Шлюз готов (авто)' : 'Ожидает настройки'}
+            </span>
+          </div>
           <div className="row wrap" style={{ gap: 6 }}>
             <button className="btn btn-xs" disabled={busy} onClick={() => void testSend()}>
               Тест отправки
@@ -101,7 +133,7 @@ export function AutomationSettingsCard({ scenarioNames, onNotify }: AutomationSe
               <tr>
                 <td className="p-label">
                   Включить автопересылку событий
-                  <span className="p-hint">Отправляет новые SMS и входящие/пропущенные звонки в фоне</span>
+                  <span className="p-hint">При подключении модема и новых +CMTI сразу пересылает SMS без вашего участия</span>
                 </td>
                 <td className="p-ctrl">
                   <button
@@ -142,6 +174,22 @@ export function AutomationSettingsCard({ scenarioNames, onNotify }: AutomationSe
               </tr>
               <tr>
                 <td className="p-label">
+                  Какие SMS отправлять
+                  <span className="p-hint">Выбор режима при подключении модема с SIM-картой</span>
+                </td>
+                <td className="p-ctrl">
+                  <select
+                    className="select"
+                    value={autoCfg.smsForwardMode || 'new_only'}
+                    onChange={(e) => setAutoCfg({ ...autoCfg, smsForwardMode: e.target.value })}
+                  >
+                    <option value="new_only">Только новые с момента подключения</option>
+                    <option value="all_unread">Все непрочитанные на SIM / модеме</option>
+                  </select>
+                </td>
+              </tr>
+              <tr>
+                <td className="p-label">
                   Фильтр отправителей (через запятую)
                   <span className="p-hint">Пусто = пересылать все</span>
                 </td>
@@ -158,7 +206,7 @@ export function AutomationSettingsCard({ scenarioNames, onNotify }: AutomationSe
                 <td className="p-label">
                   Telegram Bot
                   <span className="p-hint">
-                    Токен шифруется в SecretStore и маскируется в логах ({autoCfg.hasTelegramToken ? 'сохранён' : 'не задан'})
+                    Отправьте боту /start и нажмите «Найти Chat ID». Токен в SecretStore ({autoCfg.hasTelegramToken ? 'сохранён' : 'не задан'})
                   </span>
                 </td>
                 <td className="p-ctrl">
@@ -170,11 +218,20 @@ export function AutomationSettingsCard({ scenarioNames, onNotify }: AutomationSe
                     />
                     <input
                       className="input mono"
-                      style={{ flex: 1, minWidth: 110 }}
+                      style={{ flex: 1, minWidth: 105 }}
                       value={autoCfg.telegramChatId}
                       onChange={(e) => setAutoCfg({ ...autoCfg, telegramChatId: e.target.value })}
                       placeholder="Chat ID"
                     />
+                    <button
+                      type="button"
+                      className="btn btn-xs"
+                      disabled={busy}
+                      onClick={() => void detectChatId()}
+                      title="Автоматически определить Chat ID по последнему сообщению боту (/start)"
+                    >
+                      Найти Chat ID
+                    </button>
                     <input
                       type="password"
                       className="input mono"
@@ -184,6 +241,24 @@ export function AutomationSettingsCard({ scenarioNames, onNotify }: AutomationSe
                       placeholder={autoCfg.hasTelegramToken ? '•••••• (обновить токен)' : 'Bot Token'}
                     />
                   </div>
+                </td>
+              </tr>
+              <tr>
+                <td className="p-label">
+                  Откат на локальный SOCKS5h (10808 / 10809)
+                  <span className="p-hint">Если api.telegram.org недоступен напрямую — пробует локальный прокси и повторяет очередь</span>
+                </td>
+                <td className="p-ctrl">
+                  <button
+                    className={`switch ${autoCfg.gatewayUseProxyFallback ?? true ? 'on' : ''}`}
+                    onClick={() =>
+                      setAutoCfg({
+                        ...autoCfg,
+                        gatewayUseProxyFallback: !(autoCfg.gatewayUseProxyFallback ?? true),
+                      })
+                    }
+                    aria-label="Откат на локальный SOCKS5h"
+                  />
                 </td>
               </tr>
               <tr>

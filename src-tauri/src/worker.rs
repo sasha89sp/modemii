@@ -71,6 +71,7 @@ pub fn spawn_background_worker(app: AppHandle<Wry>) {
         let mut last_poll = Instant::now() - Duration::from_secs(120);
         let mut last_urc = Instant::now();
         let mut last_sched = Instant::now();
+        let mut last_outbox = Instant::now();
 
         loop {
             let Some(st) = app.try_state::<AppState>() else {
@@ -110,12 +111,17 @@ pub fn spawn_background_worker(app: AppHandle<Wry>) {
                 && last_urc.elapsed() >= Duration::from_secs(2)
             {
                 last_urc = Instant::now();
-                poll_active_modem_urcs(&app, &st);
+                poll_online_modems_urcs(&app, &st);
             }
 
             if last_sched.elapsed() >= Duration::from_secs(25) {
                 last_sched = Instant::now();
                 check_and_run_scheduler(&app, &st);
+            }
+
+            if last_outbox.elapsed() >= Duration::from_secs(15) {
+                last_outbox = Instant::now();
+                crate::automation_outbox::flush_outbox_if_due(&st);
             }
 
             std::thread::sleep(Duration::from_millis(750));
@@ -262,7 +268,7 @@ fn run_scan_and_sync(app: &AppHandle<Wry>, st: &AppState, forced: bool) -> bool 
         }
     }
 
-    let (sync_payload_opt, total_sms_added_outer) = {
+    let (sync_payload_opt, total_sms_added_outer, sms_to_forward, popup_items) = {
         let Ok(mut g) = st.inner.lock() else {
             return false;
         };
@@ -322,6 +328,8 @@ fn run_scan_and_sync(app: &AppHandle<Wry>, st: &AppState, forced: bool) -> bool 
         let mut total_sms_added = 0u32;
         let mut total_sms_cleared = 0u32;
         let any_offload_done = !offloads.is_empty();
+        let mut sms_to_forward = Vec::new();
+        let mut popup_items: Vec<(String, String, String)> = Vec::new();
         for st_off in offloads {
             total_sms_added += st_off.added_count;
             total_sms_cleared += st_off.cleared_count;
@@ -366,6 +374,13 @@ fn run_scan_and_sync(app: &AppHandle<Wry>, st: &AppState, forced: bool) -> bool 
                     None,
                     None,
                 );
+                let modem_tag = crate::automation_outbox::build_modem_tag(&g, &st_off.imei, &st_off.port);
+                for item in st_off.newly_added_sms.iter().take(3) {
+                    popup_items.push((item.sender.clone(), modem_tag.clone(), item.body.clone()));
+                }
+                sms_to_forward.extend(crate::automation_outbox::collect_modem_sms_for_forwarding(
+                    &mut g, &st_off,
+                ));
             }
         }
 
@@ -436,28 +451,26 @@ fn run_scan_and_sync(app: &AppHandle<Wry>, st: &AppState, forced: bool) -> bool 
         } else {
             None
         };
-        (sync_ev, total_sms_added)
+        (sync_ev, total_sms_added, sms_to_forward, popup_items)
     };
+
+    if !sms_to_forward.is_empty() {
+        crate::automation_outbox::dispatch_sms_batch_async(st, sms_to_forward);
+    }
 
     if let Some(payload) = sync_payload_opt {
         if total_sms_added_outer > 0 {
-            if let Some(latest) = payload.sms_messages.iter().find(|m| m.folder == "inbox" && m.unread) {
-                crate::commands::automation::dispatch_automation_async(
-                    st,
-                    "sms",
-                    &latest.sender,
-                    &latest.text,
-                );
+            for (idx, (sender, label, body)) in popup_items.into_iter().take(3).enumerate() {
                 crate::popups::trigger_rust_popup(
                     app,
                     st,
                     PopupAlertDto {
-                        id: format!("sms_{}", latest.id),
+                        id: format!("sms_attach_{}_{}", idx, chrono::Local::now().timestamp_millis()),
                         kind: "sms".into(),
                         title: "Новое SMS (автовыгрузка)".into(),
-                        subtitle: format!("{} ({})", latest.sender, latest.cached_label),
-                        phone: latest.sender.clone(),
-                        body: latest.text.clone(),
+                        subtitle: format!("{sender} ({label})"),
+                        phone: sender,
+                        body,
                     },
                 );
             }
@@ -469,41 +482,71 @@ fn run_scan_and_sync(app: &AppHandle<Wry>, st: &AppState, forced: bool) -> bool 
     true
 }
 
-fn poll_active_modem_urcs(app: &AppHandle<Wry>, st: &AppState) {
-    let (port, baud, imei, imsi, auto_sync, delete_after_db, read_only, voice_active_on_same_port, db) = {
+fn poll_online_modems_urcs(app: &AppHandle<Wry>, st: &AppState) {
+    let (targets, baud, auto_sync, delete_after_db, read_only, db) = {
         let Ok(g) = st.inner.lock() else {
             return;
         };
-        let Some(active) = g
+        let voice_active = g.voice.state.active.load(Ordering::Relaxed);
+        let list: Vec<(String, String, String, String)> = g
             .modems
             .iter()
-            .find(|m| m.id == g.active_modem_id)
             .filter(|m| m.online && !m.active_port.is_empty())
-        else {
+            .filter(|m| !(voice_active && m.voice_port == m.active_port))
+            .map(|m| {
+                let tag = crate::automation_outbox::build_modem_tag(&g, &m.imei, &m.active_port);
+                (m.active_port.clone(), m.imei.clone(), m.imsi.clone(), tag)
+            })
+            .collect();
+        if list.is_empty() {
             return;
-        };
-        let same_voice = g.voice.state.active.load(Ordering::Relaxed)
-            && active.voice_port == active.active_port;
+        }
         (
-            active.active_port.clone(),
+            list,
             g.settings.baud_rate.max(9600),
-            active.imei.clone(),
-            active.imsi.clone(),
             g.settings.auto_sync_sms_on_attach,
             g.settings.delete_sms_from_modem,
             g.storage.is_read_only(),
-            same_voice,
             g.db.clone(),
         )
     };
-    if voice_active_on_same_port {
-        return;
+
+    for (port, imei, imsi, modem_tag) in targets {
+        poll_single_modem_urc(
+            app,
+            st,
+            &port,
+            &imei,
+            &imsi,
+            &modem_tag,
+            baud,
+            auto_sync,
+            delete_after_db,
+            read_only,
+            &db,
+        );
     }
-    let Some(_port_guard) = st.port_locks.try_acquire(&port, "worker_urc") else {
+}
+
+#[allow(clippy::too_many_arguments)]
+fn poll_single_modem_urc(
+    app: &AppHandle<Wry>,
+    st: &AppState,
+    port: &str,
+    imei: &str,
+    imsi: &str,
+    modem_tag: &str,
+    baud: u32,
+    auto_sync: bool,
+    delete_after_db: bool,
+    read_only: bool,
+    db: &std::sync::Arc<huawei_e173_studio::core::db::Database>,
+) {
+    let Some(_port_guard) = st.port_locks.try_acquire(port, "worker_urc") else {
         return;
     };
 
-    let Ok(mut sess) = SerialSession::open(&port, baud) else {
+    let Ok(mut sess) = SerialSession::open(port, baud) else {
         return;
     };
     let urcs = sess.poll_urcs();
@@ -522,8 +565,8 @@ fn poll_active_modem_urcs(app: &AppHandle<Wry>, st: &AppState) {
                         g.activity.record(
                             "URC",
                             "Modem",
-                            &port,
-                            &port,
+                            port,
+                            port,
                             &format!("+CMTI: \"{storage}\",{index}"),
                             None,
                             None,
@@ -534,8 +577,8 @@ fn poll_active_modem_urcs(app: &AppHandle<Wry>, st: &AppState) {
                         g.activity.record(
                             "URC",
                             "Voice",
-                            &port,
-                            &port,
+                            port,
+                            port,
                             &format!("+CLIP: входящий вызов от {number}"),
                             None,
                             None,
@@ -547,8 +590,8 @@ fn poll_active_modem_urcs(app: &AppHandle<Wry>, st: &AppState) {
                         g.activity.record(
                             "URC",
                             "USSD",
-                            &port,
-                            &port,
+                            port,
+                            port,
                             &format!("+CUSD URC ({status}, DCS {dcs}): {text}"),
                             None,
                             None,
@@ -561,7 +604,7 @@ fn poll_active_modem_urcs(app: &AppHandle<Wry>, st: &AppState) {
     }
 
     for number in call_alerts {
-        crate::commands::automation::dispatch_automation_async(st, "call", &number, "");
+        crate::automation_outbox::dispatch_single_async(st, "call", modem_tag, &number, "");
         crate::popups::trigger_rust_popup(
             app,
             st,
@@ -569,7 +612,7 @@ fn poll_active_modem_urcs(app: &AppHandle<Wry>, st: &AppState) {
                 id: format!("call_{number}"),
                 kind: "call".into(),
                 title: "Входящий звонок (+CLIP)".into(),
-                subtitle: number.clone(),
+                subtitle: format!("{number} ({modem_tag})"),
                 phone: number,
                 body: String::new(),
             },
@@ -580,8 +623,8 @@ fn poll_active_modem_urcs(app: &AppHandle<Wry>, st: &AppState) {
         // Release the URC COM handle BEFORE opening the same port for SMS offload (Windows exclusive lock).
         drop(sess);
         std::thread::sleep(Duration::from_millis(80));
-        let stats = offload_sms_from_port(&port, baud, &imei, &imsi, delete_after_db, read_only, &db);
-        let cmti_payload = if let Ok(mut g) = st.inner.lock() {
+        let stats = offload_sms_from_port(port, baud, imei, imsi, delete_after_db, read_only, db);
+        let (cmti_payload, sms_to_forward) = if let Ok(mut g) = st.inner.lock() {
             if let Some((u, t)) = stats.sim_used {
                 g.sms_counters.sim_used = u;
                 g.sms_counters.sim_total = t;
@@ -594,8 +637,8 @@ fn poll_active_modem_urcs(app: &AppHandle<Wry>, st: &AppState) {
                 g.activity.record(
                     "WARN",
                     "SMS_AutoOffload",
-                    &port,
-                    &port,
+                    port,
+                    port,
                     &format!("URC +CMTI ошибка выгрузки: {err}"),
                     None,
                     Some("SMS_OFFLOAD_ERR".into()),
@@ -613,29 +656,31 @@ fn poll_active_modem_urcs(app: &AppHandle<Wry>, st: &AppState) {
                     }
                 }
             }
-            Some(AppState::build_state_sync_event(&g, "urc_cmti"))
+            let forward_batch =
+                crate::automation_outbox::collect_modem_sms_for_forwarding(&mut g, &stats);
+            (
+                Some(AppState::build_state_sync_event(&g, "urc_cmti")),
+                forward_batch,
+            )
         } else {
-            None
+            (None, Vec::new())
         };
+        if !sms_to_forward.is_empty() {
+            crate::automation_outbox::dispatch_sms_batch_async(st, sms_to_forward);
+        }
         if let Some(payload) = cmti_payload {
             if stats.added_count > 0 {
-                if let Some(latest) = payload.sms_messages.iter().find(|m| m.folder == "inbox" && m.unread) {
-                    crate::commands::automation::dispatch_automation_async(
-                        st,
-                        "sms",
-                        &latest.sender,
-                        &latest.text,
-                    );
+                for (idx, item) in stats.newly_added_sms.iter().take(3).enumerate() {
                     crate::popups::trigger_rust_popup(
                         app,
                         st,
                         PopupAlertDto {
-                            id: format!("sms_{}", latest.id),
+                            id: format!("sms_cmti_{}_{}", idx, chrono::Local::now().timestamp_millis()),
                             kind: "sms".into(),
                             title: "Новое SMS (+CMTI)".into(),
-                            subtitle: format!("{} ({})", latest.sender, latest.cached_label),
-                            phone: latest.sender.clone(),
-                            body: latest.text.clone(),
+                            subtitle: format!("{} ({modem_tag})", item.sender),
+                            phone: item.sender.clone(),
+                            body: item.body.clone(),
                         },
                     );
                 }

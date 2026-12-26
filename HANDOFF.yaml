@@ -1,5 +1,5 @@
 project: Huawei E173 Studio
-version: "1.7.5"
+version: "1.7.6"
 versioning_rule: "На любой пуш с правками обязательно увеличивать версию на +0.01 синхронно во всех манифестах (src-tauri/Cargo.toml, tauri.conf.json, tauri.android.conf.json, dto.rs, models.ts, CHANGELOG.md, HANDOFF.yaml)."
 license: "MIT (Slint rollback branch v1.5.0 frozen)"
 stack:
@@ -9,7 +9,7 @@ build_targets:
   mobile: aarch64-linux-android (Tauri v2 from 360px)
   planned: x86_64-unknown-linux-gnu, aarch64-apple-darwin
 
-current_task: "Исправлены ошибки компиляции Rust CI-010 (v1.7.5): Some(progress_cb) и убран unused AtomicBool в src-tauri/src/commands/modem.rs; исправлено возвращаемое значение () в dispatch_automation_async в src-tauri/src/commands/automation.rs."
+current_task: "Реализован автономный Telegram SMS-шлюз (режим Только новые / Все непрочитанные, очередь повтора, SOCKS5h 10808/10809 откат, кнопка Найти Chat ID, опрос +CMTI на всех модемах) и переключатель режимов экрана ПК / Планшет / Телефон в статус-баре (v1.7.6)."
 last_green_commit: "1c317c3 (GitHub Actions Success — Slint v1.5.0)"
 
 known_issues:
@@ -57,6 +57,8 @@ modules:
   tauri_tray_hotplug_worker_and_async_commands: implemented
   tauri_debug_passport_and_port_diagnostics: implemented
   task_presets_table_calls_ussd_sms_contacts: implemented
+  telegram_sms_gateway_outbox_proxy_fallback: implemented
+  statusbar_viewport_switcher_desktop_tablet_phone: implemented
 
-next_step: "Дождаться зелёного прогона GitHub Actions CI для v1.7.5 и проверить на Windows: кнопку ↓ Обновить RC, OTP-копирование в SMS-попапах, CLCC-статус/длительность звонка, перешифровку в Argon2, восстановление бэкапа, Telegram/Webhook, планировщик сценариев, экспорт SMS CSV/TXT и LAC/Cell ID."
+next_step: "Дождаться зелёного прогона GitHub Actions CI для v1.7.6 и проверить на Windows: автопересылку новых SMS при подключении модема в Telegram (и Найти Chat ID), а также переключатель ПК / Планшет / Телефон в нижнем статус-баре."
 entry_point: "src-tauri/src/lib.rs::run() + src/main.tsx"

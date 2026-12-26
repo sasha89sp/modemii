@@ -7,6 +7,7 @@ import {
   type SidebarMode,
   type StatusBarButtonId,
   type StatusBarPos,
+  type ViewportMode,
 } from '../types/models';
 import { NavIcon } from './Icons';
 
@@ -89,12 +90,33 @@ export function AppShell({
   children,
 }: AppShellProps) {
   const [sbConfigOpen, setSbConfigOpen] = useState(false);
+  const [viewportMode, setViewportMode] = useState<ViewportMode>('desktop');
   const sbClasses = ['app-sidebar'];
   if (sidebarMode === 'icons') sbClasses.push('sidebar-icons');
   if (sidebarMode === 'hidden') sbClasses.push('sidebar-hidden');
   if (drawerOpen) sbClasses.push('drawer-open');
 
-  const statusBarEl = mobileStatusBarPos !== 'hidden' && (
+  const viewportSwitcherEl = (
+    <div className="vp-switch" role="group" aria-label="Предпросмотр экрана">
+      {([
+        ['desktop', 'ПК', 'Полный экран (ПК)'],
+        ['tablet', 'Планшет', 'Планшет (820 px)'],
+        ['phone', 'Телефон', 'Телефон (390 px)'],
+      ] as Array<[ViewportMode, string, string]>).map(([mode, label, tip]) => (
+        <button
+          key={mode}
+          type="button"
+          className={`vp-btn ${viewportMode === mode ? 'active' : ''}`}
+          onClick={() => setViewportMode(mode)}
+          title={tip}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+
+  const statusBarEl = mobileStatusBarPos !== 'hidden' ? (
     <footer className="app-statusbar mono">
       <div className="row sb-summary" style={{ minWidth: 0, overflow: 'hidden', flex: 1 }}>
         <span className={`led ${activeModem.online ? 'led-emerald' : 'led-rose'}`} />
@@ -177,14 +199,21 @@ export function AppShell({
         )}
       </div>
 
+      {viewportSwitcherEl}
+
       <div className="desktop-only" style={{ color: 'var(--text-muted)', flexShrink: 0, fontSize: 10.5 }}>
         Portable · v{version}
       </div>
     </footer>
-  );
+  ) : viewportMode !== 'desktop' ? (
+    <footer className="app-statusbar mono" style={{ justifyContent: 'center' }}>
+      {viewportSwitcherEl}
+    </footer>
+  ) : null;
 
   return (
-    <div className="app-shell">
+    <div className={`viewport-stage vp-stage-${viewportMode}`}>
+      <div className={`app-shell vp-${viewportMode}`}>
       <header className="app-header">
         <div className="row" style={{ minWidth: 0 }}>
           <button className="btn btn-xs" onClick={onToggleMenu} title="Меню" style={{ padding: '5px 7px' }}>
@@ -299,7 +328,8 @@ export function AppShell({
         </button>
       </nav>
 
-      {mobileStatusBarPos === 'bottom' && statusBarEl}
+      {(mobileStatusBarPos === 'bottom' || (mobileStatusBarPos === 'hidden' && viewportMode !== 'desktop')) && statusBarEl}
+    </div>
     </div>
   );
 }

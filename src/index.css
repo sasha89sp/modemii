@@ -84,6 +84,20 @@
 }
 
 /* ================= APP SHELL ================= */
+.viewport-stage {
+  width: 100%;
+  height: 100%;
+  background: var(--bg-stage);
+  display: flex;
+  justify-content: center;
+  align-items: stretch;
+  overflow: hidden;
+}
+.viewport-stage.vp-stage-tablet,
+.viewport-stage.vp-stage-phone {
+  padding: 6px 8px;
+}
+
 .app-shell {
   width: 100%;
   height: 100%;
@@ -93,6 +107,21 @@
   flex-direction: column;
   overflow: hidden;
   position: relative;
+  container-type: inline-size;
+  container-name: appstage;
+  transition: width 0.18s ease, max-width 0.18s ease;
+}
+.app-shell.vp-tablet {
+  width: min(820px, 100%);
+  border: 1px solid var(--border-card-hover);
+  border-radius: 10px;
+  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.6);
+}
+.app-shell.vp-phone {
+  width: min(390px, 100%);
+  border: 1px solid var(--border-card-hover);
+  border-radius: 14px;
+  box-shadow: 0 20px 52px rgba(0, 0, 0, 0.68);
 }
 
 .app-header {
@@ -788,11 +817,47 @@
 .sb-btn-icon {
   padding: 2px 5px;
 }
+.vp-switch {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--border-card);
+  border-radius: 5px;
+  background: var(--bg-app);
+  overflow: hidden;
+  flex-shrink: 0;
+}
+.vp-btn {
+  background: transparent;
+  border: none;
+  border-right: 1px solid var(--border-hairline);
+  color: var(--text-secondary);
+  padding: 2px 7px;
+  font-size: 10.5px;
+  font-weight: 500;
+  font-family: var(--font-sans);
+  cursor: pointer;
+  white-space: nowrap;
+  line-height: 1.3;
+  transition: all 0.12s ease;
+}
+.vp-btn:last-child {
+  border-right: none;
+}
+.vp-btn:hover {
+  color: var(--text-primary);
+  background: var(--bg-hover);
+}
+.vp-btn.active {
+  background: var(--cyan-bg);
+  color: var(--cyan-bright);
+  font-weight: 600;
+}
 .sb-popover {
   position: absolute;
   bottom: calc(100% + 6px);
   right: 0;
   min-width: 224px;
+  max-width: min(260px, calc(100cqw - 20px));
   padding: 9px 11px;
   border-radius: 7px;
   background: var(--bg-card-top);
@@ -1100,14 +1165,14 @@ body.popup-overlay-mode #root {
 }
 
 /* ================= RESPONSIVE (<1180px / <768px / 390px / 360px) ================= */
-@media (max-width: 1180px) {
+@container appstage (max-width: 1180px) {
   .grid-sms,
   .grid-calls {
     grid-template-columns: minmax(0, 1fr);
   }
 }
 
-@media (max-width: 767px) {
+@container appstage (max-width: 767px) {
   .desktop-only {
     display: none !important;
   }
@@ -1123,7 +1188,7 @@ body.popup-overlay-mode #root {
     top: 0;
     bottom: 0;
     left: 0;
-    width: min(236px, calc(100vw - 48px));
+    width: min(236px, calc(100% - 48px));
     box-shadow: 12px 0 40px rgba(0, 0, 0, 0.75);
   }
   .grid-4 {
@@ -1210,6 +1275,9 @@ body.popup-overlay-mode #root {
   .sms-table td.act,
   .calls-hist-table td.act {
     padding-top: 6px;
+  }
+  .sb-summary {
+    flex: 1 1 100%;
   }
   .toast-box {
     bottom: 60px;

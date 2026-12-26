@@ -1,4 +1,4 @@
-export const APP_VERSION_FALLBACK = '1.7.5';
+export const APP_VERSION_FALLBACK = '1.7.6';
 
 export type NavTabId =
   | 'modem'
@@ -16,6 +16,7 @@ export type NavTabId =
   | 'constructor';
 
 export type ThemeMode = 'system' | 'light' | 'dark';
+export type ViewportMode = 'desktop' | 'tablet' | 'phone';
 export type SidebarMode = 'full' | 'icons' | 'hidden';
 export type StatusBarPos = 'bottom' | 'top' | 'hidden';
 export type StatusBarButtonId = 'modem_reset' | 'app_restart' | 'copy_session' | 'update_rc';
@@ -594,6 +595,8 @@ export interface AutomationConfigDto {
   webhookEnabled: boolean;
   webhookUrl: string;
   senderFilter: string;
+  smsForwardMode?: 'new_only' | 'all_unread' | string;
+  gatewayUseProxyFallback?: boolean;
 }
 
 export interface SchedulerConfigDto {

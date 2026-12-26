@@ -14,6 +14,14 @@ pub struct ScanOutput {
     pub diagnostics: Vec<DebugPortDiagnosticDto>,
 }
 
+#[derive(Debug, Clone)]
+pub struct OffloadedSmsItem {
+    pub sender: String,
+    pub body: String,
+    pub timestamp: String,
+    pub pdu_hash: String,
+}
+
 pub struct AutoOffloadStats {
     pub port: String,
     pub imei: String,
@@ -26,6 +34,7 @@ pub struct AutoOffloadStats {
     pub cnmi: Option<String>,
     pub cpms: Option<String>,
     pub error: Option<String>,
+    pub newly_added_sms: Vec<OffloadedSmsItem>,
 }
 
 fn format_serial_error(full: String) -> String {
@@ -388,6 +397,7 @@ pub fn offload_sms_from_port(
         cnmi: None,
         cpms: None,
         error: None,
+        newly_added_sms: Vec::new(),
     };
 
     let mut sess = match SerialSession::open(port, baud) {
@@ -430,7 +440,15 @@ pub fn offload_sms_from_port(
                     true,
                     &part.pdu_hash,
                 ) {
-                    Ok(true) => stats.added_count += 1,
+                    Ok(true) => {
+                        stats.added_count += 1;
+                        stats.newly_added_sms.push(OffloadedSmsItem {
+                            sender: part.sender.clone(),
+                            body: part.body.clone(),
+                            timestamp: part.timestamp.clone(),
+                            pdu_hash: part.pdu_hash.clone(),
+                        });
+                    }
                     Ok(false) => {}
                     Err(e) => {
                         db_failed = Some(format!("Ошибка записи SMS в SQLite (очистка отменена): {e}"));

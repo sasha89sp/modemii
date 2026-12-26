@@ -1215,6 +1215,8 @@ export const tauriBridge = {
           webhookEnabled: false,
           webhookUrl: '',
           senderFilter: '',
+          smsForwardMode: 'new_only',
+          gatewayUseProxyFallback: true,
         },
         {
           enabled: false,
@@ -1240,6 +1242,18 @@ export const tauriBridge = {
     invokeOrFallback<string>('automation_test_send', {}, () => ({
       ok: true, data: 'OK', message: 'Тест отправки (preview)', durationMs: 12,
     })),
+
+  automationDetectTelegramChatId: (telegramToken?: string | null) =>
+    invokeOrFallback<string>(
+      'automation_detect_telegram_chat_id',
+      { telegramToken: telegramToken ?? null },
+      () => ({
+        ok: true,
+        data: '123456789',
+        message: 'Найден Chat ID: 123456789 (preview)',
+        durationMs: 18,
+      }),
+    ),
 
   schedulerSaveConfig: (config: SchedulerConfigDto) =>
     invokeOrFallback<SchedulerConfigDto>('scheduler_save_config', { config }, () => ({
