@@ -8,7 +8,7 @@ build_targets:
   mobile: aarch64-linux-android (Tauri v2 from 360px)
   planned: x86_64-unknown-linux-gnu, aarch64-apple-darwin
 
-current_task: "Настроена архитектура автоматической сборки и CI/CD в GitHub Actions (v1.5.3): быстрый Windows Portable pre-release на push (.github/workflows/build.yml), быстрый валидатор кода ci-check.yml (<2 мин), полная матрица платформ по тегам и workflow_dispatch, сквозная версионность (scripts/get-version.js), недельное кэширование сайдкаров (scripts/verify-binaries.{sh,ps1}), обход W^X на Android (scripts/prepare-android-assets.sh + scripts/sign-android-apk.sh), портативная упаковка (scripts/package-windows.ps1) и сводка checksums.txt (scripts/generate-checksums.sh)."
+current_task: "Исправлен сбой actions/setup-node@v4 (CI-002: удалён cache: npm, требовавший package-lock.json при наличии bun.lock) и доработаны workflows: добавлено кэширование node_modules по package.json+bun.lock, rust-cache + cargo check --tests в ci-check.yml, корректная обработка is_prerelease=false, автопоиск NDK на Android и пересборка DMG после ad-hoc подписи .app на macOS."
 last_green_commit: "1c317c3 (GitHub Actions Success — Slint v1.5.0)"
 
 known_issues:

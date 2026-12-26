@@ -27,9 +27,18 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: 'npm'
+
+      - name: Cache node_modules (package.json + bun.lock)
+        id: nm-cache
+        uses: actions/cache@v4
+        with:
+          path: node_modules
+          key: ${{ runner.os }}-node22-nm-${{ hashFiles('package.json', 'bun.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-node22-nm-
 
       - name: Install frontend dependencies
+        if: steps.nm-cache.outputs.cache-hit != 'true'
         run: |
           if [ -f package-lock.json ]; then
             npm ci --legacy-peer-deps
@@ -58,6 +67,15 @@ jobs:
         with:
           targets: x86_64-unknown-linux-gnu
 
+      - name: Cache Cargo registry & target (Tauri backend)
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            . -> target
+            src-tauri -> target
+          shared-key: "linux-ci-check-v1"
+          cache-on-failure: true
+
       - name: Install Linux build dependencies for cargo check
         run: |
           sudo apt-get update -y
@@ -67,10 +85,10 @@ jobs:
             libayatana-appindicator3-dev \
             librsvg2-dev
 
-      - name: Fast Cargo Check (Tauri backend)
+      - name: Fast Cargo Check (without heavy final linking)
         run: |
           echo "🔍 Проверка компиляции Rust бэкенда (cargo check)..."
           cargo check --manifest-path src-tauri/Cargo.toml
-          echo "🔍 Проверка тестовых сигнатур (cargo test --no-run)..."
-          cargo test --manifest-path src-tauri/Cargo.toml --lib --no-run
+          echo "🔍 Проверка тестовых сигнатур (cargo check --tests)..."
+          cargo check --tests --manifest-path src-tauri/Cargo.toml
           echo "✅ Rust бэкенд прошёл статическую валидацию типов."

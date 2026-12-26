@@ -13,7 +13,7 @@
 - **Автоматизация сборки и CI/CD в GitHub Actions (`.github/workflows/build.yml`, `ci-check.yml`, `scripts/`):**
   - **Быстрый пайплайн на push:** на каждый push в `main`/`master` собирается только Windows Portable x64 и публикуется тестовый Pre-release (`v{версия}.{номер_сборки}`).
   - **Полная мультиплатформенная матрица:** ручной запуск `workflow_dispatch` (выбор `all`/`windows`/`android`/`linux`/`macos`, сброс кэша `refresh_cache`, флаг `is_prerelease`) и автосборка всех платформ по тегам `v*`.
-  - **Быстрый валидатор `CI Check` (<2 мин):** проверка типов `tsc --noEmit`, сборка Vite-бандла, валидация синтаксиса скриптов и статический `cargo check` бэкенда на PR и коммитах.
+  - **Быстрый валидатор `CI Check` (<2 мин):** проверка типов `tsc --noEmit`, сборка Vite-бандла, валидация синтаксиса скриптов и статический `cargo check --tests` без тяжёлой линковки на PR и коммитах; добавлен безопасный кэш `node_modules` без `package-lock.json` (`CI-002`) и `Swatinem/rust-cache@v2`.
   - **Сквозная версионность и кэширование:** чтение версии из `src-tauri/tauri.conf.json` (`scripts/get-version.js`), вшивание `BUILD_NUMBER`, недельный ключ кэша сайдкаров (`$(date +'%Y-W%V')`) и строгая проверка бинарников (`scripts/verify-binaries.{sh,ps1}`).
   - **Платформенная упаковка:** плоский Windows Portable `.zip` (`scripts/package-windows.ps1`), обход Android W^X через `jniLibs/arm64-v8a/lib*.so` и `useLegacyPackaging = true` (`scripts/prepare-android-assets.sh` + `scripts/sign-android-apk.sh`), ad-hoc codesign на macOS, WebKitGTK на Linux, единый `checksums.txt` (SHA-256) и Markdown-таблица в `GITHUB_STEP_SUMMARY`.
 - **Регламент версионирования (`AGENTS.md`):** закреплён шаг инкремента `+0.01` для каждого нового релиза/обновления синхронно во всех манифестах.

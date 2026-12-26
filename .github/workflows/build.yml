@@ -53,6 +53,7 @@ jobs:
       build_linux: ${{ steps.matrix.outputs.build_linux }}
       build_macos: ${{ steps.matrix.outputs.build_macos }}
       is_prerelease: ${{ steps.matrix.outputs.is_prerelease }}
+      sidecar_salt: ${{ steps.matrix.outputs.sidecar_salt }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -78,11 +79,15 @@ jobs:
 
       - name: Determine platform execution targets
         id: matrix
+        env:
+          INPUT_TARGET: ${{ github.event.inputs.target_platform }}
+          INPUT_IS_PRE: ${{ github.event.inputs.is_prerelease }}
+          INPUT_REFRESH: ${{ github.event.inputs.refresh_cache }}
         run: |
           IS_TAG="${{ startsWith(github.ref, 'refs/tags/v') }}"
           IS_DISPATCH="${{ github.event_name == 'workflow_dispatch' }}"
-          TARGET="${{ github.event.inputs.target_platform || 'all' }}"
-          
+          TARGET="${INPUT_TARGET:-all}"
+
           # По умолчанию на обычный push собирается только Windows (быстрый пайплайн)
           BUILD_WIN="false"
           BUILD_AND="false"
@@ -98,7 +103,11 @@ jobs:
             BUILD_MAC="true"
             IS_PRE="false"
           elif [ "$IS_DISPATCH" = "true" ]; then
-            IS_PRE="${{ github.event.inputs.is_prerelease || 'true' }}"
+            if [ "$INPUT_IS_PRE" = "false" ]; then
+              IS_PRE="false"
+            else
+              IS_PRE="true"
+            fi
             if [ "$TARGET" = "all" ]; then
               BUILD_WIN="true"; BUILD_AND="true"; BUILD_LIN="true"; BUILD_MAC="true"
             elif [ "$TARGET" = "windows" ]; then
@@ -116,13 +125,20 @@ jobs:
             IS_PRE="true"
           fi
 
+          if [ "$INPUT_REFRESH" = "true" ]; then
+            SIDECAR_SALT="${GITHUB_RUN_ID}"
+          else
+            SIDECAR_SALT="cached"
+          fi
+
           echo "build_windows=${BUILD_WIN}" >> $GITHUB_OUTPUT
           echo "build_android=${BUILD_AND}" >> $GITHUB_OUTPUT
           echo "build_linux=${BUILD_LIN}" >> $GITHUB_OUTPUT
           echo "build_macos=${BUILD_MAC}" >> $GITHUB_OUTPUT
           echo "is_prerelease=${IS_PRE}" >> $GITHUB_OUTPUT
-          
-          echo "🎯 Цели сборки: Windows=$BUILD_WIN, Android=$BUILD_AND, Linux=$BUILD_LIN, macOS=$BUILD_MAC (Pre-release: $IS_PRE)"
+          echo "sidecar_salt=${SIDECAR_SALT}" >> $GITHUB_OUTPUT
+
+          echo "🎯 Цели сборки: Windows=$BUILD_WIN, Android=$BUILD_AND, Linux=$BUILD_LIN, macOS=$BUILD_MAC (Pre-release: $IS_PRE, SidecarSalt: $SIDECAR_SALT)"
 
   # ============================================================
   # 2. WINDOWS: Портативный x64 пакет (.zip + .exe)
@@ -162,12 +178,22 @@ jobs:
         with:
           path: |
             src-tauri/binaries
-          key: sidecars-windows-${{ needs.prepare.outputs.week_num }}-${{ github.event.inputs.refresh_cache == true && github.run_id || 'cached' }}
+          key: sidecars-windows-${{ needs.prepare.outputs.week_num }}-${{ needs.prepare.outputs.sidecar_salt }}
           restore-keys: |
             sidecars-windows-${{ needs.prepare.outputs.week_num }}-
             sidecars-windows-
 
+      - name: Cache node_modules (package.json + bun.lock)
+        id: nm-cache
+        uses: actions/cache@v4
+        with:
+          path: node_modules
+          key: ${{ runner.os }}-${{ runner.arch }}-node22-nm-${{ hashFiles('package.json', 'bun.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ runner.arch }}-node22-nm-
+
       - name: Install frontend dependencies
+        if: steps.nm-cache.outputs.cache-hit != 'true'
         shell: pwsh
         run: |
           if (Test-Path package-lock.json) {
@@ -246,25 +272,48 @@ jobs:
         uses: actions/cache@v4
         with:
           path: src-tauri/binaries/android
-          key: sidecars-android-${{ needs.prepare.outputs.week_num }}-${{ github.event.inputs.refresh_cache == true && github.run_id || 'cached' }}
+          key: sidecars-android-${{ needs.prepare.outputs.week_num }}-${{ needs.prepare.outputs.sidecar_salt }}
           restore-keys: |
             sidecars-android-${{ needs.prepare.outputs.week_num }}-
 
-      - name: Install frontend dependencies & build bundle
-        run: |
-          npm install --legacy-peer-deps --no-audit --no-fund
-          npm run build
+      - name: Cache node_modules (package.json + bun.lock)
+        id: nm-cache
+        uses: actions/cache@v4
+        with:
+          path: node_modules
+          key: ${{ runner.os }}-${{ runner.arch }}-node22-nm-${{ hashFiles('package.json', 'bun.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ runner.arch }}-node22-nm-
+
+      - name: Install frontend dependencies
+        if: steps.nm-cache.outputs.cache-hit != 'true'
+        run: npm install --legacy-peer-deps --no-audit --no-fund
+
+      - name: Build frontend bundle
+        run: npm run build
 
       - name: Configure Android W^X bypass assets (jniLibs & useLegacyPackaging)
         run: |
           chmod +x scripts/*.sh
           ./scripts/prepare-android-assets.sh
 
-      - name: Build Tauri Android APK (release)
+      - name: Configure Android NDK & Build APK (release)
         run: |
-          # Инициализируем Android-обёртку если не инициализирована
+          if [ -z "${NDK_HOME:-}" ]; then
+            LATEST_NDK=$(ls -1d "${ANDROID_HOME}/ndk/"* 2>/dev/null | sort -V | tail -n 1 || true)
+            if [ -z "$LATEST_NDK" ]; then
+              yes | sdkmanager "ndk;27.2.12479018" >/dev/null || true
+              LATEST_NDK=$(ls -1d "${ANDROID_HOME}/ndk/"* 2>/dev/null | sort -V | tail -n 1 || true)
+            fi
+            if [ -n "$LATEST_NDK" ]; then
+              echo "NDK_HOME=${LATEST_NDK}" >> $GITHUB_ENV
+              echo "ANDROID_NDK_HOME=${LATEST_NDK}" >> $GITHUB_ENV
+              export NDK_HOME="${LATEST_NDK}"
+              export ANDROID_NDK_HOME="${LATEST_NDK}"
+            fi
+          fi
           if [ ! -d "src-tauri/gen/android" ]; then
-            npx --yes @tauri-apps/cli@2 android init
+            npx --yes @tauri-apps/cli@2 android init --ci
             ./scripts/prepare-android-assets.sh
           fi
           npx --yes @tauri-apps/cli@2 android build --apk --target aarch64
@@ -340,14 +389,25 @@ jobs:
         uses: actions/cache@v4
         with:
           path: src-tauri/binaries/linux
-          key: sidecars-linux-${{ needs.prepare.outputs.week_num }}-${{ github.event.inputs.refresh_cache == true && github.run_id || 'cached' }}
+          key: sidecars-linux-${{ needs.prepare.outputs.week_num }}-${{ needs.prepare.outputs.sidecar_salt }}
           restore-keys: |
             sidecars-linux-${{ needs.prepare.outputs.week_num }}-
 
-      - name: Install frontend dependencies & build bundle
-        run: |
-          npm install --legacy-peer-deps --no-audit --no-fund
-          npm run build
+      - name: Cache node_modules (package.json + bun.lock)
+        id: nm-cache
+        uses: actions/cache@v4
+        with:
+          path: node_modules
+          key: ${{ runner.os }}-${{ runner.arch }}-node22-nm-${{ hashFiles('package.json', 'bun.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ runner.arch }}-node22-nm-
+
+      - name: Install frontend dependencies
+        if: steps.nm-cache.outputs.cache-hit != 'true'
+        run: npm install --legacy-peer-deps --no-audit --no-fund
+
+      - name: Build frontend bundle
+        run: npm run build
 
       - name: Build Tauri release AppImage
         run: |
@@ -412,36 +472,49 @@ jobs:
         uses: actions/cache@v4
         with:
           path: src-tauri/binaries/macos
-          key: sidecars-macos-${{ needs.prepare.outputs.week_num }}-${{ github.event.inputs.refresh_cache == true && github.run_id || 'cached' }}
+          key: sidecars-macos-${{ needs.prepare.outputs.week_num }}-${{ needs.prepare.outputs.sidecar_salt }}
           restore-keys: |
             sidecars-macos-${{ needs.prepare.outputs.week_num }}-
 
-      - name: Install frontend dependencies & build bundle
-        run: |
-          npm install --legacy-peer-deps --no-audit --no-fund
-          npm run build
+      - name: Cache node_modules (package.json + bun.lock)
+        id: nm-cache
+        uses: actions/cache@v4
+        with:
+          path: node_modules
+          key: ${{ runner.os }}-${{ runner.arch }}-node22-nm-${{ hashFiles('package.json', 'bun.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ runner.arch }}-node22-nm-
 
-      - name: Build Tauri release DMG
-        run: |
-          npx --yes @tauri-apps/cli@2 build --bundles dmg
+      - name: Install frontend dependencies
+        if: steps.nm-cache.outputs.cache-hit != 'true'
+        run: npm install --legacy-peer-deps --no-audit --no-fund
 
-      - name: Apply ad-hoc signature and verify DMG
+      - name: Build frontend bundle
+        run: npm run build
+
+      - name: Build Tauri release .app
+        run: |
+          npx --yes @tauri-apps/cli@2 build --bundles app
+
+      - name: Apply ad-hoc signature and package DMG
         run: |
           chmod +x scripts/*.sh
           mkdir -p dist-macos
-          DMG=$(find src-tauri/target/release/bundle/dmg -name "*.dmg" 2>/dev/null | head -n 1 || true)
           APP=$(find src-tauri/target/release/bundle/macos -name "*.app" 2>/dev/null | head -n 1 || true)
-          
-          if [ -d "$APP" ]; then
-            echo "🔏 Применение ad-hoc подписи к macOS приложению..."
-            codesign --force --deep --sign - "$APP"
+          if [ -z "$APP" ] || [ ! -d "$APP" ]; then
+            echo "::error::Не найден собранный .app в src-tauri/target/release/bundle/macos!"
+            exit 1
           fi
-          
-          if [ -n "$DMG" ]; then
-            TARGET_DMG="dist-macos/HuaweiE173Studio-macOS.dmg"
-            cp "$DMG" "$TARGET_DMG"
-            ./scripts/verify-binaries.sh --min-kb 1000 "$TARGET_DMG"
-          fi
+
+          echo "🔏 Применение ad-hoc подписи к macOS приложению..."
+          codesign --force --deep --sign - "$APP"
+
+          TARGET_DMG="dist-macos/HuaweiE173Studio-macOS.dmg"
+          echo "💿 Упаковка подписанного .app в DMG..."
+          hdiutil create -volname "Huawei E173 Studio" -srcfolder "$APP" -ov -format UDZO "$TARGET_DMG"
+          codesign --force --sign - "$TARGET_DMG" || true
+
+          ./scripts/verify-binaries.sh --min-kb 1000 "$TARGET_DMG"
 
       - name: Upload macOS artifacts
         uses: actions/upload-artifact@v4
