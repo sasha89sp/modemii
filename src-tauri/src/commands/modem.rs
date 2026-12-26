@@ -581,16 +581,23 @@ pub async fn modem_power_action(
     let inner = state.inner.clone();
     let com_mutex = state.com_mutex.clone();
     let com_owner = state.com_owner.clone();
+    let rescan_flag = state.rescan_flag.clone();
 
     tauri::async_runtime::spawn_blocking(move || {
         // Hardware USB reset via pnputil MUST bypass com_mutex so it can recover a hung COM port.
         if action == "usb_reset" {
             let port = active_port_and_baud_inner(&inner).map(|(p, _, _)| p).unwrap_or_default();
             let port_opt = (!port.is_empty()).then_some(port.as_str());
-            let out = restart_huawei_usb_device(port_opt).map_err(|e| format!("{e}"))?;
+            let out = restart_huawei_usb_device(port_opt).map_err(|e| format!("{e:#}"))?;
             let elapsed = t0.elapsed().as_millis() as u64;
             let mut g = inner.lock().map_err(|_| "State lock poisoned".to_string())?;
             g.activity.record("WARN", "Modem", &port, "", &out, Some(elapsed), None);
+            // Schedule a forced COM rescan once USB re-enumeration settles.
+            let flag_clone = rescan_flag.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_secs(3));
+                flag_clone.store(true, std::sync::atomic::Ordering::SeqCst);
+            });
             return Ok(ApiResult::ok(action, out, elapsed));
         }
 

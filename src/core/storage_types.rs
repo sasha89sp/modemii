@@ -111,6 +111,8 @@ pub struct WindowGeometry {
     pub x: Option<i32>,
     #[serde(default)]
     pub y: Option<i32>,
+    #[serde(default)]
+    pub maximized: bool,
 }
 
 pub fn default_excel_presets() -> Vec<ExcelPresetConfig> {
@@ -218,6 +220,8 @@ pub struct AppSettings {
     pub sms_popup_timeout_sec: u32,
     pub remember_last_builder_preset: bool,
     pub last_builder_preset: String,
+    pub remember_window_state: bool,
+    pub last_active_tab: String,
     pub github_repo: String,
     pub updated_at: String,
     pub settings_revision: u64,
@@ -370,6 +374,8 @@ impl Default for AppSettings {
             sms_popup_timeout_sec: 10,
             remember_last_builder_preset: true,
             last_builder_preset: String::new(),
+            remember_window_state: true,
+            last_active_tab: "modem".to_string(),
             github_repo: crate::core::updater::DEFAULT_GITHUB_REPO.to_string(),
             updated_at: Local::now().to_rfc3339(),
             settings_revision: 1,

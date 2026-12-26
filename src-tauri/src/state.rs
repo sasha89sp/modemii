@@ -283,6 +283,7 @@ impl AppState {
             let (total, errs, warns, uptime_sec) = g.activity.session_summary_counts();
             let marks = g.activity.visual_marks.len();
             let sid = g.activity.session_id.clone();
+            let _ = save_settings_checked(&g.storage, &g.settings);
             g.activity.record(
                 "INFO",
                 "Runtime",

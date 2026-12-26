@@ -425,6 +425,23 @@ export function SettingsScreen({
               </tr>
               <tr>
                 <td className="p-label">
+                  Запоминать размер, позицию, полный экран и вкладку окна
+                  <span className="p-hint">Восстанавливается при следующем запуске с проверкой мониторов</span>
+                </td>
+                <td className="p-ctrl">
+                  <button
+                    className={`switch ${settings.rememberWindowState ? 'on' : ''}`}
+                    onClick={() => {
+                      const next = { ...settings, rememberWindowState: !settings.rememberWindowState };
+                      onChange(next);
+                      onSaveAll(next);
+                    }}
+                    aria-label="Запоминать размер, позицию, полный экран и вкладку окна"
+                  />
+                </td>
+              </tr>
+              <tr>
+                <td className="p-label">
                   Шифрование паролей (RAS / WebDAV)
                   <span className="p-hint">Для переноса на другой ПК выберите Argon2 + мастер-пароль</span>
                 </td>

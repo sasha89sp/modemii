@@ -140,6 +140,15 @@ impl Profiler {
     }
 
     pub fn build_diagnostic_report(&self, metrics: &ProcessMetrics, ports_summary: &str) -> String {
+        self.build_diagnostic_report_versioned(metrics, ports_summary, env!("CARGO_PKG_VERSION"))
+    }
+
+    pub fn build_diagnostic_report_versioned(
+        &self,
+        metrics: &ProcessMetrics,
+        ports_summary: &str,
+        app_version: &str,
+    ) -> String {
         format!(
             "=== Huawei E173 Studio v{} (сборка {}) — Диагностический отчёт ===\n\
              Время: {}\n\
@@ -151,7 +160,7 @@ impl Profiler {
              [Модемы / COM-порты]\n{}\n\n\
              [Профиль подсистем]\n{}\n\n\
              [Анализатор узких мест]\n{}\n",
-            env!("CARGO_PKG_VERSION"),
+            app_version,
             env!("BUILD_DATE"),
             Local::now().format("%Y-%m-%d %H:%M:%S"),
             std::env::consts::OS,

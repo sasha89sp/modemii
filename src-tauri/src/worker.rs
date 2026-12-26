@@ -247,6 +247,18 @@ fn run_scan_and_sync(app: &AppHandle<Wry>, st: &AppState, forced: bool) -> bool 
                 .map(|m| m.id.clone())
                 .unwrap_or_default();
         }
+        let prev_diag_sig: Vec<(String, String, String)> = g
+            .last_scan_diagnostics
+            .iter()
+            .map(|d| (d.port.clone(), d.status.clone(), d.detail.clone()))
+            .collect();
+        let next_diag_sig: Vec<(String, String, String)> = scan_out
+            .diagnostics
+            .iter()
+            .map(|d| (d.port.clone(), d.status.clone(), d.detail.clone()))
+            .collect();
+        let diag_changed = prev_diag_sig != next_diag_sig;
+
         g.last_scan_diagnostics = scan_out.diagnostics.clone();
         g.last_scan_at = Local::now().format("%H:%M:%S").to_string();
         g.last_scan_ms = elapsed.as_millis() as u64;
@@ -314,7 +326,7 @@ fn run_scan_and_sync(app: &AppHandle<Wry>, st: &AppState, forced: bool) -> bool 
             }
         }
 
-        if forced || modems_changed {
+        if forced || modems_changed || diag_changed {
             for d in &scan_out.diagnostics {
                 g.activity.record(
                     if d.status.starts_with("OK") {

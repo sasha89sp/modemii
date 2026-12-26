@@ -75,6 +75,11 @@ export function normalizeBootstrapSnapshot(
         typeof rawSettings.rememberLastBuilderPreset === 'boolean'
           ? rawSettings.rememberLastBuilderPreset
           : true,
+      rememberWindowState:
+        typeof rawSettings.rememberWindowState === 'boolean'
+          ? rawSettings.rememberWindowState
+          : true,
+      lastActiveTab: rawSettings.lastActiveTab || fallback.settings.lastActiveTab || 'modem',
     },
     constructorState: {
       activePreset,

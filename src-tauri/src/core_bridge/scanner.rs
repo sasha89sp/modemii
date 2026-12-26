@@ -28,6 +28,19 @@ pub struct AutoOffloadStats {
     pub error: Option<String>,
 }
 
+fn format_serial_error(err: &anyhow::Error) -> String {
+    let full = format!("{err:#}");
+    let lower = full.to_lowercase();
+    if lower.contains("access is denied")
+        || lower.contains("os error 5")
+        || lower.contains("отказано в доступе")
+    {
+        format!("{full} (порт занят другой программой — закройте Mobile Partner и повторите)")
+    } else {
+        full
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn scan_huawei_ports(
     baud: u32,
@@ -110,11 +123,12 @@ pub fn scan_huawei_ports(
             Ok(s) => s,
             Err(e) => {
                 let open_ms = t_open.elapsed().as_millis() as u64;
+                let err_detail = format_serial_error(&e);
                 scan_errors += 1;
                 if let Some(d) = raw_diag.iter_mut().find(|x| x.port == *port_at) {
                     d.open_ms = open_ms;
                     d.status = "Ошибка открытия".into();
-                    d.detail = format!("{e}");
+                    d.detail = err_detail;
                 } else {
                     raw_diag.push(DebugPortDiagnosticDto {
                         port: port_at.clone(),
@@ -132,7 +146,7 @@ pub fn scan_huawei_ports(
                         open_ms,
                         probe_ms: 0,
                         status: "Ошибка открытия".into(),
-                        detail: format!("{e}"),
+                        detail: err_detail,
                     });
                 }
                 continue;
@@ -148,12 +162,13 @@ pub fn scan_huawei_ports(
             Ok(s) => s,
             Err(e) => {
                 let probe_ms = t_probe.elapsed().as_millis() as u64;
+                let err_detail = format_serial_error(&e);
                 scan_errors += 1;
                 if let Some(d) = raw_diag.iter_mut().find(|x| x.port == *port_at) {
                     d.open_ms = open_ms;
                     d.probe_ms = probe_ms;
                     d.status = "Нет ответа AT".into();
-                    d.detail = format!("{e}");
+                    d.detail = err_detail;
                 } else {
                     raw_diag.push(DebugPortDiagnosticDto {
                         port: port_at.clone(),
@@ -164,7 +179,7 @@ pub fn scan_huawei_ports(
                         open_ms,
                         probe_ms,
                         status: "Нет ответа AT".into(),
-                        detail: format!("{e}"),
+                        detail: err_detail,
                     });
                 }
                 continue;

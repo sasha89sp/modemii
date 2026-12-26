@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
-pub const APP_VERSION: &str = "1.5.9";
+pub const APP_VERSION: &str = "1.6.0";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -294,6 +294,10 @@ pub struct AppSettingsDto {
     pub sms_popup_timeout_sec: u32,
     #[serde(default)]
     pub remember_last_builder_preset: bool,
+    #[serde(default)]
+    pub remember_window_state: bool,
+    #[serde(default)]
+    pub last_active_tab: String,
     pub autostart: String,
     pub auto_backup: bool,
     pub backup_webdav: bool,

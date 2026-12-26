@@ -20,6 +20,25 @@ if (!isPopupOverlay) {
       errorCode: 'UNHANDLED_REJECTION',
     });
   });
+
+  // Global UI click tracer: logs every button/tab/switch click (sanitized, never reads password values).
+  document.addEventListener(
+    'click',
+    (ev) => {
+      const el = (ev.target as HTMLElement | null)?.closest(
+        'button, [role="tab"], [role="button"], .nav-item, .seg-btn, input[type="checkbox"], input[type="radio"]',
+      ) as HTMLElement | null;
+      if (!el) return;
+      const aria = el.getAttribute('aria-label') || el.getAttribute('title') || '';
+      const rawText = el instanceof HTMLInputElement
+        ? (el.checked ? 'check:on' : 'check:off')
+        : (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
+      const label = (aria || rawText || el.tagName.toLowerCase()).slice(0, 60);
+      const tab = document.body.dataset.activeTab || 'unknown';
+      activityLogger.log('UI', 'Click', `Клик: "${label}" [вкладка=${tab}]`);
+    },
+    true,
+  );
 }
 
 createRoot(document.getElementById('root')!).render(

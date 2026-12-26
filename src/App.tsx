@@ -242,6 +242,15 @@ export default function App() {
         }
         activityLogger.setSessionId(normalized.sessionId);
         applyTheme(normalized.settings.theme);
+        if (normalized.settings.rememberWindowState && normalized.settings.lastActiveTab) {
+          const validTabs = new Set<string>([
+            'modem', 'multimodem', 'sms', 'ussd', 'calls', 'scenarios',
+            'tasks', 'contacts', 'at', 'debug', 'webdav', 'settings', 'constructor',
+          ]);
+          if (validTabs.has(normalized.settings.lastActiveTab)) {
+            setActiveTab(normalized.settings.lastActiveTab as NavTabId);
+          }
+        }
         await refreshActivity('session', 'ALL', 500);
 
         // Background worker runs initial COM scan at +350ms; if WebView listener attached after emit, catch up cleanly without rescanning COM.
@@ -273,6 +282,7 @@ export default function App() {
   }, [applyTheme, notify, refreshActivity, refreshTelemetry]);
 
   useEffect(() => {
+    document.body.dataset.activeTab = activeTab;
     if (activeTab !== 'debug' || !debugLive) return;
     void refreshTelemetry();
     void refreshActivity();
@@ -352,7 +362,11 @@ export default function App() {
 
   const handleSelectTab = (tab: NavTabId) => {
     setActiveTab(tab);
+    document.body.dataset.activeTab = tab;
     setDrawerOpen(false);
+    if (snapRef.current.settings.rememberWindowState) {
+      void tauriBridge.windowSaveActiveTab(tab);
+    }
     if (tab === 'debug') void refreshActivity();
   };
 
@@ -494,13 +508,17 @@ export default function App() {
               }
             }}
             onPowerAction={async (action) => {
-              const res = await activityLogger.track(
-                'Modem',
-                `Power action: ${action}`,
-                () => tauriBridge.modemPowerAction(action),
-                { activePort: activeModem.activePort, tag: action === 'usb_reset' ? 'WARN' : 'TX' },
-              );
-              notify(res.message, 'amber');
+              try {
+                const res = await activityLogger.track(
+                  'Modem',
+                  `Power action: ${action}`,
+                  () => tauriBridge.modemPowerAction(action),
+                  { activePort: activeModem.activePort, tag: action === 'usb_reset' ? 'WARN' : 'TX' },
+                );
+                notify(res.message, 'amber');
+              } catch (err) {
+                notify(err instanceof Error ? err.message : `Ошибка ${action}`, 'rose');
+              }
             }}
             onScanPorts={async () => {
               try {

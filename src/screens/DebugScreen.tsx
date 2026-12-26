@@ -37,13 +37,14 @@ interface DebugScreenProps {
   onNotify: (msg: string, variant?: 'cyan' | 'emerald' | 'amber' | 'rose') => void;
 }
 
-const FILTERS: LogTag[] = ['ALL', 'TX', 'RX', 'URC', 'MARK', 'INFO', 'WARN', 'ERR', 'DIAG'];
+const FILTERS: LogTag[] = ['ALL', 'TX', 'RX', 'URC', 'MARK', 'UI', 'INFO', 'WARN', 'ERR', 'DIAG'];
 
 const TAG_COLOR: Record<string, string> = {
   TX: 'var(--cyan-bright)',
   RX: 'var(--emerald-bright)',
   URC: 'var(--purple)',
   MARK: '#38bdf8',
+  UI: '#a78bfa',
   INFO: 'var(--info-blue)',
   WARN: 'var(--amber)',
   ERR: 'var(--rose-bright)',

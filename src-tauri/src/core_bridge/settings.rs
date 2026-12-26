@@ -76,6 +76,12 @@ pub fn app_settings_to_dto(
             s.sms_popup_timeout_sec
         },
         remember_last_builder_preset: s.remember_last_builder_preset,
+        remember_window_state: s.remember_window_state,
+        last_active_tab: if s.last_active_tab.trim().is_empty() {
+            "modem".into()
+        } else {
+            s.last_active_tab.clone()
+        },
         autostart,
         auto_backup: s.scheduled_backup_enabled,
         backup_webdav: s.scheduled_backup_upload_webdav,
@@ -140,6 +146,10 @@ pub fn apply_dto_to_app_settings(s: &mut AppSettings, dto: &AppSettingsDto) {
         s.sms_popup_timeout_sec = dto.sms_popup_timeout_sec.min(120);
     }
     s.remember_last_builder_preset = dto.remember_last_builder_preset;
+    s.remember_window_state = dto.remember_window_state;
+    if !dto.last_active_tab.trim().is_empty() {
+        s.last_active_tab = dto.last_active_tab.trim().to_string();
+    }
     s.scheduled_backup_enabled = dto.auto_backup;
     s.scheduled_backup_upload_webdav = dto.backup_webdav;
     s.scheduled_backup_interval_hours = dto.backup_period_hours.max(1);

@@ -149,6 +149,10 @@
 - **Проблема:** (1) Tauri v2 WebView2 писал кэш в `%LOCALAPPDATA%\com.huaweie173.studio\EBWebView\` вместо `UserData/`; (2) до `v1.5.7` флаг `--wait-pid` после обновления игнорировался, из-за чего новый процесс упирался в `SingleInstance` старого и закрывался; (3) `sms_sound_enabled` / `call_ringtone_enabled` сохранялись, но нигде не воспроизводились; (4) уведомления SMS зависели от JS-слушателя и только `urc_cmti`.
 - **Решение (исправлено):** В `src-tauri/src/lib.rs` задаётся `WEBVIEW2_USER_DATA_FOLDER = UserData/WebView2/` (исключено из ZIP-бэкапов в `updater/apply.rs`) и пауза `650 мс` при `--wait-pid`; создан `src-tauri/src/sound.rs` (`PlaySoundW` + `MessageBeep`, `test_alert_sound`); показ desktop-уведомлений и звук перенесены в `popups::trigger_rust_popup`, вызываемый из `worker.rs` на `scan_and_sms`, `urc_cmti` и `+CLIP`.
 
+### COM-001: Скрытая OS-причина ошибки открытия `COM22`, `UNHANDLED_REJECTION` и `v1.5.0` в отчёте Profiler (исправлено в v1.6.0)
+- **Проблема:** По реальному отчёту `v1.5.8`: (1) `format!("{e}")` в `scanner.rs` скрывал корневую Windows-ошибку `anyhow` при открытии `COM22` (`Access is denied` / `os error 5` и т.п.); (2) после `usb_reset` не запускался forced `rescan_flag`, а `worker.rs` пропускал `PNP`-логи при неизменном списке модемов; (3) `onPowerAction` без `try/catch` дублировал ошибку как `UNHANDLED_REJECTION`; (4) `Profiler` печатал `v1.5.0` из корневого `Cargo.toml`.
+- **Решение (исправлено):** Добавлен `format_serial_error` (`{e:#}` + подсказка для `os error 5`), автоперескан через `3 с` после `usb_reset`, сравнение `diag_changed` в `worker.rs`, `try/catch` на `onPowerAction`, `build_diagnostic_report_versioned(..., APP_VERSION)` и глобальный логгер кликов `UI` в `src/main.tsx`.
+
 
 
 

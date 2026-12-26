@@ -1,5 +1,14 @@
 # CHANGELOG.md — История версий Huawei E173 Studio
 
+## [1.6.0] — 2026-12-27 (Диагностика COM {e:#}, автоперескан после USB-сброса, глобальный лог кликов UI и память окна/вкладки)
+### Исправлено и добавлено
+- **Точная причина ошибок COM-портов (`COM-001`, `src-tauri/src/core_bridge/scanner.rs`):** заменено `format!("{e}")` на цепочку `anyhow` `format!("{e:#}")` с подсказкой для `Access is denied` / `os error 5` (порт занят другой программой, например Mobile Partner).
+- **Автоперескан после `usb_reset` и лог смены статуса портов (`src-tauri/src/commands/modem.rs`, `src-tauri/src/worker.rs`):** после `usb_reset` через `3 с` выставляется forced `rescan_flag`; воркер теперь пишет `PNP`-запись при изменении статуса или деталей **любого** порта (не только при смене списка модемов).
+- **Убран двойной `ERR` / `UNHANDLED_REJECTION` (`src/App.tsx`):** `onPowerAction` обёрнут в `try/catch` с показом toast-ошибки вместо необработанного отказа Promise.
+- **Версия в Profiler (`src/core/profiler.rs`, `src-tauri/src/diagnostics.rs`):** добавлен `build_diagnostic_report_versioned(..., APP_VERSION)` — в отчёте больше не отображается устаревшая `v1.5.0`.
+- **Глобальный логгер каждого нажатия кнопки (`UI`, `src/main.tsx`, `src/screens/DebugScreen.tsx`, `src/types/models.ts`):** по умолчанию включён перехват кликов по кнопкам, вкладкам, чекбоксам и переключателям с тегом `UI` и привязкой к текущей вкладке (без чтения `<input type="password">`, с маскировкой секретов).
+- **Память окна и последней вкладки (`src/core/storage_types.rs`, `src-tauri/src/lib.rs`, `state.rs`, `core_bridge/settings.rs`, `commands/settings_backup.rs`, `src/App.tsx`, `SettingsScreen.tsx`):** добавлены `WindowGeometry.maximized`, `remember_window_state` (по умолчанию `true`) и `last_active_tab`; при старте восстанавливаются размер, позиция (с проверкой подключённых мониторов), полный экран и открытая вкладка.
+
 ## [1.5.9] — 2026-12-27 (Черновики SMS, расширенные Контакты + CSV, фильтры Журнала звонков и каталог USSD МТС/МегаФон)
 ### Добавлено и улучшено
 - **SMS (`src/screens/SmsScreen.tsx`, `src/core/db.rs`, `src-tauri/src/commands/sms_ussd.rs`):** добавлена папка **«Черновики»** (с кнопкой «В черновики» и редактированием черновика), счётчики на всех 4 вкладках (`Входящие`, `Отправленные`, `Черновики`, `Корзина`), кнопки **«Переслать»** и **«Позвонить»**, реальная вставка из буфера обмена на `Вст.`.

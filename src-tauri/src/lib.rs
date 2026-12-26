@@ -79,14 +79,19 @@ pub fn run() {
     let _ = PortableStorage::initialize_with_dir(custom_dir.clone());
 
     let app_state = AppState::new(custom_dir);
-    let started_minimized = app_state
+    let (started_minimized, initial_geo) = app_state
         .inner
         .lock()
         .map(|g| {
             updater::apply::cleanup_after_update(g.storage.root_dir());
-            g.started_minimized
+            let geo = if g.settings.remember_window_state {
+                g.settings.main_window_geo.clone()
+            } else {
+                None
+            };
+            (g.started_minimized, geo)
         })
-        .unwrap_or(false);
+        .unwrap_or((false, None));
 
     let builder = tauri::Builder::default()
         .manage(app_state)
@@ -94,6 +99,37 @@ pub fn run() {
             #[cfg(target_os = "windows")]
             {
                 let _ = SHOW_APP_HANDLE.set(app.handle().clone());
+            }
+
+            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            if let Some(win) = app.get_webview_window("main") {
+                if let Some(ref geo) = initial_geo {
+                    let w = geo.width.max(360);
+                    let h = geo.height.max(540);
+                    let _ = win.set_size(tauri::PhysicalSize::new(w, h));
+                    if let (Some(x), Some(y)) = (geo.x, geo.y) {
+                        let visible_on_monitor = win
+                            .available_monitors()
+                            .ok()
+                            .map(|mons| {
+                                mons.iter().any(|m| {
+                                    let p = m.position();
+                                    let sz = m.size();
+                                    x + 80 >= p.x
+                                        && x < p.x + sz.width as i32 - 40
+                                        && y + 40 >= p.y
+                                        && y < p.y + sz.height as i32 - 40
+                                })
+                            })
+                            .unwrap_or(false);
+                        if visible_on_monitor {
+                            let _ = win.set_position(tauri::PhysicalPosition::new(x, y));
+                        }
+                    }
+                    if geo.maximized {
+                        let _ = win.maximize();
+                    }
+                }
             }
 
             if started_minimized {
@@ -131,35 +167,77 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|#[allow(unused_variables)] window, event| {
-            if let tauri::WindowEvent::CloseRequested { #[allow(unused_variables)] api, .. } = event {
-                #[cfg(not(any(target_os = "android", target_os = "ios")))]
-                if window.label() == "main" {
-                    let app_handle = window.app_handle();
-                    if let Some(st) = app_handle.try_state::<AppState>() {
-                        let hide_to_tray = st
-                            .inner
-                            .lock()
-                            .map(|g| g.settings.minimize_to_tray)
-                            .unwrap_or(true);
-                        if hide_to_tray {
-                            api.prevent_close();
-                            let _ = window.hide();
-                            st.minimized_to_tray.store(true, Ordering::Relaxed);
-                            huawei_e173_studio::platform::trim_process_working_set();
-                            if let Ok(mut g) = st.inner.lock() {
-                                g.activity.record(
-                                    "INFO",
-                                    "Tray",
-                                    "",
-                                    "",
-                                    "Окно свернуто в системный трей по нажатию [X]",
-                                    None,
-                                    None,
-                                );
+            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            if window.label() == "main" {
+                let app_handle = window.app_handle();
+                match event {
+                    tauri::WindowEvent::Resized(_) | tauri::WindowEvent::Moved(_) => {
+                        if let Some(st) = app_handle.try_state::<AppState>() {
+                            let is_min = window.is_minimized().unwrap_or(false);
+                            let in_tray = st.minimized_to_tray.load(Ordering::Relaxed);
+                            if !is_min && !in_tray {
+                                let maximized = window.is_maximized().unwrap_or(false);
+                                if let Ok(mut g) = st.inner.lock() {
+                                    if g.settings.remember_window_state {
+                                        let mut geo = g.settings.main_window_geo.clone().unwrap_or(
+                                            huawei_e173_studio::core::storage::WindowGeometry {
+                                                width: 1280,
+                                                height: 820,
+                                                x: None,
+                                                y: None,
+                                                maximized: false,
+                                            },
+                                        );
+                                        geo.maximized = maximized;
+                                        if !maximized {
+                                            if let Ok(sz) = window.inner_size() {
+                                                if sz.width >= 360 && sz.height >= 540 {
+                                                    geo.width = sz.width;
+                                                    geo.height = sz.height;
+                                                }
+                                            }
+                                            if let Ok(pos) = window.outer_position() {
+                                                geo.x = Some(pos.x);
+                                                geo.y = Some(pos.y);
+                                            }
+                                        }
+                                        g.settings.main_window_geo = Some(geo);
+                                    }
+                                }
                             }
-                            tray::update_tray_summary(app_handle);
                         }
                     }
+                    tauri::WindowEvent::CloseRequested { api, .. } => {
+                        if let Some(st) = app_handle.try_state::<AppState>() {
+                            let hide_to_tray = st
+                                .inner
+                                .lock()
+                                .map(|mut g| {
+                                    let _ = state::save_settings_checked(&g.storage, &g.settings);
+                                    g.settings.minimize_to_tray
+                                })
+                                .unwrap_or(true);
+                            if hide_to_tray {
+                                api.prevent_close();
+                                let _ = window.hide();
+                                st.minimized_to_tray.store(true, Ordering::Relaxed);
+                                huawei_e173_studio::platform::trim_process_working_set();
+                                if let Ok(mut g) = st.inner.lock() {
+                                    g.activity.record(
+                                        "INFO",
+                                        "Tray",
+                                        "",
+                                        "",
+                                        "Окно свернуто в системный трей по нажатию [X]",
+                                        None,
+                                        None,
+                                    );
+                                }
+                                tray::update_tray_summary(app_handle);
+                            }
+                        }
+                    }
+                    _ => {}
                 }
             }
         })
@@ -225,6 +303,7 @@ pub fn run() {
             commands::settings_backup::popup_get_all,
             commands::settings_backup::popup_action,
             commands::settings_backup::test_alert_sound,
+            commands::settings_backup::window_save_active_tab,
             commands::updater::check_app_update,
             commands::updater::download_and_install_app_update,
             commands::updater::open_updates_folder,

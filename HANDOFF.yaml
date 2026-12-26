@@ -1,5 +1,5 @@
 project: Huawei E173 Studio
-version: "1.5.9"
+version: "1.6.0"
 versioning_rule: "На любой пуш с правками обязательно увеличивать версию на +0.01 синхронно во всех манифестах (src-tauri/Cargo.toml, tauri.conf.json, tauri.android.conf.json, dto.rs, models.ts, CHANGELOG.md, HANDOFF.yaml)."
 license: "MIT (Slint rollback branch v1.5.0 frozen)"
 stack:
@@ -9,7 +9,7 @@ build_targets:
   mobile: aarch64-linux-android (Tauri v2 from 360px)
   planned: x86_64-unknown-linux-gnu, aarch64-apple-darwin
 
-current_task: "В v1.5.9 внедрены все 4 блока со скриншотов: (1) SMS — папка Черновики со счётчиками на вкладках, «Переслать», «Позвонить отправителю» и вставка из буфера обмена; (2) Контакты — редактирование, расширенные поля SQLite (миграция БД v3: work_phone, home_phone, email, notes), импорт/экспорт CSV и вставка из буфера; (3) Журнал звонков — фильтры Все/Принятые/Пропущ./Исходящ. со счётчиками, поиск, SMS, удаление/очистка с подтверждением, лимит 1000 и удаление хардкода PCM; (4) каталог из 31 USSD-команды МТС/МегаФон (по умолчанию со снятой галочкой, фильтр по оператору, кнопка загрузки каталога)."
+current_task: "В v1.6.0 по итогам реального лога v1.5.8 внесены все 6 улучшений: точная цепочка Windows-ошибок COM через {e:#} с подсказкой про os error 5, автоперескан через 3 с после usb_reset и лог при смене статуса любого порта, try/catch на onPowerAction без UNHANDLED_REJECTION, актуальная версия APP_VERSION в отчёте Profiler, глобальный логгер каждого клика/кнопки (тег UI, включён по умолчанию) и запоминание размера/позиции/maximized/последней вкладки окна."
 last_green_commit: "1c317c3 (GitHub Actions Success — Slint v1.5.0)"
 
 known_issues:
@@ -58,5 +58,5 @@ modules:
   tauri_debug_passport_and_port_diagnostics: implemented
   task_presets_table_calls_ussd_sms_contacts: implemented
 
-next_step: "Прогнать GitHub Actions CI для v1.5.9 и протестировать на Windows: черновики SMS, расширенные контакты + CSV, фильтры/удаление звонков и каталог USSD МТС/МегаФон."
+next_step: "Прогнать GitHub Actions CI для v1.6.0 и проверить на Windows: причину ошибки открытия COM22 (из {e:#}), автоперескан после usb_reset, тег UI в Отладчике и восстановление размера/позиции/вкладки окна."
 entry_point: "src-tauri/src/lib.rs::run() + src/main.tsx"

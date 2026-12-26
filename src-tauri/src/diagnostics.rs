@@ -242,7 +242,7 @@ pub fn build_full_session_report(
         user_objects: res_metrics.user_handles,
     };
     out.push_str("\n--- RESOURCES & PROFILER ---\n");
-    out.push_str(&g.profiler.build_diagnostic_report(&pm, &ports_summary));
+    out.push_str(&g.profiler.build_diagnostic_report_versioned(&pm, &ports_summary, APP_VERSION));
     out.push('\n');
 
     // 7. crash.log tail (if exists)

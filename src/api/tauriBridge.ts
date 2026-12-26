@@ -252,7 +252,7 @@ export function createInitialPreviewSnapshot(): BootstrapSnapshotDto {
       smsSoundFile: 'Системный звук Windows', ringSoundFile: 'Системный звук Windows',
       smsVol: 80, ringVol: 85, intActive: 5, intIdle: 15, intTray: 30, intNoSim: 60,
       sidebarMode: 'full', mobileBottomBar: true, mobileStatusBarPos: 'bottom',
-      trayOnClose: true, secretMode: 'Windows DPAPI', popupCorner: 'bottom-right', smsPopupTimeoutSec: 10, rememberLastBuilderPreset: true, autostart: 'Выкл',
+      trayOnClose: true, secretMode: 'Windows DPAPI', popupCorner: 'bottom-right', smsPopupTimeoutSec: 10, rememberLastBuilderPreset: true, rememberWindowState: true, lastActiveTab: 'modem', autostart: 'Выкл',
       autoBackup: false, backupWebdav: false, backupPeriodHours: 24, allowGithubCheck: false,
       dataDir: 'UserData/', settingsRevision: 23,
     },
@@ -1011,6 +1011,11 @@ export const tauriBridge = {
   testAlertSound: (kind: 'sms' | 'call') =>
     invokeOrFallback<string>('test_alert_sound', { kind }, () => ({
       ok: true, data: `Тест звука (${kind})`, message: `Тест звука (${kind}) — preview`, durationMs: 5,
+    })),
+
+  windowSaveActiveTab: (tab: string) =>
+    invokeOrFallback<boolean>('window_save_active_tab', { tab }, () => ({
+      ok: true, data: true, message: 'OK', durationMs: 1,
     })),
 
   taskPresetsSave: (presets: TaskPresetsStore) =>

@@ -399,3 +399,20 @@ pub fn test_alert_sound(
     }
     Ok(ApiResult::ok(msg.clone(), msg, elapsed))
 }
+
+#[tauri::command]
+pub fn window_save_active_tab(
+    state: State<'_, AppState>,
+    tab: String,
+) -> Result<ApiResult<bool>, String> {
+    let trimmed = tab.trim();
+    if trimmed.is_empty() {
+        return Ok(ApiResult::ok(false, "empty", 0));
+    }
+    let mut g = state.inner.lock().map_err(|_| "State lock poisoned".to_string())?;
+    if g.settings.last_active_tab != trimmed {
+        g.settings.last_active_tab = trimmed.to_string();
+        let _ = save_settings_checked(&g.storage, &g.settings);
+    }
+    Ok(ApiResult::ok(true, "OK", 0))
+}
