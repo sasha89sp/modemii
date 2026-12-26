@@ -139,21 +139,21 @@ export function SmsScreen({
             </div>
           </div>
 
-          <div className="table-wrap" style={{ maxHeight: 420, overflowY: 'auto' }}>
-            <table className="data-table">
+          <div className="table-wrap" style={{ maxHeight: 460, overflowY: 'auto' }}>
+            <table className="data-table sms-table">
               <thead>
                 <tr>
-                  <th style={{ width: 32 }}>✓</th>
-                  <th style={{ width: 176 }}>Отправитель и порт</th>
+                  <th style={{ width: 34, textAlign: 'center' }}>✓</th>
+                  <th style={{ width: 178 }}>Отправитель и порт</th>
                   <th>Текст сообщения</th>
-                  <th className="act" style={{ width: 156 }}>Действия</th>
+                  <th className="act" style={{ width: 252 }}>Действия</th>
                 </tr>
               </thead>
               <tbody>
                 {filtered.length ? (
                   filtered.map((s) => (
                     <tr key={s.id}>
-                      <td>
+                      <td className="sms-check-cell" style={{ verticalAlign: 'top', textAlign: 'center', paddingTop: 9 }}>
                         <input
                           type="checkbox"
                           checked={s.selected}
@@ -168,26 +168,27 @@ export function SmsScreen({
                         </div>
                         <div className="row wrap mono" style={{ gap: 4, marginTop: 4, fontSize: 10.5 }}>
                           <span className="pill pill-cyan">{s.cachedLabel}</span>
-                          <span className="card-sub">{s.sourcePort}</span>
+                          {s.sourcePort && <span className="card-sub">{s.sourcePort}</span>}
                         </div>
-                        <div className="card-sub mono" style={{ fontSize: 10.5, marginTop: 2 }}>
+                        <div className="card-sub mono" style={{ fontSize: 10.5, marginTop: 3 }}>
                           {s.date}
                         </div>
                       </td>
-                      <td style={{ minWidth: 180, overflowWrap: 'break-word', lineHeight: 1.45, verticalAlign: 'top' }}>
+                      <td style={{ minWidth: 160, overflowWrap: 'anywhere', lineHeight: 1.48, verticalAlign: 'top' }}>
                         {s.text}
                       </td>
                       <td className="act" style={{ verticalAlign: 'top', whiteSpace: 'normal' }}>
-                        <div className="row wrap" style={{ justifyContent: 'flex-end', gap: 4 }}>
+                        <div className="row-actions-grid">
                           {s.folder === 'drafts' ? (
                             <button
                               className="btn btn-xs btn-primary"
+                              style={{ gridColumn: '1 / -1' }}
                               onClick={() => {
                                 onChangeDraftTo(s.sender === 'Без адресата' ? '' : s.sender);
                                 onChangeDraftText(s.text);
                               }}
                             >
-                              Ред.
+                              Редактировать черновик
                             </button>
                           ) : (
                             <>
@@ -214,12 +215,20 @@ export function SmsScreen({
                             </>
                           )}
                           {s.unread && (
-                            <button className="btn btn-xs" onClick={() => onMarkRead(s.id)}>
+                            <button
+                              className="btn btn-xs"
+                              style={s.folder === 'trash' ? { gridColumn: '1 / -1' } : undefined}
+                              onClick={() => onMarkRead(s.id)}
+                            >
                               Прочитано
                             </button>
                           )}
                           {s.folder !== 'trash' && s.folder !== 'drafts' && (
-                            <button className="btn btn-xs" onClick={() => onMoveTrash(s.id)}>
+                            <button
+                              className={`btn btn-xs ${s.unread ? 'btn-span-2' : ''}`}
+                              style={!s.unread ? { gridColumn: '1 / -1' } : undefined}
+                              onClick={() => onMoveTrash(s.id)}
+                            >
                               В корзину
                             </button>
                           )}
@@ -229,7 +238,7 @@ export function SmsScreen({
                   ))
                 ) : (
                   <tr>
-                    <td colSpan={4} style={{ textAlign: 'center', padding: 24, color: 'var(--text-muted)' }}>
+                    <td colSpan={4} className="table-empty-cell">
                       Сообщений нет
                     </td>
                   </tr>
@@ -246,7 +255,7 @@ export function SmsScreen({
               <span className="card-sub mono">{len} симв. · {parts} ч.</span>
             </div>
             <div className="card-body flush">
-              <table className="prop-table compact">
+              <table className="prop-table kv-form">
                 <tbody>
                   <tr>
                     <td className="p-label">Получатель</td>
@@ -277,10 +286,10 @@ export function SmsScreen({
                     </td>
                   </tr>
                   <tr>
-                    <td className="p-label">Текст SMS</td>
+                    <td className="p-label" style={{ verticalAlign: 'top', paddingTop: 10 }}>Текст SMS</td>
                     <td className="p-ctrl">
                       <textarea
-                        rows={3}
+                        rows={4}
                         className="textarea"
                         style={{ width: '100%' }}
                         value={draftText}
@@ -290,11 +299,8 @@ export function SmsScreen({
                     </td>
                   </tr>
                   <tr>
-                    <td className="p-label">
-                      <span className="card-sub">{counters.lastOffloadSummary}</span>
-                    </td>
-                    <td className="p-ctrl">
-                      <div className="argus-grid grid-2" style={{ gap: 6 }}>
+                    <td colSpan={2} style={{ padding: '8px 12px' }}>
+                      <div className="argus-grid grid-2" style={{ gap: 8 }}>
                         <button className="btn" onClick={onSaveDraft} title="Сохранить в папку Черновики">
                           В черновики
                         </button>
@@ -302,6 +308,11 @@ export function SmsScreen({
                           Отправить SMS
                         </button>
                       </div>
+                      {counters.lastOffloadSummary && (
+                        <div className="card-sub mono" style={{ marginTop: 7, fontSize: 10.5, overflowWrap: 'anywhere' }}>
+                          {counters.lastOffloadSummary}
+                        </div>
+                      )}
                     </td>
                   </tr>
                 </tbody>
@@ -315,7 +326,7 @@ export function SmsScreen({
               <button className="btn btn-xs mono" onClick={onCheckSim}>CNMI/CPMS</button>
             </div>
             <div className="card-body flush">
-              <table className="prop-table compact">
+              <table className="prop-table kv">
                 <tbody>
                   <tr>
                     <td className="p-label">+CNMI</td>
@@ -323,7 +334,7 @@ export function SmsScreen({
                   </tr>
                   <tr>
                     <td className="p-label">+CPMS</td>
-                    <td className="p-ctrl mono" style={{ fontSize: 11 }}>{counters.cpms}</td>
+                    <td className="p-ctrl mono" style={{ fontSize: 10.5, overflowWrap: 'anywhere' }}>{counters.cpms}</td>
                   </tr>
                   <tr>
                     <td className="p-label">Отчёты +CDS</td>

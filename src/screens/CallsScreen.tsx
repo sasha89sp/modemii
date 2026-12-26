@@ -142,7 +142,7 @@ export function CallsScreen({
         </div>
 
         <div className="card-body flush">
-          <table className="prop-table compact">
+          <table className="prop-table kv">
             <tbody>
               <tr>
                 <td className="p-label">Линия / CVOICE</td>
@@ -209,12 +209,12 @@ export function CallsScreen({
             </div>
           </div>
 
-          <table className="prop-table compact">
+          <table className="prop-table kv">
             <tbody>
               <tr>
-                <td className="p-label">Микрофон / Динамик</td>
+                <td className="p-label">Микр. / Динамик</td>
                 <td className="p-ctrl">
-                  <div className="seg-group">
+                  <div className="seg-group" style={{ maxWidth: 196, marginLeft: 'auto' }}>
                     <button className={`seg-btn ${micOn ? 'active' : ''}`} onClick={() => setMicOn((v) => !v)}>
                       Микр. {micOn ? 'вкл' : 'выкл'}
                     </button>
@@ -225,26 +225,26 @@ export function CallsScreen({
                 </td>
               </tr>
               <tr>
-                <td className="p-label">Громк. дин. / Микр.</td>
+                <td className="p-label" style={{ verticalAlign: 'middle' }}>Громкость</td>
                 <td className="p-ctrl">
-                  <div className="ctrl-box mono" style={{ fontSize: 11, flexWrap: 'wrap' }}>
-                    <span>{spkVol}%</span>
+                  <div className="slider-grid mono">
+                    <span className="slider-lbl">Дин.</span>
+                    <span className="slider-val">{spkVol}%</span>
                     <input
                       type="range"
                       min={25}
                       max={300}
                       value={spkVol}
                       onChange={(e) => setSpkVol(Number(e.target.value))}
-                      style={{ width: 62, accentColor: 'var(--cyan)' }}
                     />
-                    <span>{micVol}%</span>
+                    <span className="slider-lbl">Микр.</span>
+                    <span className="slider-val">{micVol}%</span>
                     <input
                       type="range"
                       min={25}
                       max={250}
                       value={micVol}
                       onChange={(e) => setMicVol(Number(e.target.value))}
-                      style={{ width: 62, accentColor: 'var(--cyan)' }}
                     />
                   </div>
                 </td>
@@ -254,11 +254,12 @@ export function CallsScreen({
                 <td className="p-ctrl mono card-sub">{callActive ? 'PCM 8 кГц активен' : 'Ожидание'}</td>
               </tr>
               <tr>
-                <td className="p-label">Устройства аудио</td>
+                <td className="p-label">Устройство вывода</td>
                 <td className="p-ctrl">
                   <div className="ctrl-box">
                     <select
                       className="select"
+                      style={{ flex: 1, minWidth: 0 }}
                       value={selectedOut}
                       onChange={(e) => {
                         setSelectedOut(e.target.value);
@@ -330,49 +331,57 @@ export function CallsScreen({
               placeholder="Поиск по номеру, контакту или модему..."
             />
           </div>
-          <div className="table-wrap" style={{ maxHeight: 310, overflowY: 'auto' }}>
-            <table className="data-table">
+          <div className="table-wrap" style={{ maxHeight: 340, overflowY: 'auto' }}>
+            <table className="data-table calls-hist-table">
               <thead>
                 <tr>
                   <th>Номер / Контакт</th>
-                  <th>Статус / Длит.</th>
-                  <th>Модем / Дата</th>
-                  <th className="act" style={{ width: 176 }}>Действия</th>
+                  <th style={{ width: 150 }}>Статус / Длит.</th>
+                  <th style={{ width: 176 }}>Модем / Дата</th>
+                  <th className="act" style={{ width: 224 }}>Действия</th>
                 </tr>
               </thead>
               <tbody>
-                {filteredCalls.map((c) => (
-                  <tr key={c.id}>
-                    <td className="mono" style={{ fontWeight: 600, overflowWrap: 'break-word' }}>
-                      {c.number} {c.label && <span className="card-sub">{c.label}</span>}
-                    </td>
-                    <td className="mono" style={{ color: c.callType === 'Пропущенный' ? 'var(--rose-bright)' : 'var(--text-secondary)' }}>
-                      {c.callType} · {c.dur}
-                    </td>
-                    <td className="mono card-sub" style={{ fontSize: 11 }}>
-                      <div>{c.cachedLabel}</div>
-                      <div>{c.date}</div>
-                    </td>
-                    <td className="act" style={{ whiteSpace: 'normal' }}>
-                      <div className="row wrap" style={{ justifyContent: 'flex-end', gap: 4 }}>
-                        <button className="btn btn-xs btn-primary" onClick={() => onDialNumber(c.number)}>
-                          Вызов
-                        </button>
-                        <button className="btn btn-xs" onClick={() => onSmsNumber(c.number)}>
-                          SMS
-                        </button>
-                        {!c.inContacts && (
-                          <button className="btn btn-xs" onClick={() => onQuickAddContact(c.number)}>
-                            +Конт.
+                {filteredCalls.length ? (
+                  filteredCalls.map((c) => (
+                    <tr key={c.id}>
+                      <td className="mono" style={{ fontWeight: 600, overflowWrap: 'anywhere' }}>
+                        {c.number} {c.label && <span className="card-sub">{c.label}</span>}
+                      </td>
+                      <td className="mono" style={{ color: c.callType === 'Пропущенный' ? 'var(--rose-bright)' : 'var(--text-secondary)', whiteSpace: 'nowrap' }}>
+                        {c.callType} · {c.dur}
+                      </td>
+                      <td className="mono card-sub" style={{ fontSize: 11, whiteSpace: 'nowrap' }}>
+                        <div>{c.cachedLabel}</div>
+                        <div>{c.date}</div>
+                      </td>
+                      <td className="act">
+                        <div className="row-actions-inline">
+                          <button className="btn btn-xs btn-primary" onClick={() => onDialNumber(c.number)}>
+                            Вызов
                           </button>
-                        )}
-                        <button className="btn btn-xs btn-solid-danger" onClick={() => onDeleteCall(c.id)} title="Удалить запись">
-                          ×
-                        </button>
-                      </div>
+                          <button className="btn btn-xs" onClick={() => onSmsNumber(c.number)}>
+                            SMS
+                          </button>
+                          {!c.inContacts && (
+                            <button className="btn btn-xs" onClick={() => onQuickAddContact(c.number)}>
+                              +Конт.
+                            </button>
+                          )}
+                          <button className="btn btn-xs btn-solid-danger" onClick={() => onDeleteCall(c.id)} title="Удалить запись">
+                            ×
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))
+                ) : (
+                  <tr>
+                    <td colSpan={4} className="table-empty-cell">
+                      Записей звонков по выбранному фильтру нет
                     </td>
                   </tr>
-                ))}
+                )}
               </tbody>
             </table>
           </div>
@@ -415,30 +424,38 @@ export function CallsScreen({
               <thead>
                 <tr>
                   <th>Файл</th>
-                  <th>Параметры</th>
-                  <th className="act">Действия</th>
+                  <th style={{ width: 220 }}>Параметры</th>
+                  <th className="act" style={{ width: 224 }}>Действия</th>
                 </tr>
               </thead>
               <tbody>
-                {wavFiles.map((f) => (
-                  <tr key={f.name}>
-                    <td className="mono" style={{ fontWeight: 600 }}>{f.name}</td>
-                    <td className="mono card-sub">{f.meta}</td>
-                    <td className="act" style={{ whiteSpace: 'normal' }}>
-                      <div className="row wrap" style={{ justifyContent: 'flex-end', gap: 4 }}>
-                        <button className="btn btn-xs" onClick={() => onPlayWav(f.name, Math.min(100, Math.round(spkVol / 2)))}>
-                          Прослушать
-                        </button>
-                        <button className="btn btn-xs btn-primary" onClick={() => onInjectWav(f.name)}>
-                          ▶ В линию
-                        </button>
-                        <button className="btn btn-xs btn-solid-danger" onClick={() => onDeleteWav(f.name)}>
-                          ×
-                        </button>
-                      </div>
+                {wavFiles.length ? (
+                  wavFiles.map((f) => (
+                    <tr key={f.name}>
+                      <td className="mono" style={{ fontWeight: 600, overflowWrap: 'anywhere' }}>{f.name}</td>
+                      <td className="mono card-sub" style={{ whiteSpace: 'nowrap' }}>{f.meta}</td>
+                      <td className="act">
+                        <div className="row-actions-inline">
+                          <button className="btn btn-xs" onClick={() => onPlayWav(f.name, Math.min(100, Math.round(spkVol / 2)))}>
+                            Прослушать
+                          </button>
+                          <button className="btn btn-xs btn-primary" onClick={() => onInjectWav(f.name)}>
+                            ▶ В линию
+                          </button>
+                          <button className="btn btn-xs btn-solid-danger" onClick={() => onDeleteWav(f.name)}>
+                            ×
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))
+                ) : (
+                  <tr>
+                    <td colSpan={3} className="table-empty-cell">
+                      Библиотека WAV пуста — запишите 5с с микрофона или импортируйте .wav
                     </td>
                   </tr>
-                ))}
+                )}
               </tbody>
             </table>
           </div>
