@@ -57,6 +57,18 @@ impl PortLockRegistry {
             .clone()
     }
 
+    pub fn lock_owner(&self, port: &str) -> Option<String> {
+        let entry = self.entry_for(port);
+        if !entry.locked.load(Ordering::SeqCst) {
+            return None;
+        }
+        let desc = match entry.owner.lock().ok().and_then(|g| g.clone()) {
+            Some((lbl, started)) => format!("Занят операцией «{lbl}» ({}с)", started.elapsed().as_secs()),
+            None => "Порт занят активной операцией".to_string(),
+        };
+        Some(desc)
+    }
+
     pub fn try_acquire(&self, port: &str, label: &str) -> Option<PortLockGuard> {
         let entry = self.entry_for(port);
         entry

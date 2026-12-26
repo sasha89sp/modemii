@@ -49,12 +49,14 @@ pub async fn contacts_add(
     let inner = state.inner.clone();
     let com_mutex = state.com_mutex.clone();
     let com_owner = state.com_owner.clone();
+    let port_locks = state.port_locks.clone();
 
     tauri::async_runtime::spawn_blocking(move || {
         let _com_guard = acquire_com_lock(&com_mutex, &com_owner, "contacts_at_cmd", Duration::from_secs(10))?;
         let is_sim = target.eq_ignore_ascii_case("sim");
         let (port, baud) = active_serial_info_inner(&inner)?;
         if is_sim && !port.is_empty() {
+            let _pg = port_locks.acquire(&port, "contacts_add", Duration::from_secs(8))?;
             let mut s = SerialSession::open(&port, baud).map_err(|e| format!("{e}"))?;
             let _ = s.write_sim_contact(&n, &p);
         }
@@ -153,6 +155,7 @@ pub async fn contacts_delete(
     let inner = state.inner.clone();
     let com_mutex = state.com_mutex.clone();
     let com_owner = state.com_owner.clone();
+    let port_locks = state.port_locks.clone();
 
     tauri::async_runtime::spawn_blocking(move || {
         let _com_guard = acquire_com_lock(&com_mutex, &com_owner, "contacts_at_cmd", Duration::from_secs(10))?;
@@ -165,6 +168,7 @@ pub async fn contacts_delete(
                 .and_then(|c| c.sim_index)
         };
         if let (Some(idx), false) = (sim_idx, port.is_empty()) {
+            let _pg = port_locks.acquire(&port, "contacts_delete", Duration::from_secs(8))?;
             if let Ok(mut s) = SerialSession::open(&port, baud) {
                 let _ = s.delete_sim_contact(idx);
             }
@@ -202,6 +206,7 @@ pub async fn at_send_command(
     let inner = state.inner.clone();
     let com_mutex = state.com_mutex.clone();
     let com_owner = state.com_owner.clone();
+    let port_locks = state.port_locks.clone();
 
     tauri::async_runtime::spawn_blocking(move || {
         let _com_guard = acquire_com_lock(&com_mutex, &com_owner, "contacts_at_cmd", Duration::from_secs(10))?;
@@ -209,6 +214,7 @@ pub async fn at_send_command(
         if port.is_empty() {
             return Err("Нет активного COM-порта для отправки AT-команды".into());
         }
+        let _pg = port_locks.acquire(&port, "at_send", Duration::from_secs(8))?;
         let mut s = SerialSession::open(&port, baud).map_err(|e| format!("{e}"))?;
         let raw = s
             .send_at(&cmd, Duration::from_secs(3))

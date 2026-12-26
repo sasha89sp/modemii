@@ -47,11 +47,13 @@ pub async fn sms_check_sim(
     let inner = state.inner.clone();
     let com_mutex = state.com_mutex.clone();
     let com_owner = state.com_owner.clone();
+    let port_locks = state.port_locks.clone();
 
     tauri::async_runtime::spawn_blocking(move || {
         let _com_guard = acquire_com_lock(&com_mutex, &com_owner, "sms_ussd_cmd", std::time::Duration::from_secs(10))?;
         let (port, baud, _, _, _) = active_modem_info_inner(&inner)?;
         let (cnmi, cpms, sm_opt, me_opt) = if !port.is_empty() {
+            let _pg = port_locks.acquire(&port, "sms_check_sim", std::time::Duration::from_secs(8))?;
             let mut s = SerialSession::open(&port, baud).map_err(|e| format!("{e}"))?;
             let (cnmi, cpms) = s.query_sms_diagnostics();
             let (sm, me) = s.query_sms_storage_usage();
@@ -98,6 +100,7 @@ pub async fn sms_sync_all(
     let inner = state.inner.clone();
     let com_mutex = state.com_mutex.clone();
     let com_owner = state.com_owner.clone();
+    let port_locks = state.port_locks.clone();
 
     let result = tauri::async_runtime::spawn_blocking(move || -> Result<ApiResult<SmsSyncResultDto>, String> {
         let _com_guard = acquire_com_lock(&com_mutex, &com_owner, "sms_sync_all", std::time::Duration::from_secs(10))?;
@@ -119,6 +122,7 @@ pub async fn sms_sync_all(
                 t0.elapsed().as_millis() as u64,
             ));
         }
+        let _pg = port_locks.acquire(&port, "sms_sync_all", std::time::Duration::from_secs(8))?;
 
         let (db, imsi, read_only) = {
             let g = inner.lock().map_err(|_| "State lock poisoned".to_string())?;
@@ -248,6 +252,7 @@ pub async fn sms_send(
     let inner = state.inner.clone();
     let com_mutex = state.com_mutex.clone();
     let com_owner = state.com_owner.clone();
+    let port_locks = state.port_locks.clone();
 
     tauri::async_runtime::spawn_blocking(move || {
         let _com_guard = acquire_com_lock(&com_mutex, &com_owner, "sms_ussd_cmd", std::time::Duration::from_secs(10))?;
@@ -255,6 +260,7 @@ pub async fn sms_send(
         if port.is_empty() {
             return Err("Нет активного COM-порта для отправки SMS".into());
         }
+        let _pg = port_locks.acquire(&port, "sms_send", std::time::Duration::from_secs(8))?;
         let mut s = SerialSession::open(&port, baud).map_err(|e| format!("{e}"))?;
         s.send_sms_ucs2(&recipient, &body, true)
             .map_err(|e| format!("{e}"))?;
@@ -461,6 +467,7 @@ pub async fn sms_clear_sim(
     let inner = state.inner.clone();
     let com_mutex = state.com_mutex.clone();
     let com_owner = state.com_owner.clone();
+    let port_locks = state.port_locks.clone();
 
     tauri::async_runtime::spawn_blocking(move || {
         let _com_guard = acquire_com_lock(&com_mutex, &com_owner, "sms_ussd_cmd", std::time::Duration::from_secs(10))?;
@@ -468,6 +475,7 @@ pub async fn sms_clear_sim(
         if port.is_empty() {
             return Err("Нет активного COM-порта".into());
         }
+        let _pg = port_locks.acquire(&port, "sms_clear_sim", std::time::Duration::from_secs(8))?;
         let mut s = SerialSession::open(&port, baud).map_err(|e| format!("{e}"))?;
         let deleted = s.clear_sms_storage("SM").map_err(|e| format!("{e}"))?;
         let (sm, me) = s.query_sms_storage_usage();
@@ -518,6 +526,7 @@ pub async fn ussd_send(
     let inner = state.inner.clone();
     let com_mutex = state.com_mutex.clone();
     let com_owner = state.com_owner.clone();
+    let port_locks = state.port_locks.clone();
 
     tauri::async_runtime::spawn_blocking(move || {
         let _com_guard = acquire_com_lock(&com_mutex, &com_owner, "sms_ussd_cmd", std::time::Duration::from_secs(10))?;
@@ -525,6 +534,7 @@ pub async fn ussd_send(
         if port.is_empty() {
             return Err("Нет активного COM-порта для отправки USSD".into());
         }
+        let _pg = port_locks.acquire(&port, "ussd_send", std::time::Duration::from_secs(8))?;
         let mut s = SerialSession::open(&port, baud).map_err(|e| format!("{e:#}"))?;
         let (resp, trace, effective_dcs, shown_cmd) = if is_cancel {
             let r = s

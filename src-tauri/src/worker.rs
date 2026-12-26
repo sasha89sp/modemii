@@ -1,6 +1,7 @@
 use crate::com_guard::{acquire_com_lock, try_acquire_com_lock};
 use crate::core_bridge::{
-    modem_snapshot_to_dto, offload_sms_from_port, scan_huawei_ports, scan_huawei_ports_fast,
+    dto_to_modem_snapshot, modem_snapshot_to_dto, offload_sms_from_port,
+    scan_huawei_ports_fast_with_locks, scan_huawei_ports_with_locks,
 };
 use crate::dto::{ModemDto, PopupAlertDto};
 use crate::state::AppState;
@@ -200,7 +201,7 @@ fn run_scan_and_sync(app: &AppHandle<Wry>, st: &AppState, forced: bool) -> bool 
     };
 
     let scan_out = if !forced && !known_groups.is_empty() {
-        let fast = scan_huawei_ports_fast(
+        let fast = scan_huawei_ports_fast_with_locks(
             baud,
             &manual_port,
             auto_pin,
@@ -210,9 +211,10 @@ fn run_scan_and_sync(app: &AppHandle<Wry>, st: &AppState, forced: bool) -> bool 
             &db,
             &known_groups,
             &prev_diag,
+            Some(&st.port_locks),
         );
-        if fast.snapshots.is_empty() {
-            scan_huawei_ports(
+        if fast.snapshots.is_empty() && fast.busy_ports.is_empty() {
+            scan_huawei_ports_with_locks(
                 baud,
                 &manual_port,
                 auto_pin,
@@ -220,12 +222,13 @@ fn run_scan_and_sync(app: &AppHandle<Wry>, st: &AppState, forced: bool) -> bool 
                 master_pw.as_deref(),
                 &prev_attempted,
                 &db,
+                Some(&st.port_locks),
             )
         } else {
             fast
         }
     } else {
-        scan_huawei_ports(
+        scan_huawei_ports_with_locks(
             baud,
             &manual_port,
             auto_pin,
@@ -233,16 +236,17 @@ fn run_scan_and_sync(app: &AppHandle<Wry>, st: &AppState, forced: bool) -> bool 
             master_pw.as_deref(),
             &prev_attempted,
             &db,
+            Some(&st.port_locks),
         )
     };
     let elapsed = t0.elapsed();
     profiler.record(
         "COM_SCAN",
         elapsed,
-        scan_out.scan_errors > 0 && scan_out.snapshots.is_empty(),
+        scan_out.scan_errors > 0 && scan_out.snapshots.is_empty() && scan_out.busy_ports.is_empty(),
     );
 
-    let present_sessions: std::collections::HashSet<(String, String)> = scan_out
+    let mut present_sessions: std::collections::HashSet<(String, String)> = scan_out
         .snapshots
         .iter()
         .filter(|s| s.sim_ready)
@@ -254,16 +258,18 @@ fn run_scan_and_sync(app: &AppHandle<Wry>, st: &AppState, forced: bool) -> bool 
         for snap in &scan_out.snapshots {
             let key = (snap.imei.clone(), snap.imsi.clone());
             if snap.sim_ready && !auto_offloaded.contains(&key) {
-                let stats = offload_sms_from_port(
-                    &snap.port_at,
-                    baud,
-                    &snap.imei,
-                    &snap.imsi,
-                    delete_after_db,
-                    read_only,
-                    &db,
-                );
-                offloads.push(stats);
+                if let Some(_pg) = st.port_locks.try_acquire(&snap.port_at, "worker_sms_offload") {
+                    let stats = offload_sms_from_port(
+                        &snap.port_at,
+                        baud,
+                        &snap.imei,
+                        &snap.imsi,
+                        delete_after_db,
+                        read_only,
+                        &db,
+                    );
+                    offloads.push(stats);
+                }
             }
         }
     }
@@ -275,9 +281,9 @@ fn run_scan_and_sync(app: &AppHandle<Wry>, st: &AppState, forced: bool) -> bool 
         for imei in scan_out.newly_attempted_imeis {
             g.attempted_pin_imeis.insert(imei);
         }
-        let _ = g.modem_manager.sync_snapshots(&scan_out.snapshots);
 
-        let dtos: Vec<ModemDto> = scan_out
+        let prev_modems = g.modems.clone();
+        let mut dtos: Vec<ModemDto> = scan_out
             .snapshots
             .iter()
             .map(|s| {
@@ -287,16 +293,42 @@ fn run_scan_and_sync(app: &AppHandle<Wry>, st: &AppState, forced: bool) -> bool 
             })
             .collect();
 
-        let prev_summary: Vec<(String, String, bool, u8)> = g
-            .modems
+        // Preserve any previously active modem whose COM port was busy running an operation (e.g. scenario/voice).
+        let mut merged_snapshots = scan_out.snapshots.clone();
+        for prev in &prev_modems {
+            let port_key = prev.active_port.trim().to_ascii_uppercase();
+            if !port_key.is_empty()
+                && scan_out.busy_ports.contains(&port_key)
+                && !dtos.iter().any(|m| m.id == prev.id || m.active_port.eq_ignore_ascii_case(&prev.active_port))
+            {
+                dtos.push(prev.clone());
+                merged_snapshots.push(dto_to_modem_snapshot(prev));
+                if prev.online {
+                    present_sessions.insert((prev.imei.clone(), prev.imsi.clone()));
+                }
+            }
+        }
+        let _ = g.modem_manager.sync_snapshots(&merged_snapshots);
+
+        let prev_ui_summary: Vec<(String, String, bool, String, u8)> = prev_modems
             .iter()
-            .map(|m| (m.id.clone(), m.active_port.clone(), m.online, m.signal_pct))
+            .map(|m| (m.id.clone(), m.active_port.clone(), m.online, m.sim_state.clone(), m.signal_pct))
             .collect();
-        let next_summary: Vec<(String, String, bool, u8)> = dtos
+        let next_ui_summary: Vec<(String, String, bool, String, u8)> = dtos
             .iter()
-            .map(|m| (m.id.clone(), m.active_port.clone(), m.online, m.signal_pct))
+            .map(|m| (m.id.clone(), m.active_port.clone(), m.online, m.sim_state.clone(), m.signal_pct))
             .collect();
-        let modems_changed = prev_summary != next_summary;
+        let ui_modems_changed = prev_ui_summary != next_ui_summary;
+
+        let prev_topo: Vec<(String, String, bool, String)> = prev_modems
+            .iter()
+            .map(|m| (m.id.clone(), m.active_port.clone(), m.online, m.sim_state.clone()))
+            .collect();
+        let next_topo: Vec<(String, String, bool, String)> = dtos
+            .iter()
+            .map(|m| (m.id.clone(), m.active_port.clone(), m.online, m.sim_state.clone()))
+            .collect();
+        let topology_changed = prev_topo != next_topo;
 
         g.modems = dtos;
         if g.active_modem_id.is_empty() || !g.modems.iter().any(|m| m.id == g.active_modem_id) {
@@ -394,12 +426,12 @@ fn run_scan_and_sync(app: &AppHandle<Wry>, st: &AppState, forced: bool) -> bool 
             }
         }
 
-        if forced || modems_changed || diag_changed {
+        if forced || topology_changed || diag_changed {
             for d in &scan_out.diagnostics {
                 g.activity.record(
                     if d.status.starts_with("OK") {
                         "DIAG"
-                    } else if d.status.contains("Ошибка") {
+                    } else if d.status.contains("Ошибка") || d.status.contains("Нет ответа") {
                         "WARN"
                     } else {
                         "INFO"
@@ -439,7 +471,7 @@ fn run_scan_and_sync(app: &AppHandle<Wry>, st: &AppState, forced: bool) -> bool 
             );
         }
 
-        let sync_ev = if forced || modems_changed || total_sms_added > 0 || total_sms_cleared > 0 || any_offload_done {
+        let sync_ev = if forced || ui_modems_changed || total_sms_added > 0 || total_sms_cleared > 0 || any_offload_done {
             Some(AppState::build_state_sync_event(
                 &g,
                 if total_sms_added > 0 || total_sms_cleared > 0 {

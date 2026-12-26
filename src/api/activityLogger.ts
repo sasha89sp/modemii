@@ -119,17 +119,19 @@ class ClientActivityLogger {
     source: string,
     actionLabel: string,
     fn: () => Promise<T>,
-    opts?: { activePort?: string; sourcePort?: string; tag?: Exclude<LogTag, 'ALL'> },
+    opts?: { activePort?: string; sourcePort?: string; tag?: Exclude<LogTag, 'ALL'>; backendLogged?: boolean },
   ): Promise<T> {
     const start = performance.now();
     try {
       const result = await fn();
       const durationMs = Math.round(performance.now() - start);
-      this.log(opts?.tag ?? 'INFO', source, actionLabel, {
-        activePort: opts?.activePort,
-        sourcePort: opts?.sourcePort,
-        durationMs,
-      });
+      if (!(this.tauriForwarder !== null && opts?.backendLogged)) {
+        this.log(opts?.tag ?? 'INFO', source, actionLabel, {
+          activePort: opts?.activePort,
+          sourcePort: opts?.sourcePort,
+          durationMs,
+        });
+      }
       return result;
     } catch (err) {
       const durationMs = Math.round(performance.now() - start);

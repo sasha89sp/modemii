@@ -9,7 +9,7 @@ build_targets:
   mobile: aarch64-linux-android (Tauri v2 from 360px)
   planned: x86_64-unknown-linux-gnu, aarch64-apple-darwin
 
-current_task: "Реализован автономный Telegram SMS-шлюз (режим Только новые / Все непрочитанные, очередь повтора, SOCKS5h 10808/10809 откат, кнопка Найти Chat ID, опрос +CMTI на всех модемах) и переключатель режимов экрана ПК / Планшет / Телефон в статус-баре (v1.7.6)."
+current_task: "Завершён аудит реального лога v1.7.5 и исправление найденных проблем в v1.7.6: добавлен автономный Telegram SMS-шлюз, переключатель ПК/Планшет/Телефон, исправлена потеря модема при занятости COM-порта сценарием (COM-002 / PortLockRegistry), убран RSSI-спам и дубли IPC-логов."
 last_green_commit: "1c317c3 (GitHub Actions Success — Slint v1.5.0)"
 
 known_issues:

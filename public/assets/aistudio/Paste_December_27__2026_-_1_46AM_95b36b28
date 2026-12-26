@@ -1,0 +1,348 @@
+=== Huawei E173 Studio v1.7.5 — Full Session Debug Report ===
+Session: sess_20261227_014012 | Started: 2026-12-27 01:40:12.196 | Uptime: 363s
+Exported: 2026-12-27 01:46:15.895 | Scope: session | ActiveTab: debug | Events: 296 | ERR: 1 | WARN: 2 | F8_Marks: 0
+Note: ActivePort: COM22
+
+--- VISUAL MARKS (F8) ---
+(нет отметок F8 за эту сессию)
+
+--- ENVIRONMENT & SUBSYSTEMS ---
+OS=windows/x86_64 | UserData=C:\Users\Alexey\Downloads\мои разработки\модем таури\UserData | read_only=false (none) | args=[--after-update --wait-pid 124228]
+started_minimized=false | in_tray=false | tray=true | worker=true | hotplug=true | autostart=Выкл (Автозапуск отключён (по умолчанию), repair=false)
+SQLite: SMS=16 Calls=4 Contacts=0 Runs=4 Tombstones=0 | LastScan=01:46:13 (154ms)
+
+--- SETTINGS (SANITIZED, NO SECRETS) ---
+schema=v9 rev=139 auto_connect=true baud=115200 preferred_port='' sms_auto_db=true sms_delete_after_db=true auto_pin=false has_saved_pin=false
+tray_on_close=true poll(active/idle/tray/nosim)=5/15/30/60s sms_popup=true popup_corner=bottom-right sms_timeout=10s sms_sound=true call_ring=true theme=dark sidebar=expanded log_level=info secret_mode=dpapi remember_preset=true last_preset='Оператор' profiler=false backup=false/24h/webdav=true updates=false
+
+--- MODEMS & AUTO-OFFLOAD SESSIONS ---
+* МТС-1 [id=352947052405459] port=COM22 voice=COM20 ras=COM21 online=true op='МТС (250-01)' net='3G WCDMA' sim='SIM готова' sig=42% (-87dBm, CSQ=13) imei=352947052405459 imsi=250018545243666 fw='11.126.85.00.209' cardlock='UNLOCKED (2,9,0)'
+auto_offloaded_sessions=[(352947052405459, 250018545243666)]
+SMS_COUNTERS: SIM=0/5 ME=0/23 DB=16 tombstones=0 CMTI=1 CNMI='+CNMI: 2,1,0,2,0' CPMS='+CPMS: "ME",1,23,"ME",1,23,"ME",1,23' last='Автовыгрузка SMS: прочитано 1, новых +1, очищено 1'
+
+--- COM / PNP DIAGNOSTICS ---
+COM3 [SetupAPI|COM|—] open=0ms probe=0ms Найден :: В списке USB/COM хоста
+COM22 [Manual|PC UI (AT)|12D1] open=1ms probe=151ms OK (Huawei AT) :: IMEI=352947052405459 · МТС (250-01) · SIM OK · 42%
+COM20 [SetupAPI|Application (Voice)|12D1:1001] open=0ms probe=0ms Найден :: В списке USB/COM хоста
+COM4 [SetupAPI|COM|—] open=0ms probe=0ms Найден :: В списке USB/COM хоста
+COM5 [SetupAPI|COM|—] open=0ms probe=0ms Найден :: В списке USB/COM хоста
+COM6 [SetupAPI|COM|—] open=0ms probe=0ms Найден :: В списке USB/COM хоста
+COM21 [SetupAPI|Modem (RAS)|12D1:1001] open=0ms probe=0ms Найден :: В списке USB/COM хоста
+
+--- RESOURCES & PROFILER ---
+=== Huawei E173 Studio v1.7.5 (сборка 2026-12-26) — Диагностический отчёт ===
+Время: 2026-12-27 01:46:15
+ОС: windows (x86_64)
+
+[Процесс]
+CPU: 0.0% (User 0.0%, Kernel 0.0%, Пик 0.3%)
+RAM Working Set: 43.5 МБ | Private: 12.0 МБ | Пик RAM: 44.2 МБ
+Handles: 463 | GDI: 21 | USER: 47
+
+[Модемы / COM-порты]
+МТС-1 (COM22): SIM готова
+
+[Профиль подсистем]
+Подсистемы: ожидание событий...
+
+[Анализатор узких мест]
+Узких мест не обнаружено — нагрузка в пределах нормы.
+
+
+--- EVENTS (NEWEST FIRST) ---
+[01:46:15] UI    Button         active= src= Кнопка: "Полное копирование всей сессии из Rust-бэкенда: паспорт, нас" [экран=debug]
+[01:46:09] UI    Tab            active= src= Вкладка: "Отладка" [экран=at]
+[01:46:09] UI    Tab            active= src= Вкладка: "АТ-терминал" [экран=debug]
+[01:46:08] UI    Tab            active= src= Вкладка: "Отладка" [экран=constructor]
+[01:46:07] INFO  COM_SCAN       active=COM22 src= [151ms] Фоновое сканирование завершено: найдено 1 модем(ов), опрошено портов: 7
+[01:46:07] INFO  PNP            active=COM21 src= [0ms] COM21 [SetupAPI · Modem (RAS) · 12D1:1001] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:46:07] INFO  PNP            active=COM6 src= [0ms] COM6 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:46:07] INFO  PNP            active=COM5 src= [0ms] COM5 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:46:07] INFO  PNP            active=COM4 src= [0ms] COM4 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:46:07] INFO  PNP            active=COM20 src= [0ms] COM20 [SetupAPI · Application (Voice) · 12D1:1001] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:46:07] DIAG  PNP            active=COM22 src= [149ms] COM22 [Manual · PC UI (AT) · 12D1] open=2мс probe=147мс -> OK (Huawei AT): IMEI=352947052405459 · МТС (250-01) · SIM OK · 42%
+[01:46:07] INFO  PNP            active=COM3 src= [0ms] COM3 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:45:44] INFO  COM_SCAN       active=COM22 src= [159ms] Фоновое сканирование завершено: найдено 1 модем(ов), опрошено портов: 7
+[01:45:44] INFO  PNP            active=COM21 src= [0ms] COM21 [SetupAPI · Modem (RAS) · 12D1:1001] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:45:44] INFO  PNP            active=COM6 src= [0ms] COM6 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:45:44] INFO  PNP            active=COM5 src= [0ms] COM5 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:45:44] INFO  PNP            active=COM4 src= [0ms] COM4 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:45:44] INFO  PNP            active=COM20 src= [0ms] COM20 [SetupAPI · Application (Voice) · 12D1:1001] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:45:44] DIAG  PNP            active=COM22 src= [155ms] COM22 [Manual · PC UI (AT) · 12D1] open=1мс probe=154мс -> OK (Huawei AT): IMEI=352947052405459 · МТС (250-01) · SIM OK · 39%
+[01:45:44] INFO  PNP            active=COM3 src= [0ms] COM3 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:45:27] INFO  COM_SCAN       active=COM22 src= [166ms] Фоновое сканирование завершено: найдено 1 модем(ов), опрошено портов: 7
+[01:45:27] INFO  PNP            active=COM21 src= [0ms] COM21 [SetupAPI · Modem (RAS) · 12D1:1001] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:45:27] INFO  PNP            active=COM6 src= [0ms] COM6 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:45:27] INFO  PNP            active=COM5 src= [0ms] COM5 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:45:27] INFO  PNP            active=COM4 src= [0ms] COM4 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:45:27] INFO  PNP            active=COM20 src= [0ms] COM20 [SetupAPI · Application (Voice) · 12D1:1001] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:45:27] DIAG  PNP            active=COM22 src= [163ms] COM22 [Manual · PC UI (AT) · 12D1] open=1мс probe=162мс -> OK (Huawei AT): IMEI=352947052405459 · МТС (250-01) · SIM OK · 42%
+[01:45:27] INFO  PNP            active=COM3 src= [0ms] COM3 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:45:21] INFO  COM_SCAN       active=COM22 src= [182ms] Фоновое сканирование завершено: найдено 1 модем(ов), опрошено портов: 7
+[01:45:21] INFO  PNP            active=COM21 src= [0ms] COM21 [SetupAPI · Modem (RAS) · 12D1:1001] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:45:21] INFO  PNP            active=COM6 src= [0ms] COM6 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:45:21] INFO  PNP            active=COM5 src= [0ms] COM5 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:45:21] INFO  PNP            active=COM4 src= [0ms] COM4 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:45:21] INFO  PNP            active=COM20 src= [0ms] COM20 [SetupAPI · Application (Voice) · 12D1:1001] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:45:21] DIAG  PNP            active=COM22 src= [178ms] COM22 [Manual · PC UI (AT) · 12D1] open=1мс probe=177мс -> OK (Huawei AT): IMEI=352947052405459 · МТС (250-01) · SIM OK · 39%
+[01:45:21] INFO  PNP            active=COM3 src= [0ms] COM3 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:45:11] INFO  SMS            active= src= [8ms] Удаление 3 SMS из inbox
+[01:45:11] INFO  SMS            active= src= [4ms] Удалено SMS из inbox: 3 (tombstones=0)
+[01:45:11] UI    Button         active= src= Кнопка: "Удалить выбранные" [экран=constructor]
+[01:45:10] UI    Button         active= src= Кнопка: "Выбрать все" [экран=constructor]
+[01:44:59] INFO  COM_SCAN       active=COM22 src= [151ms] Фоновое сканирование завершено: найдено 1 модем(ов), опрошено портов: 7
+[01:44:59] INFO  PNP            active=COM21 src= [0ms] COM21 [SetupAPI · Modem (RAS) · 12D1:1001] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:44:59] INFO  PNP            active=COM6 src= [0ms] COM6 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:44:59] INFO  PNP            active=COM5 src= [0ms] COM5 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:44:59] INFO  PNP            active=COM4 src= [0ms] COM4 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:44:59] INFO  PNP            active=COM20 src= [0ms] COM20 [SetupAPI · Application (Voice) · 12D1:1001] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:44:59] DIAG  PNP            active=COM22 src= [148ms] COM22 [Manual · PC UI (AT) · 12D1] open=1мс probe=147мс -> OK (Huawei AT): IMEI=352947052405459 · МТС (250-01) · SIM OK · 42%
+[01:44:59] INFO  PNP            active=COM3 src= [0ms] COM3 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:44:53] UI    Button         active= src= Кнопка: "Скрыть модуль" [экран=constructor]
+[01:44:53] INFO  COM_SCAN       active=COM22 src= [154ms] Фоновое сканирование завершено: найдено 1 модем(ов), опрошено портов: 7
+[01:44:53] INFO  PNP            active=COM21 src= [0ms] COM21 [SetupAPI · Modem (RAS) · 12D1:1001] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:44:53] INFO  PNP            active=COM6 src= [0ms] COM6 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:44:53] INFO  PNP            active=COM5 src= [0ms] COM5 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:44:53] INFO  PNP            active=COM4 src= [0ms] COM4 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:44:53] INFO  PNP            active=COM20 src= [0ms] COM20 [SetupAPI · Application (Voice) · 12D1:1001] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:44:53] DIAG  PNP            active=COM22 src= [151ms] COM22 [Manual · PC UI (AT) · 12D1] open=1мс probe=150мс -> OK (Huawei AT): IMEI=352947052405459 · МТС (250-01) · SIM OK · 39%
+[01:44:53] INFO  PNP            active=COM3 src= [0ms] COM3 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:44:42] INFO  COM_SCAN       active=COM22 src= [156ms] Фоновое сканирование завершено: найдено 1 модем(ов), опрошено портов: 7
+[01:44:42] INFO  PNP            active=COM21 src= [0ms] COM21 [SetupAPI · Modem (RAS) · 12D1:1001] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:44:42] INFO  PNP            active=COM6 src= [0ms] COM6 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:44:42] INFO  PNP            active=COM5 src= [0ms] COM5 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:44:42] INFO  PNP            active=COM4 src= [0ms] COM4 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:44:42] INFO  PNP            active=COM20 src= [0ms] COM20 [SetupAPI · Application (Voice) · 12D1:1001] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:44:42] DIAG  PNP            active=COM22 src= [153ms] COM22 [Manual · PC UI (AT) · 12D1] open=1мс probe=152мс -> OK (Huawei AT): IMEI=352947052405459 · МТС (250-01) · SIM OK · 42%
+[01:44:42] INFO  PNP            active=COM3 src= [0ms] COM3 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:44:38] UI    Button         active= src= Кнопка: "Оператор" [экран=constructor]
+[01:44:36] UI    Button         active= src= Кнопка: "Автоматизация" [экран=constructor]
+[01:44:36] UI    Button         active= src= Кнопка: "Оператор" [экран=constructor]
+[01:44:35] UI    Button         active= src= Кнопка: "Автоматизация" [экран=constructor]
+[01:44:30] INFO  COM_SCAN       active=COM22 src= [152ms] Фоновое сканирование завершено: найдено 1 модем(ов), опрошено портов: 7
+[01:44:30] INFO  PNP            active=COM21 src= [0ms] COM21 [SetupAPI · Modem (RAS) · 12D1:1001] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:44:30] INFO  PNP            active=COM6 src= [0ms] COM6 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:44:30] INFO  PNP            active=COM5 src= [0ms] COM5 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:44:30] INFO  PNP            active=COM4 src= [0ms] COM4 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:44:30] INFO  PNP            active=COM20 src= [0ms] COM20 [SetupAPI · Application (Voice) · 12D1:1001] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:44:30] DIAG  PNP            active=COM22 src= [148ms] COM22 [Manual · PC UI (AT) · 12D1] open=1мс probe=147мс -> OK (Huawei AT): IMEI=352947052405459 · МТС (250-01) · SIM OK · 39%
+[01:44:30] INFO  PNP            active=COM3 src= [0ms] COM3 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:44:29] UI    Button         active= src= Кнопка: "⚙ Модули (4)" [экран=constructor]
+[01:44:27] UI    Button         active= src= Кнопка: "⚙ Модули (4)" [экран=constructor]
+[01:44:25] INFO  COM_SCAN       active=COM22 src= [160ms] Фоновое сканирование завершено: найдено 1 модем(ов), опрошено портов: 7
+[01:44:25] INFO  PNP            active=COM21 src= [0ms] COM21 [SetupAPI · Modem (RAS) · 12D1:1001] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:44:25] INFO  PNP            active=COM6 src= [0ms] COM6 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:44:25] INFO  PNP            active=COM5 src= [0ms] COM5 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:44:25] INFO  PNP            active=COM4 src= [0ms] COM4 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:44:25] INFO  PNP            active=COM20 src= [0ms] COM20 [SetupAPI · Application (Voice) · 12D1:1001] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:44:25] DIAG  PNP            active=COM22 src= [157ms] COM22 [Manual · PC UI (AT) · 12D1] open=1мс probe=156мс -> OK (Huawei AT): IMEI=352947052405459 · МТС (250-01) · SIM OK · 45%
+[01:44:25] INFO  PNP            active=COM3 src= [0ms] COM3 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:44:24] UI    Button         active= src= Кнопка: "Сохранить" [экран=constructor]
+[01:44:23] UI    Button         active= src= Кнопка: "Оператор" [экран=constructor]
+[01:44:22] UI    Button         active= src= Кнопка: "Оператор" [экран=constructor]
+[01:44:22] UI    Button         active= src= Кнопка: "Оператор" [экран=constructor]
+[01:44:21] UI    Button         active= src= Кнопка: "Автоматизация" [экран=constructor]
+[01:44:19] INFO  COM_SCAN       active=COM22 src= [150ms] Фоновое сканирование завершено: найдено 1 модем(ов), опрошено портов: 7
+[01:44:19] INFO  PNP            active=COM21 src= [0ms] COM21 [SetupAPI · Modem (RAS) · 12D1:1001] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:44:19] INFO  PNP            active=COM6 src= [0ms] COM6 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:44:19] INFO  PNP            active=COM5 src= [0ms] COM5 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:44:19] INFO  PNP            active=COM4 src= [0ms] COM4 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:44:19] INFO  PNP            active=COM20 src= [0ms] COM20 [SetupAPI · Application (Voice) · 12D1:1001] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:44:19] DIAG  PNP            active=COM22 src= [147ms] COM22 [Manual · PC UI (AT) · 12D1] open=1мс probe=146мс -> OK (Huawei AT): IMEI=352947052405459 · МТС (250-01) · SIM OK · 42%
+[01:44:19] INFO  PNP            active=COM3 src= [0ms] COM3 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:44:02] INFO  COM_SCAN       active=COM22 src= [152ms] Фоновое сканирование завершено: найдено 1 модем(ов), опрошено портов: 7
+[01:44:02] INFO  PNP            active=COM21 src= [0ms] COM21 [SetupAPI · Modem (RAS) · 12D1:1001] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:44:02] INFO  PNP            active=COM6 src= [0ms] COM6 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:44:02] INFO  PNP            active=COM5 src= [0ms] COM5 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:44:02] INFO  PNP            active=COM4 src= [0ms] COM4 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:44:02] INFO  PNP            active=COM20 src= [0ms] COM20 [SetupAPI · Application (Voice) · 12D1:1001] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:44:02] DIAG  PNP            active=COM22 src= [150ms] COM22 [Manual · PC UI (AT) · 12D1] open=1мс probe=149мс -> OK (Huawei AT): IMEI=352947052405459 · МТС (250-01) · SIM OK · 45%
+[01:44:02] INFO  PNP            active=COM3 src= [0ms] COM3 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:43:56] INFO  COM_SCAN       active=COM22 src= [153ms] Фоновое сканирование завершено: найдено 1 модем(ов), опрошено портов: 7
+[01:43:56] INFO  PNP            active=COM21 src= [0ms] COM21 [SetupAPI · Modem (RAS) · 12D1:1001] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:43:56] INFO  PNP            active=COM6 src= [0ms] COM6 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:43:56] INFO  PNP            active=COM5 src= [0ms] COM5 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:43:56] INFO  PNP            active=COM4 src= [0ms] COM4 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:43:56] INFO  PNP            active=COM20 src= [0ms] COM20 [SetupAPI · Application (Voice) · 12D1:1001] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:43:56] DIAG  PNP            active=COM22 src= [150ms] COM22 [Manual · PC UI (AT) · 12D1] open=1мс probe=149мс -> OK (Huawei AT): IMEI=352947052405459 · МТС (250-01) · SIM OK · 42%
+[01:43:56] INFO  PNP            active=COM3 src= [0ms] COM3 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:43:50] TX    Voice          active=COM22 src= [233ms] AT+CHUP (dur=47с)
+[01:43:50] TX    Voice          active=COM22 src= [225ms] AT+CHUP (dur=47с)
+[01:43:50] UI    Button         active= src= Кнопка: "Сброс" [экран=constructor]
+[01:43:45] INFO  COM_SCAN       active=COM22 src= [172ms] Фоновое сканирование завершено: найдено 1 модем(ов), опрошено портов: 7
+[01:43:45] INFO  PNP            active=COM21 src= [0ms] COM21 [SetupAPI · Modem (RAS) · 12D1:1001] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:43:45] INFO  PNP            active=COM6 src= [0ms] COM6 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:43:45] INFO  PNP            active=COM5 src= [0ms] COM5 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:43:45] INFO  PNP            active=COM4 src= [0ms] COM4 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:43:45] INFO  PNP            active=COM20 src= [0ms] COM20 [SetupAPI · Application (Voice) · 12D1:1001] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:43:45] DIAG  PNP            active=COM22 src= [166ms] COM22 [Manual · PC UI (AT) · 12D1] open=2мс probe=164мс -> OK (Huawei AT): IMEI=352947052405459 · МТС (250-01) · SIM OK · 45%
+[01:43:45] INFO  PNP            active=COM3 src= [0ms] COM3 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:43:39] INFO  COM_SCAN       active=COM22 src= [176ms] Фоновое сканирование завершено: найдено 1 модем(ов), опрошено портов: 7
+[01:43:39] INFO  PNP            active=COM21 src= [0ms] COM21 [SetupAPI · Modem (RAS) · 12D1:1001] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:43:39] INFO  PNP            active=COM6 src= [0ms] COM6 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:43:39] INFO  PNP            active=COM5 src= [0ms] COM5 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:43:39] INFO  PNP            active=COM4 src= [0ms] COM4 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:43:39] INFO  PNP            active=COM20 src= [0ms] COM20 [SetupAPI · Application (Voice) · 12D1:1001] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:43:39] DIAG  PNP            active=COM22 src= [174ms] COM22 [Manual · PC UI (AT) · 12D1] open=2мс probe=172мс -> OK (Huawei AT): IMEI=352947052405459 · МТС (250-01) · SIM OK · 35%
+[01:43:39] INFO  PNP            active=COM3 src= [0ms] COM3 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:43:28] INFO  COM_SCAN       active=COM22 src= [176ms] Фоновое сканирование завершено: найдено 1 модем(ов), опрошено портов: 7
+[01:43:28] INFO  PNP            active=COM21 src= [0ms] COM21 [SetupAPI · Modem (RAS) · 12D1:1001] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:43:28] INFO  PNP            active=COM6 src= [0ms] COM6 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:43:28] INFO  PNP            active=COM5 src= [0ms] COM5 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:43:28] INFO  PNP            active=COM4 src= [0ms] COM4 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:43:28] INFO  PNP            active=COM20 src= [0ms] COM20 [SetupAPI · Application (Voice) · 12D1:1001] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:43:28] DIAG  PNP            active=COM22 src= [172ms] COM22 [Manual · PC UI (AT) · 12D1] open=1мс probe=171мс -> OK (Huawei AT): IMEI=352947052405459 · МТС (250-01) · SIM OK · 45%
+[01:43:28] INFO  PNP            active=COM3 src= [0ms] COM3 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:43:22] INFO  COM_SCAN       active=COM22 src= [174ms] Фоновое сканирование завершено: найдено 1 модем(ов), опрошено портов: 7
+[01:43:22] INFO  PNP            active=COM21 src= [0ms] COM21 [SetupAPI · Modem (RAS) · 12D1:1001] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:43:22] INFO  PNP            active=COM6 src= [0ms] COM6 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:43:22] INFO  PNP            active=COM5 src= [0ms] COM5 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:43:22] INFO  PNP            active=COM4 src= [0ms] COM4 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:43:22] INFO  PNP            active=COM20 src= [0ms] COM20 [SetupAPI · Application (Voice) · 12D1:1001] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:43:22] DIAG  PNP            active=COM22 src= [171ms] COM22 [Manual · PC UI (AT) · 12D1] open=1мс probe=170мс -> OK (Huawei AT): IMEI=352947052405459 · МТС (250-01) · SIM OK · 35%
+[01:43:22] INFO  PNP            active=COM3 src= [0ms] COM3 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:43:16] INFO  COM_SCAN       active=COM22 src= [180ms] Фоновое сканирование завершено: найдено 1 модем(ов), опрошено портов: 7
+[01:43:16] INFO  PNP            active=COM21 src= [0ms] COM21 [SetupAPI · Modem (RAS) · 12D1:1001] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:43:16] INFO  PNP            active=COM6 src= [0ms] COM6 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:43:16] INFO  PNP            active=COM5 src= [0ms] COM5 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:43:16] INFO  PNP            active=COM4 src= [0ms] COM4 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:43:16] INFO  PNP            active=COM20 src= [0ms] COM20 [SetupAPI · Application (Voice) · 12D1:1001] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:43:16] DIAG  PNP            active=COM22 src= [176ms] COM22 [Manual · PC UI (AT) · 12D1] open=1мс probe=175мс -> OK (Huawei AT): IMEI=352947052405459 · МТС (250-01) · SIM OK · 42%
+[01:43:16] INFO  PNP            active=COM3 src= [0ms] COM3 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:43:11] UI    Tab            active= src= Вкладка: "Конструктор" [экран=calls]
+[01:43:11] INFO  COM_SCAN       active=COM22 src= [168ms] Фоновое сканирование завершено: найдено 1 модем(ов), опрошено портов: 7
+[01:43:11] INFO  PNP            active=COM21 src= [0ms] COM21 [SetupAPI · Modem (RAS) · 12D1:1001] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:43:11] INFO  PNP            active=COM6 src= [0ms] COM6 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:43:11] INFO  PNP            active=COM5 src= [0ms] COM5 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:43:11] INFO  PNP            active=COM4 src= [0ms] COM4 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:43:11] INFO  PNP            active=COM20 src= [0ms] COM20 [SetupAPI · Application (Voice) · 12D1:1001] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:43:11] DIAG  PNP            active=COM22 src= [165ms] COM22 [Manual · PC UI (AT) · 12D1] open=2мс probe=163мс -> OK (Huawei AT): IMEI=352947052405459 · МТС (250-01) · SIM OK · 45%
+[01:43:11] INFO  PNP            active=COM3 src= [0ms] COM3 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:43:02] TX    Voice          active=COM22 src= [29ms] ATD0890;
+[01:43:02] TX    Voice          active=COM22 src=COM22 [22ms] ATD0890;
+[01:43:02] UI    Button         active= src= Кнопка: "Позвонить" [экран=calls]
+[01:42:54] INFO  COM_SCAN       active=COM22 src= [150ms] Фоновое сканирование завершено: найдено 1 модем(ов), опрошено портов: 7
+[01:42:54] INFO  PNP            active=COM21 src= [0ms] COM21 [SetupAPI · Modem (RAS) · 12D1:1001] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:42:54] INFO  PNP            active=COM6 src= [0ms] COM6 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:42:54] INFO  PNP            active=COM5 src= [0ms] COM5 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:42:54] INFO  PNP            active=COM4 src= [0ms] COM4 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:42:54] INFO  PNP            active=COM20 src= [0ms] COM20 [SetupAPI · Application (Voice) · 12D1:1001] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:42:54] DIAG  PNP            active=COM22 src= [147ms] COM22 [Manual · PC UI (AT) · 12D1] open=1мс probe=146мс -> OK (Huawei AT): IMEI=352947052405459 · МТС (250-01) · SIM OK · 42%
+[01:42:54] INFO  PNP            active=COM3 src= [0ms] COM3 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:42:51] UI    Button         active= src= Кнопка: "Все (3)" [экран=calls]
+[01:42:51] UI    Button         active= src= Кнопка: "Пропущ. (0)" [экран=calls]
+[01:42:50] UI    Button         active= src= Кнопка: "Исходящ. (3)" [экран=calls]
+[01:42:48] INFO  COM_SCAN       active=COM22 src= [152ms] Фоновое сканирование завершено: найдено 1 модем(ов), опрошено портов: 7
+[01:42:48] INFO  PNP            active=COM21 src= [0ms] COM21 [SetupAPI · Modem (RAS) · 12D1:1001] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:42:48] INFO  PNP            active=COM6 src= [0ms] COM6 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:42:48] INFO  PNP            active=COM5 src= [0ms] COM5 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:42:48] INFO  PNP            active=COM4 src= [0ms] COM4 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:42:48] INFO  PNP            active=COM20 src= [0ms] COM20 [SetupAPI · Application (Voice) · 12D1:1001] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:42:48] DIAG  PNP            active=COM22 src= [149ms] COM22 [Manual · PC UI (AT) · 12D1] open=1мс probe=148мс -> OK (Huawei AT): IMEI=352947052405459 · МТС (250-01) · SIM OK · 45%
+[01:42:48] INFO  PNP            active=COM3 src= [0ms] COM3 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:42:42] INFO  COM_SCAN       active=COM22 src= [236ms] Фоновое сканирование завершено: найдено 1 модем(ов), опрошено портов: 7
+[01:42:42] INFO  PNP            active=COM21 src= [0ms] COM21 [SetupAPI · Modem (RAS) · 12D1:1001] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:42:42] INFO  PNP            active=COM6 src= [0ms] COM6 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:42:42] INFO  PNP            active=COM5 src= [0ms] COM5 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:42:42] INFO  PNP            active=COM4 src= [0ms] COM4 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:42:42] INFO  PNP            active=COM20 src= [0ms] COM20 [SetupAPI · Application (Voice) · 12D1:1001] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:42:42] DIAG  PNP            active=COM22 src= [224ms] COM22 [SetupAPI · PC UI (AT) · 12D1:1001] open=72мс probe=152мс -> OK (Huawei AT): IMEI=352947052405459 · МТС (250-01) · SIM OK · 48%
+[01:42:42] INFO  PNP            active=COM3 src= [0ms] COM3 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:42:42] INFO  SMS_AutoOffload active=COM22 src=COM22 Автовыгрузка SMS: прочитано 1, новых +1, очищено 1
+[01:42:38] ERR   Voice          active=— src= [3ms] (IPC_ERR) ATD0890;: Нет активного COM-порта для вызова
+[01:42:38] UI    Button         active= src= Кнопка: "Позвонить" [экран=calls]
+[01:42:37] DIAG  Dialpad        active=— src= key='0' callActive=false len=3->4
+[01:42:37] UI    Button         active= src= Кнопка: "0" [экран=calls]
+[01:42:37] DIAG  Dialpad        active=— src= key='9' callActive=false len=2->3
+[01:42:37] UI    Button         active= src= Кнопка: "9" [экран=calls]
+[01:42:36] DIAG  Dialpad        active=— src= key='8' callActive=false len=1->2
+[01:42:36] UI    Button         active= src= Кнопка: "8" [экран=calls]
+[01:42:36] DIAG  Dialpad        active=— src= key='0' callActive=false len=0->1
+[01:42:36] UI    Button         active= src= Кнопка: "0" [экран=calls]
+[01:42:34] UI    Button         active= src= Кнопка: "Очистить номер" [экран=calls]
+[01:42:33] UI    Button         active= src= Кнопка: "Удалить последнюю цифру" [экран=calls]
+[01:42:32] UI    Button         active= src= Кнопка: "Удалить последнюю цифру" [экран=calls]
+[01:42:31] DIAG  Dialpad        active=— src= key='0' callActive=false len=12->13
+[01:42:31] UI    Button         active= src= Кнопка: "0" [экран=calls]
+[01:42:28] UI    Tab            active= src= Вкладка: "Звонки" [экран=scenarios]
+[01:42:17] UI    Button         active= src= Кнопка: "Полный" [экран=scenarios]
+[01:42:16] UI    Button         active= src= Кнопка: "Краткий" [экран=scenarios]
+[01:42:01] INFO  Scenario       active= src= [20872ms] Запуск «Проверка номера + Баланс + SMS»
+[01:42:01] INFO  Scenario       active=COM22 src=COM22 [20867ms] Сценарий «Проверка номера + Баланс + SMS» завершён: СОВПАЛ (scenario_results.xlsx обновлён)
+[01:42:01] DIAG  Scenario       active=COM22 src=COM22 Готово (СОВПАЛ)
+[01:41:59] DIAG  Scenario       active=COM22 src=COM22 Шаг 4/4: Баланс (*100#)
+[01:41:44] DIAG  Scenario       active=COM22 src=COM22 Шаг 3/4: Баланс (*100#)
+[01:41:42] DIAG  Scenario       active=COM22 src=COM22 Шаг 2/4: Пауза 2 сек
+[01:41:41] WARN  COM_SCAN       active= src= [8ms] Фоновое сканирование завершено: найдено 0 модем(ов), опрошено портов: 7
+[01:41:41] INFO  PNP            active=COM21 src= [0ms] COM21 [SetupAPI · Modem (RAS) · 12D1:1001] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:41:41] INFO  PNP            active=COM6 src= [0ms] COM6 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:41:41] INFO  PNP            active=COM5 src= [0ms] COM5 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:41:41] INFO  PNP            active=COM4 src= [0ms] COM4 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:41:41] INFO  PNP            active=COM20 src= [0ms] COM20 [SetupAPI · Application (Voice) · 12D1:1001] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:41:41] WARN  PNP            active=COM22 src= [0ms] COM22 [SetupAPI · PC UI (AT) · 12D1:1001] open=0мс probe=0мс -> Ошибка открытия: Не удалось открыть COM-порт COM22: Требуемый ресурс занят.
+[01:41:41] INFO  PNP            active=COM3 src= [0ms] COM3 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:41:40] DIAG  Scenario       active=COM22 src=COM22 Шаг 1/4: Номер по USSD (*111*0887#)
+[01:41:40] INFO  Scenario       active=COM22 src=COM22 Старт сценария «Проверка номера + Баланс + SMS» (4 шагов)
+[01:41:40] UI    Button         active= src= Кнопка: "▶ Запустить" [экран=scenarios]
+[01:41:37] UI    Tab            active= src= Вкладка: "Сценарии и Excel" [экран=calls]
+[01:41:36] UI    Tab            active= src= Вкладка: "Звонки" [экран=ussd]
+[01:41:35] UI    Tab            active= src= Вкладка: "USSD" [экран=sms]
+[01:41:34] UI    Tab            active= src= Вкладка: "SMS" [экран=calls]
+[01:41:29] UI    Tab            active= src= Вкладка: "Звонки" [экран=ussd]
+[01:41:29] UI    Tab            active= src= Вкладка: "USSD" [экран=sms]
+[01:41:20] UI    Tab            active= src= Вкладка: "SMS" [экран=ussd]
+[01:41:18] INFO  COM_SCAN       active=COM22 src= [164ms] Фоновое сканирование завершено: найдено 1 модем(ов), опрошено портов: 7
+[01:41:18] INFO  PNP            active=COM21 src= [0ms] COM21 [SetupAPI · Modem (RAS) · 12D1:1001] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:41:18] INFO  PNP            active=COM6 src= [0ms] COM6 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:41:18] INFO  PNP            active=COM5 src= [0ms] COM5 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:41:18] INFO  PNP            active=COM4 src= [0ms] COM4 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:41:18] INFO  PNP            active=COM20 src= [0ms] COM20 [SetupAPI · Application (Voice) · 12D1:1001] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:41:18] DIAG  PNP            active=COM22 src= [161ms] COM22 [Manual · PC UI (AT) · 12D1] open=1мс probe=160мс -> OK (Huawei AT): IMEI=352947052405459 · МТС (250-01) · SIM OK · 42%
+[01:41:18] INFO  PNP            active=COM3 src= [0ms] COM3 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:41:16] URC   Modem          active=COM22 src=COM22 +CMTI: "ME",0
+[01:41:12] RX    USSD           active=COM22 src= [1879ms] USSD *111*0887# (DCS 15)
+[01:41:12] RX    USSD           active=COM22 src=COM22 [1872ms] USSD *111*0887# (DCS 15) -> Запрос отправлен, по факту регистрации Вы получите SMS
+[01:41:12] DIAG  USSD_AT        active=COM22 src=COM22 [1872ms] USSD trace (Авто CS+PS): TX: AT+CUSD=1,"AA582CA682E170B711",15 | RX: OK | ^RSSI:11 | +CUSD: 0,"04170430043F0440043E04410020043E0442043F044004300432043B0435043D002C0020043F043E002004440430043A0442044300200440043504330438044104420440043004460438043800200412044B0020043F043E043B0443044704380442043500200053004D0053",72
+[01:41:10] UI    Button         active= src= Кнопка: "▶" [экран=ussd]
+[01:40:44] INFO  COM_SCAN       active=COM22 src= [153ms] Фоновое сканирование завершено: найдено 1 модем(ов), опрошено портов: 7
+[01:40:44] INFO  PNP            active=COM21 src= [0ms] COM21 [SetupAPI · Modem (RAS) · 12D1:1001] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:40:44] INFO  PNP            active=COM6 src= [0ms] COM6 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:40:44] INFO  PNP            active=COM5 src= [0ms] COM5 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:40:44] INFO  PNP            active=COM4 src= [0ms] COM4 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:40:44] INFO  PNP            active=COM20 src= [0ms] COM20 [SetupAPI · Application (Voice) · 12D1:1001] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:40:44] DIAG  PNP            active=COM22 src= [150ms] COM22 [Manual · PC UI (AT) · 12D1] open=1мс probe=149мс -> OK (Huawei AT): IMEI=352947052405459 · МТС (250-01) · SIM OK · 45%
+[01:40:44] INFO  PNP            active=COM3 src= [0ms] COM3 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:40:38] INFO  COM_SCAN       active=COM22 src= [152ms] Фоновое сканирование завершено: найдено 1 модем(ов), опрошено портов: 7
+[01:40:38] INFO  PNP            active=COM21 src= [0ms] COM21 [SetupAPI · Modem (RAS) · 12D1:1001] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:40:38] INFO  PNP            active=COM6 src= [0ms] COM6 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:40:38] INFO  PNP            active=COM5 src= [0ms] COM5 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:40:38] INFO  PNP            active=COM4 src= [0ms] COM4 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:40:38] INFO  PNP            active=COM20 src= [0ms] COM20 [SetupAPI · Application (Voice) · 12D1:1001] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:40:38] DIAG  PNP            active=COM22 src= [149ms] COM22 [Manual · PC UI (AT) · 12D1] open=4мс probe=145мс -> OK (Huawei AT): IMEI=352947052405459 · МТС (250-01) · SIM OK · 42%
+[01:40:38] INFO  PNP            active=COM3 src= [0ms] COM3 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:40:36] UI    Tab            active= src= Вкладка: "USSD" [экран=sms]
+[01:40:35] UI    Tab            active= src= Вкладка: "SMS" [экран=multimodem]
+[01:40:32] INFO  COM_SCAN       active=COM22 src= [160ms] Фоновое сканирование завершено: найдено 1 модем(ов), опрошено портов: 7
+[01:40:32] INFO  PNP            active=COM21 src= [0ms] COM21 [SetupAPI · Modem (RAS) · 12D1:1001] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:40:32] INFO  PNP            active=COM6 src= [0ms] COM6 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:40:32] INFO  PNP            active=COM5 src= [0ms] COM5 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:40:32] INFO  PNP            active=COM4 src= [0ms] COM4 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:40:32] INFO  PNP            active=COM20 src= [0ms] COM20 [SetupAPI · Application (Voice) · 12D1:1001] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:40:32] DIAG  PNP            active=COM22 src= [157ms] COM22 [Manual · PC UI (AT) · 12D1] open=1мс probe=156мс -> OK (Huawei AT): IMEI=352947052405459 · МТС (250-01) · SIM OK · 48%
+[01:40:32] INFO  PNP            active=COM3 src= [0ms] COM3 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:40:32] UI    Tab            active= src= Вкладка: "Мультимодем" [экран=modem]
+[01:40:32] UI    Tab            active= src= Вкладка: "Модем и сеть" [экран=calls]
+[01:40:30] UI    Tab            active= src= Вкладка: "Звонки" [экран=webdav]
+[01:40:19] INFO  COM_SCAN       active=COM22 src= [238ms] Фоновое сканирование завершено: найдено 1 модем(ов), опрошено портов: 7
+[01:40:19] INFO  PNP            active=COM21 src= [0ms] COM21 [SetupAPI · Modem (RAS) · 12D1:1001] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:40:19] INFO  PNP            active=COM6 src= [0ms] COM6 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:40:19] INFO  PNP            active=COM5 src= [0ms] COM5 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:40:19] INFO  PNP            active=COM4 src= [0ms] COM4 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:40:19] INFO  PNP            active=COM20 src= [0ms] COM20 [SetupAPI · Application (Voice) · 12D1:1001] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:40:19] DIAG  PNP            active=COM22 src= [223ms] COM22 [SetupAPI · PC UI (AT) · 12D1:1001] open=72мс probe=151мс -> OK (Huawei AT): IMEI=352947052405459 · МТС (250-01) · SIM OK · 45%
+[01:40:19] INFO  PNP            active=COM3 src= [0ms] COM3 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[01:40:19] INFO  SMS_AutoOffload active=COM22 src=COM22 Автовыгрузка SMS: прочитано 1, новых +1, очищено 1
+[01:40:17] INFO  Worker         active= src= Запущен фоновый мониторинг COM-портов, URC (+CMTI/+CLIP) и энергосбережения
+[01:40:17] INFO  Tray           active= src= Системный трей инициализирован (иконка + контекстное меню)
+[01:40:12] DIAG  SQLite+Boot    active= src= БД открыта: SMS=13, Звонки=3, Контакты=0, Tombstones=0 · Автозапуск=Disabled (Автозапуск отключён (по умолчанию), repair=false)
+[01:40:12] INFO  Runtime        active= src= [0ms] Запуск Huawei E173 Studio v1.7.5 (windows/x86_64) · UserData=C:\Users\Alexey\Downloads\мои разработки\модем таури\UserData · read_only=false · args=[--after-update --wait-pid 124228] · minimized=false

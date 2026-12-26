@@ -1,3 +1,4 @@
+use crate::com_guard::PortLockRegistry;
 use crate::dto::DebugPortDiagnosticDto;
 use huawei_e173_studio::core::db::Database;
 use huawei_e173_studio::core::events::ModemSnapshot;
@@ -12,6 +13,7 @@ pub struct ScanOutput {
     pub newly_attempted_imeis: Vec<String>,
     pub scan_errors: usize,
     pub diagnostics: Vec<DebugPortDiagnosticDto>,
+    pub busy_ports: HashSet<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -49,6 +51,18 @@ fn format_serial_error(full: String) -> String {
     }
 }
 
+fn group_source_label(parent_id: &str) -> &'static str {
+    if parent_id.starts_with("REG_") {
+        "SERIALCOMM"
+    } else if parent_id.starts_with("KNOWN_") {
+        "FastPoll"
+    } else if parent_id.starts_with("MANUAL_") {
+        "Manual"
+    } else {
+        "PnP"
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn scan_huawei_ports(
     baud: u32,
@@ -59,6 +73,29 @@ pub fn scan_huawei_ports(
     prev_attempted: &HashSet<String>,
     db: &Database,
 ) -> ScanOutput {
+    scan_huawei_ports_with_locks(
+        baud,
+        manual_port,
+        auto_pin,
+        pin_obf,
+        master_pw,
+        prev_attempted,
+        db,
+        None,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn scan_huawei_ports_with_locks(
+    baud: u32,
+    manual_port: &str,
+    auto_pin: bool,
+    pin_obf: &str,
+    master_pw: Option<&str>,
+    prev_attempted: &HashSet<String>,
+    db: &Database,
+    port_locks: Option<&PortLockRegistry>,
+) -> ScanOutput {
     scan_huawei_ports_inner(
         baud,
         manual_port,
@@ -68,6 +105,7 @@ pub fn scan_huawei_ports(
         prev_attempted,
         db,
         None,
+        port_locks,
     )
 }
 
@@ -83,6 +121,33 @@ pub fn scan_huawei_ports_fast(
     known_groups: &[DiscoveredModemPorts],
     prev_diag: &[DebugPortDiagnosticDto],
 ) -> ScanOutput {
+    scan_huawei_ports_fast_with_locks(
+        baud,
+        manual_port,
+        auto_pin,
+        pin_obf,
+        master_pw,
+        prev_attempted,
+        db,
+        known_groups,
+        prev_diag,
+        None,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn scan_huawei_ports_fast_with_locks(
+    baud: u32,
+    manual_port: &str,
+    auto_pin: bool,
+    pin_obf: &str,
+    master_pw: Option<&str>,
+    prev_attempted: &HashSet<String>,
+    db: &Database,
+    known_groups: &[DiscoveredModemPorts],
+    prev_diag: &[DebugPortDiagnosticDto],
+    port_locks: Option<&PortLockRegistry>,
+) -> ScanOutput {
     let mut out = scan_huawei_ports_inner(
         baud,
         manual_port,
@@ -92,8 +157,9 @@ pub fn scan_huawei_ports_fast(
         prev_attempted,
         db,
         Some(known_groups),
+        port_locks,
     );
-    if !prev_diag.is_empty() && !out.snapshots.is_empty() {
+    if !prev_diag.is_empty() && (!out.snapshots.is_empty() || !out.busy_ports.is_empty()) {
         let mut merged = prev_diag.to_vec();
         for fresh in out.diagnostics {
             if let Some(existing) = merged.iter_mut().find(|d| d.port == fresh.port && d.role == fresh.role) {
@@ -117,6 +183,7 @@ fn scan_huawei_ports_inner(
     prev_attempted: &HashSet<String>,
     db: &Database,
     known_groups: Option<&[DiscoveredModemPorts]>,
+    port_locks: Option<&PortLockRegistry>,
 ) -> ScanOutput {
     let mut raw_diag = Vec::new();
     let mut discovered: Vec<DiscoveredModemPorts> = if let Some(known) = known_groups {
@@ -184,11 +251,45 @@ fn scan_huawei_ports_inner(
     let mut snapshots = Vec::new();
     let mut newly_attempted_imeis = Vec::new();
     let mut scan_errors = 0usize;
+    let mut busy_ports = HashSet::new();
 
     for (idx, grp) in discovered.iter().enumerate() {
         let Some(ref port_at) = grp.pc_ui_port else {
             continue;
         };
+        let _port_guard = if let Some(reg) = port_locks {
+            match reg.try_acquire(port_at, "com_scan") {
+                Some(guard) => Some(guard),
+                None => {
+                    busy_ports.insert(port_at.trim().to_ascii_uppercase());
+                    let detail = reg
+                        .lock_owner(port_at)
+                        .unwrap_or_else(|| "Порт занят активной операцией".into());
+                    if let Some(d) = raw_diag.iter_mut().find(|x| x.port == *port_at) {
+                        d.open_ms = 0;
+                        d.probe_ms = 0;
+                        d.status = "Занят операцией".into();
+                        d.detail = detail;
+                    } else {
+                        raw_diag.push(DebugPortDiagnosticDto {
+                            port: port_at.clone(),
+                            source: group_source_label(&grp.parent_id).into(),
+                            role: "PC UI (AT)".into(),
+                            description: grp.parent_id.clone(),
+                            vid_pid: "12D1".into(),
+                            open_ms: 0,
+                            probe_ms: 0,
+                            status: "Занят операцией".into(),
+                            detail,
+                        });
+                    }
+                    continue;
+                }
+            }
+        } else {
+            None
+        };
+
         let t_open = Instant::now();
         let mut session = match SerialSession::open(port_at, baud) {
             Ok(s) => s,
@@ -203,14 +304,7 @@ fn scan_huawei_ports_inner(
                 } else {
                     raw_diag.push(DebugPortDiagnosticDto {
                         port: port_at.clone(),
-                        source: if grp.parent_id.starts_with("REG_") {
-                            "SERIALCOMM"
-                        } else if grp.parent_id.starts_with("MANUAL_") {
-                            "Manual"
-                        } else {
-                            "PnP"
-                        }
-                        .into(),
+                        source: group_source_label(&grp.parent_id).into(),
                         role: "PC UI (AT)".into(),
                         description: grp.parent_id.clone(),
                         vid_pid: "—".into(),
@@ -243,7 +337,7 @@ fn scan_huawei_ports_inner(
                 } else {
                     raw_diag.push(DebugPortDiagnosticDto {
                         port: port_at.clone(),
-                        source: "PnP/Manual".into(),
+                        source: group_source_label(&grp.parent_id).into(),
                         role: "PC UI (AT)".into(),
                         description: grp.parent_id.clone(),
                         vid_pid: "—".into(),
@@ -301,12 +395,7 @@ fn scan_huawei_ports_inner(
         } else {
             raw_diag.push(DebugPortDiagnosticDto {
                 port: port_at.clone(),
-                source: if grp.parent_id.starts_with("REG_") {
-                    "SERIALCOMM"
-                } else {
-                    "Manual"
-                }
-                .into(),
+                source: group_source_label(&grp.parent_id).into(),
                 role: "PC UI (AT)".into(),
                 description: grp.parent_id.clone(),
                 vid_pid: "12D1".into(),
@@ -325,6 +414,7 @@ fn scan_huawei_ports_inner(
         newly_attempted_imeis,
         scan_errors,
         diagnostics: raw_diag,
+        busy_ports,
     }
 }
 

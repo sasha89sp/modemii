@@ -260,7 +260,11 @@ export default function App() {
         'Modem',
         'StatusBar: Перезагрузка модема (reset)',
         () => tauriBridge.modemPowerAction('reset'),
-        { activePort: snapRef.current.modems.find((m) => m.id === snapRef.current.activeModemId)?.activePort ?? '', tag: 'TX' },
+        {
+          activePort: snapRef.current.modems.find((m) => m.id === snapRef.current.activeModemId)?.activePort ?? '',
+          tag: 'TX',
+          backendLogged: true,
+        },
       );
       notify(res.message, 'amber');
     } catch (err) {
@@ -585,7 +589,7 @@ export default function App() {
           'Voice',
           `AT+CHUP (dur=${finishedSec}с)`,
           () => tauriBridge.callHangup(finishedNum, finishedSec),
-          { activePort: activeModem.activePort, tag: 'TX' },
+          { activePort: activeModem.activePort, tag: 'TX', backendLogged: true },
         );
         const mins = String(Math.floor(finishedSec / 60)).padStart(2, '0');
         const secs = String(finishedSec % 60).padStart(2, '0');
@@ -614,7 +618,7 @@ export default function App() {
         'Voice',
         `ATD${targetNum};`,
         () => tauriBridge.callDial(targetNum, activeModem),
-        { activePort: activeModem.activePort, tag: 'TX' },
+        { activePort: activeModem.activePort, tag: 'TX', backendLogged: true },
       );
       setSnap((prev) => ({ ...prev, callHistory: [res.data, ...prev.callHistory] }));
       setCallActive(true);
@@ -634,7 +638,7 @@ export default function App() {
         'USSD',
         `USSD ${trimmed || 'CUSD=2'} (${snap.ussdDcs})`,
         () => tauriBridge.ussdSend(trimmed, snap.ussdDcs, activeModem.activePort, snap.ussdMode),
-        { activePort: activeModem.activePort, tag: 'RX' },
+        { activePort: activeModem.activePort, tag: 'RX', backendLogged: true },
       );
       setSnap((prev) => {
         const nextLog = [res.data, ...prev.ussdLog].slice(0, 220);
@@ -705,6 +709,7 @@ export default function App() {
                 const res = await activityLogger.track('AT', `AT^SYSCFG (${mode})`, () => tauriBridge.modemSetNetMode(mode), {
                   activePort: activeModem.activePort,
                   tag: 'TX',
+                  backendLogged: true,
                 });
                 setSnap((prev) => ({ ...prev, netMode: res.data }));
                 notify(res.message, 'emerald');
@@ -717,6 +722,7 @@ export default function App() {
                 const res = await activityLogger.track('AT', `AT^U2DIAG (${comp})`, () => tauriBridge.modemSetUsbComp(comp), {
                   activePort: activeModem.activePort,
                   tag: 'TX',
+                  backendLogged: true,
                 });
                 setSnap((prev) => ({ ...prev, usbComp: res.data }));
                 notify(res.message);
@@ -730,7 +736,7 @@ export default function App() {
                   'AT',
                   `AT^CARDLOCK=${nck}`,
                   () => tauriBridge.modemSendNck(nck),
-                  { activePort: activeModem.activePort, tag: 'TX' },
+                  { activePort: activeModem.activePort, tag: 'TX', backendLogged: true },
                 );
                 notify(res.message, 'emerald');
               } catch (err) {
@@ -743,7 +749,7 @@ export default function App() {
                   'Modem',
                   `Power action: ${action}`,
                   () => tauriBridge.modemPowerAction(action),
-                  { activePort: activeModem.activePort, tag: action === 'usb_reset' ? 'WARN' : 'TX' },
+                  { activePort: activeModem.activePort, tag: action === 'usb_reset' ? 'WARN' : 'TX', backendLogged: true },
                 );
                 notify(res.message, 'amber');
               } catch (err) {
@@ -752,8 +758,11 @@ export default function App() {
             }}
             onScanPorts={async () => {
               try {
-                const res = await activityLogger.track('COM_SCAN', 'Поиск COM-портов', () =>
-                  tauriBridge.modemScanPorts(snap.modems),
+                const res = await activityLogger.track(
+                  'COM_SCAN',
+                  'Поиск COM-портов',
+                  () => tauriBridge.modemScanPorts(snap.modems),
+                  { backendLogged: true },
                 );
                 const list = Array.isArray(res.data) ? res.data : [];
                 setSnap((prev) => ({
@@ -778,6 +787,7 @@ export default function App() {
                   'RAS',
                   `Переключение RAS (apn=${snap.ras.apn} pass=${snap.ras.pass})`,
                   () => tauriBridge.modemToggleRas(snap.ras),
+                  { backendLogged: true },
                 );
                 setSnap((prev) => ({ ...prev, ras: res.data }));
                 notify(res.message, res.data.connected ? 'emerald' : 'cyan');
@@ -823,6 +833,7 @@ export default function App() {
                   'MultiModem',
                   `Переименование ${activeModem.activePort} -> ${name}`,
                   () => tauriBridge.multimodemRename(activeModem.id, name, snap.modems),
+                  { backendLogged: true },
                 );
                 setSnap((prev) => ({ ...prev, modems: res.data }));
                 notify(res.message, 'emerald');
@@ -839,6 +850,7 @@ export default function App() {
                   'MultiModem',
                   `Пакетный запуск «${multiScenario}»`,
                   () => tauriBridge.multimodemRunBatch(ids, multiMode, multiScenario),
+                  { backendLogged: true },
                 );
                 notify(res.message, 'emerald');
               } catch (err) {
@@ -866,8 +878,11 @@ export default function App() {
               };
               setSnap((prev) => ({ ...prev, settings: nextSettings }));
               try {
-                const res = await activityLogger.track('Settings', 'Автовыгрузка SMS', () =>
-                  tauriBridge.settingsSave(nextSettings),
+                const res = await activityLogger.track(
+                  'Settings',
+                  'Автовыгрузка SMS',
+                  () => tauriBridge.settingsSave(nextSettings),
+                  { backendLogged: true },
                 );
                 setSnap((prev) => ({ ...prev, settings: res.data }));
                 notify(
@@ -882,7 +897,7 @@ export default function App() {
             }}
             onCheckSim={async () => {
               try {
-                const res = await activityLogger.track('SMS', 'AT+CPMS?', () => tauriBridge.smsCheckSim(snap.smsCounters), { tag: 'TX' });
+                const res = await activityLogger.track('SMS', 'AT+CPMS?', () => tauriBridge.smsCheckSim(snap.smsCounters), { tag: 'TX', backendLogged: true });
                 setSnap((prev) => ({ ...prev, smsCounters: res.data }));
                 notify(res.message);
               } catch (err) {
@@ -891,8 +906,11 @@ export default function App() {
             }}
             onSyncAll={async () => {
               try {
-                const res = await activityLogger.track('SMS', 'Синхр. SM+ME -> SQLite', () =>
-                  tauriBridge.smsSyncAll(snap.smsCounters, snap.smsMessages),
+                const res = await activityLogger.track(
+                  'SMS',
+                  'Синхр. SM+ME -> SQLite',
+                  () => tauriBridge.smsSyncAll(snap.smsCounters, snap.smsMessages),
+                  { backendLogged: true },
                 );
                 setSnap((prev) => ({
                   ...prev,
@@ -906,7 +924,7 @@ export default function App() {
             }}
             onClearSim={async () => {
               try {
-                const res = await activityLogger.track('SMS', 'AT+CMGD=1,4 очистка SIM', () => tauriBridge.smsClearSim(snap.smsCounters), { tag: 'WARN' });
+                const res = await activityLogger.track('SMS', 'AT+CMGD=1,4 очистка SIM', () => tauriBridge.smsClearSim(snap.smsCounters), { tag: 'WARN', backendLogged: true });
                 setSnap((prev) => ({ ...prev, smsCounters: res.data }));
                 notify(res.message, 'amber');
               } catch (err) {
@@ -929,7 +947,12 @@ export default function App() {
               const ids = snap.smsMessages.filter((m) => m.folder === folder && m.selected).map((m) => m.id);
               if (!ids.length) return notify('Нет выделенных SMS', 'amber');
               try {
-                await activityLogger.track('SMS', `Удаление ${ids.length} SMS из ${folder}`, () => tauriBridge.smsDeleteSelected(folder, ids));
+                await activityLogger.track(
+                  'SMS',
+                  `Удаление ${ids.length} SMS из ${folder}`,
+                  () => tauriBridge.smsDeleteSelected(folder, ids),
+                  { backendLogged: true },
+                );
                 setSnap((prev) => {
                   const next = prev.smsMessages.filter((m) => !(m.folder === folder && ids.includes(m.id)));
                   return { ...prev, smsMessages: next, smsCounters: { ...prev.smsCounters, dbTotal: next.length } };
@@ -987,7 +1010,7 @@ export default function App() {
                   'SMS',
                   `AT+CMGS="${smsDraftTo.trim()}"`,
                   () => tauriBridge.smsSend(smsDraftTo, smsDraftText, activeModem),
-                  { activePort: activeModem.activePort, tag: 'TX' },
+                  { activePort: activeModem.activePort, tag: 'TX', backendLogged: true },
                 );
                 setSnap((prev) => {
                   const next = [res.data, ...prev.smsMessages];
@@ -1110,7 +1133,7 @@ export default function App() {
             onDtmf={async (tone) => {
               if (callActive) {
                 try {
-                  const res = await activityLogger.track('Voice', `AT+VTS="${tone}"`, () => tauriBridge.callDtmf(tone), { tag: 'TX' });
+                  const res = await activityLogger.track('Voice', `AT+VTS="${tone}"`, () => tauriBridge.callDtmf(tone), { tag: 'TX', backendLogged: true });
                   notify(res.message);
                 } catch (err) {
                   notify(err instanceof Error ? err.message : 'Ошибка DTMF', 'rose');
@@ -1125,7 +1148,7 @@ export default function App() {
             }}
             onCheckCvoice={async () => {
               try {
-                const res = await activityLogger.track('Voice', 'AT^CVOICE?', () => tauriBridge.callCheckCvoice(), { tag: 'TX' });
+                const res = await activityLogger.track('Voice', 'AT^CVOICE?', () => tauriBridge.callCheckCvoice(), { tag: 'TX', backendLogged: true });
                 notify(res.message, 'emerald');
               } catch (err) {
                 notify(err instanceof Error ? err.message : 'Ошибка AT^CVOICE?', 'rose');
@@ -1133,7 +1156,7 @@ export default function App() {
             }}
             onSetCvoiceZero={async () => {
               try {
-                const res = await activityLogger.track('Voice', 'AT^CVOICE=0', () => tauriBridge.callSetCvoiceZero(), { tag: 'TX' });
+                const res = await activityLogger.track('Voice', 'AT^CVOICE=0', () => tauriBridge.callSetCvoiceZero(), { tag: 'TX', backendLogged: true });
                 notify(res.message, 'emerald');
               } catch (err) {
                 notify(err instanceof Error ? err.message : 'Ошибка AT^CVOICE=0', 'rose');
@@ -1353,7 +1376,12 @@ export default function App() {
               setScenarioRunning(true);
               setScenarioProgress({ modemId: activeModem.id, pct: 2, text: `Запуск «${snap.scenarioName}»...` });
               try {
-                const res = await activityLogger.track('Scenario', `Запуск «${snap.scenarioName}»`, () => tauriBridge.scenarioRun(activeModem));
+                const res = await activityLogger.track(
+                  'Scenario',
+                  `Запуск «${snap.scenarioName}»`,
+                  () => tauriBridge.scenarioRun(activeModem),
+                  { backendLogged: true },
+                );
                 setSnap((prev) => ({ ...prev, scenarioRuns: [res.data, ...prev.scenarioRuns] }));
                 setScenarioProgress({ modemId: activeModem.id, pct: 100, text: res.message });
                 notify(res.message, 'emerald');
@@ -1390,7 +1418,12 @@ export default function App() {
             }}
             onRebuildExcel={async () => {
               try {
-                const res = await activityLogger.track('Excel', 'Пересборка scenario_results.xlsx', () => tauriBridge.excelRebuild());
+                const res = await activityLogger.track(
+                  'Excel',
+                  'Пересборка scenario_results.xlsx',
+                  () => tauriBridge.excelRebuild(),
+                  { backendLogged: true },
+                );
                 notify(res.message, 'emerald');
               } catch (err) {
                 notify(err instanceof Error ? err.message : 'Ошибка пересборки Excel', 'rose');
@@ -1415,7 +1448,7 @@ export default function App() {
                   'TaskPreset',
                   `Звонок ${row.target}`,
                   () => tauriBridge.callDial(row.target, activeModem),
-                  { activePort: activeModem.activePort, tag: 'TX' },
+                  { activePort: activeModem.activePort, tag: 'TX', backendLogged: true },
                 );
                 setSnap((prev) => ({ ...prev, callHistory: [dialRes.data, ...prev.callHistory] }));
                 if (row.paramB.trim()) {
@@ -1432,7 +1465,7 @@ export default function App() {
                   'TaskPreset',
                   `USSD ${row.target}`,
                   () => tauriBridge.ussdSend(row.target, dcs, activeModem.activePort),
-                  { activePort: activeModem.activePort, tag: 'RX' },
+                  { activePort: activeModem.activePort, tag: 'RX', backendLogged: true },
                 );
                 setSnap((prev) => ({ ...prev, ussdLog: [res.data, ...prev.ussdLog].slice(0, 220) }));
                 return res.data.resp;
@@ -1442,7 +1475,7 @@ export default function App() {
                   'TaskPreset',
                   `SMS -> ${row.target}`,
                   () => tauriBridge.smsSend(row.target, row.paramA, activeModem),
-                  { activePort: activeModem.activePort, tag: 'TX' },
+                  { activePort: activeModem.activePort, tag: 'TX', backendLogged: true },
                 );
                 setSnap((prev) => ({
                   ...prev,
@@ -1457,6 +1490,7 @@ export default function App() {
                 'TaskPreset',
                 `Контакт ${row.target} (${targetStorage})`,
                 () => tauriBridge.contactsAdd(row.target, row.paramA, targetStorage, simCount),
+                { backendLogged: true },
               );
               setSnap((prev) => ({ ...prev, contacts: [res.data, ...prev.contacts] }));
               return `${res.data.name} (${res.data.slot})`;
@@ -1472,8 +1506,11 @@ export default function App() {
               if (!name.trim() || !phone.trim()) return notify('Введите имя и номер', 'amber');
               try {
                 const simCount = snap.contacts.filter((c) => c.source === 'SIM').length;
-                const res = await activityLogger.track('Contacts', `Добавлен контакт ${name} (${target})`, () =>
-                  tauriBridge.contactsAdd(name, phone, target, simCount, extra),
+                const res = await activityLogger.track(
+                  'Contacts',
+                  `Добавлен контакт ${name} (${target})`,
+                  () => tauriBridge.contactsAdd(name, phone, target, simCount, extra),
+                  { backendLogged: true },
                 );
                 setSnap((prev) => ({ ...prev, contacts: [res.data, ...prev.contacts] }));
                 notify(res.message, 'emerald');
@@ -1484,8 +1521,11 @@ export default function App() {
             onUpdate={async (id, name, phone, extra) => {
               if (!name.trim() || !phone.trim()) return notify('Введите имя и номер', 'amber');
               try {
-                const res = await activityLogger.track('Contacts', `Обновлён контакт ${name}`, () =>
-                  tauriBridge.contactsUpdate(id, name, phone, extra),
+                const res = await activityLogger.track(
+                  'Contacts',
+                  `Обновлён контакт ${name}`,
+                  () => tauriBridge.contactsUpdate(id, name, phone, extra),
+                  { backendLogged: true },
                 );
                 setSnap((prev) => ({
                   ...prev,
@@ -1529,7 +1569,7 @@ export default function App() {
                   'AT',
                   c,
                   () => tauriBridge.atSendCommand(c, activeModem),
-                  { activePort: activeModem.activePort, tag: 'TX' },
+                  { activePort: activeModem.activePort, tag: 'TX', backendLogged: true },
                 );
                 setAtLines((prev) => [...prev, `[${nowTimeStr()}] > ${c}`, ...res.data, '']);
               } catch (err) {
@@ -1587,7 +1627,7 @@ export default function App() {
                   'Diagnostics',
                   'Полная AT-диагностика (15 команд)',
                   () => tauriBridge.debugRunFullDiag(activeModem.activePort),
-                  { activePort: activeModem.activePort, tag: 'DIAG' },
+                  { activePort: activeModem.activePort, tag: 'DIAG', backendLogged: true },
                 );
                 await refreshTelemetry();
                 await refreshActivity();
@@ -1598,8 +1638,11 @@ export default function App() {
             }}
             onScanPorts={async () => {
               try {
-                const res = await activityLogger.track('COM_SCAN', 'Поиск COM из отладчика', () =>
-                  tauriBridge.modemScanPorts(snap.modems),
+                const res = await activityLogger.track(
+                  'COM_SCAN',
+                  'Поиск COM из отладчика',
+                  () => tauriBridge.modemScanPorts(snap.modems),
+                  { backendLogged: true },
                 );
                 const list = Array.isArray(res.data) ? res.data : [];
                 setSnap((prev) => ({
@@ -1653,6 +1696,7 @@ export default function App() {
                   'WebDAV',
                   `Сохранение WebDAV url=${snap.webdav.url} pass=${snap.webdav.pass}`,
                   () => tauriBridge.webdavSaveConfig(snap.webdav),
+                  { backendLogged: true },
                 );
                 setSnap((prev) => ({ ...prev, webdav: res.data }));
                 notify(res.message, 'emerald');
@@ -1662,8 +1706,11 @@ export default function App() {
             }}
             onAction={async (action) => {
               try {
-                const res = await activityLogger.track('WebDAV', `Действие: ${action}`, () =>
-                  tauriBridge.webdavAction(action, snap.webdav),
+                const res = await activityLogger.track(
+                  'WebDAV',
+                  `Действие: ${action}`,
+                  () => tauriBridge.webdavAction(action, snap.webdav),
+                  { backendLogged: true },
                 );
                 setSnap((prev) => ({ ...prev, webdav: res.data }));
                 notify(res.message, 'emerald');
@@ -1685,8 +1732,11 @@ export default function App() {
             onSaveAll={async (overrideSettings?: AppSettingsDto) => {
               try {
                 const target = overrideSettings ?? snap.settings;
-                const res = await activityLogger.track('Settings', 'Сохранение настроек', () =>
-                  tauriBridge.settingsSave(target),
+                const res = await activityLogger.track(
+                  'Settings',
+                  'Сохранение настроек',
+                  () => tauriBridge.settingsSave(target),
+                  { backendLogged: true },
                 );
                 setSnap((prev) => ({ ...prev, settings: res.data }));
                 notify(res.message, 'emerald');
@@ -1700,6 +1750,7 @@ export default function App() {
                   'SecretStore',
                   `Сохранение PIN pin=${pin}`,
                   () => tauriBridge.settingsSavePin(pin),
+                  { backendLogged: true },
                 );
                 setSnap((prev) => ({ ...prev, settings: { ...prev.settings, hasSavedPin: res.data } }));
                 notify(res.message, 'emerald');
@@ -1721,7 +1772,12 @@ export default function App() {
             onSpawnCallPopup={spawnCallPopup}
             onCreateBackup={async () => {
               try {
-                const res = await activityLogger.track('Backup', 'Создание резервной копии', () => tauriBridge.backupCreateNow());
+                const res = await activityLogger.track(
+                  'Backup',
+                  'Создание резервной копии',
+                  () => tauriBridge.backupCreateNow(),
+                  { backendLogged: true },
+                );
                 notify(res.message, 'emerald');
               } catch (err) {
                 notify(err instanceof Error ? err.message : 'Ошибка создания бэкапа', 'rose');

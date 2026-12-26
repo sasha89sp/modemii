@@ -3,7 +3,8 @@ mod settings;
 
 pub use scanner::{
     delete_sms_raw_slots, offload_sms_from_port, scan_huawei_ports, scan_huawei_ports_fast,
-    AutoOffloadStats, OffloadedSmsItem,
+    scan_huawei_ports_fast_with_locks, scan_huawei_ports_with_locks, AutoOffloadStats,
+    OffloadedSmsItem,
 };
 pub use settings::{
     app_settings_to_dto, apply_dto_to_app_settings, constructor_state_from_settings,

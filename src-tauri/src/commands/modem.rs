@@ -1,6 +1,7 @@
 use crate::com_guard::acquire_com_lock;
 use crate::core_bridge::{
-    dto_to_modem_snapshot, modem_snapshot_to_dto, offload_sms_from_port, scan_huawei_ports,
+    dto_to_modem_snapshot, modem_snapshot_to_dto, offload_sms_from_port,
+    scan_huawei_ports_with_locks,
 };
 use crate::dto::{ApiResult, BootstrapSnapshotDto, ModemDto, RasConfigDto};
 use crate::state::{save_settings_checked, AppInnerState, AppState};
@@ -200,6 +201,7 @@ pub async fn modem_scan_ports(
     let inner = state.inner.clone();
     let com_mutex = state.com_mutex.clone();
     let com_owner = state.com_owner.clone();
+    let port_locks = state.port_locks.clone();
 
     let (result, sync_payload_opt) = tauri::async_runtime::spawn_blocking(move || -> Result<_, String> {
         let _com_guard = acquire_com_lock(&com_mutex, &com_owner, "modem_scan_ports", Duration::from_secs(12))?;
@@ -236,7 +238,7 @@ pub async fn modem_scan_ports(
             )
         };
 
-        let scan_out = scan_huawei_ports(
+        let scan_out = scan_huawei_ports_with_locks(
             baud,
             &manual_port,
             auto_pin,
@@ -244,15 +246,16 @@ pub async fn modem_scan_ports(
             master_pw.as_deref(),
             &prev_attempted,
             &db,
+            Some(&port_locks),
         );
         let elapsed = t0.elapsed();
         profiler.record(
             "COM_SCAN",
             elapsed,
-            scan_out.scan_errors > 0 && scan_out.snapshots.is_empty(),
+            scan_out.scan_errors > 0 && scan_out.snapshots.is_empty() && scan_out.busy_ports.is_empty(),
         );
 
-        let present_sessions: std::collections::HashSet<(String, String)> = scan_out
+        let mut present_sessions: std::collections::HashSet<(String, String)> = scan_out
             .snapshots
             .iter()
             .filter(|s| s.sim_ready)
@@ -264,15 +267,17 @@ pub async fn modem_scan_ports(
             for snap in &scan_out.snapshots {
                 let key = (snap.imei.clone(), snap.imsi.clone());
                 if snap.sim_ready && !auto_offloaded.contains(&key) {
-                    offloads.push(offload_sms_from_port(
-                        &snap.port_at,
-                        baud,
-                        &snap.imei,
-                        &snap.imsi,
-                        delete_after_db,
-                        read_only,
-                        &db,
-                    ));
+                    if let Some(_pg) = port_locks.try_acquire(&snap.port_at, "scan_sms_offload") {
+                        offloads.push(offload_sms_from_port(
+                            &snap.port_at,
+                            baud,
+                            &snap.imei,
+                            &snap.imsi,
+                            delete_after_db,
+                            read_only,
+                            &db,
+                        ));
+                    }
                 }
             }
         }
@@ -281,8 +286,8 @@ pub async fn modem_scan_ports(
         for imei in scan_out.newly_attempted_imeis {
             g.attempted_pin_imeis.insert(imei);
         }
-        let _ = g.modem_manager.sync_snapshots(&scan_out.snapshots);
-        let dtos: Vec<ModemDto> = scan_out
+        let prev_modems = g.modems.clone();
+        let mut dtos: Vec<ModemDto> = scan_out
             .snapshots
             .iter()
             .map(|s| {
@@ -291,6 +296,21 @@ pub async fn modem_scan_ports(
                 modem_snapshot_to_dto(s, &labels, true, 0, "Ожидание")
             })
             .collect();
+        let mut merged_snapshots = scan_out.snapshots.clone();
+        for prev in &prev_modems {
+            let port_key = prev.active_port.trim().to_ascii_uppercase();
+            if !port_key.is_empty()
+                && scan_out.busy_ports.contains(&port_key)
+                && !dtos.iter().any(|m| m.id == prev.id || m.active_port.eq_ignore_ascii_case(&prev.active_port))
+            {
+                dtos.push(prev.clone());
+                merged_snapshots.push(dto_to_modem_snapshot(prev));
+                if prev.online {
+                    present_sessions.insert((prev.imei.clone(), prev.imsi.clone()));
+                }
+            }
+        }
+        let _ = g.modem_manager.sync_snapshots(&merged_snapshots);
         g.modems = dtos.clone();
         if g.active_modem_id.is_empty() || !g.modems.iter().any(|m| m.id == g.active_modem_id) {
             g.active_modem_id = g
@@ -366,7 +386,7 @@ pub async fn modem_scan_ports(
             g.activity.record(
                 if d.status.starts_with("OK") {
                     "DIAG"
-                } else if d.status.contains("Ошибка") {
+                } else if d.status.contains("Ошибка") || d.status.contains("Нет ответа") {
                     "WARN"
                 } else {
                     "INFO"
@@ -466,6 +486,7 @@ pub async fn modem_set_net_mode(
     let inner = state.inner.clone();
     let com_mutex = state.com_mutex.clone();
     let com_owner = state.com_owner.clone();
+    let port_locks = state.port_locks.clone();
 
     tauri::async_runtime::spawn_blocking(move || {
         let _com_guard = acquire_com_lock(&com_mutex, &com_owner, "modem_cmd", Duration::from_secs(10))?;
@@ -479,6 +500,7 @@ pub async fn modem_set_net_mode(
         let reply = if port.is_empty() {
             "Нет активного COM-порта".to_string()
         } else {
+            let _pg = port_locks.acquire(&port, "modem_net_mode", Duration::from_secs(8))?;
             let mut s = SerialSession::open(&port, baud).map_err(|e| format!("{e:#}"))?;
             s.send_at(cmd, Duration::from_secs(2))
                 .map_err(|e| format!("{e:#}"))?
@@ -520,6 +542,7 @@ pub async fn modem_set_usb_comp(
     let inner = state.inner.clone();
     let com_mutex = state.com_mutex.clone();
     let com_owner = state.com_owner.clone();
+    let port_locks = state.port_locks.clone();
 
     tauri::async_runtime::spawn_blocking(move || {
         let _com_guard = acquire_com_lock(&com_mutex, &com_owner, "modem_cmd", Duration::from_secs(10))?;
@@ -534,6 +557,7 @@ pub async fn modem_set_usb_comp(
         let reply = if port.is_empty() {
             "Нет активного COM-порта".to_string()
         } else {
+            let _pg = port_locks.acquire(&port, "modem_u2diag", Duration::from_secs(8))?;
             let mut s = SerialSession::open(&port, baud).map_err(|e| format!("{e}"))?;
             s.send_at(u2diag, Duration::from_secs(2))
                 .map_err(|e| format!("{e}"))?
@@ -575,6 +599,7 @@ pub async fn modem_send_nck(
     let inner = state.inner.clone();
     let com_mutex = state.com_mutex.clone();
     let com_owner = state.com_owner.clone();
+    let port_locks = state.port_locks.clone();
 
     tauri::async_runtime::spawn_blocking(move || {
         let _com_guard = acquire_com_lock(&com_mutex, &com_owner, "modem_cmd", Duration::from_secs(10))?;
@@ -582,6 +607,7 @@ pub async fn modem_send_nck(
         if port.is_empty() {
             return Err("Нет активного COM-порта".into());
         }
+        let _pg = port_locks.acquire(&port, "modem_nck", Duration::from_secs(8))?;
         let mut s = SerialSession::open(&port, baud).map_err(|e| format!("{e}"))?;
         let reply = s
             .send_at(&format!("AT^CARDLOCK=\"{trimmed}\""), Duration::from_secs(3))
@@ -617,6 +643,7 @@ pub async fn modem_power_action(
     let inner = state.inner.clone();
     let com_mutex = state.com_mutex.clone();
     let com_owner = state.com_owner.clone();
+    let port_locks = state.port_locks.clone();
     let rescan_flag = state.rescan_flag.clone();
 
     tauri::async_runtime::spawn_blocking(move || {
@@ -639,6 +666,9 @@ pub async fn modem_power_action(
 
         let _com_guard = acquire_com_lock(&com_mutex, &com_owner, "modem_power_action", Duration::from_secs(10))?;
         let (port, baud, _) = active_port_and_baud_inner(&inner)?;
+        let _pg = (!port.is_empty())
+            .then(|| port_locks.acquire(&port, "modem_power", Duration::from_secs(8)))
+            .transpose()?;
         let (tag, msg, schedule_rescan_sec) = match action.as_str() {
             "cfun" => {
                 if port.is_empty() {

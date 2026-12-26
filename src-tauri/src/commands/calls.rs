@@ -44,6 +44,7 @@ pub async fn call_dial(
     let inner = state.inner.clone();
     let com_mutex = state.com_mutex.clone();
     let com_owner = state.com_owner.clone();
+    let port_locks = state.port_locks.clone();
 
     tauri::async_runtime::spawn_blocking(move || {
         let _com_guard = acquire_com_lock(&com_mutex, &com_owner, "voice_cmd", Duration::from_secs(8))?;
@@ -51,6 +52,7 @@ pub async fn call_dial(
         if port.is_empty() {
             return Err("Нет активного COM-порта для вызова".into());
         }
+        let _pg = port_locks.acquire(&port, "voice_dial", Duration::from_secs(8))?;
         let mut s = SerialSession::open(&port, baud).map_err(|e| format!("{e:#}"))?;
         let dial_reply = s
             .send_at(&format!("ATD{num};"), Duration::from_secs(3))
@@ -224,6 +226,7 @@ pub async fn call_dtmf(
     let inner = state.inner.clone();
     let com_mutex = state.com_mutex.clone();
     let com_owner = state.com_owner.clone();
+    let port_locks = state.port_locks.clone();
 
     tauri::async_runtime::spawn_blocking(move || {
         let _com_guard = acquire_com_lock(&com_mutex, &com_owner, "voice_cmd", Duration::from_secs(8))?;
@@ -231,6 +234,7 @@ pub async fn call_dtmf(
         if port.is_empty() {
             return Err("Нет активного COM-порта".into());
         }
+        let _pg = port_locks.acquire(&port, "voice_dtmf", Duration::from_secs(8))?;
         let mut s = SerialSession::open(&port, baud).map_err(|e| format!("{e}"))?;
         let _ = s.send_at(&format!("AT+VTS=\"{tone}\""), Duration::from_millis(600));
         let elapsed = t0.elapsed().as_millis() as u64;
@@ -249,6 +253,7 @@ pub async fn call_check_cvoice(state: State<'_, AppState>) -> Result<ApiResult<S
     let inner = state.inner.clone();
     let com_mutex = state.com_mutex.clone();
     let com_owner = state.com_owner.clone();
+    let port_locks = state.port_locks.clone();
 
     tauri::async_runtime::spawn_blocking(move || {
         let _com_guard = acquire_com_lock(&com_mutex, &com_owner, "voice_cmd", Duration::from_secs(8))?;
@@ -256,6 +261,7 @@ pub async fn call_check_cvoice(state: State<'_, AppState>) -> Result<ApiResult<S
         if port.is_empty() {
             return Err("Нет активного COM-порта".into());
         }
+        let _pg = port_locks.acquire(&port, "voice_cvoice", Duration::from_secs(8))?;
         let mut s = SerialSession::open(&port, baud).map_err(|e| format!("{e}"))?;
         let status = s.query_cvoice_status();
         let elapsed = t0.elapsed().as_millis() as u64;
@@ -354,6 +360,7 @@ pub async fn call_set_cvoice_zero(state: State<'_, AppState>) -> Result<ApiResul
     let inner = state.inner.clone();
     let com_mutex = state.com_mutex.clone();
     let com_owner = state.com_owner.clone();
+    let port_locks = state.port_locks.clone();
 
     tauri::async_runtime::spawn_blocking(move || {
         let _com_guard = acquire_com_lock(&com_mutex, &com_owner, "voice_cmd", Duration::from_secs(8))?;
@@ -361,6 +368,7 @@ pub async fn call_set_cvoice_zero(state: State<'_, AppState>) -> Result<ApiResul
         if port.is_empty() {
             return Err("Нет активного COM-порта".into());
         }
+        let _pg = port_locks.acquire(&port, "voice_cvoice_zero", Duration::from_secs(8))?;
         let mut s = SerialSession::open(&port, baud).map_err(|e| format!("{e:#}"))?;
         let reply = s
             .send_at("AT^CVOICE=0", Duration::from_secs(2))

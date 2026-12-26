@@ -98,6 +98,7 @@ pub async fn debug_run_full_diag(state: State<'_, AppState>) -> Result<ApiResult
     let inner = state.inner.clone();
     let com_mutex = state.com_mutex.clone();
     let com_owner = state.com_owner.clone();
+    let port_locks = state.port_locks.clone();
 
     tauri::async_runtime::spawn_blocking(move || {
         let _com_guard = acquire_com_lock(&com_mutex, &com_owner, "debug_run_full_diag", std::time::Duration::from_secs(10))?;
@@ -119,6 +120,7 @@ pub async fn debug_run_full_diag(state: State<'_, AppState>) -> Result<ApiResult
         if port.is_empty() {
             return Err("Нет активного COM-порта для диагностики".into());
         }
+        let _pg = port_locks.acquire(&port, "debug_full_diag", std::time::Duration::from_secs(8))?;
         let mut s = SerialSession::open(&port, baud).map_err(|e| format!("{e}"))?;
         let results = s.run_full_diagnostics();
         let elapsed = t0.elapsed().as_millis() as u64;
