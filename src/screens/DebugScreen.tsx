@@ -101,10 +101,10 @@ export function DebugScreen({
   };
 
   const handleCopyScreenshot = () => {
-    const note = `Запрос копирования скриншота сессии ${page.sessionId} (v${version}).`;
+    const note = `Метка скриншота сессии ${page.sessionId} (v${version}).`;
     setLastShotNote(note);
     onCaptureF9();
-    void copyText(note, 'Скриншот зарегистрирован, метаданные скопированы');
+    void copyText(note, 'Метка скриншота F9 записана и скопирована');
   };
 
   const handleCopyReport = () => {
@@ -152,7 +152,7 @@ export function DebugScreen({
             <button className="btn btn-xs" onClick={onMarkF8} title="Горячая клавиша F8 — фиксирует точное время, текущую вкладку и скриншот">
               F8 Метка/Скрин
             </button>
-            <button className="btn btn-xs" onClick={handleCopyScreenshot}>Копировать скриншот</button>
+            <button className="btn btn-xs" onClick={handleCopyScreenshot} title="Регистрирует метку F9 и копирует метаданные (захват пикселей WebView2 ограничен)">Метка скрина</button>
             <button className="btn btn-xs" onClick={onCaptureF9}>F9 Скриншот</button>
             <button className="btn btn-xs" onClick={onExportBundle}>Экспорт дампа (.txt)</button>
             <button className="btn btn-xs btn-solid-danger" onClick={onRestartApp} title="Полный перезапуск процесса с сохранением БД">
@@ -305,7 +305,12 @@ export function DebugScreen({
           <span className="card-title">Монитор ресурсов Windows (CPU / RAM / Handles)</span>
           <button
             className={`switch ${resMonEnabled ? 'on' : ''}`}
-            onClick={() => setResMonEnabled((v) => !v)}
+            onClick={() => {
+              const next = !resMonEnabled;
+              setResMonEnabled(next);
+              if (!next && livePolling) onToggleLivePolling();
+              if (next && !livePolling) onToggleLivePolling();
+            }}
             aria-label="Монитор ресурсов Windows"
           />
         </div>

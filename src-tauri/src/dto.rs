@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
-pub const APP_VERSION: &str = "1.6.2";
+pub const APP_VERSION: &str = "1.6.3";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -139,6 +139,13 @@ pub struct WavFileDto {
     pub meta: String,
     pub duration_sec: f32,
     pub size_bytes: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AudioDevicesDto {
+    pub inputs: Vec<String>,
+    pub outputs: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -483,6 +490,10 @@ pub struct BootstrapSnapshotDto {
     pub excel_preset: String,
     pub excel_presets: Vec<String>,
     pub excel_cols: Vec<ExcelColumnDto>,
+    #[serde(default)]
+    pub excel_preset_cols: HashMap<String, Vec<ExcelColumnDto>>,
+    #[serde(default)]
+    pub scenario_names: Vec<String>,
     pub scenario_runs: Vec<ScenarioRunDto>,
     pub contacts: Vec<ContactDto>,
     pub webdav: WebDavConfigDto,

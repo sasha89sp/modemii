@@ -1,15 +1,17 @@
 import { useState } from 'react';
 import { tauriBridge } from '../api/tauriBridge';
 import { AboutUpdateCard } from '../components/AboutUpdateCard';
-import type { AppSettingsDto, PopupCorner, SidebarMode, StatusBarPos, ThemeMode } from '../types/models';
+import type { AppSettingsDto, PopupCorner, SidebarMode, StatusBarPos, ThemeMode, WavFileDto } from '../types/models';
 
 interface SettingsScreenProps {
   version: string;
   changelogMd: string;
   settings: AppSettingsDto;
+  wavFiles?: WavFileDto[];
   onChange: (next: AppSettingsDto) => void;
   onSaveAll: (overrideSettings?: AppSettingsDto) => void;
   onSavePin: (pin: string) => void;
+  onApplyMasterPassword: (password: string) => void;
   onSpawnSmsPopup: () => void;
   onSpawnCallPopup: () => void;
   onCreateBackup: () => void;
@@ -21,9 +23,11 @@ export function SettingsScreen({
   version,
   changelogMd,
   settings,
+  wavFiles = [],
   onChange,
   onSaveAll,
   onSavePin,
+  onApplyMasterPassword,
   onSpawnSmsPopup,
   onSpawnCallPopup,
   onCreateBackup,
@@ -184,11 +188,25 @@ export function SettingsScreen({
                     value={settings.smsSoundFile}
                     onChange={(e) => onChange({ ...settings, smsSoundFile: e.target.value })}
                   >
-                    <option>Системный звук Windows</option>
-                    <option>phrase_1.wav</option>
+                    <option value="Системный звук Windows">Системный звук Windows</option>
+                    {wavFiles.map((w) => (
+                      <option key={w.name} value={w.name}>{w.name}</option>
+                    ))}
                   </select>
                 </td>
-                <td className="mono">{settings.smsVol}%</td>
+                <td className="mono">
+                  <div className="row" style={{ gap: 4 }}>
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      value={settings.smsVol}
+                      onChange={(e) => onChange({ ...settings, smsVol: Number(e.target.value) })}
+                      style={{ width: 64, accentColor: 'var(--cyan)' }}
+                    />
+                    <span>{settings.smsVol}%</span>
+                  </div>
+                </td>
                 <td className="act">
                   <button
                     className="btn btn-xs"
@@ -212,11 +230,25 @@ export function SettingsScreen({
                     value={settings.ringSoundFile}
                     onChange={(e) => onChange({ ...settings, ringSoundFile: e.target.value })}
                   >
-                    <option>Системный звук Windows</option>
-                    <option>phrase_1.wav</option>
+                    <option value="Системный звук Windows">Системный звук Windows</option>
+                    {wavFiles.map((w) => (
+                      <option key={w.name} value={w.name}>{w.name}</option>
+                    ))}
                   </select>
                 </td>
-                <td className="mono">{settings.ringVol}%</td>
+                <td className="mono">
+                  <div className="row" style={{ gap: 4 }}>
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      value={settings.ringVol}
+                      onChange={(e) => onChange({ ...settings, ringVol: Number(e.target.value) })}
+                      style={{ width: 64, accentColor: 'var(--cyan)' }}
+                    />
+                    <span>{settings.ringVol}%</span>
+                  </div>
+                </td>
                 <td className="act">
                   <button
                     className="btn btn-xs"
@@ -480,8 +512,8 @@ export function SettingsScreen({
                     <button
                       className="btn btn-primary"
                       onClick={() => {
+                        onApplyMasterPassword(masterPass);
                         setMasterPass('');
-                        onNotify('SecretStore обновлён (секрет не логируется)', 'emerald');
                       }}
                     >
                       Применить

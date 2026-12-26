@@ -10,6 +10,7 @@ interface ScenariosScreenProps {
   excelPreset: string;
   excelPresets: string[];
   excelCols: ExcelColumnDto[];
+  excelPresetCols?: Record<string, ExcelColumnDto[]>;
   runs: ScenarioRunDto[];
   onSaveHeader: (name: string, opFilter: string, autoStart: boolean, continueOnErr: boolean) => void;
   onSaveSteps: (steps: ScenarioStepDto[]) => void;
@@ -107,6 +108,7 @@ export function ScenariosScreen({
   excelPreset,
   excelPresets,
   excelCols,
+  excelPresetCols = {},
   runs,
   onSaveHeader,
   onSaveSteps,
@@ -293,7 +295,11 @@ export function ScenariosScreen({
           <div className="row wrap">
             <div className="seg-group">
               {excelPresets.map((p) => (
-                <button key={p} className={`seg-btn ${excelPreset === p ? 'active' : ''}`} onClick={() => onSaveExcel(p, excelPresets, excelCols)}>
+                <button
+                  key={p}
+                  className={`seg-btn ${excelPreset === p ? 'active' : ''}`}
+                  onClick={() => onSaveExcel(p, excelPresets, excelPresetCols[p] ?? excelCols)}
+                >
                   {p}
                 </button>
               ))}
@@ -321,7 +327,7 @@ export function ScenariosScreen({
               onClick={() => {
                 if (excelPresets.length <= 1) return;
                 const next = excelPresets.filter((x) => x !== excelPreset);
-                onSaveExcel(next[0], next, excelCols);
+                onSaveExcel(next[0], next, excelPresetCols[next[0]] ?? excelCols);
               }}
             >
               - Пресет
@@ -386,7 +392,13 @@ export function ScenariosScreen({
                     />
                   </td>
                   <td style={{ textAlign: 'center' }}>
-                    <button className="btn btn-xs" onClick={() => onNotify(`Заголовок ${c.key} сохранён`, 'emerald')}>
+                    <button
+                      className="btn btn-xs"
+                      onClick={() => {
+                        onSaveExcel(excelPreset, excelPresets, excelCols);
+                        onNotify(`Заголовок ${c.key} сохранён`, 'emerald');
+                      }}
+                    >
                       Ок
                     </button>
                   </td>

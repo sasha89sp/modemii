@@ -138,12 +138,17 @@ pub async fn scenario_run(state: State<'_, AppState>) -> Result<ApiResult<Scenar
 pub fn excel_save_columns(
     state: State<'_, AppState>,
     preset: String,
-    _presets: Vec<String>,
+    presets: Vec<String>,
     cols: Vec<ExcelColumnDto>,
 ) -> Result<ApiResult<bool>, String> {
     let t0 = Instant::now();
     let mut g = state.inner.lock().map_err(|_| "State lock poisoned".to_string())?;
     let core_cols = dto_to_excel_cols(&cols);
+    if !presets.is_empty() {
+        g.settings
+            .excel_presets
+            .retain(|p| presets.iter().any(|name| name == &p.name));
+    }
     g.settings.excel_columns = core_cols.clone();
     g.excel_preset = preset.clone();
     if let Some(p) = g.settings.excel_presets.iter_mut().find(|x| x.name == preset) {
@@ -155,7 +160,7 @@ pub fn excel_save_columns(
         });
     }
     g.settings.settings_revision = g.settings.settings_revision.saturating_add(1);
-    let _ = save_settings_checked(&g.storage, &g.settings);
+    save_settings_checked(&g.storage, &g.settings)?;
     Ok(ApiResult::ok(
         true,
         "Колонки Excel сохранены в settings.json",

@@ -46,9 +46,10 @@ interface UssdScreenProps {
   onClearLog: () => void;
   onSend: (code: string) => void;
   onTogglePreset: (id: string) => void;
-  onAddPreset: (title: string, code: string, checked?: boolean) => void;
+  onAddPreset: (title: string, code: string, checked?: boolean) => void | Promise<void>;
   onDeletePreset: (id: string) => void;
   onRunBatch: (pauseSec: number, repeats: number) => void;
+  onNotify?: (msg: string, variant?: 'cyan' | 'emerald' | 'amber' | 'rose') => void;
 }
 
 export function UssdScreen({
@@ -64,6 +65,7 @@ export function UssdScreen({
   onAddPreset,
   onDeletePreset,
   onRunBatch,
+  onNotify,
 }: UssdScreenProps) {
   const [input, setInput] = useState('*100#');
   const [title, setTitle] = useState('');
@@ -71,6 +73,7 @@ export function UssdScreen({
   const [pauseSec, setPauseSec] = useState(3);
   const [repeats, setRepeats] = useState(1);
   const [opFilter, setOpFilter] = useState<'all' | 'common' | 'mts' | 'megafon'>('all');
+  const [loadingCatalog, setLoadingCatalog] = useState(false);
 
   const filteredPresets = useMemo(
     () =>
@@ -84,12 +87,27 @@ export function UssdScreen({
     [presets, opFilter],
   );
 
-  const handleLoadCatalog = () => {
-    const existing = new Set(presets.map((p) => p.code.trim()));
-    for (const item of OPERATOR_USSD_CATALOG) {
-      if (!existing.has(item.code)) {
-        onAddPreset(item.title, item.code, false);
+  const handleLoadCatalog = async () => {
+    if (loadingCatalog) return;
+    setLoadingCatalog(true);
+    let added = 0;
+    try {
+      const existing = new Set(presets.map((p) => p.code.trim()));
+      for (const item of OPERATOR_USSD_CATALOG) {
+        if (!existing.has(item.code)) {
+          await onAddPreset(item.title, item.code, false);
+          existing.add(item.code);
+          added += 1;
+        }
       }
+      onNotify?.(
+        added > 0
+          ? `Добавлено из каталога: ${added} команд (со снятой галочкой)`
+          : 'Все команды каталога уже добавлены',
+        added > 0 ? 'emerald' : 'cyan',
+      );
+    } finally {
+      setLoadingCatalog(false);
     }
   };
 
@@ -223,10 +241,11 @@ export function UssdScreen({
             </button>
             <button
               className="btn btn-xs"
-              onClick={handleLoadCatalog}
+              disabled={loadingCatalog}
+              onClick={() => void handleLoadCatalog()}
               title="Добавить недостающие команды из каталога МТС и МегаФон (со снятой галочкой)"
             >
-              + Каталог МТС/МегаФон
+              {loadingCatalog ? 'Добавление...' : '+ Каталог МТС/МегаФон'}
             </button>
           </div>
           <div className="seg-group" style={{ width: 'min(340px, 100%)', marginTop: 8 }}>

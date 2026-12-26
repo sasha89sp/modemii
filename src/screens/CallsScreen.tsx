@@ -9,6 +9,7 @@ interface CallsScreenProps {
   callSec: number;
   callHistory: CallHistoryDto[];
   wavFiles: WavFileDto[];
+  audioOutputs?: string[];
   onChangeNumber: (val: string) => void;
   onToggleCall: () => void;
   onDialNumber: (num: string) => void;
@@ -17,10 +18,17 @@ interface CallsScreenProps {
   onClearCalls: () => void;
   onDtmf: (tone: string) => void;
   onCheckCvoice: () => void;
+  onSetCvoiceZero: () => void;
+  onRefreshAudioDevices: () => void;
+  onSelectAudioOutput: (dev: string) => void;
   onQuickAddContact: (num: string) => void;
   onRecordWav: (name: string) => void;
+  onImportWav: (file: File) => void;
+  onRefreshWav: () => void;
+  onPlayWav: (name: string, volume: number) => void;
+  onInjectWav: (name: string) => void;
   onDeleteWav: (name: string) => void;
-  onNotify: (msg: string, variant?: 'cyan' | 'emerald' | 'amber') => void;
+  onNotify: (msg: string, variant?: 'cyan' | 'emerald' | 'amber' | 'rose') => void;
 }
 
 const DTMF_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '*', '0', '#'];
@@ -32,6 +40,7 @@ export function CallsScreen({
   callSec,
   callHistory,
   wavFiles,
+  audioOutputs = ['По умолчанию'],
   onChangeNumber,
   onToggleCall,
   onDialNumber,
@@ -40,8 +49,15 @@ export function CallsScreen({
   onClearCalls,
   onDtmf,
   onCheckCvoice,
+  onSetCvoiceZero,
+  onRefreshAudioDevices,
+  onSelectAudioOutput,
   onQuickAddContact,
   onRecordWav,
+  onImportWav,
+  onRefreshWav,
+  onPlayWav,
+  onInjectWav,
   onDeleteWav,
   onNotify,
 }: CallsScreenProps) {
@@ -53,7 +69,9 @@ export function CallsScreen({
   const [histFilter, setHistFilter] = useState<'all' | 'in' | 'missed' | 'out'>('all');
   const [histSearch, setHistSearch] = useState('');
   const [confirmClear, setConfirmClear] = useState(false);
+  const [selectedOut, setSelectedOut] = useState('По умолчанию');
   const numInputRef = useRef<HTMLInputElement | null>(null);
+  const wavFileRef = useRef<HTMLInputElement | null>(null);
 
   const histCounts = useMemo(() => {
     let incoming = 0;
@@ -117,7 +135,7 @@ export function CallsScreen({
           <span className="card-title">Голосовой вызов и аудиомост (8 кГц PCM)</span>
           <div className="row wrap">
             <button className="btn btn-xs mono" onClick={onCheckCvoice}>^CVOICE?</button>
-            <button className="btn btn-xs mono" onClick={() => onNotify('AT^CVOICE=0 OK', 'emerald')}>
+            <button className="btn btn-xs mono" onClick={onSetCvoiceZero}>
               AT^CVOICE=0
             </button>
           </div>
@@ -239,10 +257,19 @@ export function CallsScreen({
                 <td className="p-label">Устройства аудио</td>
                 <td className="p-ctrl">
                   <div className="ctrl-box">
-                    <select className="select">
-                      <option>По умолчанию</option>
+                    <select
+                      className="select"
+                      value={selectedOut}
+                      onChange={(e) => {
+                        setSelectedOut(e.target.value);
+                        onSelectAudioOutput(e.target.value);
+                      }}
+                    >
+                      {audioOutputs.map((dev) => (
+                        <option key={dev} value={dev}>{dev}</option>
+                      ))}
                     </select>
-                    <button className="btn btn-xs" onClick={() => onNotify('Аудиоустройства обновлены')}>
+                    <button className="btn btn-xs" onClick={onRefreshAudioDevices}>
                       Обн.
                     </button>
                   </div>
@@ -364,10 +391,21 @@ export function CallsScreen({
               <button className="btn btn-xs btn-primary" onClick={() => onRecordWav(wavName)}>
                 ● Записать 5с
               </button>
-              <button className="btn btn-xs" onClick={() => onNotify('Импорт .wav (8 кГц моно) готов')}>
+              <button className="btn btn-xs" onClick={() => wavFileRef.current?.click()}>
                 Импорт .wav
               </button>
-              <button className="btn btn-xs" onClick={() => onNotify('Библиотека WAV обновлена')}>
+              <input
+                ref={wavFileRef}
+                type="file"
+                accept=".wav,audio/wav"
+                style={{ display: 'none' }}
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  if (f) onImportWav(f);
+                  e.target.value = '';
+                }}
+              />
+              <button className="btn btn-xs" onClick={onRefreshWav}>
                 Обновить
               </button>
             </div>
@@ -388,10 +426,10 @@ export function CallsScreen({
                     <td className="mono card-sub">{f.meta}</td>
                     <td className="act" style={{ whiteSpace: 'normal' }}>
                       <div className="row wrap" style={{ justifyContent: 'flex-end', gap: 4 }}>
-                        <button className="btn btn-xs" onClick={() => onNotify(`Прослушивание ${f.name}`)}>
+                        <button className="btn btn-xs" onClick={() => onPlayWav(f.name, Math.min(100, Math.round(spkVol / 2)))}>
                           Прослушать
                         </button>
-                        <button className="btn btn-xs btn-primary" onClick={() => onNotify(`В линию: ${f.name}`, 'emerald')}>
+                        <button className="btn btn-xs btn-primary" onClick={() => onInjectWav(f.name)}>
                           ▶ В линию
                         </button>
                         <button className="btn btn-xs btn-solid-danger" onClick={() => onDeleteWav(f.name)}>

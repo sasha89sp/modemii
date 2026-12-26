@@ -88,6 +88,7 @@ export default function App() {
   const [popups, setPopups] = useState<PopupAlert[]>([]);
   const [debugTelemetry, setDebugTelemetry] = useState<DebugTelemetryDto | null>(null);
   const [debugLive, setDebugLive] = useState(true);
+  const [audioOutputs, setAudioOutputs] = useState<string[]>(['По умолчанию']);
   const [taskPresets, setTaskPresets] = useState<TaskPresetsStore>(() => {
     try {
       const saved = localStorage.getItem('e173_task_presets_v1');
@@ -237,6 +238,11 @@ export default function App() {
         const res = await tauriBridge.appBootstrap();
         const normalized = normalizeBootstrapSnapshot(res?.data, createInitialPreviewSnapshot());
         setSnap(normalized);
+        if (normalized.scenarioNames?.length) {
+          setMultiScenario((cur) =>
+            normalized.scenarioNames!.includes(cur) ? cur : normalized.scenarioNames![0],
+          );
+        }
         if (normalized.taskPresets) {
           setTaskPresets(normalizeTaskPresetsStore(normalized.taskPresets));
         }
@@ -375,7 +381,9 @@ export default function App() {
       setDrawerOpen((v) => !v);
     } else {
       const nextMode = snap.settings.sidebarMode === 'full' ? 'icons' : 'full';
-      setSnap((prev) => ({ ...prev, settings: { ...prev.settings, sidebarMode: nextMode } }));
+      const nextSettings = { ...snap.settings, sidebarMode: nextMode };
+      setSnap((prev) => ({ ...prev, settings: nextSettings }));
+      void tauriBridge.settingsSave(nextSettings).catch(() => {});
     }
   };
 
@@ -423,12 +431,12 @@ export default function App() {
 
   const handleSendUssd = async (code: string) => {
     const trimmed = code.trim();
-    if (!trimmed) return;
+    if (!trimmed && snap.ussdDcs !== 'CUSD=2') return;
     try {
       const res = await activityLogger.track(
         'USSD',
-        `USSD ${trimmed} (${snap.ussdDcs})`,
-        () => tauriBridge.ussdSend(trimmed, snap.ussdDcs, activeModem.activePort),
+        `USSD ${trimmed || 'CUSD=2'} (${snap.ussdDcs})`,
+        () => tauriBridge.ussdSend(trimmed, snap.ussdDcs, activeModem.activePort, snap.ussdMode),
         { activePort: activeModem.activePort, tag: 'RX' },
       );
       setSnap((prev) => ({ ...prev, ussdLog: [res.data, ...prev.ussdLog].slice(0, 220) }));
@@ -479,20 +487,28 @@ export default function App() {
             usbComp={snap.usbComp}
             ras={snap.ras}
             onSetNetMode={async (mode) => {
-              const res = await activityLogger.track('AT', `AT^SYSCFG (${mode})`, () => tauriBridge.modemSetNetMode(mode), {
-                activePort: activeModem.activePort,
-                tag: 'TX',
-              });
-              setSnap((prev) => ({ ...prev, netMode: res.data }));
-              notify(res.message, 'emerald');
+              try {
+                const res = await activityLogger.track('AT', `AT^SYSCFG (${mode})`, () => tauriBridge.modemSetNetMode(mode), {
+                  activePort: activeModem.activePort,
+                  tag: 'TX',
+                });
+                setSnap((prev) => ({ ...prev, netMode: res.data }));
+                notify(res.message, 'emerald');
+              } catch (err) {
+                notify(err instanceof Error ? err.message : 'Ошибка смены режима сети', 'rose');
+              }
             }}
             onSetUsbComp={async (comp) => {
-              const res = await activityLogger.track('AT', `AT^U2DIAG (${comp})`, () => tauriBridge.modemSetUsbComp(comp), {
-                activePort: activeModem.activePort,
-                tag: 'TX',
-              });
-              setSnap((prev) => ({ ...prev, usbComp: res.data }));
-              notify(res.message);
+              try {
+                const res = await activityLogger.track('AT', `AT^U2DIAG (${comp})`, () => tauriBridge.modemSetUsbComp(comp), {
+                  activePort: activeModem.activePort,
+                  tag: 'TX',
+                });
+                setSnap((prev) => ({ ...prev, usbComp: res.data }));
+                notify(res.message);
+              } catch (err) {
+                notify(err instanceof Error ? err.message : 'Ошибка смены USB-композиции', 'rose');
+              }
             }}
             onSendNck={async (nck) => {
               try {
@@ -541,13 +557,17 @@ export default function App() {
             }}
             onChangeRas={(next: RasConfigDto) => setSnap((prev) => ({ ...prev, ras: next }))}
             onToggleRas={async () => {
-              const res = await activityLogger.track(
-                'RAS',
-                `Переключение RAS (apn=${snap.ras.apn} pass=${snap.ras.pass})`,
-                () => tauriBridge.modemToggleRas(snap.ras),
-              );
-              setSnap((prev) => ({ ...prev, ras: res.data }));
-              notify(res.message, res.data.connected ? 'emerald' : 'cyan');
+              try {
+                const res = await activityLogger.track(
+                  'RAS',
+                  `Переключение RAS (apn=${snap.ras.apn} pass=${snap.ras.pass})`,
+                  () => tauriBridge.modemToggleRas(snap.ras),
+                );
+                setSnap((prev) => ({ ...prev, ras: res.data }));
+                notify(res.message, res.data.connected ? 'emerald' : 'cyan');
+              } catch (err) {
+                notify(err instanceof Error ? err.message : 'Ошибка RAS', 'rose');
+              }
             }}
           />
         );
@@ -558,6 +578,7 @@ export default function App() {
             activeModemId={snap.activeModemId}
             multiMode={multiMode}
             multiScenario={multiScenario}
+            scenarioNames={snap.scenarioNames}
             multiRunning={multiRunning}
             onSetMode={setMultiMode}
             onSetScenario={setMultiScenario}
@@ -568,9 +589,13 @@ export default function App() {
               }))
             }
             onSelectActive={async (id, openModem) => {
-              await tauriBridge.modemSetActive(id);
-              setSnap((prev) => ({ ...prev, activeModemId: id }));
-              if (openModem) setActiveTab('modem');
+              try {
+                await tauriBridge.modemSetActive(id);
+                setSnap((prev) => ({ ...prev, activeModemId: id }));
+                if (openModem) setActiveTab('modem');
+              } catch (err) {
+                notify(err instanceof Error ? err.message : 'Ошибка выбора модема', 'rose');
+              }
             }}
             onRenameActive={async (name) => {
               if (!snap.modems.length || activeModem.id === 'none') {
@@ -600,6 +625,8 @@ export default function App() {
                   () => tauriBridge.multimodemRunBatch(ids, multiMode, multiScenario),
                 );
                 notify(res.message, 'emerald');
+              } catch (err) {
+                notify(err instanceof Error ? err.message : 'Ошибка пакетного запуска', 'rose');
               } finally {
                 window.setTimeout(() => setMultiRunning(false), 900);
               }
@@ -638,25 +665,37 @@ export default function App() {
               }
             }}
             onCheckSim={async () => {
-              const res = await activityLogger.track('SMS', 'AT+CPMS?', () => tauriBridge.smsCheckSim(snap.smsCounters), { tag: 'TX' });
-              setSnap((prev) => ({ ...prev, smsCounters: res.data }));
-              notify(res.message);
+              try {
+                const res = await activityLogger.track('SMS', 'AT+CPMS?', () => tauriBridge.smsCheckSim(snap.smsCounters), { tag: 'TX' });
+                setSnap((prev) => ({ ...prev, smsCounters: res.data }));
+                notify(res.message);
+              } catch (err) {
+                notify(err instanceof Error ? err.message : 'Ошибка проверки SIM', 'rose');
+              }
             }}
             onSyncAll={async () => {
-              const res = await activityLogger.track('SMS', 'Синхр. SM+ME -> SQLite', () =>
-                tauriBridge.smsSyncAll(snap.smsCounters, snap.smsMessages),
-              );
-              setSnap((prev) => ({
-                ...prev,
-                smsCounters: res.data.counters,
-                smsMessages: res.data.messages,
-              }));
-              notify(res.message, 'emerald');
+              try {
+                const res = await activityLogger.track('SMS', 'Синхр. SM+ME -> SQLite', () =>
+                  tauriBridge.smsSyncAll(snap.smsCounters, snap.smsMessages),
+                );
+                setSnap((prev) => ({
+                  ...prev,
+                  smsCounters: res.data.counters,
+                  smsMessages: res.data.messages,
+                }));
+                notify(res.message, 'emerald');
+              } catch (err) {
+                notify(err instanceof Error ? err.message : 'Ошибка синхронизации SMS', 'rose');
+              }
             }}
             onClearSim={async () => {
-              const res = await activityLogger.track('SMS', 'AT+CMGD=1,4 очистка SIM', () => tauriBridge.smsClearSim(snap.smsCounters), { tag: 'WARN' });
-              setSnap((prev) => ({ ...prev, smsCounters: res.data }));
-              notify(res.message, 'amber');
+              try {
+                const res = await activityLogger.track('SMS', 'AT+CMGD=1,4 очистка SIM', () => tauriBridge.smsClearSim(snap.smsCounters), { tag: 'WARN' });
+                setSnap((prev) => ({ ...prev, smsCounters: res.data }));
+                notify(res.message, 'amber');
+              } catch (err) {
+                notify(err instanceof Error ? err.message : 'Ошибка очистки SIM', 'rose');
+              }
             }}
             onToggleSelect={(id) =>
               setSnap((prev) => ({
@@ -673,37 +712,53 @@ export default function App() {
             onDeleteSelected={async (folder) => {
               const ids = snap.smsMessages.filter((m) => m.folder === folder && m.selected).map((m) => m.id);
               if (!ids.length) return notify('Нет выделенных SMS', 'amber');
-              await activityLogger.track('SMS', `Удаление ${ids.length} SMS из ${folder}`, () => tauriBridge.smsDeleteSelected(folder, ids));
-              setSnap((prev) => {
-                const next = prev.smsMessages.filter((m) => !(m.folder === folder && ids.includes(m.id)));
-                return { ...prev, smsMessages: next, smsCounters: { ...prev.smsCounters, dbTotal: next.length } };
-              });
-              notify(`Удалено: ${ids.length}`);
+              try {
+                await activityLogger.track('SMS', `Удаление ${ids.length} SMS из ${folder}`, () => tauriBridge.smsDeleteSelected(folder, ids));
+                setSnap((prev) => {
+                  const next = prev.smsMessages.filter((m) => !(m.folder === folder && ids.includes(m.id)));
+                  return { ...prev, smsMessages: next, smsCounters: { ...prev.smsCounters, dbTotal: next.length } };
+                });
+                notify(`Удалено: ${ids.length}`);
+              } catch (err) {
+                notify(err instanceof Error ? err.message : 'Ошибка удаления SMS', 'rose');
+              }
             }}
             onMarkRead={async (id) => {
-              await tauriBridge.smsMarkRead(id);
-              setSnap((prev) => ({
-                ...prev,
-                smsMessages: prev.smsMessages.map((m) => (m.id === id ? { ...m, unread: false } : m)),
-              }));
+              try {
+                await tauriBridge.smsMarkRead(id);
+                setSnap((prev) => ({
+                  ...prev,
+                  smsMessages: prev.smsMessages.map((m) => (m.id === id ? { ...m, unread: false } : m)),
+                }));
+              } catch (err) {
+                notify(err instanceof Error ? err.message : 'Ошибка отметки SMS', 'rose');
+              }
             }}
             onMoveTrash={async (id) => {
-              await tauriBridge.smsMoveTrash(id);
-              setSnap((prev) => ({
-                ...prev,
-                smsMessages: prev.smsMessages.map((m) => (m.id === id ? { ...m, folder: 'trash', unread: false, selected: false } : m)),
-              }));
-              notify('Перемещено в корзину');
+              try {
+                await tauriBridge.smsMoveTrash(id);
+                setSnap((prev) => ({
+                  ...prev,
+                  smsMessages: prev.smsMessages.map((m) => (m.id === id ? { ...m, folder: 'trash', unread: false, selected: false } : m)),
+                }));
+                notify('Перемещено в корзину');
+              } catch (err) {
+                notify(err instanceof Error ? err.message : 'Ошибка переноса в корзину', 'rose');
+              }
             }}
             onSaveDraft={async () => {
               if (!smsDraftText.trim()) return notify('Введите текст черновика', 'amber');
-              const res = await tauriBridge.smsSaveDraft(smsDraftTo, smsDraftText);
-              setSnap((prev) => {
-                const next = [res.data, ...prev.smsMessages];
-                return { ...prev, smsMessages: next, smsCounters: { ...prev.smsCounters, dbTotal: next.length } };
-              });
-              setSmsDraftText('');
-              notify(res.message, 'emerald');
+              try {
+                const res = await tauriBridge.smsSaveDraft(smsDraftTo, smsDraftText);
+                setSnap((prev) => {
+                  const next = [res.data, ...prev.smsMessages];
+                  return { ...prev, smsMessages: next, smsCounters: { ...prev.smsCounters, dbTotal: next.length } };
+                });
+                setSmsDraftText('');
+                notify(res.message, 'emerald');
+              } catch (err) {
+                notify(err instanceof Error ? err.message : 'Ошибка сохранения черновика', 'rose');
+              }
             }}
             onCallSender={(phone) => {
               setCallNumber(phone);
@@ -711,18 +766,22 @@ export default function App() {
             }}
             onSendSms={async () => {
               if (!smsDraftTo.trim() || !smsDraftText.trim()) return notify('Введите номер и текст SMS', 'amber');
-              const res = await activityLogger.track(
-                'SMS',
-                `AT+CMGS="${smsDraftTo.trim()}"`,
-                () => tauriBridge.smsSend(smsDraftTo, smsDraftText, activeModem),
-                { activePort: activeModem.activePort, tag: 'TX' },
-              );
-              setSnap((prev) => {
-                const next = [res.data, ...prev.smsMessages];
-                return { ...prev, smsMessages: next, smsCounters: { ...prev.smsCounters, dbTotal: next.length } };
-              });
-              setSmsDraftText('');
-              notify(res.message, 'emerald');
+              try {
+                const res = await activityLogger.track(
+                  'SMS',
+                  `AT+CMGS="${smsDraftTo.trim()}"`,
+                  () => tauriBridge.smsSend(smsDraftTo, smsDraftText, activeModem),
+                  { activePort: activeModem.activePort, tag: 'TX' },
+                );
+                setSnap((prev) => {
+                  const next = [res.data, ...prev.smsMessages];
+                  return { ...prev, smsMessages: next, smsCounters: { ...prev.smsCounters, dbTotal: next.length } };
+                });
+                setSmsDraftText('');
+                notify(res.message, 'emerald');
+              } catch (err) {
+                notify(err instanceof Error ? err.message : 'Ошибка отправки SMS', 'rose');
+              }
             }}
           />
         );
@@ -737,34 +796,63 @@ export default function App() {
             onSetDcs={(d) => setSnap((prev) => ({ ...prev, ussdDcs: d }))}
             onClearLog={() => setSnap((prev) => ({ ...prev, ussdLog: [] }))}
             onSend={handleSendUssd}
-            onTogglePreset={(id) =>
+            onTogglePreset={async (id) => {
+              const target = snap.ussdPresets.find((p) => p.id === id);
+              if (!target) return;
+              const nextChecked = !target.checked;
               setSnap((prev) => ({
                 ...prev,
-                ussdPresets: prev.ussdPresets.map((p) => (p.id === id ? { ...p, checked: !p.checked } : p)),
-              }))
-            }
+                ussdPresets: prev.ussdPresets.map((p) => (p.id === id ? { ...p, checked: nextChecked } : p)),
+              }));
+              try {
+                await tauriBridge.ussdTogglePreset(id, nextChecked);
+              } catch (err) {
+                notify(err instanceof Error ? err.message : 'Ошибка сохранения флага USSD', 'rose');
+              }
+            }}
             onAddPreset={async (title, code, checked = true) => {
               if (!title.trim() || !code.trim()) return notify('Заполните название и код', 'amber');
-              const res = await tauriBridge.ussdSavePreset(title, code, snap.ussdDcs, checked);
-              setSnap((prev) => ({ ...prev, ussdPresets: [...prev.ussdPresets, res.data] }));
-              notify(res.message, 'emerald');
+              try {
+                const res = await tauriBridge.ussdSavePreset(title, code, snap.ussdDcs, checked);
+                setSnap((prev) => ({ ...prev, ussdPresets: [...prev.ussdPresets, res.data] }));
+                if (checked) notify(res.message, 'emerald');
+              } catch (err) {
+                notify(err instanceof Error ? err.message : 'Ошибка сохранения USSD-пресета', 'rose');
+              }
             }}
             onDeletePreset={async (id) => {
-              await tauriBridge.ussdDeletePreset(id);
-              setSnap((prev) => ({ ...prev, ussdPresets: prev.ussdPresets.filter((p) => p.id !== id) }));
+              try {
+                await tauriBridge.ussdDeletePreset(id);
+                setSnap((prev) => ({
+                  ...prev,
+                  ussdPresets: prev.ussdPresets
+                    .filter((p) => p.id !== id)
+                    .map((p, idx) => ({ ...p, id: `u${idx + 1}` })),
+                }));
+              } catch (err) {
+                notify(err instanceof Error ? err.message : 'Ошибка удаления USSD-пресета', 'rose');
+              }
             }}
+            onNotify={notify}
             onRunBatch={(pauseSec, repeats) => {
               const selected = snap.ussdPresets.filter((p) => p.checked);
               if (!selected.length) return notify('Нет отмеченных команд', 'amber');
-              const total = selected.length * repeats;
-              notify(`Запущен пакет: ${total} запросов (пауза ${pauseSec}с)`, 'cyan');
-              let idx = 0;
-              for (let r = 0; r < repeats; r++) {
-                selected.forEach((p) => {
-                  idx += 1;
-                  window.setTimeout(() => void handleSendUssd(p.code), idx * 350);
-                });
-              }
+              const safePauseMs = Math.max(1, Math.min(60, pauseSec)) * 1000;
+              const safeRepeats = Math.max(1, Math.min(10, repeats));
+              const total = selected.length * safeRepeats;
+              notify(`Запущен пакет: ${total} запросов (пауза ${safePauseMs / 1000}с)`, 'cyan');
+              void (async () => {
+                for (let r = 0; r < safeRepeats; r += 1) {
+                  for (let i = 0; i < selected.length; i += 1) {
+                    await handleSendUssd(selected[i].code);
+                    const isLast = r === safeRepeats - 1 && i === selected.length - 1;
+                    if (!isLast) {
+                      await new Promise((resolve) => window.setTimeout(resolve, safePauseMs));
+                    }
+                  }
+                }
+                notify(`Пакет USSD завершён (${total} запросов)`, 'emerald');
+              })();
             }}
           />
         );
@@ -777,6 +865,7 @@ export default function App() {
             callSec={callSec}
             callHistory={snap.callHistory}
             wavFiles={snap.wavFiles}
+            audioOutputs={audioOutputs}
             onChangeNumber={setCallNumber}
             onToggleCall={() => void handleToggleCall()}
             onDialNumber={(num) => void handleToggleCall(num)}
@@ -785,19 +874,31 @@ export default function App() {
               setActiveTab('sms');
             }}
             onDeleteCall={async (id) => {
-              await tauriBridge.callDelete(id);
-              setSnap((prev) => ({ ...prev, callHistory: prev.callHistory.filter((h) => h.id !== id) }));
-              notify('Запись удалена');
+              try {
+                await tauriBridge.callDelete(id);
+                setSnap((prev) => ({ ...prev, callHistory: prev.callHistory.filter((h) => h.id !== id) }));
+                notify('Запись удалена');
+              } catch (err) {
+                notify(err instanceof Error ? err.message : 'Ошибка удаления звонка', 'rose');
+              }
             }}
             onClearCalls={async () => {
-              const res = await tauriBridge.callClearAll();
-              setSnap((prev) => ({ ...prev, callHistory: [] }));
-              notify(res.message, 'amber');
+              try {
+                const res = await tauriBridge.callClearAll();
+                setSnap((prev) => ({ ...prev, callHistory: [] }));
+                notify(res.message, 'amber');
+              } catch (err) {
+                notify(err instanceof Error ? err.message : 'Ошибка очистки журнала', 'rose');
+              }
             }}
             onDtmf={async (tone) => {
               if (callActive) {
-                const res = await activityLogger.track('Voice', `AT+VTS="${tone}"`, () => tauriBridge.callDtmf(tone), { tag: 'TX' });
-                notify(res.message);
+                try {
+                  const res = await activityLogger.track('Voice', `AT+VTS="${tone}"`, () => tauriBridge.callDtmf(tone), { tag: 'TX' });
+                  notify(res.message);
+                } catch (err) {
+                  notify(err instanceof Error ? err.message : 'Ошибка DTMF', 'rose');
+                }
               } else {
                 setCallNumber((n) => {
                   const next = n + tone;
@@ -807,27 +908,105 @@ export default function App() {
               }
             }}
             onCheckCvoice={async () => {
-              const res = await activityLogger.track('Voice', 'AT^CVOICE?', () => tauriBridge.callCheckCvoice(), { tag: 'TX' });
-              notify(res.message, 'emerald');
+              try {
+                const res = await activityLogger.track('Voice', 'AT^CVOICE?', () => tauriBridge.callCheckCvoice(), { tag: 'TX' });
+                notify(res.message, 'emerald');
+              } catch (err) {
+                notify(err instanceof Error ? err.message : 'Ошибка AT^CVOICE?', 'rose');
+              }
+            }}
+            onSetCvoiceZero={async () => {
+              try {
+                const res = await activityLogger.track('Voice', 'AT^CVOICE=0', () => tauriBridge.callSetCvoiceZero(), { tag: 'TX' });
+                notify(res.message, 'emerald');
+              } catch (err) {
+                notify(err instanceof Error ? err.message : 'Ошибка AT^CVOICE=0', 'rose');
+              }
+            }}
+            onRefreshAudioDevices={async () => {
+              try {
+                const res = await tauriBridge.callListAudioDevices();
+                const outputs = res.data.outputs.length ? res.data.outputs : ['По умолчанию'];
+                setAudioOutputs(outputs);
+                notify(`Найдено аудиовыходов: ${outputs.length}`, 'emerald');
+              } catch (err) {
+                notify(err instanceof Error ? err.message : 'Ошибка опроса аудиоустройств', 'rose');
+              }
+            }}
+            onSelectAudioOutput={async (dev) => {
+              try {
+                const res = await tauriBridge.callSetAudioDevice(dev);
+                notify(res.message, 'cyan');
+              } catch (err) {
+                notify(err instanceof Error ? err.message : 'Ошибка выбора аудиоустройства', 'rose');
+              }
             }}
             onQuickAddContact={async (num) => {
-              const res = await tauriBridge.contactsAdd(`Контакт ${num.slice(-4)}`, num, 'sqlite', 0);
-              setSnap((prev) => ({
-                ...prev,
-                contacts: [res.data, ...prev.contacts],
-                callHistory: prev.callHistory.map((h) => (h.number === num ? { ...h, inContacts: true } : h)),
-              }));
-              notify('Добавлен в SQLite', 'emerald');
+              try {
+                const res = await tauriBridge.contactsAdd(`Контакт ${num.slice(-4)}`, num, 'sqlite', 0);
+                setSnap((prev) => ({
+                  ...prev,
+                  contacts: [res.data, ...prev.contacts],
+                  callHistory: prev.callHistory.map((h) => (h.number === num ? { ...h, inContacts: true } : h)),
+                }));
+                notify('Добавлен в SQLite', 'emerald');
+              } catch (err) {
+                notify(err instanceof Error ? err.message : 'Ошибка добавления контакта', 'rose');
+              }
             }}
             onRecordWav={async (name) => {
-              const res = await tauriBridge.callWavRecord(name);
-              setSnap((prev) => ({ ...prev, wavFiles: [...prev.wavFiles, res.data] }));
-              notify(res.message, 'emerald');
+              try {
+                const res = await tauriBridge.callWavRecord(name);
+                setSnap((prev) => ({ ...prev, wavFiles: [...prev.wavFiles.filter((w) => w.name !== res.data.name), res.data] }));
+                notify(res.message, 'emerald');
+              } catch (err) {
+                notify(err instanceof Error ? err.message : 'Ошибка записи WAV', 'rose');
+              }
+            }}
+            onImportWav={async (file) => {
+              try {
+                const buf = await file.arrayBuffer();
+                const bytes = Array.from(new Uint8Array(buf));
+                const res = await tauriBridge.callWavImport(file.name, bytes);
+                setSnap((prev) => ({ ...prev, wavFiles: [...prev.wavFiles.filter((w) => w.name !== res.data.name), res.data] }));
+                notify(res.message, 'emerald');
+              } catch (err) {
+                notify(err instanceof Error ? err.message : 'Ошибка импорта WAV', 'rose');
+              }
+            }}
+            onRefreshWav={async () => {
+              try {
+                const res = await tauriBridge.callWavList(snap.wavFiles);
+                setSnap((prev) => ({ ...prev, wavFiles: res.data }));
+                notify(res.message, 'cyan');
+              } catch (err) {
+                notify(err instanceof Error ? err.message : 'Ошибка обновления WAV', 'rose');
+              }
+            }}
+            onPlayWav={async (name, volume) => {
+              try {
+                const res = await tauriBridge.callWavPlay(name, volume);
+                notify(res.message, 'cyan');
+              } catch (err) {
+                notify(err instanceof Error ? err.message : 'Ошибка воспроизведения WAV', 'rose');
+              }
+            }}
+            onInjectWav={async (name) => {
+              try {
+                const res = await tauriBridge.callWavInject(name);
+                notify(res.message, 'emerald');
+              } catch (err) {
+                notify(err instanceof Error ? err.message : 'Ошибка передачи WAV в линию', 'rose');
+              }
             }}
             onDeleteWav={async (name) => {
-              await tauriBridge.callWavDelete(name);
-              setSnap((prev) => ({ ...prev, wavFiles: prev.wavFiles.filter((w) => w.name !== name) }));
-              notify(`Удалено: ${name}`);
+              try {
+                await tauriBridge.callWavDelete(name);
+                setSnap((prev) => ({ ...prev, wavFiles: prev.wavFiles.filter((w) => w.name !== name) }));
+                notify(`Удалено: ${name}`);
+              } catch (err) {
+                notify(err instanceof Error ? err.message : 'Ошибка удаления WAV', 'rose');
+              }
             }}
             onNotify={notify}
           />
@@ -843,33 +1022,61 @@ export default function App() {
             excelPreset={snap.excelPreset}
             excelPresets={snap.excelPresets}
             excelCols={snap.excelCols}
+            excelPresetCols={snap.excelPresetCols}
             runs={snap.scenarioRuns}
             onSaveHeader={async (name, op, autoStart, cont) => {
-              await tauriBridge.scenarioSaveHeader(name, op, autoStart, cont);
-              setSnap((prev) => ({
-                ...prev,
-                scenarioName: name,
-                scenarioOp: op,
-                scenarioAutoStart: autoStart,
-                scenarioContinueOnErr: cont,
-              }));
+              try {
+                await tauriBridge.scenarioSaveHeader(name, op, autoStart, cont);
+                setSnap((prev) => ({
+                  ...prev,
+                  scenarioName: name,
+                  scenarioOp: op,
+                  scenarioAutoStart: autoStart,
+                  scenarioContinueOnErr: cont,
+                }));
+              } catch (err) {
+                notify(err instanceof Error ? err.message : 'Ошибка сохранения шапки сценария', 'rose');
+              }
             }}
             onSaveSteps={async (steps: ScenarioStepDto[]) => {
-              await tauriBridge.scenarioSaveSteps(steps);
-              setSnap((prev) => ({ ...prev, scenarioSteps: steps }));
+              try {
+                await tauriBridge.scenarioSaveSteps(steps);
+                setSnap((prev) => ({ ...prev, scenarioSteps: steps }));
+              } catch (err) {
+                notify(err instanceof Error ? err.message : 'Ошибка сохранения шагов сценария', 'rose');
+              }
             }}
             onRun={async () => {
-              const res = await activityLogger.track('Scenario', `Запуск «${snap.scenarioName}»`, () => tauriBridge.scenarioRun(activeModem));
-              setSnap((prev) => ({ ...prev, scenarioRuns: [res.data, ...prev.scenarioRuns] }));
-              notify(res.message, 'emerald');
+              try {
+                const res = await activityLogger.track('Scenario', `Запуск «${snap.scenarioName}»`, () => tauriBridge.scenarioRun(activeModem));
+                setSnap((prev) => ({ ...prev, scenarioRuns: [res.data, ...prev.scenarioRuns] }));
+                notify(res.message, 'emerald');
+              } catch (err) {
+                notify(err instanceof Error ? err.message : 'Ошибка выполнения сценария', 'rose');
+              }
             }}
             onSaveExcel={async (preset, presets, cols: ExcelColumnDto[]) => {
-              await tauriBridge.excelSaveColumns(preset, presets, cols);
-              setSnap((prev) => ({ ...prev, excelPreset: preset, excelPresets: presets, excelCols: cols }));
+              try {
+                await tauriBridge.excelSaveColumns(preset, presets, cols);
+                setSnap((prev) => {
+                  const nextMap: Record<string, ExcelColumnDto[]> = {};
+                  presets.forEach((pName) => {
+                    if (pName === preset) nextMap[pName] = cols;
+                    else if (prev.excelPresetCols?.[pName]) nextMap[pName] = prev.excelPresetCols[pName];
+                  });
+                  return { ...prev, excelPreset: preset, excelPresets: presets, excelCols: cols, excelPresetCols: nextMap };
+                });
+              } catch (err) {
+                notify(err instanceof Error ? err.message : 'Ошибка сохранения колонок Excel', 'rose');
+              }
             }}
             onRebuildExcel={async () => {
-              const res = await activityLogger.track('Excel', 'Пересборка scenario_results.xlsx', () => tauriBridge.excelRebuild());
-              notify(res.message, 'emerald');
+              try {
+                const res = await activityLogger.track('Excel', 'Пересборка scenario_results.xlsx', () => tauriBridge.excelRebuild());
+                notify(res.message, 'emerald');
+              } catch (err) {
+                notify(err instanceof Error ? err.message : 'Ошибка пересборки Excel', 'rose');
+              }
             }}
             onNotify={notify}
           />
@@ -944,28 +1151,40 @@ export default function App() {
             contacts={snap.contacts}
             onAdd={async (name, phone, target, extra) => {
               if (!name.trim() || !phone.trim()) return notify('Введите имя и номер', 'amber');
-              const simCount = snap.contacts.filter((c) => c.source === 'SIM').length;
-              const res = await activityLogger.track('Contacts', `Добавлен контакт ${name} (${target})`, () =>
-                tauriBridge.contactsAdd(name, phone, target, simCount, extra),
-              );
-              setSnap((prev) => ({ ...prev, contacts: [res.data, ...prev.contacts] }));
-              notify(res.message, 'emerald');
+              try {
+                const simCount = snap.contacts.filter((c) => c.source === 'SIM').length;
+                const res = await activityLogger.track('Contacts', `Добавлен контакт ${name} (${target})`, () =>
+                  tauriBridge.contactsAdd(name, phone, target, simCount, extra),
+                );
+                setSnap((prev) => ({ ...prev, contacts: [res.data, ...prev.contacts] }));
+                notify(res.message, 'emerald');
+              } catch (err) {
+                notify(err instanceof Error ? err.message : 'Ошибка добавления контакта', 'rose');
+              }
             }}
             onUpdate={async (id, name, phone, extra) => {
               if (!name.trim() || !phone.trim()) return notify('Введите имя и номер', 'amber');
-              const res = await activityLogger.track('Contacts', `Обновлён контакт ${name}`, () =>
-                tauriBridge.contactsUpdate(id, name, phone, extra),
-              );
-              setSnap((prev) => ({
-                ...prev,
-                contacts: prev.contacts.map((c) => (c.id === id ? res.data : c)),
-              }));
-              notify(res.message, 'emerald');
+              try {
+                const res = await activityLogger.track('Contacts', `Обновлён контакт ${name}`, () =>
+                  tauriBridge.contactsUpdate(id, name, phone, extra),
+                );
+                setSnap((prev) => ({
+                  ...prev,
+                  contacts: prev.contacts.map((c) => (c.id === id ? res.data : c)),
+                }));
+                notify(res.message, 'emerald');
+              } catch (err) {
+                notify(err instanceof Error ? err.message : 'Ошибка обновления контакта', 'rose');
+              }
             }}
             onDelete={async (id) => {
-              await tauriBridge.contactsDelete(id);
-              setSnap((prev) => ({ ...prev, contacts: prev.contacts.filter((c) => c.id !== id) }));
-              notify('Контакт удалён');
+              try {
+                await tauriBridge.contactsDelete(id);
+                setSnap((prev) => ({ ...prev, contacts: prev.contacts.filter((c) => c.id !== id) }));
+                notify('Контакт удалён');
+              } catch (err) {
+                notify(err instanceof Error ? err.message : 'Ошибка удаления контакта', 'rose');
+              }
             }}
             onCall={(phone) => {
               setCallNumber(phone);
@@ -986,13 +1205,19 @@ export default function App() {
             onSend={async (cmd) => {
               const c = cmd.trim().toUpperCase();
               if (!c) return;
-              const res = await activityLogger.track(
-                'AT',
-                c,
-                () => tauriBridge.atSendCommand(c, activeModem),
-                { activePort: activeModem.activePort, tag: 'TX' },
-              );
-              setAtLines((prev) => [...prev, `[${nowTimeStr()}] > ${c}`, ...res.data, '']);
+              try {
+                const res = await activityLogger.track(
+                  'AT',
+                  c,
+                  () => tauriBridge.atSendCommand(c, activeModem),
+                  { activePort: activeModem.activePort, tag: 'TX' },
+                );
+                setAtLines((prev) => [...prev, `[${nowTimeStr()}] > ${c}`, ...res.data, '']);
+              } catch (err) {
+                const msg = err instanceof Error ? err.message : String(err);
+                setAtLines((prev) => [...prev, `[${nowTimeStr()}] > ${c}`, `ERROR: ${msg}`, '']);
+                notify(msg, 'rose');
+              }
             }}
           />
         );
@@ -1029,20 +1254,28 @@ export default function App() {
               void refreshActivity(logScope, logTag, next);
             }}
             onClearSession={async () => {
-              await tauriBridge.activityClearSession();
-              await refreshActivity();
-              notify('Журнал текущей сессии очищен');
+              try {
+                await tauriBridge.activityClearSession();
+                await refreshActivity();
+                notify('Журнал текущей сессии очищен');
+              } catch (err) {
+                notify(err instanceof Error ? err.message : 'Ошибка очистки журнала', 'rose');
+              }
             }}
             onRunFullDiag={async () => {
-              const res = await activityLogger.track(
-                'Diagnostics',
-                'Полная AT-диагностика (15 команд)',
-                () => tauriBridge.debugRunFullDiag(activeModem.activePort),
-                { activePort: activeModem.activePort, tag: 'DIAG' },
-              );
-              await refreshTelemetry();
-              await refreshActivity();
-              notify(res.message, 'emerald');
+              try {
+                const res = await activityLogger.track(
+                  'Diagnostics',
+                  'Полная AT-диагностика (15 команд)',
+                  () => tauriBridge.debugRunFullDiag(activeModem.activePort),
+                  { activePort: activeModem.activePort, tag: 'DIAG' },
+                );
+                await refreshTelemetry();
+                await refreshActivity();
+                notify(res.message, 'emerald');
+              } catch (err) {
+                notify(err instanceof Error ? err.message : 'Ошибка AT-диагностики', 'rose');
+              }
             }}
             onScanPorts={async () => {
               try {
@@ -1086,18 +1319,22 @@ export default function App() {
             onCaptureF9={() => void captureF9()}
             onRestartApp={() => void handleRestartApp()}
             onExportBundle={async () => {
-              const res = await activityLogger.track(
-                'Monitor',
-                'Экспорт единого дампа (.txt)',
-                () =>
-                  tauriBridge.debugExportUnifiedBundle(
-                    logScope,
-                    snap.version,
-                    `ActivePort: ${activeModem.activePort}`,
-                    activeTab,
-                  ),
-              );
-              notify(res.message, 'emerald');
+              try {
+                const res = await activityLogger.track(
+                  'Monitor',
+                  'Экспорт единого дампа (.txt)',
+                  () =>
+                    tauriBridge.debugExportUnifiedBundle(
+                      logScope,
+                      snap.version,
+                      `ActivePort: ${activeModem.activePort}`,
+                      activeTab,
+                    ),
+                );
+                notify(res.message, 'emerald');
+              } catch (err) {
+                notify(err instanceof Error ? err.message : 'Ошибка экспорта дампа', 'rose');
+              }
             }}
             onNotify={notify}
           />
@@ -1108,20 +1345,28 @@ export default function App() {
             config={snap.webdav}
             onChange={(next: WebDavConfigDto) => setSnap((prev) => ({ ...prev, webdav: next }))}
             onSave={async () => {
-              const res = await activityLogger.track(
-                'WebDAV',
-                `Сохранение WebDAV url=${snap.webdav.url} pass=${snap.webdav.pass}`,
-                () => tauriBridge.webdavSaveConfig(snap.webdav),
-              );
-              setSnap((prev) => ({ ...prev, webdav: res.data }));
-              notify(res.message, 'emerald');
+              try {
+                const res = await activityLogger.track(
+                  'WebDAV',
+                  `Сохранение WebDAV url=${snap.webdav.url} pass=${snap.webdav.pass}`,
+                  () => tauriBridge.webdavSaveConfig(snap.webdav),
+                );
+                setSnap((prev) => ({ ...prev, webdav: res.data }));
+                notify(res.message, 'emerald');
+              } catch (err) {
+                notify(err instanceof Error ? err.message : 'Ошибка сохранения WebDAV', 'rose');
+              }
             }}
             onAction={async (action) => {
-              const res = await activityLogger.track('WebDAV', `Действие: ${action}`, () =>
-                tauriBridge.webdavAction(action, snap.webdav),
-              );
-              setSnap((prev) => ({ ...prev, webdav: res.data }));
-              notify(res.message, 'emerald');
+              try {
+                const res = await activityLogger.track('WebDAV', `Действие: ${action}`, () =>
+                  tauriBridge.webdavAction(action, snap.webdav),
+                );
+                setSnap((prev) => ({ ...prev, webdav: res.data }));
+                notify(res.message, 'emerald');
+              } catch (err) {
+                notify(err instanceof Error ? err.message : `Ошибка WebDAV (${action})`, 'rose');
+              }
             }}
           />
         );
@@ -1131,14 +1376,19 @@ export default function App() {
             version={snap.version}
             changelogMd={snap.changelogMd}
             settings={snap.settings}
+            wavFiles={snap.wavFiles}
             onChange={(next: AppSettingsDto) => setSnap((prev) => ({ ...prev, settings: next }))}
             onSaveAll={async (overrideSettings?: AppSettingsDto) => {
-              const target = overrideSettings ?? snap.settings;
-              const res = await activityLogger.track('Settings', 'Сохранение настроек', () =>
-                tauriBridge.settingsSave(target),
-              );
-              setSnap((prev) => ({ ...prev, settings: res.data }));
-              notify(res.message, 'emerald');
+              try {
+                const target = overrideSettings ?? snap.settings;
+                const res = await activityLogger.track('Settings', 'Сохранение настроек', () =>
+                  tauriBridge.settingsSave(target),
+                );
+                setSnap((prev) => ({ ...prev, settings: res.data }));
+                notify(res.message, 'emerald');
+              } catch (err) {
+                notify(err instanceof Error ? err.message : 'Ошибка сохранения настроек', 'rose');
+              }
             }}
             onSavePin={async (pin) => {
               try {
@@ -1153,11 +1403,23 @@ export default function App() {
                 notify(err instanceof Error ? err.message : 'Ошибка PIN', 'amber');
               }
             }}
+            onApplyMasterPassword={async (password) => {
+              try {
+                const res = await tauriBridge.settingsSetMasterPassword(password);
+                notify(res.message, 'emerald');
+              } catch (err) {
+                notify(err instanceof Error ? err.message : 'Ошибка мастер-пароля', 'rose');
+              }
+            }}
             onSpawnSmsPopup={spawnSmsPopup}
             onSpawnCallPopup={spawnCallPopup}
             onCreateBackup={async () => {
-              const res = await activityLogger.track('Backup', 'Создание резервной копии', () => tauriBridge.backupCreateNow());
-              notify(res.message, 'emerald');
+              try {
+                const res = await activityLogger.track('Backup', 'Создание резервной копии', () => tauriBridge.backupCreateNow());
+                notify(res.message, 'emerald');
+              } catch (err) {
+                notify(err instanceof Error ? err.message : 'Ошибка создания бэкапа', 'rose');
+              }
             }}
             onRestartApp={() => void handleRestartApp()}
             onNotify={notify}
@@ -1186,12 +1448,11 @@ export default function App() {
         onCloseDrawer={() => setDrawerOpen(false)}
         onOpenDrawer={() => setDrawerOpen(true)}
         onSelectTab={handleSelectTab}
-        onToggleTheme={() =>
-          setSnap((prev) => ({
-            ...prev,
-            settings: { ...prev.settings, theme: isLight ? 'dark' : 'light' },
-          }))
-        }
+        onToggleTheme={() => {
+          const nextSettings: AppSettingsDto = { ...snap.settings, theme: isLight ? 'dark' : 'light' };
+          setSnap((prev) => ({ ...prev, settings: nextSettings }));
+          void tauriBridge.settingsSave(nextSettings).catch(() => {});
+        }}
       >
         {snap.readOnlyWarning && (
           <div className="mb-2.5 border border-[var(--amber)] bg-[var(--bg-card)] px-3 py-2 text-[12px] text-[var(--amber)] rounded-[var(--r)]">

@@ -506,10 +506,12 @@ pub async fn ussd_send(
     state: State<'_, AppState>,
     cmd: String,
     dcs: String,
+    mode: Option<String>,
 ) -> Result<ApiResult<UssdLogDto>, String> {
     let t0 = Instant::now();
     let code = cmd.trim().to_string();
-    if code.is_empty() {
+    let is_cancel = dcs.trim().eq_ignore_ascii_case("CUSD=2");
+    if code.is_empty() && !is_cancel {
         return Err("Введите USSD-код".into());
     }
     let inner = state.inner.clone();
@@ -522,17 +524,26 @@ pub async fn ussd_send(
         if port.is_empty() {
             return Err("Нет активного COM-порта для отправки USSD".into());
         }
-        let dcs_num: u8 = if dcs.contains("72") { 72 } else { 15 };
-        let mut s = SerialSession::open(&port, baud).map_err(|e| format!("{e}"))?;
-        let (resp, trace) = s.send_ussd(&code, dcs_num).map_err(|e| format!("{e}"))?;
+        let mut s = SerialSession::open(&port, baud).map_err(|e| format!("{e:#}"))?;
+        let (resp, trace, effective_dcs, shown_cmd) = if is_cancel {
+            let r = s
+                .send_at("AT+CUSD=2", std::time::Duration::from_secs(2))
+                .map_err(|e| format!("{e:#}"))?;
+            (r.trim().to_string(), r, "CUSD=2".to_string(), "AT+CUSD=2".to_string())
+        } else {
+            let dcs_num: u8 = if dcs.contains("72") { 72 } else { 15 };
+            let (resp, trace) = s.send_ussd(&code, dcs_num).map_err(|e| format!("{e:#}"))?;
+            (resp, trace, format!("DCS {dcs_num}"), code.clone())
+        };
         let entry = UssdLogDto {
             ts: Local::now().format("%H:%M:%S").to_string(),
-            cmd: code.clone(),
-            dcs: format!("DCS {dcs_num}"),
+            cmd: shown_cmd.clone(),
+            dcs: effective_dcs.clone(),
             resp: resp.clone(),
             source_port: port.clone(),
         };
         let elapsed = t0.elapsed();
+        let mode_note = mode.as_deref().unwrap_or("Авто CS+PS");
         let mut g = inner.lock().map_err(|_| "State lock poisoned".to_string())?;
         g.profiler.record("USSD", elapsed, false);
         g.ussd_log.insert(0, entry.clone());
@@ -545,7 +556,15 @@ pub async fn ussd_send(
                 "USSD_AT",
                 &port,
                 &port,
-                &format!("USSD trace: {}", trace.lines().map(str::trim).filter(|l| !l.is_empty()).collect::<Vec<_>>().join(" | ")),
+                &format!(
+                    "USSD trace ({mode_note}): {}",
+                    trace
+                        .lines()
+                        .map(str::trim)
+                        .filter(|l| !l.is_empty())
+                        .collect::<Vec<_>>()
+                        .join(" | ")
+                ),
                 Some(elapsed.as_millis() as u64),
                 None,
             );
@@ -555,13 +574,13 @@ pub async fn ussd_send(
             "USSD",
             &port,
             &port,
-            &format!("USSD {code} (DCS {dcs_num}) -> {resp}"),
+            &format!("USSD {shown_cmd} ({effective_dcs}) -> {resp}"),
             Some(elapsed.as_millis() as u64),
             None,
         );
         Ok(ApiResult::ok(
             entry,
-            format!("USSD {code}: {resp}"),
+            format!("USSD {shown_cmd}: {resp}"),
             elapsed.as_millis() as u64,
         ))
     })
@@ -602,6 +621,34 @@ pub fn ussd_save_preset(
     Ok(ApiResult::ok(
         preset,
         "USSD-пресет сохранён в settings.json",
+        t0.elapsed().as_millis() as u64,
+    ))
+}
+
+#[tauri::command]
+pub fn ussd_toggle_preset(
+    state: State<'_, AppState>,
+    id: String,
+    checked: bool,
+) -> Result<ApiResult<bool>, String> {
+    let t0 = Instant::now();
+    let mut g = state.inner.lock().map_err(|_| "State lock poisoned".to_string())?;
+    let mut updated = false;
+    if let Some(idx_str) = id.strip_prefix('u') {
+        if let Ok(idx1) = idx_str.parse::<usize>() {
+            if let Some(entry) = g.settings.saved_ussd.get_mut(idx1.saturating_sub(1)) {
+                entry.enabled = checked;
+                updated = true;
+            }
+        }
+    }
+    if updated {
+        g.settings.settings_revision = g.settings.settings_revision.saturating_add(1);
+        save_settings_checked(&g.storage, &g.settings)?;
+    }
+    Ok(ApiResult::ok(
+        updated,
+        "Флаг USSD-пресета сохранён",
         t0.elapsed().as_millis() as u64,
     ))
 }

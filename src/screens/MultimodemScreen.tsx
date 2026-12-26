@@ -6,6 +6,7 @@ interface MultimodemScreenProps {
   activeModemId: string;
   multiMode: 'parallel' | 'sequential';
   multiScenario: string;
+  scenarioNames?: string[];
   multiRunning: boolean;
   onSetMode: (mode: 'parallel' | 'sequential') => void;
   onSetScenario: (scenario: string) => void;
@@ -20,6 +21,7 @@ export function MultimodemScreen({
   activeModemId,
   multiMode,
   multiScenario,
+  scenarioNames = [],
   multiRunning,
   onSetMode,
   onSetScenario,
@@ -45,8 +47,12 @@ export function MultimodemScreen({
             </button>
           </div>
           <select className="select" value={multiScenario} onChange={(e) => onSetScenario(e.target.value)}>
-            <option>Проверка номера + Баланс + SMS</option>
-            <option>Голосовой тест IVR + DTMF + Баланс</option>
+            {(scenarioNames.length > 0
+              ? scenarioNames
+              : ['Проверка номера + Баланс + SMS', 'Голосовой тест IVR + DTMF + Баланс']
+            ).map((name) => (
+              <option key={name} value={name}>{name}</option>
+            ))}
           </select>
           <button className="btn btn-primary" disabled={multiRunning} onClick={onRunBatch}>
             ▶ {multiRunning ? 'Выполнение...' : 'Запустить'}

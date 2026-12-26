@@ -5,6 +5,7 @@ import {
   type ApiResult,
   type AppSettingsDto,
   type AppUpdateCheckResult,
+  type AudioDevicesDto,
   type BootstrapSnapshotDto,
   type CallHistoryDto,
   type ConstructorStateDto,
@@ -462,17 +463,20 @@ export const tauriBridge = {
       ok: true, data: { ...current, simUsed: 0 }, message: 'Память SIM очищена', durationMs: 22,
     })),
 
-  ussdSend: (cmd: string, dcs: string, activePort: string) =>
-    invokeOrFallback<UssdLogDto>('ussd_send', { cmd, dcs }, () => {
+  ussdSend: (cmd: string, dcs: string, activePort: string, mode?: string) =>
+    invokeOrFallback<UssdLogDto>('ussd_send', { cmd, dcs, mode: mode ?? null }, () => {
       const map: Record<string, string> = {
         '*100#': 'Баланс: 18,19р',
         '*111*0887#': 'Запрос отправлен, по факту регистрации Вы получите SMS',
         '*102#': 'Остатки: 450 мин, 12.4 ГБ, 180 SMS',
       };
+      const isCancel = dcs.trim().toUpperCase() === 'CUSD=2';
+      const shownCmd = isCancel ? 'AT+CUSD=2' : cmd;
+      const resp = isCancel ? 'OK (сессия отменена)' : (map[cmd] ?? `Ответ сети (${cmd}): OK`);
       return {
         ok: true,
-        data: { ts: nowTimeStr(), cmd, dcs, resp: map[cmd] ?? `Ответ сети (${cmd}): OK`, sourcePort: activePort },
-        message: `USSD ${cmd}: ${map[cmd] ?? 'OK'}`,
+        data: { ts: nowTimeStr(), cmd: shownCmd, dcs, resp, sourcePort: activePort },
+        message: `USSD ${shownCmd}: ${resp}`,
         durationMs: 110,
       };
     }),
@@ -483,6 +487,11 @@ export const tauriBridge = {
       data: { id: `u_${Date.now()}`, title, code, dcs, checked },
       message: 'USSD-пресет добавлен',
       durationMs: 3,
+    })),
+
+  ussdTogglePreset: (id: string, checked: boolean) =>
+    invokeOrFallback<boolean>('ussd_toggle_preset', { id, checked }, () => ({
+      ok: true, data: checked, message: 'Флаг USSD-пресета сохранён', durationMs: 2,
     })),
 
   ussdDeletePreset: (id: string) =>
@@ -521,6 +530,50 @@ export const tauriBridge = {
   callCheckCvoice: () =>
     invokeOrFallback<string>('call_check_cvoice', {}, () => ({
       ok: true, data: '^CVOICE: 0', message: 'AT^CVOICE? → 0', durationMs: 9,
+    })),
+
+  callSetCvoiceZero: () =>
+    invokeOrFallback<string>('call_set_cvoice_zero', {}, () => ({
+      ok: true, data: 'OK', message: 'AT^CVOICE=0 → OK', durationMs: 9,
+    })),
+
+  callListAudioDevices: () =>
+    invokeOrFallback<AudioDevicesDto>('call_list_audio_devices', {}, () => ({
+      ok: true,
+      data: { inputs: ['По умолчанию'], outputs: ['По умолчанию'] },
+      message: 'Аудиоустройства обновлены',
+      durationMs: 6,
+    })),
+
+  callSetAudioDevice: (output: string) =>
+    invokeOrFallback<string>('call_set_audio_device', { output }, () => ({
+      ok: true, data: output, message: `Вывод аудио: ${output}`, durationMs: 2,
+    })),
+
+  callWavList: (current: WavFileDto[] = []) =>
+    invokeOrFallback<WavFileDto[]>('call_wav_list', {}, () => ({
+      ok: true, data: current, message: `Библиотека WAV обновлена (${current.length})`, durationMs: 4,
+    })),
+
+  callWavImport: (name: string, bytes: number[]) =>
+    invokeOrFallback<WavFileDto>('call_wav_import', { name, bytes }, () => {
+      const clean = (name.trim().replace(/\.wav$/i, '') || 'imported') + '.wav';
+      return {
+        ok: true,
+        data: { name: clean, meta: '8 кГц · 16-бит моно', durationSec: 1, sizeBytes: bytes.length },
+        message: `Импортирован: ${clean}`,
+        durationMs: 18,
+      };
+    }),
+
+  callWavPlay: (name: string, volume = 85) =>
+    invokeOrFallback<boolean>('call_wav_play', { name, volume }, () => ({
+      ok: true, data: true, message: `Прослушивание: ${name}`, durationMs: 6,
+    })),
+
+  callWavInject: (name: string) =>
+    invokeOrFallback<number>('call_wav_inject', { name }, () => ({
+      ok: true, data: 16000, message: `В линию поставлен WAV: ${name}`, durationMs: 6,
     })),
 
   callWavRecord: (name: string) =>
@@ -847,6 +900,16 @@ export const tauriBridge = {
       data: { ...settings, settingsRevision: settings.settingsRevision + 1 },
       message: 'Сохранено в UserData/settings.tauri.json',
       durationMs: 8,
+    })),
+
+  settingsSetMasterPassword: (password: string) =>
+    invokeOrFallback<boolean>('settings_set_master_password', { password }, () => ({
+      ok: true,
+      data: Boolean(password.trim()),
+      message: password.trim()
+        ? 'Мастер-пароль применён в текущей сессии (preview)'
+        : 'Мастер-пароль очищен (preview)',
+      durationMs: 4,
     })),
 
   settingsSavePin: (pin: string) =>

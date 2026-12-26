@@ -60,6 +60,14 @@ export function normalizeBootstrapSnapshot(
         ? raw.excelPresets
         : fallback.excelPresets,
     excelCols: Array.isArray(raw.excelCols) ? raw.excelCols : fallback.excelCols,
+    excelPresetCols:
+      raw.excelPresetCols && typeof raw.excelPresetCols === 'object'
+        ? raw.excelPresetCols
+        : fallback.excelPresetCols,
+    scenarioNames:
+      Array.isArray(raw.scenarioNames) && raw.scenarioNames.length > 0
+        ? raw.scenarioNames
+        : fallback.scenarioNames,
     scenarioRuns: Array.isArray(raw.scenarioRuns) ? raw.scenarioRuns : [],
     contacts: Array.isArray(raw.contacts) ? raw.contacts : [],
     webdav: { ...fallback.webdav, ...(raw.webdav ?? {}) },

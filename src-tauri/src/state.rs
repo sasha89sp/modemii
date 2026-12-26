@@ -413,6 +413,18 @@ impl AppState {
             .get("taskPresets")
             .cloned()
             .unwrap_or(serde_json::Value::Null);
+        let excel_preset_cols = g
+            .settings
+            .excel_presets
+            .iter()
+            .map(|p| (p.name.clone(), excel_cols_to_dto(&p.columns)))
+            .collect();
+        let scenario_names = g
+            .settings
+            .scenarios
+            .iter()
+            .map(|s| s.name.clone())
+            .collect();
 
         Ok(BootstrapSnapshotDto {
             version: APP_VERSION.to_string(),
@@ -446,6 +458,8 @@ impl AppState {
             excel_preset: g.excel_preset.clone(),
             excel_presets,
             excel_cols: excel_cols_to_dto(&g.settings.excel_columns),
+            excel_preset_cols,
+            scenario_names,
             scenario_runs,
             contacts,
             webdav,

@@ -7,7 +7,7 @@ use crate::dto::{
 };
 use crate::popups::sync_popup_overlay;
 use crate::state::{save_settings_checked, AppState};
-use huawei_e173_studio::core::secrets::{protect_secret, SecretMode};
+use huawei_e173_studio::core::secrets::{protect_secret, unprotect_secret, SecretMode};
 use huawei_e173_studio::core::updater::check_github_release;
 use huawei_e173_studio::platform::{apply_autostart_mode, inspect_autostart_status, AutostartMode};
 use std::time::Instant;
@@ -71,6 +71,52 @@ pub async fn settings_save(
     })
     .await
     .map_err(|e| format!("Ошибка потока: {e}"))?
+}
+
+#[tauri::command]
+pub fn settings_set_master_password(
+    state: State<'_, AppState>,
+    password: String,
+) -> Result<ApiResult<bool>, String> {
+    let t0 = Instant::now();
+    let trimmed = password.trim().to_string();
+    let mut g = state.inner.lock().map_err(|_| "State lock poisoned".to_string())?;
+    if !trimmed.is_empty() {
+        // Validate against any existing Argon2 secret so wrong passwords fail immediately.
+        for candidate in [
+            g.settings.sim_pin_obf.as_str(),
+            g.settings.webdav_pass_obf.as_str(),
+            g.settings.ras_password_obf.as_str(),
+        ] {
+            if candidate.starts_with("argon2:") {
+                if let Err(err) = unprotect_secret(candidate, Some(&trimmed)) {
+                    let elapsed = t0.elapsed().as_millis() as u64;
+                    g.activity.record(
+                        "WARN",
+                        "SecretStore",
+                        "",
+                        "",
+                        "Неверный мастер-пароль при проверке сохранённого секрета (***)",
+                        Some(elapsed),
+                        Some("SECRET_MP_MISMATCH".into()),
+                    );
+                    return Err(format!("Проверка мастер-пароля не пройдена: {err}"));
+                }
+                break;
+            }
+        }
+    }
+    let has_mp = !trimmed.is_empty();
+    g.master_password = has_mp.then_some(trimmed);
+    let elapsed = t0.elapsed().as_millis() as u64;
+    let msg = if has_mp {
+        "Мастер-пароль применён в текущей сессии (секрет маскирован)"
+    } else {
+        "Мастер-пароль очищен в текущей сессии"
+    };
+    g.activity
+        .record("INFO", "SecretStore", "", "", msg, Some(elapsed), None);
+    Ok(ApiResult::ok(has_mp, msg, elapsed))
 }
 
 #[tauri::command]

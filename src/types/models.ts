@@ -1,4 +1,4 @@
-export const APP_VERSION_FALLBACK = '1.6.2';
+export const APP_VERSION_FALLBACK = '1.6.3';
 
 export type NavTabId =
   | 'modem'
@@ -158,6 +158,11 @@ export interface WavFileDto {
   meta: string;
   durationSec: number;
   sizeBytes: number;
+}
+
+export interface AudioDevicesDto {
+  inputs: string[];
+  outputs: string[];
 }
 
 export interface ScenarioStepDto {
@@ -505,6 +510,8 @@ export interface BootstrapSnapshotDto {
   excelPreset: string;
   excelPresets: string[];
   excelCols: ExcelColumnDto[];
+  excelPresetCols?: Record<string, ExcelColumnDto[]>;
+  scenarioNames?: string[];
   scenarioRuns: ScenarioRunDto[];
   contacts: ContactDto[];
   webdav: WebDavConfigDto;

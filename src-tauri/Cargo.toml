@@ -1,6 +1,6 @@
 [package]
 name = "huawei_e173_studio_tauri"
-version = "1.6.2"
+version = "1.6.3"
 description = "Portable cross-platform USB modem manager for Huawei E173 (Rust + Tauri v2)"
 authors = ["Huawei E173 Studio Contributors"]
 edition = "2021"

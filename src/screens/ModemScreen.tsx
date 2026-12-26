@@ -17,6 +17,12 @@ interface ModemScreenProps {
 }
 
 const NET_MODES = ['Авто 2G/3G CS+PS', 'Приоритет 3G', 'Только 3G', 'Только 2G GSM'];
+const NET_MODE_CMD: Record<string, string> = {
+  'Авто 2G/3G CS+PS': 'AT^SYSCFG=2,2,3FFFFFFF,2,4',
+  'Приоритет 3G': 'AT^SYSCFG=2,2,3FFFFFFF,1,2',
+  'Только 3G': 'AT^SYSCFG=14,2,3FFFFFFF,2,4',
+  'Только 2G GSM': 'AT^SYSCFG=13,1,3FFFFFFF,2,4',
+};
 const USB_COMPS = ['Модем (0)', 'Модем+SD (256)', 'Заводской (255)'];
 
 export function ModemScreen({
@@ -121,7 +127,7 @@ export function ModemScreen({
                 <tr>
                   <td className="p-label">Команда</td>
                   <td className="p-ctrl mono" style={{ color: 'var(--cyan-bright)' }}>
-                    AT^SYSCFG=2,2,3FFFFFFF,1,2
+                    {NET_MODE_CMD[netMode] ?? 'AT^SYSCFG=2,2,3FFFFFFF,2,4'}
                   </td>
                 </tr>
                 <tr>

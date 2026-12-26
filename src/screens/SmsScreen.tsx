@@ -61,7 +61,7 @@ export function SmsScreen({
   }, [messages]);
 
   const sourcePorts = useMemo(() => {
-    const set = new Set<string>(['COM4', 'COM22']);
+    const set = new Set<string>();
     messages.forEach((m) => {
       if (m.sourcePort) set.add(m.sourcePort);
     });

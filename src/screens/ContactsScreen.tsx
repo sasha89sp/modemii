@@ -11,7 +11,7 @@ interface ContactExtraFields {
 
 interface ContactsScreenProps {
   contacts: ContactDto[];
-  onAdd: (name: string, phone: string, target: 'sqlite' | 'sim', extra: ContactExtraFields) => void;
+  onAdd: (name: string, phone: string, target: 'sqlite' | 'sim', extra: ContactExtraFields) => void | Promise<void>;
   onUpdate: (id: string, name: string, phone: string, extra: ContactExtraFields) => void;
   onDelete: (id: string) => void;
   onCall: (phone: string) => void;
@@ -141,7 +141,7 @@ export function ContactsScreen({ contacts, onAdd, onUpdate, onDelete, onCall, on
       const cols = parseCsvLine(lines[i]);
       if (i === 0 && cols[0]?.toLowerCase() === 'name') continue;
       if (!cols[0] || !cols[1]) continue;
-      onAdd(cols[0], sanitizePhoneNumber(cols[1]), 'sqlite', {
+      await onAdd(cols[0], sanitizePhoneNumber(cols[1]), 'sqlite', {
         workPhone: cols[2] ?? '',
         homePhone: cols[3] ?? '',
         email: cols[4] ?? '',

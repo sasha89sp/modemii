@@ -165,3 +165,7 @@
 
 
 
+
+### AUDIT-001: Рассинхрон `AT^SYSCFG`, заглушки WAV/аудио/мастер-пароля и гонки USSD/CSV (исправлено в v1.6.3)
+- **Проблема:** Полный статический аудит UI↔Rust выявил: (1) строки режимов сети в `ModemScreen.tsx` (`Приоритет 3G`, `Только 3G`, `Только 2G GSM`) не совпадали с `modem.rs` (`Только 2G (GSM)`, `Только 3G (WCDMA)`) — все нажатия отправляли `AT^SYSCFG=2,2,3FFFFFFF,2,4`; (2) 6 кнопок в `CallsScreen.tsx` (`AT^CVOICE=0`, `Обн.`, `Импорт .wav`, `Обновить`, `Прослушать`, `▶ В линию`) и `Применить` мастер-пароля были toast-заглушками; (3) `onRunBatch` USSD игнорировал `pauseSec`, чекбоксы не сохранялись, `CUSD=2` сводился к `DCS 15`, каталог МТС/МегаФон и CSV-импорт шли параллельно; (4) `excel_save_columns` игнорировал `_presets`, а переключение пресета перезаписывало его текущими колонками; (5) `call_dial` игнорировал `ERROR`/`NO CARRIER` ответа `ATD`; (6) десятки колбэков в `App.tsx` не имели `try/catch`.
+- **Решение (исправлено в v1.6.3):** Выровнены команды `AT^SYSCFG`, добавлены 9 реальных IPC-команд (`call_set_cvoice_zero`, `call_list_audio_devices`, `call_set_audio_device`, `call_wav_list`, `call_wav_import`, `call_wav_play`, `call_wav_inject`, `ussd_toggle_preset`, `settings_set_master_password`), добавлены `excel_preset_cols` и `scenario_names` в `BootstrapSnapshotDto`, все колбэки `App.tsx` обёрнуты в `try/catch`.

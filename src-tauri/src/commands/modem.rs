@@ -109,6 +109,23 @@ impl AppStateRefSnapshot {
             .get("taskPresets")
             .cloned()
             .unwrap_or(serde_json::Value::Null);
+        let excel_preset_cols = g
+            .settings
+            .excel_presets
+            .iter()
+            .map(|p| {
+                (
+                    p.name.clone(),
+                    crate::core_bridge::excel_cols_to_dto(&p.columns),
+                )
+            })
+            .collect();
+        let scenario_names = g
+            .settings
+            .scenarios
+            .iter()
+            .map(|s| s.name.clone())
+            .collect();
 
         Ok(BootstrapSnapshotDto {
             version: crate::dto::APP_VERSION.to_string(),
@@ -142,6 +159,8 @@ impl AppStateRefSnapshot {
             excel_preset: g.excel_preset.clone(),
             excel_presets,
             excel_cols: crate::core_bridge::excel_cols_to_dto(&g.settings.excel_columns),
+            excel_preset_cols,
+            scenario_names,
             scenario_runs,
             contacts,
             webdav,
@@ -444,24 +463,26 @@ pub async fn modem_set_net_mode(
         let _com_guard = acquire_com_lock(&com_mutex, &com_owner, "modem_cmd", Duration::from_secs(10))?;
         let (port, baud, _) = active_port_and_baud_inner(&inner)?;
         let cmd = match mode.as_str() {
-            "Только 2G (GSM)" => "AT^SYSCFG=13,1,3FFFFFFF,2,4",
-            "Только 3G (WCDMA)" => "AT^SYSCFG=14,2,3FFFFFFF,2,4",
+            "Только 2G GSM" | "Только 2G (GSM)" | "Только 2G" => "AT^SYSCFG=13,1,3FFFFFFF,2,4",
+            "Только 3G" | "Только 3G (WCDMA)" => "AT^SYSCFG=14,2,3FFFFFFF,2,4",
+            "Приоритет 3G" => "AT^SYSCFG=2,2,3FFFFFFF,1,2",
             _ => "AT^SYSCFG=2,2,3FFFFFFF,2,4",
         };
         let reply = if port.is_empty() {
             "Нет активного COM-порта".to_string()
         } else {
-            let mut s = SerialSession::open(&port, baud).map_err(|e| format!("{e}"))?;
+            let mut s = SerialSession::open(&port, baud).map_err(|e| format!("{e:#}"))?;
             s.send_at(cmd, Duration::from_secs(2))
-                .map_err(|e| format!("{e}"))?
+                .map_err(|e| format!("{e:#}"))?
                 .trim()
                 .to_string()
         };
         let elapsed = t0.elapsed().as_millis() as u64;
+        let is_bad = reply.contains("ERROR") || reply.trim().is_empty() || port.is_empty();
         let mut g = inner.lock().map_err(|_| "State lock poisoned".to_string())?;
         g.net_mode = mode.clone();
         g.activity.record(
-            "TX",
+            if is_bad { "WARN" } else { "TX" },
             "AT",
             &port,
             "",
@@ -469,7 +490,14 @@ pub async fn modem_set_net_mode(
             Some(elapsed),
             None,
         );
-        Ok(ApiResult::ok(mode.clone(), format!("Режим сети: {mode}"), elapsed))
+        if reply.contains("ERROR") {
+            return Err(format!("Модем отклонил {cmd}: {reply}"));
+        }
+        Ok(ApiResult::ok(
+            mode.clone(),
+            format!("Режим сети: {mode} ({cmd})"),
+            elapsed,
+        ))
     })
     .await
     .map_err(|e| format!("Ошибка потока: {e}"))?

@@ -1,6 +1,6 @@
 use crate::com_guard::acquire_com_lock;
-use crate::core_bridge::call_record_to_dto;
-use crate::dto::{ApiResult, CallHistoryDto, WavFileDto};
+use crate::core_bridge::{call_record_to_dto, scan_wav_files};
+use crate::dto::{ApiResult, AudioDevicesDto, CallHistoryDto, WavFileDto};
 use crate::state::{AppInnerState, AppState};
 use chrono::Local;
 use huawei_e173_studio::core::serial_session::SerialSession;
@@ -51,8 +51,30 @@ pub async fn call_dial(
         if port.is_empty() {
             return Err("Нет активного COM-порта для вызова".into());
         }
-        let mut s = SerialSession::open(&port, baud).map_err(|e| format!("{e}"))?;
-        let _ = s.send_at(&format!("ATD{num};"), Duration::from_secs(3));
+        let mut s = SerialSession::open(&port, baud).map_err(|e| format!("{e:#}"))?;
+        let dial_reply = s
+            .send_at(&format!("ATD{num};"), Duration::from_secs(3))
+            .map_err(|e| format!("{e:#}"))?;
+        let dial_clean = dial_reply.trim().replace(['\r', '\n'], " ");
+        let dial_failed = dial_reply.contains("ERROR")
+            || dial_reply.contains("NO CARRIER")
+            || dial_reply.contains("BUSY")
+            || dial_reply.contains("NO DIALTONE");
+        if dial_failed {
+            let elapsed = t0.elapsed().as_millis() as u64;
+            if let Ok(mut g) = inner.lock() {
+                g.activity.record(
+                    "WARN",
+                    "Voice",
+                    &port,
+                    &port,
+                    &format!("ATD{num}; отклонено модемом -> [{dial_clean}]"),
+                    Some(elapsed),
+                    Some("ATD_ERR".into()),
+                );
+            }
+            return Err(format!("Ошибка вызова {num}: {dial_clean}"));
+        }
         let _ = s.send_at("AT^DDSETEX=2", Duration::from_secs(2));
 
         let mut g = inner.lock().map_err(|_| "State lock poisoned".to_string())?;
@@ -247,4 +269,246 @@ pub fn call_clear_all(state: State<'_, AppState>) -> Result<ApiResult<usize>, St
     g.activity
         .record("WARN", "Voice", "", "", &format!("Журнал звонков очищен: {removed} записей"), Some(elapsed), None);
     Ok(ApiResult::ok(removed, format!("Удалено записей: {removed}"), elapsed))
+}
+
+#[tauri::command]
+pub async fn call_set_cvoice_zero(state: State<'_, AppState>) -> Result<ApiResult<String>, String> {
+    let t0 = Instant::now();
+    let inner = state.inner.clone();
+    let com_mutex = state.com_mutex.clone();
+    let com_owner = state.com_owner.clone();
+
+    tauri::async_runtime::spawn_blocking(move || {
+        let _com_guard = acquire_com_lock(&com_mutex, &com_owner, "voice_cmd", Duration::from_secs(8))?;
+        let (port, _, baud, _, _) = active_call_ctx_inner(&inner)?;
+        if port.is_empty() {
+            return Err("Нет активного COM-порта".into());
+        }
+        let mut s = SerialSession::open(&port, baud).map_err(|e| format!("{e:#}"))?;
+        let reply = s
+            .send_at("AT^CVOICE=0", Duration::from_secs(2))
+            .map_err(|e| format!("{e:#}"))?;
+        let clean = reply.trim().replace(['\r', '\n'], " ");
+        let elapsed = t0.elapsed().as_millis() as u64;
+        let bad = reply.contains("ERROR") || clean.is_empty();
+        let mut g = inner.lock().map_err(|_| "State lock poisoned".to_string())?;
+        g.activity.record(
+            if bad { "WARN" } else { "TX" },
+            "Voice",
+            &port,
+            "",
+            &format!("AT^CVOICE=0 -> [{clean}]"),
+            Some(elapsed),
+            None,
+        );
+        if reply.contains("ERROR") {
+            return Err(format!("AT^CVOICE=0 отклонён: {clean}"));
+        }
+        Ok(ApiResult::ok(
+            clean.clone(),
+            format!("AT^CVOICE=0 -> {clean}"),
+            elapsed,
+        ))
+    })
+    .await
+    .map_err(|e| format!("Ошибка потока: {e}"))?
+}
+
+#[tauri::command]
+pub async fn call_list_audio_devices(
+    state: State<'_, AppState>,
+) -> Result<ApiResult<AudioDevicesDto>, String> {
+    let t0 = Instant::now();
+    let inner = state.inner.clone();
+
+    tauri::async_runtime::spawn_blocking(move || {
+        let (inputs, outputs) = VoiceService::list_audio_devices();
+        let elapsed = t0.elapsed().as_millis() as u64;
+        if let Ok(mut g) = inner.lock() {
+            g.activity.record(
+                "DIAG",
+                "Voice",
+                "",
+                "",
+                &format!(
+                    "Обновлены аудиоустройства: входов={}, выходов={}",
+                    inputs.len(),
+                    outputs.len()
+                ),
+                Some(elapsed),
+                None,
+            );
+        }
+        Ok(ApiResult::ok(
+            AudioDevicesDto { inputs, outputs },
+            "Аудиоустройства обновлены",
+            elapsed,
+        ))
+    })
+    .await
+    .map_err(|e| format!("Ошибка потока: {e}"))?
+}
+
+#[tauri::command]
+pub fn call_set_audio_device(
+    state: State<'_, AppState>,
+    output: String,
+) -> Result<ApiResult<String>, String> {
+    let t0 = Instant::now();
+    let mut g = state.inner.lock().map_err(|_| "State lock poisoned".to_string())?;
+    g.voice.set_output_device(&output);
+    let elapsed = t0.elapsed().as_millis() as u64;
+    g.activity.record(
+        "INFO",
+        "Voice",
+        "",
+        "",
+        &format!("Выбран вывод аудио: {output}"),
+        Some(elapsed),
+        None,
+    );
+    Ok(ApiResult::ok(output, "Устройство вывода выбрано", elapsed))
+}
+
+#[tauri::command]
+pub fn call_wav_list(state: State<'_, AppState>) -> Result<ApiResult<Vec<WavFileDto>>, String> {
+    let t0 = Instant::now();
+    let g = state.inner.lock().map_err(|_| "State lock poisoned".to_string())?;
+    let files = scan_wav_files(&g.storage.sounds_dir());
+    let count = files.len();
+    Ok(ApiResult::ok(
+        files,
+        format!("Библиотека WAV обновлена ({count})"),
+        t0.elapsed().as_millis() as u64,
+    ))
+}
+
+#[tauri::command]
+pub async fn call_wav_import(
+    state: State<'_, AppState>,
+    name: String,
+    bytes: Vec<u8>,
+) -> Result<ApiResult<WavFileDto>, String> {
+    let t0 = Instant::now();
+    if bytes.is_empty() {
+        return Err("Файл WAV пуст".into());
+    }
+    if bytes.len() > 20 * 1024 * 1024 {
+        return Err("Размер WAV превышает 20 МБ".into());
+    }
+    let inner = state.inner.clone();
+
+    tauri::async_runtime::spawn_blocking(move || {
+        let sounds_dir = {
+            let g = inner.lock().map_err(|_| "State lock poisoned".to_string())?;
+            g.storage.sounds_dir()
+        };
+        let _ = std::fs::create_dir_all(&sounds_dir);
+        let safe_stem: String = name
+            .trim()
+            .trim_end_matches(".wav")
+            .trim_end_matches(".WAV")
+            .chars()
+            .filter(|c| c.is_alphanumeric() || *c == '_' || *c == '-')
+            .collect();
+        let tmp_name = if safe_stem.is_empty() {
+            format!("_import_{}.wav", Local::now().timestamp_millis())
+        } else {
+            format!("_tmp_{safe_stem}.wav")
+        };
+        let tmp_path = sounds_dir.join(&tmp_name);
+        std::fs::write(&tmp_path, &bytes).map_err(|e| format!("Ошибка записи временного WAV: {e}"))?;
+        let import_res = VoiceService::import_wav_file(&tmp_path, &sounds_dir);
+        let _ = std::fs::remove_file(&tmp_path);
+        let target = import_res.map_err(|e| format!("Ошибка импорта WAV: {e}"))?;
+        let fname = target
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("imported.wav")
+            .to_string();
+        let size_bytes = std::fs::metadata(&target).map(|m| m.len()).unwrap_or(0);
+        let duration_sec = (size_bytes.saturating_sub(44) as f32 / 16_000.0).max(0.0);
+        let item = WavFileDto {
+            name: fname.clone(),
+            meta: format!("8 кГц · 16-бит моно · {duration_sec:.1} с"),
+            duration_sec,
+            size_bytes,
+        };
+        let elapsed = t0.elapsed().as_millis() as u64;
+        if let Ok(mut g) = inner.lock() {
+            g.activity.record(
+                "INFO",
+                "Voice",
+                "",
+                "",
+                &format!("Импортирован WAV (8 кГц моно): {fname}"),
+                Some(elapsed),
+                None,
+            );
+        }
+        Ok(ApiResult::ok(item, format!("Импортирован: {fname}"), elapsed))
+    })
+    .await
+    .map_err(|e| format!("Ошибка потока: {e}"))?
+}
+
+#[tauri::command]
+pub fn call_wav_play(
+    state: State<'_, AppState>,
+    name: String,
+    volume: Option<u8>,
+) -> Result<ApiResult<bool>, String> {
+    let t0 = Instant::now();
+    let (sounds_dir, out_dev) = {
+        let g = state.inner.lock().map_err(|_| "State lock poisoned".to_string())?;
+        (g.storage.sounds_dir(), g.voice.current_output_device())
+    };
+    let vol = volume.unwrap_or(85).min(100);
+    VoiceService::play_wav_on_speaker(&sounds_dir, &name, vol, &out_dev)
+        .map_err(|e| format!("Ошибка воспроизведения {name}: {e}"))?;
+    let elapsed = t0.elapsed().as_millis() as u64;
+    if let Ok(mut g) = state.inner.lock() {
+        g.activity.record(
+            "INFO",
+            "Voice",
+            "",
+            "",
+            &format!("Прослушивание WAV: {name} (громкость {vol}%)"),
+            Some(elapsed),
+            None,
+        );
+    }
+    Ok(ApiResult::ok(true, format!("Прослушивание: {name}"), elapsed))
+}
+
+#[tauri::command]
+pub fn call_wav_inject(
+    state: State<'_, AppState>,
+    name: String,
+) -> Result<ApiResult<usize>, String> {
+    let t0 = Instant::now();
+    let (sounds_dir, voice) = {
+        let g = state.inner.lock().map_err(|_| "State lock poisoned".to_string())?;
+        (g.storage.sounds_dir(), g.voice.clone())
+    };
+    let queued = voice
+        .queue_wav_phrase(&sounds_dir, &name)
+        .map_err(|e| format!("Ошибка отправки WAV в линию: {e}"))?;
+    let elapsed = t0.elapsed().as_millis() as u64;
+    if let Ok(mut g) = state.inner.lock() {
+        g.activity.record(
+            "INFO",
+            "Voice",
+            "",
+            "",
+            &format!("WAV в линию: {name} ({queued} байт PCM)"),
+            Some(elapsed),
+            None,
+        );
+    }
+    Ok(ApiResult::ok(
+        queued,
+        format!("В линию поставлен WAV: {name}"),
+        elapsed,
+    ))
 }
