@@ -128,6 +128,25 @@ pub(super) fn parse_cardlock_response(raw: &str) -> String {
     "—".into()
 }
 
+pub(super) fn parse_creg_lac_cid(raw: &str) -> (String, String) {
+    for line in raw.lines() {
+        if let Some(rest) = line.trim().strip_prefix("+CREG:") {
+            let parts: Vec<&str> = rest.split(',').map(str::trim).collect();
+            if parts.len() >= 4 {
+                let lac = parts[2].trim_matches('"').to_string();
+                let cid = parts[3].trim_matches('"').to_string();
+                if !lac.is_empty() || !cid.is_empty() {
+                    return (
+                        if lac.is_empty() { "—".into() } else { lac },
+                        if cid.is_empty() { "—".into() } else { cid },
+                    );
+                }
+            }
+        }
+    }
+    ("—".into(), "—".into())
+}
+
 pub(super) fn parse_cvoice_response(raw: &str) -> String {
     for line in raw.lines() {
         if let Some(rest) = line.trim().strip_prefix("^CVOICE:") {

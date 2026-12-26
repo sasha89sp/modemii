@@ -48,6 +48,8 @@ export function SmsScreen({
   const [folder, setFolder] = useState<'inbox' | 'sent' | 'drafts' | 'trash'>('inbox');
   const [search, setSearch] = useState('');
   const [modemFilter, setModemFilter] = useState('all');
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
 
   const folderCounts = useMemo(() => {
     const counts = { inbox: 0, sent: 0, drafts: 0, trash: 0 };
@@ -73,12 +75,39 @@ export function SmsScreen({
       messages.filter((m) => {
         if (m.folder !== folder) return false;
         if (modemFilter !== 'all' && m.sourcePort !== modemFilter) return false;
+        const msgDate = (m.date || '').slice(0, 10);
+        if (dateFrom && msgDate && msgDate < dateFrom) return false;
+        if (dateTo && msgDate && msgDate > dateTo) return false;
         const q = search.trim().toLowerCase();
         if (!q) return true;
         return m.sender.toLowerCase().includes(q) || m.text.toLowerCase().includes(q);
       }),
-    [messages, folder, modemFilter, search],
+    [messages, folder, modemFilter, search, dateFrom, dateTo],
   );
+
+  const exportSms = (fmt: 'csv' | 'txt') => {
+    if (!filtered.length) return;
+    let content = '';
+    if (fmt === 'csv') {
+      const esc = (v: string) => `"${(v ?? '').replace(/"/g, '""')}"`;
+      const header = ['Дата', 'Папка', 'Отправитель', 'Модем', 'Порт', 'Текст'].map(esc).join(';');
+      const rows = filtered.map((m) =>
+        [m.date, m.folder, m.sender, m.cachedLabel, m.sourcePort, m.text.replace(/\r?\n/g, ' ')].map(esc).join(';'),
+      );
+      content = '\uFEFF' + [header, ...rows].join('\r\n');
+    } else {
+      content = filtered
+        .map((m) => `[${m.date}] ${m.sender} (${m.cachedLabel} ${m.sourcePort})\r\n${m.text}\r\n`)
+        .join('\r\n---\r\n');
+    }
+    const blob = new Blob([content], { type: fmt === 'csv' ? 'text/csv;charset=utf-8' : 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `sms_${folder}_${new Date().toISOString().slice(0, 10)}.${fmt}`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
 
   const len = draftText.length;
   const parts = len === 0 ? 0 : len <= 70 ? 1 : Math.ceil(len / 67);
@@ -136,6 +165,28 @@ export function SmsScreen({
                   <option key={p} value={p}>{p}</option>
                 ))}
               </select>
+              <input
+                type="date"
+                className="input mono"
+                value={dateFrom}
+                onChange={(e) => setDateFrom(e.target.value)}
+                title="Дата с"
+                style={{ width: 132 }}
+              />
+              <input
+                type="date"
+                className="input mono"
+                value={dateTo}
+                onChange={(e) => setDateTo(e.target.value)}
+                title="Дата по"
+                style={{ width: 132 }}
+              />
+              <button className="btn btn-xs" disabled={!filtered.length} onClick={() => exportSms('csv')} title="Экспорт отфильтрованных SMS в CSV (Excel UTF-8)">
+                CSV
+              </button>
+              <button className="btn btn-xs" disabled={!filtered.length} onClick={() => exportSms('txt')} title="Экспорт отфильтрованных SMS в TXT">
+                TXT
+              </button>
             </div>
           </div>
 

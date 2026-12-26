@@ -299,6 +299,7 @@ export function ModemScreen({
                 <th>IMEI (клик = копия)</th>
                 <th>IMSI (клик = копия)</th>
                 <th>Прошивка</th>
+                <th>LAC / Cell ID</th>
                 <th>AT^CARDLOCK?</th>
               </tr>
             </thead>
@@ -326,6 +327,13 @@ export function ModemScreen({
                   {modem.imsi}
                 </td>
                 <td>{modem.firmware}</td>
+                <td
+                  style={{ cursor: (modem.lac && modem.lac !== '—') || (modem.cellId && modem.cellId !== '—') ? 'pointer' : 'default' }}
+                  onClick={() => void copyField('LAC/CID', `${modem.lac ?? '—'} / ${modem.cellId ?? '—'}`)}
+                  title="Нажмите, чтобы скопировать LAC / Cell ID"
+                >
+                  {modem.lac ?? '—'} / {modem.cellId ?? '—'}
+                </td>
                 <td>{modem.cardlock}</td>
               </tr>
             </tbody>

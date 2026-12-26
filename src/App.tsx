@@ -4,6 +4,7 @@ import { normalizeBootstrapSnapshot, resolveActiveModem } from './api/snapshot';
 import {
   createInitialPreviewSnapshot,
   isTauriRuntime,
+  listenMultimodemProgress,
   listenPopupAction,
   listenScenarioProgress,
   listenStateSync,
@@ -314,12 +315,23 @@ export default function App() {
     let unlistenCall: () => void = () => {};
     let unlistenPopupAct: () => void = () => {};
     let unlistenScenarioProg: () => void = () => {};
+    let unlistenMultiProg: () => void = () => {};
 
     if (isTauriRuntime()) {
       void listenScenarioProgress((ev) => {
         setScenarioProgress(ev);
       }).then((fn) => {
         unlistenScenarioProg = fn;
+      });
+      void listenMultimodemProgress((ev) => {
+        setSnap((prev) => ({
+          ...prev,
+          modems: prev.modems.map((m) =>
+            m.id === ev.modemId ? { ...m, progressPct: ev.pct, progressNote: ev.text } : m,
+          ),
+        }));
+      }).then((fn) => {
+        unlistenMultiProg = fn;
       });
       void listenStateSync((ev) => {
         setSnap((prev) => ({
@@ -361,6 +373,7 @@ export default function App() {
       unlistenCall();
       unlistenPopupAct();
       unlistenScenarioProg();
+      unlistenMultiProg();
     };
   }, [pushPopupAlert, notify]);
 
@@ -511,6 +524,30 @@ export default function App() {
     };
   }, []);
 
+  useEffect(() => {
+    if (!callActive || !isTauriRuntime()) return;
+    let sawActive = false;
+    const poller = window.setInterval(() => {
+      void tauriBridge
+        .callPollState()
+        .then((res) => {
+          const st = res.data?.state;
+          if (st === 'active' || st === 'dialing' || st === 'alerting') {
+            sawActive = true;
+          } else if (sawActive && st === 'idle') {
+            if (callTimerRef.current !== null) {
+              window.clearInterval(callTimerRef.current);
+              callTimerRef.current = null;
+            }
+            setCallActive(false);
+            notify('Собеседник завершил вызов', 'cyan');
+          }
+        })
+        .catch(() => {});
+    }, 2500);
+    return () => window.clearInterval(poller);
+  }, [callActive, notify]);
+
   const handleSelectTab = (tab: NavTabId) => {
     setActiveTab(tab);
     document.body.dataset.activeTab = tab;
@@ -536,17 +573,31 @@ export default function App() {
   const handleToggleCall = async (overrideNum?: string) => {
     const targetNum = (overrideNum ?? callNumber).trim();
     if (callActive) {
+      const finishedSec = callSec;
+      const finishedNum = callNumber;
       if (callTimerRef.current !== null) {
         window.clearInterval(callTimerRef.current);
         callTimerRef.current = null;
       }
       setCallActive(false);
       try {
-        await activityLogger.track('Voice', 'AT+CHUP', () => tauriBridge.callHangup(), {
-          activePort: activeModem.activePort,
-          tag: 'TX',
-        });
-        notify('Вызов завершён (AT+CHUP)');
+        await activityLogger.track(
+          'Voice',
+          `AT+CHUP (dur=${finishedSec}с)`,
+          () => tauriBridge.callHangup(finishedNum, finishedSec),
+          { activePort: activeModem.activePort, tag: 'TX' },
+        );
+        const mins = String(Math.floor(finishedSec / 60)).padStart(2, '0');
+        const secs = String(finishedSec % 60).padStart(2, '0');
+        setSnap((prev) => ({
+          ...prev,
+          callHistory: prev.callHistory.map((h, i) =>
+            i === 0 && (!finishedNum || h.number === finishedNum)
+              ? { ...h, dur: `${mins}:${secs}` }
+              : h,
+          ),
+        }));
+        notify(`Вызов завершён (${mins}:${secs})`);
       } catch (err) {
         notify(err instanceof Error ? err.message : 'Ошибка сброса вызова', 'rose');
       }
@@ -1629,6 +1680,7 @@ export default function App() {
             changelogMd={snap.changelogMd}
             settings={snap.settings}
             wavFiles={snap.wavFiles}
+            scenarioNames={snap.scenarioNames ?? snap.scenarios?.map((s) => s.name) ?? []}
             onChange={(next: AppSettingsDto) => setSnap((prev) => ({ ...prev, settings: next }))}
             onSaveAll={async (overrideSettings?: AppSettingsDto) => {
               try {

@@ -1,3 +1,5 @@
+pub mod automation;
+pub mod backups_secrets;
 pub mod calls;
 pub mod contacts_at;
 pub mod debug_webdav;

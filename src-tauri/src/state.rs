@@ -1,5 +1,5 @@
 use crate::activity::ActivityMonitor;
-use crate::com_guard::ComOwnerSlot;
+use crate::com_guard::{ComOwnerSlot, PortLockRegistry};
 use crate::core_bridge::{
     app_settings_to_dto, call_record_to_dto, constructor_state_from_settings,
     contact_record_to_dto, excel_cols_to_dto, sample_resources_and_subsystems, scan_wav_files,
@@ -68,6 +68,7 @@ pub struct AppState {
     pub inner: Arc<Mutex<AppInnerState>>,
     pub com_mutex: Arc<Mutex<()>>,
     pub com_owner: ComOwnerSlot,
+    pub port_locks: Arc<PortLockRegistry>,
     pub rescan_flag: Arc<AtomicBool>,
     pub scenario_stop_flag: Arc<AtomicBool>,
     pub minimized_to_tray: Arc<AtomicBool>,
@@ -263,6 +264,7 @@ impl AppState {
             })),
             com_mutex: Arc::new(Mutex::new(())),
             com_owner: Arc::new(Mutex::new(None)),
+            port_locks: Arc::new(PortLockRegistry::new()),
             rescan_flag: Arc::new(AtomicBool::new(false)),
             scenario_stop_flag: Arc::new(AtomicBool::new(false)),
             minimized_to_tray: Arc::new(AtomicBool::new(launch_opts.start_minimized)),

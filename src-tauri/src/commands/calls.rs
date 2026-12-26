@@ -1,6 +1,6 @@
 use crate::com_guard::acquire_com_lock;
 use crate::core_bridge::{call_record_to_dto, scan_wav_files};
-use crate::dto::{ApiResult, AudioDevicesDto, CallHistoryDto, WavFileDto};
+use crate::dto::{ApiResult, AudioDevicesDto, CallHistoryDto, CallStateDto, WavFileDto};
 use crate::state::{AppInnerState, AppState};
 use chrono::Local;
 use huawei_e173_studio::core::serial_session::SerialSession;
@@ -110,15 +110,18 @@ pub async fn call_dial(
 }
 
 #[tauri::command]
-pub async fn call_hangup(state: State<'_, AppState>) -> Result<ApiResult<String>, String> {
+pub async fn call_hangup(
+    state: State<'_, AppState>,
+    number: Option<String>,
+    duration_sec: Option<u32>,
+) -> Result<ApiResult<String>, String> {
     let t0 = Instant::now();
     let inner = state.inner.clone();
-    let com_mutex = state.com_mutex.clone();
-    let com_owner = state.com_owner.clone();
+    let port_locks = state.port_locks.clone();
 
     tauri::async_runtime::spawn_blocking(move || {
-        let _com_guard = acquire_com_lock(&com_mutex, &com_owner, "voice_cmd", Duration::from_secs(8))?;
         let (port, _, baud, _, _) = active_call_ctx_inner(&inner)?;
+        let _port_guard = port_locks.acquire(&port, "voice_hangup", Duration::from_secs(8))?;
         {
             let g = inner.lock().map_err(|_| "State lock poisoned".to_string())?;
             g.voice.stop_bridge();
@@ -130,9 +133,83 @@ pub async fn call_hangup(state: State<'_, AppState>) -> Result<ApiResult<String>
         }
         let elapsed = t0.elapsed().as_millis() as u64;
         let mut g = inner.lock().map_err(|_| "State lock poisoned".to_string())?;
-        g.activity
-            .record("TX", "Voice", &port, "", "AT+CHUP", Some(elapsed), None);
+        if let Some(dur) = duration_sec {
+            let num_ref = number.as_deref().unwrap_or("");
+            let _ = g.db.update_latest_call_duration(num_ref, dur);
+        }
+        g.activity.record(
+            "TX",
+            "Voice",
+            &port,
+            "",
+            &format!("AT+CHUP (dur={}с)", duration_sec.unwrap_or(0)),
+            Some(elapsed),
+            None,
+        );
         Ok(ApiResult::ok("OK".into(), "Вызов завершён (AT+CHUP)", elapsed))
+    })
+    .await
+    .map_err(|e| format!("Ошибка потока: {e}"))?
+}
+
+#[tauri::command]
+pub async fn call_poll_state(state: State<'_, AppState>) -> Result<ApiResult<CallStateDto>, String> {
+    let t0 = Instant::now();
+    let inner = state.inner.clone();
+    let port_locks = state.port_locks.clone();
+
+    tauri::async_runtime::spawn_blocking(move || {
+        let (port, _, baud, _, _) = active_call_ctx_inner(&inner)?;
+        if port.is_empty() {
+            return Ok(ApiResult::ok(
+                CallStateDto { state: "idle".into(), code: -1, number: String::new(), active: false },
+                "idle",
+                0,
+            ));
+        }
+        let Some(_pg) = port_locks.try_acquire(&port, "voice_clcc") else {
+            return Ok(ApiResult::ok(
+                CallStateDto { state: "busy".into(), code: -2, number: String::new(), active: true },
+                "busy",
+                0,
+            ));
+        };
+        let mut s = match SerialSession::open(&port, baud) {
+            Ok(s) => s,
+            Err(_) => {
+                return Ok(ApiResult::ok(
+                    CallStateDto { state: "idle".into(), code: -1, number: String::new(), active: false },
+                    "idle",
+                    0,
+                ));
+            }
+        };
+        let out = match s.query_call_state_clcc() {
+            Ok(Some((code, number))) => {
+                let state_name = match code {
+                    0 => "active",
+                    1 => "held",
+                    2 => "dialing",
+                    3 => "alerting",
+                    4 => "incoming",
+                    5 => "waiting",
+                    _ => "unknown",
+                };
+                CallStateDto {
+                    state: state_name.into(),
+                    code: code as i32,
+                    number,
+                    active: true,
+                }
+            }
+            _ => CallStateDto {
+                state: "idle".into(),
+                code: -1,
+                number: String::new(),
+                active: false,
+            },
+        };
+        Ok(ApiResult::ok(out, "CLCC", t0.elapsed().as_millis() as u64))
     })
     .await
     .map_err(|e| format!("Ошибка потока: {e}"))?

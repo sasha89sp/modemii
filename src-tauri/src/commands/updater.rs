@@ -36,11 +36,22 @@ pub async fn check_app_update(
         match &result {
             Ok(info) => {
                 g.activity.record(
-                    "INFO",
+                    "DIAG",
                     "Updater",
                     "",
                     "",
-                    &format!("Проверка обновлений ({}): {}", info.source, info.message),
+                    &format!(
+                        "Check ({}, ch={}): cur=v{}#{} -> latest={} (v{}#{}) avail={} asset={}",
+                        info.source,
+                        info.channel,
+                        info.current_version,
+                        info.current_build,
+                        info.latest_tag,
+                        info.latest_version,
+                        info.latest_build,
+                        info.update_available,
+                        info.asset_name.as_deref().unwrap_or("—")
+                    ),
                     None,
                     None,
                 );
@@ -51,7 +62,7 @@ pub async fn check_app_update(
                     "Updater",
                     "",
                     "",
-                    &format!("Ошибка проверки обновлений: {err}"),
+                    &format!("Ошибка проверки обновлений (cur=v{APP_VERSION}#{build}): {err}"),
                     None,
                     Some("UPD_CHECK_ERR".into()),
                 );
@@ -131,6 +142,9 @@ pub async fn download_and_install_app_update(
 
     if let Err(err) = create_profile_backup_zip(&user_data_dir, APP_VERSION) {
         emit_progress(Some(&app), "error", 90, 0.0, 0.0, &err);
+        if let Ok(mut g) = state.inner.lock() {
+            g.activity.record("ERR", "Updater", "", "", &format!("Бэкап перед обновлением не удался: {err}"), None, Some("UPD_BACKUP_ERR".into()));
+        }
         return Err(err);
     }
 
@@ -138,6 +152,9 @@ pub async fn download_and_install_app_update(
         Ok(res) => res,
         Err(err) => {
             emit_progress(Some(&app), "error", 94, 0.0, 0.0, &err);
+            if let Ok(mut g) = state.inner.lock() {
+                g.activity.record("ERR", "Updater", "", "", &format!("Ошибка горячей замены .exe: {err}"), None, Some("UPD_APPLY_ERR".into()));
+            }
             return Err(err);
         }
     };

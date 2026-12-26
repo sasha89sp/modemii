@@ -108,7 +108,7 @@ pub async fn check_github_updates(
         return Err("Укажите репозиторий в формате owner/repo".into());
     }
 
-    let api_url = format!("https://api.github.com/repos/{clean_repo}/releases?per_page=50");
+    let api_url = format!("https://api.github.com/repos/{clean_repo}/releases?per_page=100");
     let (mut releases, mut source_label) = match send_get_with_fallback(
         &api_url,
         "application/vnd.github+json",

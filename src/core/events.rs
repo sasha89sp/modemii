@@ -25,6 +25,10 @@ pub struct ModemSnapshot {
     pub own_number: String,
     #[serde(default)]
     pub sim_pin_required: bool,
+    #[serde(default)]
+    pub lac: String,
+    #[serde(default)]
+    pub cell_id: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

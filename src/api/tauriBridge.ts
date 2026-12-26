@@ -6,8 +6,11 @@ import {
   type AppSettingsDto,
   type AppUpdateCheckResult,
   type AudioDevicesDto,
+  type AutomationConfigDto,
+  type BackupEntryDto,
   type BootstrapSnapshotDto,
   type CallHistoryDto,
+  type CallStateDto,
   type ConstructorStateDto,
   type ContactDto,
   type DebugTelemetryDto,
@@ -22,6 +25,7 @@ import {
   type ScenarioProgressEventDto,
   type ScenarioRunDto,
   type ScenarioStepDto,
+  type SchedulerConfigDto,
   type ScreenshotResultDto,
   type SessionReportResultDto,
   type SmsCountersDto,
@@ -89,6 +93,12 @@ export function listenScenarioProgress(
   handler: (ev: ScenarioProgressEventDto) => void,
 ): Promise<() => void> {
   return listenTauriEvent<ScenarioProgressEventDto>('asrx://scenario-progress', handler);
+}
+
+export function listenMultimodemProgress(
+  handler: (ev: ScenarioProgressEventDto) => void,
+): Promise<() => void> {
+  return listenTauriEvent<ScenarioProgressEventDto>('asrx://multimodem-progress', handler);
 }
 
 export function listenPopupSync(handler: (popups: PopupAlert[]) => void): Promise<() => void> {
@@ -527,9 +537,21 @@ export const tauriBridge = {
       durationMs: 20,
     })),
 
-  callHangup: () =>
-    invokeOrFallback<string>('call_hangup', {}, () => ({
-      ok: true, data: 'OK', message: 'Вызов завершён (AT+CHUP)', durationMs: 8,
+  callHangup: (number?: string, durationSec?: number) =>
+    invokeOrFallback<string>(
+      'call_hangup',
+      { number: number ?? null, durationSec: durationSec ?? null },
+      () => ({
+        ok: true, data: 'OK', message: 'Вызов завершён (AT+CHUP)', durationMs: 8,
+      }),
+    ),
+
+  callPollState: () =>
+    invokeOrFallback<CallStateDto>('call_poll_state', {}, () => ({
+      ok: true,
+      data: { state: 'idle', code: -1, number: '', active: false },
+      message: 'idle',
+      durationMs: 0,
     })),
 
   callDtmf: (tone: string) =>
@@ -1162,6 +1184,66 @@ export const tauriBridge = {
   windowSaveActiveTab: (tab: string) =>
     invokeOrFallback<boolean>('window_save_active_tab', { tab }, () => ({
       ok: true, data: true, message: 'OK', durationMs: 1,
+    })),
+
+  settingsMigrateSecretsToArgon2: (password: string) =>
+    invokeOrFallback<number>('settings_migrate_secrets_to_argon2', { password }, () => ({
+      ok: true, data: 0, message: 'Секреты перешифрованы в Argon2 (preview)', durationMs: 10,
+    })),
+
+  backupList: () =>
+    invokeOrFallback<BackupEntryDto[]>('backup_list', {}, () => ({
+      ok: true, data: [], message: 'Найдено копий: 0', durationMs: 2,
+    })),
+
+  backupRestore: (name: string) =>
+    invokeOrFallback<string>('backup_restore', { name }, () => ({
+      ok: true, data: name, message: `Восстановление из «${name}» (preview)`, durationMs: 10,
+    })),
+
+  automationGetConfig: () =>
+    invokeOrFallback<[AutomationConfigDto, SchedulerConfigDto]>('automation_get_config', {}, () => ({
+      ok: true,
+      data: [
+        {
+          enabled: false,
+          forwardSms: true,
+          forwardMissedCall: true,
+          telegramEnabled: false,
+          telegramChatId: '',
+          hasTelegramToken: false,
+          webhookEnabled: false,
+          webhookUrl: '',
+          senderFilter: '',
+        },
+        {
+          enabled: false,
+          timeHhmm: '09:00',
+          scenarioName: '',
+          runOnAllModems: false,
+          lastRunDate: '',
+        },
+      ],
+      message: 'OK',
+      durationMs: 1,
+    })),
+
+  automationSaveConfig: (config: AutomationConfigDto, telegramToken: string | null) =>
+    invokeOrFallback<AutomationConfigDto>('automation_save_config', { config, telegramToken }, () => ({
+      ok: true,
+      data: { ...config, hasTelegramToken: config.hasTelegramToken || Boolean(telegramToken?.trim()) },
+      message: 'Правила автопересылки сохранены',
+      durationMs: 4,
+    })),
+
+  automationTestSend: () =>
+    invokeOrFallback<string>('automation_test_send', {}, () => ({
+      ok: true, data: 'OK', message: 'Тест отправки (preview)', durationMs: 12,
+    })),
+
+  schedulerSaveConfig: (config: SchedulerConfigDto) =>
+    invokeOrFallback<SchedulerConfigDto>('scheduler_save_config', { config }, () => ({
+      ok: true, data: config, message: 'Расписание сохранено', durationMs: 4,
     })),
 
   taskPresetsSave: (presets: TaskPresetsStore) =>

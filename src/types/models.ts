@@ -1,4 +1,4 @@
-export const APP_VERSION_FALLBACK = '1.7.3';
+export const APP_VERSION_FALLBACK = '1.7.4';
 
 export type NavTabId =
   | 'modem'
@@ -61,6 +61,8 @@ export interface ModemDto {
   simNum: string;
   firmware: string;
   cardlock: string;
+  lac?: string;
+  cellId?: string;
   rxKbps: number;
   txKbps: number;
   checked: boolean;
@@ -88,6 +90,8 @@ export const EMPTY_MODEM: ModemDto = {
   simNum: '—',
   firmware: '—',
   cardlock: '—',
+  lac: '—',
+  cellId: '—',
   rxKbps: 0,
   txKbps: 0,
   checked: false,
@@ -564,6 +568,40 @@ export interface ToastItem {
   id: string;
   message: string;
   variant: 'cyan' | 'emerald' | 'amber' | 'rose';
+}
+
+export interface CallStateDto {
+  state: 'idle' | 'active' | 'held' | 'dialing' | 'alerting' | 'incoming' | 'waiting' | 'busy' | 'unknown' | string;
+  code: number;
+  number: string;
+  active: boolean;
+}
+
+export interface BackupEntryDto {
+  name: string;
+  kind: 'zip' | 'dir' | string;
+  sizeBytes: number;
+  modified: string;
+}
+
+export interface AutomationConfigDto {
+  enabled: boolean;
+  forwardSms: boolean;
+  forwardMissedCall: boolean;
+  telegramEnabled: boolean;
+  telegramChatId: string;
+  hasTelegramToken: boolean;
+  webhookEnabled: boolean;
+  webhookUrl: string;
+  senderFilter: string;
+}
+
+export interface SchedulerConfigDto {
+  enabled: boolean;
+  timeHhmm: string;
+  scenarioName: string;
+  runOnAllModems: boolean;
+  lastRunDate: string;
 }
 
 export interface PopupAlert {

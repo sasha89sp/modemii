@@ -101,6 +101,8 @@ pub fn modem_snapshot_to_dto(
         } else {
             snap.cardlock.clone()
         },
+        lac: if snap.lac.is_empty() { "—".into() } else { snap.lac.clone() },
+        cell_id: if snap.cell_id.is_empty() { "—".into() } else { snap.cell_id.clone() },
         rx_kbps: 0,
         tx_kbps: 0,
         checked,
@@ -136,6 +138,8 @@ pub fn dto_to_modem_snapshot(dto: &ModemDto) -> ModemSnapshot {
             dto.sim_num.clone()
         },
         sim_pin_required: dto.sim_state.contains("PIN"),
+        lac: dto.lac.clone(),
+        cell_id: dto.cell_id.clone(),
     }
 }
 

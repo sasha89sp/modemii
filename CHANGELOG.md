@@ -1,5 +1,17 @@
 # CHANGELOG.md — История версий Huawei E173 Studio
 
+## [1.7.4] — 2026-12-27 (Фикс автообновления RC и пакет новых функций: per-port locks, OTP, CLCC, Argon2, восстановление бэкапов, Telegram/Webhook, планировщик, экспорт SMS, LAC/Cell ID)
+### Исправлено
+- **Кнопка автообновления RC в статус-баре (`UPD-001`, `src-tauri/src/updater/mod.rs`, `src-tauri/src/updater/network.rs`, `src-tauri/src/commands/updater.rs`):** найдена и устранена точная причина сбоя — `scripts/get-version.js` формирует теги `v1.7.3.65` и заголовки `(Build 65)`, но `extract_build_number` искал только `+`, `-`, `#` (возвращал `0`), `is_tag_prerelease` не считал 4-сегментный тег пре-релизом, а `is_newer_release` всегда возвращал `false` при `current_build == 0`. Также расширен лимит GitHub API (`per_page=100`) и добавлен подробный `DIAG`/`ERR`-лог в `Отладка` (проверка, бэкап, горячая замена).
+### Добавлено
+- **Per-port COM-локи и живой прогресс Мультимодема (`src-tauri/src/com_guard.rs`, `state.rs`, `worker.rs`, `commands/calls.rs`, `commands/modem.rs`, `commands/scenarios_excel.rs`, `src/screens/MultimodemScreen.tsx`):** lock-free реестр `PortLockRegistry` (изолированная блокировка по порту `COMx` вместо глобального мьютекса), событие `asrx://multimodem-progress` и живые прогресс-бары на каждом модеме.
+- **OTP-копирование в SMS-уведомлениях (`src/utils/otp.ts`, `src/components/PopupOverlayApp.tsx`, `src/components/PopupStack.tsx`):** автоопределение 4–8-значных кодов (`код`, `пароль`, `code`, `OTP`, `PIN`) и кнопка «Копир. код: XXXX» в один клик.
+- **Реальный статус и длительность звонка (`AT+CLCC`, `src/core/db.rs`, `src-tauri/src/commands/calls.rs`, `src/App.tsx`):** добавлены `call_poll_state` и `update_latest_call_duration`, опрос линии во время активного звонка (автозавершение при отбое собеседником) и сохранение реальной длительности в SQLite.
+- **Миграция `DPAPI → Argon2` и восстановление бэкапов (`src-tauri/src/commands/backups_secrets.rs`, `src/components/BackupsListCard.tsx`, `src/screens/SettingsScreen.tsx`):** перешифровка всех секретов (`PIN`, `WebDAV`, `RAS`, `Telegram-токен`) в переносимый формат Argon2 в 1 клик, список копий в `UserData/Backups/` и восстановление (с защитным pre-restore ZIP и проверкой path traversal).
+- **Автопересылка (Telegram Bot / Webhook) и планировщик сценариев (`src-tauri/src/commands/automation.rs`, `src-tauri/src/worker.rs`, `src/components/AutomationSettingsCard.tsx`):** пересылка новых SMS и входящих/пропущенных звонков в фоне (токен шифруется и маскируется в логах `token=***`), кнопка теста, а также ежедневный планировщик запуска выбранного сценария (`ЧЧ:ММ`, раз в сутки).
+- **Экспорт SMS (`CSV`/`TXT`) и фильтр по датам (`src/screens/SmsScreen.tsx`):** UTF-8 BOM экспорт для корректного открытия кириллицы в Excel.
+- **`LAC / Cell ID` на экране модема (`src/core/events.rs`, `src/core/serial_session/parsers.rs`, `mod.rs`, `src/screens/ModemScreen.tsx`):** опрос `AT+CREG=2` / `AT+CREG?` с отображением и копированием в 1 клик.
+
 ## [1.7.3] — 2026-12-27 (Фикс подвисания при изменении размера окна и мини-окон Конструктора)
 ### Исправлено
 - **Подвисание `WM_SIZE` / `WM_MOVE` (`FREEZE-002`, `src-tauri/src/lib.rs`):** убрана блокирующая `st.inner.lock()` на главном UI-потоке Windows и убраны лишние синхронные вызовы `window.inner_size()` / `window.outer_position()` внутри мьютекса. Теперь используются payload-координаты событий `Resized(new_size)` / `Moved(new_pos)` и неблокирующий `st.inner.try_lock()`.

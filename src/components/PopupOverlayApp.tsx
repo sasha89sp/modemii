@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { listenPopupSync, tauriBridge } from '../api/tauriBridge';
 import type { PopupAlert } from '../types/models';
+import { extractOtpCode } from '../utils/otp';
 
 export function PopupOverlayApp() {
   const [popups, setPopups] = useState<PopupAlert[]>([]);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -114,13 +116,32 @@ export function PopupOverlayApp() {
                 </button>
               </div>
             ) : (
-              <button
-                className="btn btn-xs"
-                style={{ alignSelf: 'flex-start' }}
-                onClick={() => void tauriBridge.popupAction(p.id, 'open')}
-              >
-                Открыть SMS
-              </button>
+              <div className="row wrap" style={{ gap: 6, marginTop: 2 }}>
+                <button
+                  className="btn btn-xs"
+                  onClick={() => void tauriBridge.popupAction(p.id, 'open')}
+                >
+                  Открыть SMS
+                </button>
+                {(() => {
+                  const otp = extractOtpCode(p.body);
+                  if (!otp) return null;
+                  const done = copiedId === p.id;
+                  return (
+                    <button
+                      className={`btn btn-xs ${done ? 'btn-active' : 'btn-primary'}`}
+                      onClick={() => {
+                        void navigator.clipboard?.writeText(otp).then(() => {
+                          setCopiedId(p.id);
+                          window.setTimeout(() => setCopiedId((cur) => (cur === p.id ? null : cur)), 1800);
+                        });
+                      }}
+                    >
+                      {done ? `Скопировано: ${otp}` : `Копир. код: ${otp}`}
+                    </button>
+                  );
+                })()}
+              </div>
             )}
           </div>
         </div>

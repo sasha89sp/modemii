@@ -1,4 +1,3 @@
-use crate::com_guard::acquire_com_lock;
 use crate::core_bridge::{
     dto_to_excel_cols, dto_to_modem_snapshot, dto_to_scenario_steps, scenario_run_to_dto,
     scenarios_list_to_dto,
@@ -270,13 +269,11 @@ pub async fn scenario_run(
 ) -> Result<ApiResult<ScenarioRunDto>, String> {
     let t0 = Instant::now();
     let inner = state.inner.clone();
-    let com_mutex = state.com_mutex.clone();
-    let com_owner = state.com_owner.clone();
+    let port_locks = state.port_locks.clone();
     let stop_flag = state.scenario_stop_flag.clone();
     stop_flag.store(false, Ordering::SeqCst);
 
     tauri::async_runtime::spawn_blocking(move || {
-        let _com_guard = acquire_com_lock(&com_mutex, &com_owner, "scenario_run", std::time::Duration::from_secs(10))?;
         let (snap, sc, baud, sounds_dir, excel_path, cols, voice, db) = {
             let mut g = inner.lock().map_err(|_| "State lock poisoned".to_string())?;
             let active = g
@@ -307,6 +304,7 @@ pub async fn scenario_run(
                 g.db.clone(),
             )
         };
+        let _port_guard = port_locks.acquire(&snap.port_at, "scenario_run", std::time::Duration::from_secs(10))?;
 
         let app_cb = app.clone();
         let inner_cb = inner.clone();

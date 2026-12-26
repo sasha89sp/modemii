@@ -70,7 +70,7 @@ export function MultimodemScreen({
                 <th>Статус</th>
                 <th>Оператор / Сеть</th>
                 <th>Сигнал</th>
-                <th>Режим опроса</th>
+                <th>Прогресс / Опрос</th>
                 <th className="act">Действие</th>
               </tr>
             </thead>
@@ -112,7 +112,14 @@ export function MultimodemScreen({
                       <td className="mono">
                         {m.signalPct}% ({m.signalDbm} dBm)
                       </td>
-                      <td className="mono card-sub">{m.pollNote}</td>
+                      <td className="mono card-sub" style={{ minWidth: 160 }}>
+                        <div>{m.progressPct > 0 || (m.progressNote && m.progressNote !== 'Ожидание') ? m.progressNote : m.pollNote}</div>
+                        {(m.progressPct > 0 || multiRunning) && (
+                          <div style={{ marginTop: 4, height: 5, background: 'var(--bg-input)', borderRadius: 99, overflow: 'hidden' }}>
+                            <div style={{ width: `${m.progressPct}%`, height: '100%', background: 'var(--cyan)', transition: 'width 0.2s ease' }} />
+                          </div>
+                        )}
+                      </td>
                       <td className="act" onClick={(e) => e.stopPropagation()}>
                         <button className="btn btn-xs" onClick={() => onSelectActive(m.id, true)}>
                           Открыть

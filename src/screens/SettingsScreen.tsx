@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { tauriBridge } from '../api/tauriBridge';
 import { AboutUpdateCard } from '../components/AboutUpdateCard';
+import { AutomationSettingsCard } from '../components/AutomationSettingsCard';
+import { BackupsListCard } from '../components/BackupsListCard';
 import {
   STATUS_BAR_BUTTON_META,
   type AppSettingsDto,
@@ -17,6 +19,7 @@ interface SettingsScreenProps {
   changelogMd: string;
   settings: AppSettingsDto;
   wavFiles?: WavFileDto[];
+  scenarioNames?: string[];
   onChange: (next: AppSettingsDto) => void;
   onSaveAll: (overrideSettings?: AppSettingsDto) => void;
   onSavePin: (pin: string) => void;
@@ -35,6 +38,7 @@ export function SettingsScreen({
   changelogMd,
   settings,
   wavFiles = [],
+  scenarioNames = [],
   onChange,
   onSaveAll,
   onSavePin,
@@ -563,6 +567,26 @@ export function SettingsScreen({
                     >
                       Применить
                     </button>
+                    <button
+                      className="btn"
+                      title="Перешифровать PIN, WebDAV, RAS и Telegram-токен в переносимый формат Argon2"
+                      onClick={async () => {
+                        if (masterPass.trim().length < 4) {
+                          onNotify('Введите мастер-пароль (мин. 4 символа)', 'amber');
+                          return;
+                        }
+                        try {
+                          const res = await tauriBridge.settingsMigrateSecretsToArgon2(masterPass);
+                          onChange({ ...settings, secretMode: 'Argon2 + ChaCha20' });
+                          setMasterPass('');
+                          onNotify(res.message, 'emerald');
+                        } catch (err) {
+                          onNotify(err instanceof Error ? err.message : 'Ошибка миграции секретов', 'rose');
+                        }
+                      }}
+                    >
+                      Перешифровать все
+                    </button>
                   </div>
                 </td>
               </tr>
@@ -637,6 +661,7 @@ export function SettingsScreen({
               </tr>
             </tbody>
           </table>
+          <BackupsListCard onNotify={onNotify} />
         </div>
       </div>
 
@@ -647,6 +672,8 @@ export function SettingsScreen({
         onQuickUpdateRc={onQuickUpdateRc}
         onNotify={onNotify}
       />
+
+      <AutomationSettingsCard scenarioNames={scenarioNames} onNotify={onNotify} />
     </>
   );
 }

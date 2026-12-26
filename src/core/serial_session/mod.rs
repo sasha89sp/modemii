@@ -8,7 +8,8 @@ use crate::core::events::{ModemSnapshot, UrcEvent};
 use anyhow::{Context, Result};
 use parsers::{
     extract_first_value, is_cusd_complete, parse_cardlock_response, parse_cnum_response,
-    parse_cops_response, parse_csq_response, parse_cvoice_response, parse_sysinfo_response,
+    parse_cops_response, parse_creg_lac_cid, parse_csq_response, parse_cvoice_response,
+    parse_sysinfo_response,
 };
 use serialport::SerialPort;
 use std::io::{Read, Write};
@@ -220,6 +221,14 @@ impl SerialSession {
             String::new()
         };
 
+        let (lac, cell_id) = if sim_ready {
+            let _ = self.send_at("AT+CREG=2", Duration::from_millis(350));
+            let creg_raw = self.send_at("AT+CREG?", Duration::from_millis(600)).unwrap_or_default();
+            parse_creg_lac_cid(&creg_raw)
+        } else {
+            ("—".into(), "—".into())
+        };
+
         let cvoice_status = self.query_cvoice_status();
 
         let short_op = operator_name.split(' ').next().unwrap_or("Модем");
@@ -244,6 +253,8 @@ impl SerialSession {
             balance: None,
             own_number,
             sim_pin_required,
+            lac,
+            cell_id,
         })
     }
 

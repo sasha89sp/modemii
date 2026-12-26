@@ -298,6 +298,22 @@ impl Database {
         Ok(())
     }
 
+    pub fn update_latest_call_duration(&self, number: &str, duration_sec: u32) -> Result<()> {
+        let conn = self.lock_conn();
+        if number.trim().is_empty() {
+            conn.execute(
+                "UPDATE call_history SET duration_sec = ?1 WHERE id = (SELECT id FROM call_history ORDER BY id DESC LIMIT 1)",
+                params![duration_sec],
+            )?;
+        } else {
+            conn.execute(
+                "UPDATE call_history SET duration_sec = ?1 WHERE id = (SELECT id FROM call_history WHERE number = ?2 ORDER BY id DESC LIMIT 1)",
+                params![duration_sec, number.trim()],
+            )?;
+        }
+        Ok(())
+    }
+
     pub fn clear_all_calls(&self) -> Result<usize> {
         let conn = self.lock_conn();
         let n = conn.execute("DELETE FROM call_history", [])?;

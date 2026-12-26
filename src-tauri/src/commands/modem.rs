@@ -9,7 +9,7 @@ use huawei_e173_studio::core::scenario_runner::run_batch_and_export;
 use huawei_e173_studio::core::secrets::{protect_secret, unprotect_secret, SecretMode};
 use huawei_e173_studio::core::serial_session::SerialSession;
 use huawei_e173_studio::platform::restart_huawei_usb_device;
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, State};
@@ -817,6 +817,7 @@ pub fn multimodem_rename(
 
 #[tauri::command]
 pub async fn multimodem_run_batch(
+    app: AppHandle,
     state: State<'_, AppState>,
     modem_ids: Vec<String>,
     mode: String,
@@ -827,11 +828,11 @@ pub async fn multimodem_run_batch(
         return Err("Не выбраны модемы для пакетного запуска".into());
     }
     let inner = state.inner.clone();
-    let com_mutex = state.com_mutex.clone();
-    let com_owner = state.com_owner.clone();
+    let port_locks = state.port_locks.clone();
+    let stop_flag = state.scenario_stop_flag.clone();
+    stop_flag.store(false, Ordering::SeqCst);
 
     tauri::async_runtime::spawn_blocking(move || {
-        let _com_guard = acquire_com_lock(&com_mutex, &com_owner, "modem_cmd", Duration::from_secs(10))?;
         let (snaps, sc_opt, baud, sounds_dir, excel_path, cols, voice, db) = {
             let g = inner.lock().map_err(|_| "State lock poisoned".to_string())?;
             let snaps = g
@@ -858,10 +859,37 @@ pub async fn multimodem_run_batch(
                 g.db.clone(),
             )
         };
+        if snaps.is_empty() {
+            return Err("Выбранные модемы не подключены".into());
+        }
         let sc = sc_opt.ok_or_else(|| "Сценарий не найден".to_string())?;
+        // Acquire per-port locks so unrelated modems/UI operations don't serialize globally.
+        let mut _guards = Vec::with_capacity(snaps.len());
+        for s in &snaps {
+            _guards.push(port_locks.acquire(&s.port_at, "multimodem_batch", Duration::from_secs(10))?);
+        }
+
         let parallel = mode.to_ascii_lowercase().contains("пар")
             || mode.eq_ignore_ascii_case("parallel");
-        let stop_flag = Arc::new(AtomicBool::new(false));
+        let app_cb = app.clone();
+        let inner_cb = inner.clone();
+        let progress_cb: huawei_e173_studio::core::scenario_runner::ProgressCallback =
+            Arc::new(move |modem_id: &str, pct: u8, text: &str| {
+                let ev = crate::dto::ScenarioProgressEventDto {
+                    modem_id: modem_id.to_string(),
+                    pct,
+                    text: text.to_string(),
+                };
+                let _ = app_cb.emit("asrx://multimodem-progress", &ev);
+                if let Ok(mut g) = inner_cb.lock() {
+                    if let Some(m) = g.modems.iter_mut().find(|x| x.id == modem_id) {
+                        m.progress_pct = pct;
+                        m.progress_note = text.to_string();
+                    }
+                    g.activity.record("DIAG", "MultiModem", modem_id, "", text, None, None);
+                }
+            });
+
         let (results, exp_res) = run_batch_and_export(
             snaps,
             sc,
@@ -874,7 +902,7 @@ pub async fn multimodem_run_batch(
             voice,
             db,
             stop_flag,
-            None,
+            Some(&progress_cb),
         );
         let elapsed = t0.elapsed().as_millis() as u64;
         let msg = match exp_res {

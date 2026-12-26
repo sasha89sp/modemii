@@ -1,4 +1,6 @@
+import { useState } from 'react';
 import type { PopupAlert, PopupCorner } from '../types/models';
+import { extractOtpCode } from '../utils/otp';
 
 interface PopupStackProps {
   popups: PopupAlert[];
@@ -15,6 +17,7 @@ export function PopupStack({
   onAcceptCall,
   onRejectCall,
 }: PopupStackProps) {
+  const [copiedId, setCopiedId] = useState<string | null>(null);
   if (!popups.length) return null;
   return (
     <div className={`popup-box popup-corner-${corner}`}>
@@ -40,6 +43,25 @@ export function PopupStack({
               {p.subtitle}
             </div>
             {p.body && <div className="card-sub">{p.body}</div>}
+            {p.kind === 'sms' && (() => {
+              const otp = extractOtpCode(p.body);
+              if (!otp) return null;
+              const done = copiedId === p.id;
+              return (
+                <button
+                  className={`btn btn-xs ${done ? 'btn-active' : 'btn-primary'}`}
+                  style={{ alignSelf: 'flex-start' }}
+                  onClick={() => {
+                    void navigator.clipboard?.writeText(otp).then(() => {
+                      setCopiedId(p.id);
+                      window.setTimeout(() => setCopiedId((cur) => (cur === p.id ? null : cur)), 1800);
+                    });
+                  }}
+                >
+                  {done ? `Скопировано: ${otp}` : `Копир. код: ${otp}`}
+                </button>
+              );
+            })()}
             {p.kind === 'call' && (
               <div className="argus-grid grid-2" style={{ gap: 6, marginTop: 2 }}>
                 <button className="btn btn-xs btn-primary" onClick={() => onAcceptCall(p)}>

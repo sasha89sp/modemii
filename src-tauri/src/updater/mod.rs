@@ -118,9 +118,33 @@ pub fn clean_version_label(tag: &str) -> String {
 }
 
 /// Extracts numeric build counter from tags/titles such as:
-/// `v1.6.4-tauri.123`, `v1.5.3+45`, `v1.5.3-rc.88`, `Release #142`.
+/// `v1.7.3.65` (CI 4-part tag), `v1.6.4-tauri.123`, `v1.5.3+45`, `v1.5.3-rc.88`,
+/// `Huawei E173 Studio v1.7.3 (Build 65)`, `Release #142`.
 pub fn extract_build_number(tag: &str, title: &str) -> u64 {
     for src in [tag, title] {
+        // 1. 4-part CI tag like `v1.7.3.65`
+        let stripped = src.trim().trim_start_matches(['v', 'V']);
+        let core = stripped.split(['-', '+', ' ']).next().unwrap_or(stripped);
+        let segs: Vec<&str> = core.split('.').collect();
+        if segs.len() >= 4 && segs.iter().take(4).all(|s| !s.is_empty() && s.chars().all(|c| c.is_ascii_digit())) {
+            if let Ok(n) = segs[3].parse::<u64>() {
+                if n > 0 {
+                    return n;
+                }
+            }
+        }
+        // 2. `(Build 65)` / `Build 65` in title
+        let lower = src.to_ascii_lowercase();
+        if let Some(pos) = lower.find("build") {
+            let tail = src[pos + 5..].trim_start_matches([' ', ':', '-', '=', '#']);
+            let digits: String = tail.chars().take_while(|c| c.is_ascii_digit()).collect();
+            if let Ok(n) = digits.parse::<u64>() {
+                if n > 0 {
+                    return n;
+                }
+            }
+        }
+        // 3. `+45`
         if let Some((_, plus_part)) = src.split_once('+') {
             let digits: String = plus_part.chars().take_while(|c| c.is_ascii_digit()).collect();
             if let Ok(n) = digits.parse::<u64>() {
@@ -129,6 +153,7 @@ pub fn extract_build_number(tag: &str, title: &str) -> u64 {
                 }
             }
         }
+        // 4. `-tauri.123` / `-rc.88`
         if let Some((_, suffix)) = src.split_once('-') {
             let mut last_num = 0u64;
             for tok in suffix.split(['.', '-', '_', ' ']) {
@@ -143,6 +168,7 @@ pub fn extract_build_number(tag: &str, title: &str) -> u64 {
                 return last_num;
             }
         }
+        // 5. `#142`
         if let Some((_, hash_part)) = src.split_once('#') {
             let digits: String = hash_part.chars().take_while(|c| c.is_ascii_digit()).collect();
             if let Ok(n) = digits.parse::<u64>() {
@@ -160,12 +186,19 @@ pub fn is_tag_prerelease(tag: &str, api_prerelease: bool) -> bool {
         return true;
     }
     let lower = tag.to_ascii_lowercase();
-    lower.contains("-rc")
+    if lower.contains("-rc")
         || lower.contains("-alpha")
         || lower.contains("-beta")
         || lower.contains("-preview")
         || lower.contains("-dev")
         || lower.contains("-tauri.")
+    {
+        return true;
+    }
+    // 4-part CI push tags like `v1.7.3.65` are always pre-releases (stable tags are `v1.7.3`).
+    let stripped = tag.trim().trim_start_matches(['v', 'V']);
+    let segs: Vec<&str> = stripped.split('.').collect();
+    segs.len() >= 4 && segs.iter().take(4).all(|s| !s.is_empty() && s.chars().all(|c| c.is_ascii_digit()))
 }
 
 pub fn is_newer_release(
@@ -179,7 +212,7 @@ pub fn is_newer_release(
     if lat_sv != cur_sv {
         return lat_sv > cur_sv;
     }
-    current_build > 0 && latest_build > current_build
+    latest_build > 0 && latest_build > current_build
 }
 
 pub fn open_source_licenses() -> Vec<OpenLicenseItem> {

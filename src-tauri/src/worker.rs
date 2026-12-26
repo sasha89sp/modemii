@@ -70,6 +70,7 @@ pub fn spawn_background_worker(app: AppHandle<Wry>) {
 
         let mut last_poll = Instant::now() - Duration::from_secs(120);
         let mut last_urc = Instant::now();
+        let mut last_sched = Instant::now();
 
         loop {
             let Some(st) = app.try_state::<AppState>() else {
@@ -110,6 +111,11 @@ pub fn spawn_background_worker(app: AppHandle<Wry>) {
             {
                 last_urc = Instant::now();
                 poll_active_modem_urcs(&app, &st);
+            }
+
+            if last_sched.elapsed() >= Duration::from_secs(25) {
+                last_sched = Instant::now();
+                check_and_run_scheduler(&app, &st);
             }
 
             std::thread::sleep(Duration::from_millis(750));
@@ -436,6 +442,12 @@ fn run_scan_and_sync(app: &AppHandle<Wry>, st: &AppState, forced: bool) -> bool 
     if let Some(payload) = sync_payload_opt {
         if total_sms_added_outer > 0 {
             if let Some(latest) = payload.sms_messages.iter().find(|m| m.folder == "inbox" && m.unread) {
+                crate::commands::automation::dispatch_automation_async(
+                    st,
+                    "sms",
+                    &latest.sender,
+                    &latest.text,
+                );
                 crate::popups::trigger_rust_popup(
                     app,
                     st,
@@ -458,9 +470,6 @@ fn run_scan_and_sync(app: &AppHandle<Wry>, st: &AppState, forced: bool) -> bool 
 }
 
 fn poll_active_modem_urcs(app: &AppHandle<Wry>, st: &AppState) {
-    let Some(_com_guard) = try_acquire_com_lock(&st.com_mutex, &st.com_owner, "worker_urc") else {
-        return;
-    };
     let (port, baud, imei, imsi, auto_sync, delete_after_db, read_only, voice_active_on_same_port, db) = {
         let Ok(g) = st.inner.lock() else {
             return;
@@ -490,6 +499,9 @@ fn poll_active_modem_urcs(app: &AppHandle<Wry>, st: &AppState) {
     if voice_active_on_same_port {
         return;
     }
+    let Some(_port_guard) = st.port_locks.try_acquire(&port, "worker_urc") else {
+        return;
+    };
 
     let Ok(mut sess) = SerialSession::open(&port, baud) else {
         return;
@@ -549,6 +561,7 @@ fn poll_active_modem_urcs(app: &AppHandle<Wry>, st: &AppState) {
     }
 
     for number in call_alerts {
+        crate::commands::automation::dispatch_automation_async(st, "call", &number, "");
         crate::popups::trigger_rust_popup(
             app,
             st,
@@ -607,6 +620,12 @@ fn poll_active_modem_urcs(app: &AppHandle<Wry>, st: &AppState) {
         if let Some(payload) = cmti_payload {
             if stats.added_count > 0 {
                 if let Some(latest) = payload.sms_messages.iter().find(|m| m.folder == "inbox" && m.unread) {
+                    crate::commands::automation::dispatch_automation_async(
+                        st,
+                        "sms",
+                        &latest.sender,
+                        &latest.text,
+                    );
                     crate::popups::trigger_rust_popup(
                         app,
                         st,
@@ -626,4 +645,112 @@ fn poll_active_modem_urcs(app: &AppHandle<Wry>, st: &AppState) {
         #[cfg(not(any(target_os = "android", target_os = "ios")))]
         crate::tray::update_tray_summary(app);
     }
+}
+
+fn check_and_run_scheduler(app: &AppHandle<Wry>, st: &AppState) {
+    let now = Local::now();
+    let today = now.format("%Y-%m-%d").to_string();
+    let hhmm = now.format("%H:%M").to_string();
+
+    let job = {
+        let Ok(mut g) = st.inner.lock() else {
+            return;
+        };
+        let cfg = crate::commands::automation::read_scheduler_config(&g);
+        if !cfg.enabled || cfg.time_hhmm != hhmm || cfg.last_run_date == today {
+            return;
+        }
+        let snaps: Vec<_> = if cfg.run_on_all_modems {
+            g.modems.iter().filter(|m| m.online).map(crate::core_bridge::dto_to_modem_snapshot).collect()
+        } else {
+            g.modems
+                .iter()
+                .find(|m| m.id == g.active_modem_id && m.online)
+                .map(crate::core_bridge::dto_to_modem_snapshot)
+                .into_iter()
+                .collect()
+        };
+        if snaps.is_empty() {
+            return;
+        }
+        let sc_opt = g
+            .settings
+            .scenarios
+            .iter()
+            .find(|s| s.name == cfg.scenario_name)
+            .or_else(|| g.settings.scenarios.first())
+            .cloned();
+        let Some(sc) = sc_opt else {
+            return;
+        };
+        // Mark today's run before spawning so we never trigger twice in the same minute.
+        g.settings.extra.insert(
+            "schedulerConfig".into(),
+            serde_json::json!({
+                "enabled": cfg.enabled,
+                "timeHhmm": cfg.time_hhmm,
+                "scenarioName": cfg.scenario_name,
+                "runOnAllModems": cfg.run_on_all_modems,
+                "lastRunDate": today,
+            }),
+        );
+        let _ = crate::state::save_settings_checked(&g.storage, &g.settings);
+        g.activity.record(
+            "INFO",
+            "Scheduler",
+            "",
+            "",
+            &format!("Плановый запуск сценария «{}» на {} модем(ах) в {}", sc.name, snaps.len(), hhmm),
+            None,
+            None,
+        );
+        (
+            snaps,
+            sc,
+            g.settings.baud_rate.max(9600),
+            g.storage.sounds_dir(),
+            g.storage.excel_path(),
+            g.settings.excel_columns.clone(),
+            g.voice.clone(),
+            g.db.clone(),
+        )
+    };
+
+    let (snaps, sc, baud, sounds_dir, excel_path, cols, voice, db) = job;
+    let inner = st.inner.clone();
+    let port_locks = st.port_locks.clone();
+    let stop_flag = st.scenario_stop_flag.clone();
+    let app_clone = app.clone();
+    std::thread::spawn(move || {
+        let mut _guards = Vec::new();
+        for s in &snaps {
+            if let Ok(guard) = port_locks.acquire(&s.port_at, "scheduler_run", Duration::from_secs(10)) {
+                _guards.push(guard);
+            }
+        }
+        let sc_name = sc.name.clone();
+        let (results, exp_res) = huawei_e173_studio::core::scenario_runner::run_batch_and_export(
+            snaps,
+            sc,
+            true,
+            1500,
+            baud,
+            sounds_dir,
+            excel_path,
+            cols,
+            voice,
+            db,
+            stop_flag,
+            None,
+        );
+        let msg = match exp_res {
+            Ok(p) => format!("Планировщик «{sc_name}»: {} отчёт(ов) -> {}", results.len(), p.display()),
+            Err(e) => format!("Планировщик «{sc_name}»: {} отчёт(ов) (Excel: {e})", results.len()),
+        };
+        if let Ok(mut g) = inner.lock() {
+            g.activity.record("INFO", "Scheduler", "", "", &msg, None, None);
+            let sync = AppState::build_state_sync_event(&g, "scheduler");
+            let _ = app_clone.emit("asrx://state-sync", &sync);
+        }
+    });
 }

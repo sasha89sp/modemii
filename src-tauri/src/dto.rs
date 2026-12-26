@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
-pub const APP_VERSION: &str = "1.7.3";
+pub const APP_VERSION: &str = "1.7.4";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -46,6 +46,10 @@ pub struct ModemDto {
     pub sim_num: String,
     pub firmware: String,
     pub cardlock: String,
+    #[serde(default)]
+    pub lac: String,
+    #[serde(default)]
+    pub cell_id: String,
     pub rx_kbps: u32,
     pub tx_kbps: u32,
     pub checked: bool,
@@ -488,6 +492,48 @@ pub struct StateSyncEventDto {
     pub sms_counters: SmsCountersDto,
     pub call_history: Vec<CallHistoryDto>,
     pub reason: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CallStateDto {
+    pub state: String,
+    pub code: i32,
+    pub number: String,
+    pub active: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BackupEntryDto {
+    pub name: String,
+    pub kind: String,
+    pub size_bytes: u64,
+    pub modified: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AutomationConfigDto {
+    pub enabled: bool,
+    pub forward_sms: bool,
+    pub forward_missed_call: bool,
+    pub telegram_enabled: bool,
+    pub telegram_chat_id: String,
+    pub has_telegram_token: bool,
+    pub webhook_enabled: bool,
+    pub webhook_url: String,
+    pub sender_filter: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SchedulerConfigDto {
+    pub enabled: bool,
+    pub time_hhmm: String,
+    pub scenario_name: String,
+    pub run_on_all_modems: bool,
+    pub last_run_date: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
