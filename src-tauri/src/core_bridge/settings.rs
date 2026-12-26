@@ -1,6 +1,6 @@
 use crate::dto::{
-    AppSettingsDto, ConstructorStateDto, ResourceMetricsDto, SubsystemProfileDto, UssdPresetDto,
-    WavFileDto, WebDavConfigDto,
+    AppSettingsDto, ConstructorStateDto, ConstructorWindowRectDto, ResourceMetricsDto,
+    SubsystemProfileDto, UssdPresetDto, WavFileDto, WebDavConfigDto,
 };
 use huawei_e173_studio::core::profiler::Profiler;
 use huawei_e173_studio::core::secrets::SecretMode;
@@ -165,6 +165,22 @@ pub fn webdav_dto_from_settings(s: &AppSettings) -> WebDavConfigDto {
     }
 }
 
+fn to_ui_mod_id(core_id: &str) -> String {
+    match core_id {
+        "network" => "modem".into(),
+        "terminal" => "at".into(),
+        other => other.into(),
+    }
+}
+
+fn to_core_mod_id(ui_id: &str) -> &str {
+    match ui_id {
+        "modem" => "network",
+        "at" => "terminal",
+        other => other,
+    }
+}
+
 pub fn constructor_state_from_settings(s: &AppSettings) -> ConstructorStateDto {
     let mut presets: HashMap<String, Vec<String>> = HashMap::new();
     for bp in &s.builder_presets {
@@ -172,7 +188,7 @@ pub fn constructor_state_from_settings(s: &AppSettings) -> ConstructorStateDto {
             .modules
             .iter()
             .filter(|m| m.enabled)
-            .map(|m| if m.id == "network" { "modem".into() } else { m.id.clone() })
+            .map(|m| to_ui_mod_id(&m.id))
             .collect();
         if mods.is_empty() {
             mods = vec!["modem".into(), "sms".into()];
@@ -189,39 +205,61 @@ pub fn constructor_state_from_settings(s: &AppSettings) -> ConstructorStateDto {
         .cloned()
         .unwrap_or_else(|| vec!["modem".into(), "ussd".into(), "sms".into(), "calls".into()]);
 
+    let mut minimized = HashMap::new();
+    let mut windows = HashMap::new();
+    if let Some(active_bp) = s.builder_presets.first() {
+        for (idx, m) in active_bp.modules.iter().filter(|m| m.enabled).enumerate() {
+            let ui_id = to_ui_mod_id(&m.id);
+            if m.minimized {
+                minimized.insert(ui_id.clone(), true);
+            }
+            let x = if m.x > 0 { m.x } else { ((idx % 2) * 520 + 16) as i32 };
+            let y = if m.y > 0 { m.y } else { ((idx / 2) * 410 + 16) as i32 };
+            let w = if m.width >= 320 { m.width } else { 500 };
+            let h = if m.height >= 220 { m.height } else { 390 };
+            let z = if m.z_order > 0 { m.z_order } else { (idx + 1) as i32 };
+            windows.insert(ui_id, ConstructorWindowRectDto { x, y, w, h, z });
+        }
+    }
+
     ConstructorStateDto {
         active_preset,
-        layout: "grid2x2".into(),
+        layout: "freeform".into(),
         presets,
         modules,
-        minimized: HashMap::new(),
+        minimized,
+        windows,
     }
 }
 
 pub fn save_constructor_state_to_settings(s: &mut AppSettings, state: &ConstructorStateDto) {
     s.builder_presets.clear();
-    for (name, mods) in &state.presets {
-        let modules = mods
+    let mut ordered_names: Vec<String> = state.presets.keys().cloned().collect();
+    ordered_names.sort_by_key(|n| if n == &state.active_preset { 0 } else { 1 });
+
+    for name in ordered_names {
+        let Some(mods) = state.presets.get(&name) else {
+            continue;
+        };
+        let is_active = name == state.active_preset;
+        let effective_mods = if is_active { &state.modules } else { mods };
+        let modules = effective_mods
             .iter()
             .enumerate()
             .map(|(idx, id)| {
-                let core_id = if id == "modem" { "network" } else { id.as_str() };
-                BuilderModuleConfig::with_rect(
-                    core_id,
-                    true,
-                    2,
-                    ((idx % 2) * 560 + 16) as i32,
-                    ((idx / 2) * 440 + 16) as i32,
-                    540,
-                    420,
-                    (idx + 1) as i32,
-                )
+                let core_id = to_core_mod_id(id);
+                let rect = if is_active { state.windows.get(id) } else { None };
+                let x = rect.map(|r| r.x.max(8)).unwrap_or(((idx % 2) * 520 + 16) as i32);
+                let y = rect.map(|r| r.y.max(8)).unwrap_or(((idx / 2) * 410 + 16) as i32);
+                let w = rect.map(|r| r.w.max(320)).unwrap_or(500);
+                let h = rect.map(|r| r.h.max(220)).unwrap_or(390);
+                let z = rect.map(|r| r.z.max(1)).unwrap_or((idx + 1) as i32);
+                let mut cfg = BuilderModuleConfig::with_rect(core_id, true, 2, x, y, w, h, z);
+                cfg.minimized = is_active && state.minimized.get(id).copied().unwrap_or(false);
+                cfg
             })
             .collect();
-        s.builder_presets.push(BuilderPresetConfig {
-            name: name.clone(),
-            modules,
-        });
+        s.builder_presets.push(BuilderPresetConfig { name, modules });
     }
     if s.builder_presets.is_empty() {
         s.builder_presets.push(BuilderPresetConfig {

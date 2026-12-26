@@ -8,7 +8,7 @@ build_targets:
   mobile: aarch64-linux-android (Tauri v2 from 360px)
   planned: x86_64-unknown-linux-gnu, aarch64-apple-darwin
 
-current_task: "Slint отключён от автоматической сборки (.github/workflows/build.yml переведён в ручной workflow_dispatch), единственным авто-CI оставлен Rust + Tauri v2 (.github/workflows/build-tauri.yml с фолбэком npm install при отсутствии package-lock.json и запуском на любой push/PR). Все 47 IPC-команд UI подключены к чистому ядру huawei_e173_studio (default-features = false). Исходники Slint временно сохранены до первого зелёного Windows CI прогона и переноса фоновых служб (фон-опрос/URC/Hotplug, SingleInstance, трей) из src/lib.rs + src/background.rs."
+current_task: "Исправлены визуальные проблемы из скриншотов и переработан Конструктор: убрано сжатие карточек в Настройках (.card { flex-shrink: 0 }), расширена колонка текста SMS без обрезки кнопок действий, а Конструктор переведён на свободное полотно с полноценными экранами всех 11 модулей, перетаскиванием, ресайзом за края/угол, z-order и сохранением геометрии окон (ConstructorWindowRectDto) в UserData/settings.json. Slint CI отключён от автозапуска."
 last_green_commit: "1c317c3 (GitHub Actions Success — Slint v1.5.0)"
 
 known_issues:

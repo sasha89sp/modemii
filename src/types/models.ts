@@ -249,12 +249,21 @@ export interface AppSettingsDto {
   settingsRevision: number;
 }
 
+export interface ConstructorWindowRectDto {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  z: number;
+}
+
 export interface ConstructorStateDto {
   activePreset: string;
-  layout: 'grid2x2' | 'strip4x1' | 'cols2' | string;
+  layout: 'freeform' | 'grid2x2' | 'strip4x1' | 'cols2' | string;
   presets: Record<string, string[]>;
   modules: string[];
   minimized: Record<string, boolean>;
+  windows?: Record<string, ConstructorWindowRectDto>;
 }
 
 export interface CrashLogInfoDto {

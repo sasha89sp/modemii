@@ -6,7 +6,7 @@ import { PopupStack } from './components/PopupStack';
 import { ToastStack } from './components/ToastStack';
 import { AtTerminalScreen } from './screens/AtTerminalScreen';
 import { CallsScreen } from './screens/CallsScreen';
-import { ConstructorScreen } from './screens/ConstructorScreen';
+import { type ConstructorModuleId, ConstructorScreen } from './screens/ConstructorScreen';
 import { ContactsScreen } from './screens/ContactsScreen';
 import { DebugScreen } from './screens/DebugScreen';
 import { ModemScreen } from './screens/ModemScreen';
@@ -273,39 +273,10 @@ export default function App() {
     });
   };
 
-  return (
-    <>
-      <AppShell
-        version={snap.version}
-        activeTab={activeTab}
-        activeModem={activeModem}
-        modemsCount={snap.modems.length}
-        unreadSms={unreadSms}
-        multiRunning={multiRunning}
-        webdavStatus={snap.webdav.status}
-        resources={snap.resources}
-        isLight={isLight}
-        sidebarMode={snap.settings.sidebarMode}
-        drawerOpen={drawerOpen}
-        mobileBottomBar={snap.settings.mobileBottomBar}
-        mobileStatusBarPos={snap.settings.mobileStatusBarPos}
-        onToggleMenu={handleToggleMenu}
-        onCloseDrawer={() => setDrawerOpen(false)}
-        onOpenDrawer={() => setDrawerOpen(true)}
-        onSelectTab={handleSelectTab}
-        onToggleTheme={() =>
-          setSnap((prev) => ({
-            ...prev,
-            settings: { ...prev.settings, theme: isLight ? 'dark' : 'light' },
-          }))
-        }
-      >
-        {snap.readOnlyWarning && (
-          <div className="mb-2.5 border border-[var(--amber)] bg-[var(--bg-card)] px-3 py-2 text-[12px] text-[var(--amber)] rounded-[var(--r)]">
-            {snap.readOnlyWarning}
-          </div>
-        )}
-        {activeTab === 'modem' && (
+  const renderModuleScreen = (modId: ConstructorModuleId) => {
+    switch (modId) {
+      case 'modem':
+        return (
           <ModemScreen
             modem={activeModem}
             netMode={snap.netMode}
@@ -365,9 +336,9 @@ export default function App() {
               notify(res.message, res.data.connected ? 'emerald' : 'cyan');
             }}
           />
-        )}
-
-        {activeTab === 'multimodem' && (
+        );
+      case 'multimodem':
+        return (
           <MultimodemScreen
             modems={snap.modems}
             activeModemId={snap.activeModemId}
@@ -413,9 +384,9 @@ export default function App() {
               }
             }}
           />
-        )}
-
-        {activeTab === 'sms' && (
+        );
+      case 'sms':
+        return (
           <SmsScreen
             messages={snap.smsMessages}
             counters={snap.smsCounters}
@@ -498,9 +469,9 @@ export default function App() {
               notify(res.message, 'emerald');
             }}
           />
-        )}
-
-        {activeTab === 'ussd' && (
+        );
+      case 'ussd':
+        return (
           <UssdScreen
             ussdMode={snap.ussdMode}
             ussdDcs={snap.ussdDcs}
@@ -540,9 +511,9 @@ export default function App() {
               }
             }}
           />
-        )}
-
-        {activeTab === 'calls' && (
+        );
+      case 'calls':
+        return (
           <CallsScreen
             activeModem={activeModem}
             callNumber={callNumber}
@@ -586,9 +557,9 @@ export default function App() {
             }}
             onNotify={notify}
           />
-        )}
-
-        {activeTab === 'scenarios' && (
+        );
+      case 'scenarios':
+        return (
           <ScenariosScreen
             name={snap.scenarioName}
             opFilter={snap.scenarioOp}
@@ -628,9 +599,9 @@ export default function App() {
             }}
             onNotify={notify}
           />
-        )}
-
-        {activeTab === 'contacts' && (
+        );
+      case 'contacts':
+        return (
           <ContactsScreen
             contacts={snap.contacts}
             onAdd={async (name, phone, target) => {
@@ -656,9 +627,9 @@ export default function App() {
               setActiveTab('sms');
             }}
           />
-        )}
-
-        {activeTab === 'at' && (
+        );
+      case 'at':
+        return (
           <AtTerminalScreen
             lines={atLines}
             onClear={() => setAtLines([])}
@@ -674,9 +645,9 @@ export default function App() {
               setAtLines((prev) => [...prev, `[${nowTimeStr()}] > ${c}`, ...res.data, '']);
             }}
           />
-        )}
-
-        {activeTab === 'debug' && (
+        );
+      case 'debug':
+        return (
           <DebugScreen
             version={snap.version}
             crashLog={snap.crashLog}
@@ -726,9 +697,9 @@ export default function App() {
             }}
             onNotify={notify}
           />
-        )}
-
-        {activeTab === 'webdav' && (
+        );
+      case 'webdav':
+        return (
           <WebDavScreen
             config={snap.webdav}
             onChange={(next: WebDavConfigDto) => setSnap((prev) => ({ ...prev, webdav: next }))}
@@ -749,9 +720,9 @@ export default function App() {
               notify(res.message, 'emerald');
             }}
           />
-        )}
-
-        {activeTab === 'settings' && (
+        );
+      case 'settings':
+        return (
           <SettingsScreen
             version={snap.version}
             changelogMd={snap.changelogMd}
@@ -787,27 +758,55 @@ export default function App() {
             }}
             onNotify={notify}
           />
-        )}
+        );
+    }
+  };
 
-        {activeTab === 'constructor' && (
+  return (
+    <>
+      <AppShell
+        version={snap.version}
+        activeTab={activeTab}
+        activeModem={activeModem}
+        modemsCount={snap.modems.length}
+        unreadSms={unreadSms}
+        multiRunning={multiRunning}
+        webdavStatus={snap.webdav.status}
+        resources={snap.resources}
+        isLight={isLight}
+        sidebarMode={snap.settings.sidebarMode}
+        drawerOpen={drawerOpen}
+        mobileBottomBar={snap.settings.mobileBottomBar}
+        mobileStatusBarPos={snap.settings.mobileStatusBarPos}
+        onToggleMenu={handleToggleMenu}
+        onCloseDrawer={() => setDrawerOpen(false)}
+        onOpenDrawer={() => setDrawerOpen(true)}
+        onSelectTab={handleSelectTab}
+        onToggleTheme={() =>
+          setSnap((prev) => ({
+            ...prev,
+            settings: { ...prev.settings, theme: isLight ? 'dark' : 'light' },
+          }))
+        }
+      >
+        {snap.readOnlyWarning && (
+          <div className="mb-2.5 border border-[var(--amber)] bg-[var(--bg-card)] px-3 py-2 text-[12px] text-[var(--amber)] rounded-[var(--r)]">
+            {snap.readOnlyWarning}
+          </div>
+        )}
+        {activeTab === 'constructor' ? (
           <ConstructorScreen
             state={snap.constructorState}
-            activeModem={activeModem}
-            ussdLog={snap.ussdLog}
-            smsMessages={snap.smsMessages}
-            callNumber={callNumber}
-            callActive={callActive}
-            callHistory={snap.callHistory}
+            renderModule={renderModuleScreen}
             onChangeState={async (next: ConstructorStateDto) => {
               setSnap((prev) => ({ ...prev, constructorState: next }));
               await tauriBridge.constructorSaveState(next);
             }}
-            onSendUssd={(code) => void handleSendUssd(code)}
-            onChangeCallNumber={setCallNumber}
-            onToggleCall={() => void handleToggleCall()}
             onOpenTab={handleSelectTab}
             onNotify={notify}
           />
+        ) : (
+          renderModuleScreen(activeTab)
         )}
       </AppShell>
 

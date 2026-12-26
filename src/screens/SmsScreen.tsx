@@ -124,10 +124,9 @@ export function SmsScreen({
               <thead>
                 <tr>
                   <th style={{ width: 32 }}>✓</th>
-                  <th>Отправитель</th>
-                  <th>Текст</th>
-                  <th>Источник / Дата</th>
-                  <th className="act">Действия</th>
+                  <th style={{ width: 176 }}>Отправитель и порт</th>
+                  <th>Текст сообщения</th>
+                  <th className="act" style={{ width: 156 }}>Действия</th>
                 </tr>
               </thead>
               <tbody>
@@ -142,17 +141,24 @@ export function SmsScreen({
                           style={{ accentColor: 'var(--cyan)' }}
                         />
                       </td>
-                      <td style={{ fontWeight: s.unread ? 600 : 400, whiteSpace: 'nowrap' }}>
-                        {s.unread && <span style={{ color: 'var(--cyan-bright)' }}>• </span>}
-                        {s.sender}
+                      <td style={{ verticalAlign: 'top' }}>
+                        <div style={{ fontWeight: s.unread ? 600 : 500, overflowWrap: 'break-word' }}>
+                          {s.unread && <span style={{ color: 'var(--cyan-bright)' }}>• </span>}
+                          {s.sender}
+                        </div>
+                        <div className="row wrap mono" style={{ gap: 4, marginTop: 4, fontSize: 10.5 }}>
+                          <span className="pill pill-cyan">{s.cachedLabel}</span>
+                          <span className="card-sub">{s.sourcePort}</span>
+                        </div>
+                        <div className="card-sub mono" style={{ fontSize: 10.5, marginTop: 2 }}>
+                          {s.date}
+                        </div>
                       </td>
-                      <td style={{ overflowWrap: 'anywhere' }}>{s.text}</td>
-                      <td className="mono" style={{ fontSize: 11, whiteSpace: 'nowrap' }}>
-                        <span className="pill pill-cyan">{s.cachedLabel}</span>
-                        <div className="card-sub" style={{ marginTop: 2 }}>{s.sourcePort} · {s.date}</div>
+                      <td style={{ minWidth: 180, overflowWrap: 'break-word', lineHeight: 1.45, verticalAlign: 'top' }}>
+                        {s.text}
                       </td>
-                      <td className="act">
-                        <div className="row" style={{ justifyContent: 'flex-end' }}>
+                      <td className="act" style={{ verticalAlign: 'top', whiteSpace: 'normal' }}>
+                        <div className="row wrap" style={{ justifyContent: 'flex-end', gap: 4 }}>
                           <button
                             className="btn btn-xs"
                             onClick={() => onChangeDraftTo(sanitizePhoneNumber(s.sender.replace(/.*\((.*)\)/, '$1')))}
@@ -175,7 +181,7 @@ export function SmsScreen({
                   ))
                 ) : (
                   <tr>
-                    <td colSpan={5} style={{ textAlign: 'center', padding: 24, color: 'var(--text-muted)' }}>
+                    <td colSpan={4} style={{ textAlign: 'center', padding: 24, color: 'var(--text-muted)' }}>
                       Сообщений нет
                     </td>
                   </tr>

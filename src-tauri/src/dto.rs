@@ -291,12 +291,24 @@ pub struct AppSettingsDto {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct ConstructorWindowRectDto {
+    pub x: i32,
+    pub y: i32,
+    pub w: i32,
+    pub h: i32,
+    pub z: i32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ConstructorStateDto {
     pub active_preset: String,
     pub layout: String,
     pub presets: HashMap<String, Vec<String>>,
     pub modules: Vec<String>,
     pub minimized: HashMap<String, bool>,
+    #[serde(default)]
+    pub windows: HashMap<String, ConstructorWindowRectDto>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

@@ -190,7 +190,7 @@ export function createInitialPreviewSnapshot(): BootstrapSnapshotDto {
     },
     constructorState: {
       activePreset: 'Пресет 15:19',
-      layout: 'grid2x2',
+      layout: 'freeform',
       presets: {
         'Оператор': ['modem', 'sms', 'calls'],
         'Автоматизация': ['ussd', 'modem'],
@@ -201,6 +201,12 @@ export function createInitialPreviewSnapshot(): BootstrapSnapshotDto {
       },
       modules: ['ussd', 'sms', 'calls', 'modem'],
       minimized: {},
+      windows: {
+        ussd: { x: 16, y: 16, w: 500, h: 380, z: 1 },
+        sms: { x: 532, y: 16, w: 520, h: 380, z: 2 },
+        calls: { x: 16, y: 412, w: 500, h: 380, z: 3 },
+        modem: { x: 532, y: 412, w: 520, h: 380, z: 4 },
+      },
     },
     crashLog: { exists: true, path: 'UserData\\crash.log', sizeBytes: 9648 },
     resources: {

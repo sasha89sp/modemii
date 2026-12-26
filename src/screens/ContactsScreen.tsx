@@ -106,8 +106,8 @@ export function ContactsScreen({ contacts, onAdd, onDelete, onCall, onSms }: Con
                 </td>
                 <td style={{ fontWeight: 500 }}>{c.name}</td>
                 <td className="mono" style={{ color: 'var(--text-secondary)' }}>{c.phone}</td>
-                <td className="act">
-                  <div className="row" style={{ justifyContent: 'flex-end' }}>
+                <td className="act" style={{ whiteSpace: 'normal' }}>
+                  <div className="row wrap" style={{ justifyContent: 'flex-end', gap: 4 }}>
                     <button className="btn btn-xs" onClick={() => onCall(c.phone)}>Вызов</button>
                     <button className="btn btn-xs" onClick={() => onSms(c.phone)}>SMS</button>
                     <button className="btn btn-xs btn-danger" onClick={() => onDelete(c.id)}>

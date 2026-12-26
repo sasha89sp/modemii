@@ -182,24 +182,25 @@ export function CallsScreen({
                 <tr>
                   <th>Номер / Контакт</th>
                   <th>Статус / Длит.</th>
-                  <th>Модем (Источник)</th>
-                  <th>Дата</th>
-                  <th className="act">Действия</th>
+                  <th>Модем / Дата</th>
+                  <th className="act" style={{ width: 120 }}>Действия</th>
                 </tr>
               </thead>
               <tbody>
                 {callHistory.map((c) => (
                   <tr key={c.id}>
-                    <td className="mono" style={{ fontWeight: 600 }}>
-                      {c.number} <span className="card-sub">{c.label}</span>
+                    <td className="mono" style={{ fontWeight: 600, overflowWrap: 'break-word' }}>
+                      {c.number} {c.label && <span className="card-sub">{c.label}</span>}
                     </td>
                     <td className="mono" style={{ color: c.callType === 'Пропущенный' ? 'var(--rose-bright)' : 'var(--text-secondary)' }}>
                       {c.callType} · {c.dur}
                     </td>
-                    <td className="mono card-sub">{c.cachedLabel}</td>
-                    <td className="mono card-sub" style={{ fontSize: 11 }}>{c.date}</td>
-                    <td className="act">
-                      <div className="row" style={{ justifyContent: 'flex-end' }}>
+                    <td className="mono card-sub" style={{ fontSize: 11 }}>
+                      <div>{c.cachedLabel}</div>
+                      <div>{c.date}</div>
+                    </td>
+                    <td className="act" style={{ whiteSpace: 'normal' }}>
+                      <div className="row wrap" style={{ justifyContent: 'flex-end', gap: 4 }}>
                         <button className="btn btn-xs btn-primary" onClick={() => onDialNumber(c.number)}>
                           Вызов
                         </button>
@@ -252,8 +253,8 @@ export function CallsScreen({
                   <tr key={f.name}>
                     <td className="mono" style={{ fontWeight: 600 }}>{f.name}</td>
                     <td className="mono card-sub">{f.meta}</td>
-                    <td className="act">
-                      <div className="row" style={{ justifyContent: 'flex-end' }}>
+                    <td className="act" style={{ whiteSpace: 'normal' }}>
+                      <div className="row wrap" style={{ justifyContent: 'flex-end', gap: 4 }}>
                         <button className="btn btn-xs" onClick={() => onNotify(`Прослушивание ${f.name}`)}>
                           Прослушать
                         </button>

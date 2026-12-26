@@ -109,7 +109,7 @@
 | `src-tauri/tauri.conf.json` / `tauri.android.conf.json` | Конфигурации Windows Portable и Android (`1.5.2`, строгая CSP) |
 | `src-tauri/capabilities/default.json` | Разрешения окна Tauri v2 |
 | `src-tauri/src/main.rs` / `lib.rs` | Тонкая обёртка, регистрация всех 47 `#[tauri::command]` и `wal_checkpoint(TRUNCATE)` при `RunEvent::Exit` |
-| `src-tauri/src/dto.rs` | Serde DTO (`APP_VERSION = "1.5.2"`) с разделением `active_port` / `source_port` и полем `read_only_warning` |
+| `src-tauri/src/dto.rs` | Serde DTO (`APP_VERSION = "1.5.2"`) с разделением `active_port` / `source_port`, геометрией окон Конструктора (`ConstructorWindowRectDto`) и полем `read_only_warning` |
 | `src-tauri/src/core_bridge/` (`mod.rs`, `scanner.rs`, `settings.rs`) | Мост типов `src/core/` ↔ Tauri DTO, PnP/COM-сканирование с однократным авто-PIN, маппинг настроек/Конструктора/WebDAV/WAV/Profiler |
 | `src-tauri/src/activity.rs` | Единая наблюдаемость: `activity-ring.jsonl` (10k), `sanitize_log_text`, постраничная история (500/батч), F9 скриншоты и экспорт `.txt` |
 | `src-tauri/src/state.rs` | Реальный runtime (`PortableStorage`, `Database`, `EventBus`, `ModemManager`, `Profiler`, `VoiceService`, ленивый `tokio`, `sms_hashes`, `attempted_pin_imeis`) |

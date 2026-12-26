@@ -324,13 +324,16 @@ export function SettingsScreen({
                 <td className="p-label">Шифрование паролей (RAS / WebDAV)</td>
                 <td className="p-ctrl">
                   <div className="seg-group">
-                    {['Windows DPAPI', 'Мастер-пароль (Argon2)'].map((m) => (
+                    {([
+                      ['Windows DPAPI', 'Windows DPAPI'],
+                      ['Мастер-пароль (Argon2)', 'Argon2 пароль'],
+                    ] as const).map(([val, label]) => (
                       <button
-                        key={m}
-                        className={`seg-btn ${settings.secretMode === m ? 'active' : ''}`}
-                        onClick={() => onChange({ ...settings, secretMode: m })}
+                        key={val}
+                        className={`seg-btn ${settings.secretMode === val ? 'active' : ''}`}
+                        onClick={() => onChange({ ...settings, secretMode: val })}
                       >
-                        {m}
+                        {label}
                       </button>
                     ))}
                   </div>
@@ -363,13 +366,17 @@ export function SettingsScreen({
                 <td className="p-label">Автозапуск Windows (--minimized)</td>
                 <td className="p-ctrl">
                   <div className="seg-group">
-                    {['Выкл', 'Реестр (HKCU)', 'Ярлык (Startup)'].map((a) => (
+                    {([
+                      ['Выкл', 'Выкл'],
+                      ['Реестр (HKCU)', 'Реестр'],
+                      ['Ярлык (Startup)', 'Ярлык'],
+                    ] as const).map(([val, label]) => (
                       <button
-                        key={a}
-                        className={`seg-btn ${settings.autostart === a ? 'active' : ''}`}
-                        onClick={() => onChange({ ...settings, autostart: a })}
+                        key={val}
+                        className={`seg-btn ${settings.autostart === val ? 'active' : ''}`}
+                        onClick={() => onChange({ ...settings, autostart: val })}
                       >
-                        {a}
+                        {label}
                       </button>
                     ))}
                   </div>

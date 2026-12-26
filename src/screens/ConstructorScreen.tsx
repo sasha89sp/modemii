@@ -1,62 +1,207 @@
-import { useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import type {
-  CallHistoryDto,
   ConstructorStateDto,
-  ModemDto,
+  ConstructorWindowRectDto,
   NavTabId,
-  SmsMessageDto,
-  UssdLogDto,
 } from '../types/models';
+
+export type ConstructorModuleId = Exclude<NavTabId, 'constructor'>;
 
 interface ConstructorScreenProps {
   state: ConstructorStateDto;
-  activeModem: ModemDto;
-  ussdLog: UssdLogDto[];
-  smsMessages: SmsMessageDto[];
-  callNumber: string;
-  callActive: boolean;
-  callHistory: CallHistoryDto[];
+  renderModule: (modId: ConstructorModuleId) => ReactNode;
   onChangeState: (next: ConstructorStateDto) => void;
-  onSendUssd: (code: string) => void;
-  onChangeCallNumber: (num: string) => void;
-  onToggleCall: () => void;
   onOpenTab: (tab: NavTabId) => void;
   onNotify: (msg: string, variant?: 'cyan' | 'emerald' | 'amber') => void;
 }
 
-const WIDGET_META: Record<string, string> = {
-  ussd: 'USSD',
-  sms: 'SMS',
-  calls: 'Звонки',
-  modem: 'Модем и сеть',
-};
+const MODULE_META: Array<{ id: ConstructorModuleId; label: string }> = [
+  { id: 'modem', label: 'Модем и сеть' },
+  { id: 'ussd', label: 'USSD' },
+  { id: 'sms', label: 'SMS' },
+  { id: 'calls', label: 'Звонки' },
+  { id: 'multimodem', label: 'Мультимодем' },
+  { id: 'scenarios', label: 'Сценарии и Excel' },
+  { id: 'contacts', label: 'Контакты' },
+  { id: 'at', label: 'AT-терминал' },
+  { id: 'debug', label: 'Отладка' },
+  { id: 'webdav', label: 'WebDAV' },
+  { id: 'settings', label: 'Настройки' },
+];
+
+const MODULE_LABEL: Record<string, string> = Object.fromEntries(
+  MODULE_META.map((m) => [m.id, m.label]),
+);
+
+const snap16 = (v: number, min: number) => Math.max(min, Math.round(v / 16) * 16);
+
+function defaultRect(idx: number): ConstructorWindowRectDto {
+  return {
+    x: (idx % 2) * 536 + 16,
+    y: Math.floor(idx / 2) * 416 + 16,
+    w: 520,
+    h: 400,
+    z: idx + 1,
+  };
+}
+
+type DragMode = 'move' | 'resize-e' | 'resize-s' | 'resize-se';
+
+interface ActiveInteraction {
+  id: string;
+  mode: DragMode;
+  startX: number;
+  startY: number;
+  orig: ConstructorWindowRectDto;
+  cur: ConstructorWindowRectDto;
+}
 
 export function ConstructorScreen({
   state,
-  activeModem,
-  ussdLog,
-  smsMessages,
-  callNumber,
-  callActive,
-  callHistory,
+  renderModule,
   onChangeState,
-  onSendUssd,
-  onChangeCallNumber,
-  onToggleCall,
   onOpenTab,
   onNotify,
 }: ConstructorScreenProps) {
   const [popover, setPopover] = useState(false);
   const [newPresetName, setNewPresetName] = useState('');
-  const [ussdDraft, setUssdDraft] = useState('*100#');
+  const [interaction, setInteraction] = useState<ActiveInteraction | null>(null);
+  const [isMobile, setIsMobile] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 768 : false,
+  );
+  const canvasRef = useRef<HTMLDivElement | null>(null);
+  const stateRef = useRef(state);
+  stateRef.current = state;
 
-  const gridCls = state.layout === 'strip4x1' ? 'grid-4' : 'grid-2';
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 767px)');
+    const update = () => setIsMobile(mq.matches);
+    update();
+    mq.addEventListener('change', update);
+    return () => mq.removeEventListener('change', update);
+  }, []);
 
-  const toggleModule = (k: string) => {
-    const modules = state.modules.includes(k)
+  const resolvedRects = useMemo(() => {
+    const map: Record<string, ConstructorWindowRectDto> = {};
+    state.modules.forEach((id, idx) => {
+      const saved = state.windows?.[id];
+      const base = saved
+        ? {
+            x: Math.max(8, saved.x),
+            y: Math.max(8, saved.y),
+            w: Math.max(320, saved.w),
+            h: Math.max(220, saved.h),
+            z: Math.max(1, saved.z),
+          }
+        : defaultRect(idx);
+      map[id] = interaction && interaction.id === id ? interaction.cur : base;
+    });
+    return map;
+  }, [state.modules, state.windows, interaction]);
+
+  const maxZ = useMemo(
+    () => Math.max(1, ...Object.values(resolvedRects).map((r) => r.z)),
+    [resolvedRects],
+  );
+
+  useEffect(() => {
+    if (!interaction) return;
+
+    const onMove = (ev: PointerEvent) => {
+      const dx = ev.clientX - interaction.startX;
+      const dy = ev.clientY - interaction.startY;
+      const { orig, mode } = interaction;
+      const next: ConstructorWindowRectDto = { ...orig };
+      if (mode === 'move') {
+        next.x = Math.max(8, orig.x + dx);
+        next.y = Math.max(8, orig.y + dy);
+      } else if (mode === 'resize-e') {
+        next.w = Math.max(320, orig.w + dx);
+      } else if (mode === 'resize-s') {
+        next.h = Math.max(220, orig.h + dy);
+      } else if (mode === 'resize-se') {
+        next.w = Math.max(320, orig.w + dx);
+        next.h = Math.max(220, orig.h + dy);
+      }
+      setInteraction((prev) => (prev ? { ...prev, cur: next } : null));
+    };
+
+    const onUp = () => {
+      setInteraction((latest) => {
+        if (!latest) return null;
+        const snapped: ConstructorWindowRectDto = {
+          x: latest.mode === 'move' ? Math.max(8, snap16(latest.cur.x, 8)) : latest.cur.x,
+          y: latest.mode === 'move' ? Math.max(8, snap16(latest.cur.y, 8)) : latest.cur.y,
+          w: latest.mode.startsWith('resize') ? snap16(latest.cur.w, 320) : latest.cur.w,
+          h: latest.mode.startsWith('resize') ? snap16(latest.cur.h, 220) : latest.cur.h,
+          z: maxZ + 1,
+        };
+        const curState = stateRef.current;
+        const mergedWindows: Record<string, ConstructorWindowRectDto> = {
+          ...(curState.windows ?? {}),
+          [latest.id]: snapped,
+        };
+        onChangeState({
+          ...curState,
+          layout: 'freeform',
+          windows: mergedWindows,
+        });
+        return null;
+      });
+    };
+
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+    return () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+    };
+  }, [interaction !== null, maxZ, onChangeState]);
+
+  const bringToFront = (id: string) => {
+    const r = resolvedRects[id];
+    if (!r || r.z >= maxZ) return;
+    onChangeState({
+      ...state,
+      windows: {
+        ...resolvedRects,
+        [id]: { ...r, z: maxZ + 1 },
+      },
+    });
+  };
+
+  const startInteraction = (id: string, mode: DragMode, ev: React.PointerEvent) => {
+    if (ev.button !== 0) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    const r = resolvedRects[id] ?? defaultRect(0);
+    const raised = { ...r, z: maxZ + 1 };
+    setInteraction({
+      id,
+      mode,
+      startX: ev.clientX,
+      startY: ev.clientY,
+      orig: raised,
+      cur: raised,
+    });
+  };
+
+  const toggleModule = (k: ConstructorModuleId) => {
+    const exists = state.modules.includes(k);
+    const modules = exists
       ? state.modules.filter((x) => x !== k)
       : [...state.modules, k];
-    onChangeState({ ...state, modules });
+    const nextWindows = { ...resolvedRects };
+    if (!exists && !nextWindows[k]) {
+      nextWindows[k] = { ...defaultRect(modules.length - 1), z: maxZ + 1 };
+    }
+    const nextPresets = {
+      ...state.presets,
+      [state.activePreset]: modules,
+    };
+    onChangeState({ ...state, modules, presets: nextPresets, windows: nextWindows });
   };
 
   const toggleMin = (k: string) => {
@@ -66,109 +211,77 @@ export function ConstructorScreen({
     });
   };
 
-  const renderWidget = (k: string) => {
-    if (k === 'ussd') {
-      return (
-        <table className="prop-table narrow">
-          <tbody>
-            <tr>
-              <td className="p-label">Запрос</td>
-              <td className="p-ctrl">
-                <div className="ctrl-box">
-                  <input className="input mono" value={ussdDraft} onChange={(e) => setUssdDraft(e.target.value)} />
-                  <button className="btn btn-xs btn-primary" onClick={() => onSendUssd(ussdDraft)}>Отпр.</button>
-                </div>
-              </td>
-            </tr>
-            {ussdLog.slice(0, 2).map((r, i) => (
-              <tr key={`${r.ts}-${i}`}>
-                <td className="p-label mono card-sub">[{r.ts}] {r.cmd}</td>
-                <td className="p-ctrl mono" style={{ color: 'var(--emerald-bright)' }}>{r.resp}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      );
-    }
-    if (k === 'sms') {
-      const latest = smsMessages[0];
-      return (
-        <table className="prop-table narrow">
-          <tbody>
-            <tr>
-              <td className="p-label">Память</td>
-              <td className="p-ctrl mono" style={{ color: 'var(--cyan-bright)' }}>
-                SIM: 0/5 · БД: {smsMessages.length}
-              </td>
-            </tr>
-            <tr>
-              <td className="p-label">{latest?.sender ?? 'Нет SMS'}</td>
-              <td className="p-ctrl card-sub" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                {latest?.text ?? '—'}
-              </td>
-            </tr>
-            <tr>
-              <td className="p-label">Быстрое действие</td>
-              <td className="p-ctrl">
-                <button className="btn btn-xs" onClick={() => onOpenTab('sms')}>Открыть SMS</button>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      );
-    }
-    if (k === 'calls') {
-      return (
-        <table className="prop-table narrow">
-          <tbody>
-            <tr>
-              <td className="p-label">Линия</td>
-              <td className="p-ctrl mono" style={{ color: 'var(--cyan-bright)' }}>
-                {callActive ? 'Активный' : 'Ожидание'}
-              </td>
-            </tr>
-            <tr>
-              <td className="p-label">Номер</td>
-              <td className="p-ctrl">
-                <div className="ctrl-box">
-                  <input className="input mono" value={callNumber} onChange={(e) => onChangeCallNumber(e.target.value)} />
-                  <button className="btn btn-xs btn-primary" onClick={onToggleCall}>
-                    {callActive ? 'Стоп' : 'Звон.'}
-                  </button>
-                </div>
-              </td>
-            </tr>
-            <tr>
-              <td className="p-label">Последний</td>
-              <td className="p-ctrl mono card-sub">{callHistory[0]?.number ?? '—'}</td>
-            </tr>
-          </tbody>
-        </table>
-      );
-    }
-    return (
-      <table className="prop-table narrow">
-        <tbody>
-          <tr>
-            <td className="p-label">Порт / Модем</td>
-            <td className="p-ctrl mono" style={{ fontWeight: 600 }}>
-              {activeModem.name} ({activeModem.activePort})
-            </td>
-          </tr>
-          <tr>
-            <td className="p-label">Оператор / Сеть</td>
-            <td className="p-ctrl">{activeModem.operator} · {activeModem.netType}</td>
-          </tr>
-          <tr>
-            <td className="p-label">Сигнал / Баланс</td>
-            <td className="p-ctrl mono" style={{ color: activeModem.online ? 'var(--emerald-bright)' : 'var(--text-muted)' }}>
-              {activeModem.signalDbm} dBm · {activeModem.balance}
-            </td>
-          </tr>
-        </tbody>
-      </table>
-    );
+  const autoTile = () => {
+    const availW = canvasRef.current?.clientWidth || 1080;
+    const cols = availW >= 740 ? 2 : 1;
+    const gap = 16;
+    const cellW = Math.max(320, Math.floor((availW - gap * (cols + 1)) / cols));
+    const cellH = 400;
+    const nextWindows: Record<string, ConstructorWindowRectDto> = {};
+    state.modules.forEach((id, idx) => {
+      const col = idx % cols;
+      const row = Math.floor(idx / cols);
+      nextWindows[id] = {
+        x: gap + col * (cellW + gap),
+        y: gap + row * (cellH + gap),
+        w: cellW,
+        h: cellH,
+        z: idx + 1,
+      };
+    });
+    onChangeState({
+      ...state,
+      layout: 'freeform',
+      minimized: {},
+      windows: nextWindows,
+    });
+    onNotify('Окна выровнены по сетке', 'emerald');
   };
+
+  const selectPreset = (presetName: string) => {
+    const mods = state.presets[presetName] ?? ['modem', 'sms'];
+    const nextWindows: Record<string, ConstructorWindowRectDto> = {};
+    mods.forEach((id, idx) => {
+      nextWindows[id] = state.windows?.[id] ?? defaultRect(idx);
+    });
+    onChangeState({
+      ...state,
+      activePreset: presetName,
+      modules: [...mods],
+      minimized: {},
+      windows: nextWindows,
+    });
+  };
+
+  const deleteActivePreset = () => {
+    const keys = Object.keys(state.presets);
+    if (keys.length <= 1) {
+      onNotify('Нельзя удалить последний пресет', 'amber');
+      return;
+    }
+    const rest = { ...state.presets };
+    delete rest[state.activePreset];
+    const nextActive = Object.keys(rest)[0];
+    const nextMods = rest[nextActive] ?? ['modem', 'sms'];
+    onChangeState({
+      ...state,
+      activePreset: nextActive,
+      presets: rest,
+      modules: [...nextMods],
+    });
+    onNotify(`Пресет «${state.activePreset}» удалён`);
+  };
+
+  const canvasHeight = useMemo(() => {
+    let bottom = 580;
+    state.modules.forEach((id) => {
+      const r = resolvedRects[id];
+      if (!r) return;
+      const h = state.minimized[id] ? 38 : r.h;
+      bottom = Math.max(bottom, r.y + h + 32);
+    });
+    return bottom;
+  }, [state.modules, state.minimized, resolvedRects]);
 
   return (
     <>
@@ -181,7 +294,7 @@ export function ConstructorScreen({
                 <button
                   key={p}
                   className={`seg-btn ${state.activePreset === p ? 'active' : ''}`}
-                  onClick={() => onChangeState({ ...state, activePreset: p, modules: [...state.presets[p]] })}
+                  onClick={() => selectPreset(p)}
                 >
                   {p}
                 </button>
@@ -189,20 +302,9 @@ export function ConstructorScreen({
             </div>
           </div>
           <div className="row wrap">
-            <div className="seg-group">
-              <button className={`seg-btn ${state.layout === 'grid2x2' ? 'active' : ''}`} onClick={() => onChangeState({ ...state, layout: 'grid2x2' })}>
-                Сетка 2×2
-              </button>
-              <button className={`seg-btn ${state.layout === 'strip4x1' ? 'active' : ''}`} onClick={() => onChangeState({ ...state, layout: 'strip4x1' })}>
-                Полоса 4×1
-              </button>
-              <button className={`seg-btn ${state.layout === 'cols2' ? 'active' : ''}`} onClick={() => onChangeState({ ...state, layout: 'cols2' })}>
-                2 колонки
-              </button>
-            </div>
             <input
               className="input"
-              style={{ width: 110, padding: '3px 7px' }}
+              style={{ width: 120, padding: '3px 7px' }}
               value={newPresetName}
               onChange={(e) => setNewPresetName(e.target.value)}
               placeholder="Имя пресета..."
@@ -216,6 +318,7 @@ export function ConstructorScreen({
                   ...state,
                   activePreset: v,
                   presets: { ...state.presets, [v]: [...state.modules] },
+                  windows: resolvedRects,
                 });
                 setNewPresetName('');
                 onNotify(`Пресет «${v}» сохранён`, 'emerald');
@@ -223,30 +326,39 @@ export function ConstructorScreen({
             >
               Сохранить
             </button>
-            <button className="btn btn-xs" onClick={() => setPopover((v) => !v)}>⚙ Модули</button>
             <button
-              className="btn btn-xs"
-              onClick={() => {
-                onChangeState({ ...state, layout: 'grid2x2', minimized: {} });
-                onNotify('Авто-сетка применена');
-              }}
+              className="btn btn-xs btn-danger"
+              disabled={Object.keys(state.presets).length <= 1}
+              onClick={deleteActivePreset}
             >
+              Удалить
+            </button>
+            <button
+              className={`btn btn-xs ${popover ? 'btn-active' : ''}`}
+              onClick={() => setPopover((v) => !v)}
+            >
+              ⚙ Модули ({state.modules.length})
+            </button>
+            <button className="btn btn-xs" onClick={autoTile}>
               ⊞ Авто-сетка
             </button>
           </div>
         </div>
         {popover && (
           <div className="card-body" style={{ padding: '8px 12px', borderTop: '1px solid var(--border-hairline)' }}>
+            <div className="card-sub" style={{ marginBottom: 4 }}>
+              Перетаскивайте окна за заголовок и тяните правый / нижний край или угол ◢ для изменения размера:
+            </div>
             <div className="row wrap" style={{ gap: 14 }}>
-              {Object.entries(WIDGET_META).map(([k, label]) => (
-                <label key={k} className="row" style={{ cursor: 'pointer' }}>
+              {MODULE_META.map((m) => (
+                <label key={m.id} className="row" style={{ cursor: 'pointer' }}>
                   <input
                     type="checkbox"
-                    checked={state.modules.includes(k)}
-                    onChange={() => toggleModule(k)}
+                    checked={state.modules.includes(m.id)}
+                    onChange={() => toggleModule(m.id)}
                     style={{ accentColor: 'var(--cyan)' }}
                   />
-                  <span>{label}</span>
+                  <span>{m.label}</span>
                 </label>
               ))}
             </div>
@@ -254,20 +366,112 @@ export function ConstructorScreen({
         )}
       </div>
 
-      <div className={`argus-grid ${gridCls}`} style={{ alignItems: 'stretch' }}>
-        {state.modules.map((k) => (
-          <div key={k} className="card">
-            <div className="card-hdr">
-              <span className="card-title">⋮ {WIDGET_META[k] ?? k}</span>
-              <div className="row" style={{ gap: 4 }}>
-                <button className="btn btn-xs" onClick={() => toggleMin(k)}>−</button>
-                <button className="btn btn-xs" onClick={() => toggleModule(k)}>×</button>
+      {isMobile ? (
+        <div className="col-stack">
+          {state.modules.map((k) => (
+            <div key={k} className="card">
+              <div className="card-hdr">
+                <span className="card-title">{MODULE_LABEL[k] ?? k}</span>
+                <div className="row" style={{ gap: 4 }}>
+                  <button className="btn btn-xs" onClick={() => onOpenTab(k as NavTabId)} title="Открыть во весь экран">
+                    ↗
+                  </button>
+                  <button className="btn btn-xs" onClick={() => toggleMin(k)}>
+                    {state.minimized[k] ? '□' : '—'}
+                  </button>
+                  <button className="btn btn-xs" onClick={() => toggleModule(k as ConstructorModuleId)}>
+                    ×
+                  </button>
+                </div>
               </div>
+              {!state.minimized[k] && (
+                <div className="mini-win-body">{renderModule(k as ConstructorModuleId)}</div>
+              )}
             </div>
-            {!state.minimized[k] && <div className="card-body flush">{renderWidget(k)}</div>}
-          </div>
-        ))}
-      </div>
+          ))}
+        </div>
+      ) : (
+        <div ref={canvasRef} className="constructor-canvas" style={{ height: canvasHeight }}>
+          {state.modules.map((k, idx) => {
+            const rect = resolvedRects[k] ?? defaultRect(idx);
+            const isMin = Boolean(state.minimized[k]);
+            const isActiveDrag = interaction?.id === k;
+            return (
+              <div
+                key={k}
+                className={`mini-win ${isActiveDrag ? 'active-interaction' : ''}`}
+                style={{
+                  left: rect.x,
+                  top: rect.y,
+                  width: rect.w,
+                  height: isMin ? 38 : rect.h,
+                  zIndex: isActiveDrag ? maxZ + 2 : rect.z,
+                }}
+                onPointerDownCapture={() => bringToFront(k)}
+              >
+                <div
+                  className="mini-win-hdr"
+                  onPointerDown={(e) => startInteraction(k, 'move', e)}
+                >
+                  <div className="row" style={{ minWidth: 0 }}>
+                    <span style={{ color: 'var(--text-muted)' }}>⋮⋮</span>
+                    <span className="card-title" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {MODULE_LABEL[k] ?? k}
+                    </span>
+                    <span className="mono card-sub" style={{ fontSize: 10 }}>
+                      {rect.w}×{isMin ? 38 : rect.h}
+                    </span>
+                  </div>
+                  <div className="row" style={{ gap: 4 }} onPointerDown={(e) => e.stopPropagation()}>
+                    <button
+                      className="btn btn-xs"
+                      onClick={() => onOpenTab(k as NavTabId)}
+                      title="Открыть вкладку полностью"
+                    >
+                      ↗
+                    </button>
+                    <button className="btn btn-xs" onClick={() => toggleMin(k)} title={isMin ? 'Развернуть' : 'Свернуть'}>
+                      {isMin ? '□' : '—'}
+                    </button>
+                    <button
+                      className="btn btn-xs"
+                      onClick={() => toggleModule(k as ConstructorModuleId)}
+                      title="Скрыть модуль"
+                    >
+                      ×
+                    </button>
+                  </div>
+                </div>
+
+                {!isMin && (
+                  <>
+                    <div className="mini-win-body">
+                      {renderModule(k as ConstructorModuleId)}
+                    </div>
+                    <div
+                      className="mini-resize-e"
+                      onPointerDown={(e) => startInteraction(k, 'resize-e', e)}
+                      title="Изменить ширину"
+                    />
+                    <div
+                      className="mini-resize-s"
+                      onPointerDown={(e) => startInteraction(k, 'resize-s', e)}
+                      title="Изменить высоту"
+                    />
+                    <div
+                      className="mini-resize-se"
+                      onPointerDown={(e) => startInteraction(k, 'resize-se', e)}
+                      title="Изменить размер"
+                    >
+                      ◢
+                    </div>
+                  </>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
     </>
   );
 }
