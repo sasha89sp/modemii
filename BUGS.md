@@ -157,6 +157,10 @@
 - **Проблема:** В `src/platform/windows/serial_pnp.rs` `restart_huawei_usb_device` делал `pnputil.exe /restart-device $id | Out-Null` и всегда возвращал `exit 0`; в `src-tauri/src/commands/modem.rs` команды `AT+CFUN=0/1` и `AT^RESET` игнорировали `ERROR`/пустой ответ, не имели отката на `AT+CFUN=1,1` и не запускали автопересканирование.
 - **Решение (исправлено):** Сохраняются и возвращаются реальный `$LASTEXITCODE` и текст вывода `pnputil`; `cfun` и `reset` проверяют ответы модема, добавлен откат `AT^RESET → AT+CFUN=1,1` и отложенный `rescan_flag` (`3 с` / `6 с`).
 
+### CI-008: `E0433` (`anyhow` не в `src-tauri/Cargo.toml`) и 2 предупреждения в `src-tauri/src/lib.rs` (исправлено в v1.6.2)
+- **Проблема:** `format_serial_error(err: &anyhow::Error)` в `src-tauri/src/core_bridge/scanner.rs` напрямую ссылалась на `anyhow`, отсутствующий в зависимостях `src-tauri/Cargo.toml`; в `src-tauri/src/lib.rs` на Linux выдавались `unused_imports` (`PathBuf`) и `unused_mut` (`|mut g|`).
+- **Решение (исправлено):** `format_serial_error` принимает `String` (вызовы передают `format!("{e:#}")`); `use std::path::PathBuf;` закрыт `#[cfg(target_os = "windows")]`; лишний `mut` удалён.
+
 
 
 

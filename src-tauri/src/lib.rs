@@ -18,6 +18,7 @@ pub mod worker;
 
 use huawei_e173_studio::core::storage::PortableStorage;
 use state::{resolve_portable_data_dir, AppState};
+#[cfg(target_os = "windows")]
 use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 use tauri::Manager;
@@ -212,7 +213,7 @@ pub fn run() {
                             let hide_to_tray = st
                                 .inner
                                 .lock()
-                                .map(|mut g| {
+                                .map(|g| {
                                     let _ = state::save_settings_checked(&g.storage, &g.settings);
                                     g.settings.minimize_to_tray
                                 })

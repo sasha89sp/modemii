@@ -28,8 +28,7 @@ pub struct AutoOffloadStats {
     pub error: Option<String>,
 }
 
-fn format_serial_error(err: &anyhow::Error) -> String {
-    let full = format!("{err:#}");
+fn format_serial_error(full: String) -> String {
     let lower = full.to_lowercase();
     if lower.contains("access is denied")
         || lower.contains("os error 5")
@@ -123,7 +122,7 @@ pub fn scan_huawei_ports(
             Ok(s) => s,
             Err(e) => {
                 let open_ms = t_open.elapsed().as_millis() as u64;
-                let err_detail = format_serial_error(&e);
+                let err_detail = format_serial_error(format!("{e:#}"));
                 scan_errors += 1;
                 if let Some(d) = raw_diag.iter_mut().find(|x| x.port == *port_at) {
                     d.open_ms = open_ms;
@@ -162,7 +161,7 @@ pub fn scan_huawei_ports(
             Ok(s) => s,
             Err(e) => {
                 let probe_ms = t_probe.elapsed().as_millis() as u64;
-                let err_detail = format_serial_error(&e);
+                let err_detail = format_serial_error(format!("{e:#}"));
                 scan_errors += 1;
                 if let Some(d) = raw_diag.iter_mut().find(|x| x.port == *port_at) {
                     d.open_ms = open_ms;

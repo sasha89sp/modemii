@@ -1,5 +1,5 @@
 project: Huawei E173 Studio
-version: "1.6.1"
+version: "1.6.2"
 versioning_rule: "На любой пуш с правками обязательно увеличивать версию на +0.01 синхронно во всех манифестах (src-tauri/Cargo.toml, tauri.conf.json, tauri.android.conf.json, dto.rs, models.ts, CHANGELOG.md, HANDOFF.yaml)."
 license: "MIT (Slint rollback branch v1.5.0 frozen)"
 stack:
@@ -9,7 +9,7 @@ build_targets:
   mobile: aarch64-linux-android (Tauri v2 from 360px)
   planned: x86_64-unknown-linux-gnu, aarch64-apple-darwin
 
-current_task: "В v1.6.1 исправлены все 3 кнопки «Перезагрузка и USB-сервис» (проверка реального ответа AT+CFUN=0/1, откат AT^RESET -> AT+CFUN=1,1 с автопересканом через 3/6 с, сбор реального exit code и текста pnputil в Сброс USB) и уточнён UI-логгер (только вкладки и кнопки, без произвольных кликов)."
+current_task: "В v1.6.2 исправлена ошибка CI-008 (E0433 anyhow::Error в scanner.rs — переведено на String без лишней зависимости) и устранены 2 предупреждения в src-tauri/src/lib.rs (unused PathBuf на Linux и unused mut)."
 last_green_commit: "1c317c3 (GitHub Actions Success — Slint v1.5.0)"
 
 known_issues:

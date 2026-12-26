@@ -1,5 +1,9 @@
 # CHANGELOG.md — История версий Huawei E173 Studio
 
+## [1.6.2] — 2026-12-27 (Фикс CI-008: E0433 `anyhow` в `scanner.rs` и 2 предупреждения в `lib.rs`)
+### Исправлено
+- **`CI-008` (`src-tauri/src/core_bridge/scanner.rs`, `src-tauri/src/lib.rs`):** `format_serial_error` переведена на `String` (вызов с `format!("{e:#}")`, без добавления `anyhow` в `src-tauri/Cargo.toml`); убраны предупреждения `unused_imports` (`PathBuf` закрыт `#[cfg(target_os = "windows")]`) и `unused_mut` (`.map(|g| ...)`).
+
 ## [1.6.1] — 2026-12-27 (Честная проверка CFUN / AT^RESET / pnputil и точный фильтр UI-кликов)
 ### Исправлено и улучшено
 - **Перезагрузка и USB-сервис (`USB-001`, `src/platform/windows/serial_pnp.rs`, `src-tauri/src/commands/modem.rs`):**
