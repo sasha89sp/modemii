@@ -1,5 +1,5 @@
 project: Huawei E173 Studio
-version: "1.7.1"
+version: "1.7.2"
 versioning_rule: "На любой пуш с правками обязательно увеличивать версию на +0.01 синхронно во всех манифестах (src-tauri/Cargo.toml, tauri.conf.json, tauri.android.conf.json, dto.rs, models.ts, CHANGELOG.md, HANDOFF.yaml)."
 license: "MIT (Slint rollback branch v1.5.0 frozen)"
 stack:
@@ -9,7 +9,7 @@ build_targets:
   mobile: aarch64-linux-android (Tauri v2 from 360px)
   planned: x86_64-unknown-linux-gnu, aarch64-apple-darwin
 
-current_task: "В v1.7.1 исправлена сетка клавиатуры 3×4 в узких окнах и Конструкторе (.dialpad-grid), добавлена кнопка «Копир. сессию» в регулируемый статус-бар, устранена блокировка COM22 при автовыгрузке SMS по +CMTI (drop(sess)) и убран спам PNP при колебаниях сигнала %."
+current_task: "В v1.7.2 выполнены оптимизации скорости 1–4: быстрый опрос известных COM-портов без лишнего SetupAPI (scan_huawei_ports_fast с откатом на полный скан), пауза 1.5с перед URC после скана, debounce 120мс журнала только на вкладке «Отладка» и пропуск лишних обновлений state/рендеров в App.tsx."
 last_green_commit: "1c317c3 (GitHub Actions Success — Slint v1.5.0)"
 
 known_issues:
@@ -58,5 +58,5 @@ modules:
   tauri_debug_passport_and_port_diagnostics: implemented
   task_presets_table_calls_ussd_sms_contacts: implemented
 
-next_step: "Дождаться зелёного прогона GitHub Actions CI для v1.7.1 и проверить на Windows: клавиатуру 3×4 в окне Конструктора 560×656, автовыгрузку SMS по +CMTI без WARN, тихий лог PNP и кнопку «Копир. сессию» в статус-баре."
+next_step: "Дождаться зелёного прогона GitHub Actions CI для v1.7.2 и проверить на Windows отзывчивость кнопок USSD/SMS и чистый журнал событий."
 entry_point: "src-tauri/src/lib.rs::run() + src/main.tsx"

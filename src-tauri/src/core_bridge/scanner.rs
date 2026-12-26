@@ -50,48 +50,111 @@ pub fn scan_huawei_ports(
     prev_attempted: &HashSet<String>,
     db: &Database,
 ) -> ScanOutput {
-    let mut raw_diag = Vec::new();
+    scan_huawei_ports_inner(
+        baud,
+        manual_port,
+        auto_pin,
+        pin_obf,
+        master_pw,
+        prev_attempted,
+        db,
+        None,
+    )
+}
 
-    if let Ok(all_ports) = serialport::available_ports() {
-        for p in all_ports {
-            let (desc, vid_pid) = match &p.port_type {
-                serialport::SerialPortType::UsbPort(u) => (
-                    u.product.clone().unwrap_or_default(),
-                    format!("{:04X}:{:04X}", u.vid, u.pid),
-                ),
-                serialport::SerialPortType::BluetoothPort => ("Bluetooth COM".into(), "BT".into()),
-                serialport::SerialPortType::PciPort => ("PCI Serial".into(), "PCI".into()),
-                serialport::SerialPortType::Unknown => ("Unknown COM".into(), "—".into()),
-            };
-            let upper = desc.to_uppercase();
-            let role = if upper.contains("PC UI") {
-                "PC UI (AT)"
-            } else if upper.contains("APPLICATION") {
-                "Application (Voice)"
-            } else if upper.contains("MODEM") {
-                "Modem (RAS)"
+#[allow(clippy::too_many_arguments)]
+pub fn scan_huawei_ports_fast(
+    baud: u32,
+    manual_port: &str,
+    auto_pin: bool,
+    pin_obf: &str,
+    master_pw: Option<&str>,
+    prev_attempted: &HashSet<String>,
+    db: &Database,
+    known_groups: &[DiscoveredModemPorts],
+    prev_diag: &[DebugPortDiagnosticDto],
+) -> ScanOutput {
+    let mut out = scan_huawei_ports_inner(
+        baud,
+        manual_port,
+        auto_pin,
+        pin_obf,
+        master_pw,
+        prev_attempted,
+        db,
+        Some(known_groups),
+    );
+    if !prev_diag.is_empty() && !out.snapshots.is_empty() {
+        let mut merged = prev_diag.to_vec();
+        for fresh in out.diagnostics {
+            if let Some(existing) = merged.iter_mut().find(|d| d.port == fresh.port && d.role == fresh.role) {
+                *existing = fresh;
             } else {
-                "COM"
-            };
-            raw_diag.push(DebugPortDiagnosticDto {
-                port: p.port_name,
-                source: "SetupAPI".into(),
-                role: role.into(),
-                description: if desc.is_empty() { "Без описания".into() } else { desc },
-                vid_pid,
-                open_ms: 0,
-                probe_ms: 0,
-                status: "Найден".into(),
-                detail: "В списке USB/COM хоста".into(),
-            });
+                merged.push(fresh);
+            }
         }
+        out.diagnostics = merged;
     }
+    out
+}
 
-    #[cfg(target_os = "windows")]
-    let mut discovered =
-        huawei_e173_studio::platform::windows::serial_pnp::enumerate_grouped_huawei_ports();
-    #[cfg(not(target_os = "windows"))]
-    let mut discovered: Vec<DiscoveredModemPorts> = Vec::new();
+#[allow(clippy::too_many_arguments)]
+fn scan_huawei_ports_inner(
+    baud: u32,
+    manual_port: &str,
+    auto_pin: bool,
+    pin_obf: &str,
+    master_pw: Option<&str>,
+    prev_attempted: &HashSet<String>,
+    db: &Database,
+    known_groups: Option<&[DiscoveredModemPorts]>,
+) -> ScanOutput {
+    let mut raw_diag = Vec::new();
+    let mut discovered: Vec<DiscoveredModemPorts> = if let Some(known) = known_groups {
+        known.to_vec()
+    } else {
+        if let Ok(all_ports) = serialport::available_ports() {
+            for p in all_ports {
+                let (desc, vid_pid) = match &p.port_type {
+                    serialport::SerialPortType::UsbPort(u) => (
+                        u.product.clone().unwrap_or_default(),
+                        format!("{:04X}:{:04X}", u.vid, u.pid),
+                    ),
+                    serialport::SerialPortType::BluetoothPort => ("Bluetooth COM".into(), "BT".into()),
+                    serialport::SerialPortType::PciPort => ("PCI Serial".into(), "PCI".into()),
+                    serialport::SerialPortType::Unknown => ("Unknown COM".into(), "—".into()),
+                };
+                let upper = desc.to_uppercase();
+                let role = if upper.contains("PC UI") {
+                    "PC UI (AT)"
+                } else if upper.contains("APPLICATION") {
+                    "Application (Voice)"
+                } else if upper.contains("MODEM") {
+                    "Modem (RAS)"
+                } else {
+                    "COM"
+                };
+                raw_diag.push(DebugPortDiagnosticDto {
+                    port: p.port_name,
+                    source: "SetupAPI".into(),
+                    role: role.into(),
+                    description: if desc.is_empty() { "Без описания".into() } else { desc },
+                    vid_pid,
+                    open_ms: 0,
+                    probe_ms: 0,
+                    status: "Найден".into(),
+                    detail: "В списке USB/COM хоста".into(),
+                });
+            }
+        }
+
+        #[cfg(target_os = "windows")]
+        let list =
+            huawei_e173_studio::platform::windows::serial_pnp::enumerate_grouped_huawei_ports();
+        #[cfg(not(target_os = "windows"))]
+        let list: Vec<DiscoveredModemPorts> = Vec::new();
+        list
+    };
 
     if !manual_port.is_empty()
         && !discovered

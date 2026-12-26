@@ -1,7 +1,9 @@
 mod scanner;
 mod settings;
 
-pub use scanner::{delete_sms_raw_slots, offload_sms_from_port, scan_huawei_ports};
+pub use scanner::{
+    delete_sms_raw_slots, offload_sms_from_port, scan_huawei_ports, scan_huawei_ports_fast,
+};
 pub use settings::{
     app_settings_to_dto, apply_dto_to_app_settings, constructor_state_from_settings,
     sample_resources_and_subsystems, save_constructor_state_to_settings, scan_wav_files,

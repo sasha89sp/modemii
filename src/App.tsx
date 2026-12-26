@@ -113,6 +113,8 @@ export default function App() {
 
   const snapRef = useRef(snap);
   snapRef.current = snap;
+  const activeTabRef = useRef(activeTab);
+  activeTabRef.current = activeTab;
 
   const notify = useCallback((message: string, variant: ToastItem['variant'] = 'cyan') => {
     const id = `t_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
@@ -126,7 +128,19 @@ export default function App() {
     async (scope = logScope, tag = logTag, limit = logLimit) => {
       try {
         const res = await tauriBridge.activityQuery(scope, tag, 0, limit);
-        setActivityPage(res.data);
+        setActivityPage((prev) => {
+          const next = res.data;
+          if (
+            prev.sessionId === next.sessionId &&
+            prev.totalCount === next.totalCount &&
+            prev.errorCount === next.errorCount &&
+            prev.warnCount === next.warnCount &&
+            (prev.items[0]?.seq ?? -1) === (next.items[0]?.seq ?? -1)
+          ) {
+            return prev;
+          }
+          return next;
+        });
       } catch (err) {
         notify(err instanceof Error ? err.message : 'Ошибка загрузки журнала', 'rose');
       }
@@ -138,12 +152,22 @@ export default function App() {
     try {
       const res = await tauriBridge.debugGetTelemetry(snapRef.current);
       setDebugTelemetry(res.data);
-      setSnap((prev) => ({
-        ...prev,
-        resources: res.data.resources,
-        subsystems: res.data.subsystems,
-        crashLog: res.data.crashLog,
-      }));
+      setSnap((prev) => {
+        const rPrev = prev.resources;
+        const rNext = res.data.resources;
+        const headerChanged =
+          rPrev.cpuTotalPct.toFixed(1) !== rNext.cpuTotalPct.toFixed(1) ||
+          Math.round(rPrev.ramMb) !== Math.round(rNext.ramMb) ||
+          rPrev.handles !== rNext.handles ||
+          prev.crashLog.exists !== res.data.crashLog.exists;
+        if (!headerChanged) return prev;
+        return {
+          ...prev,
+          resources: rNext,
+          subsystems: res.data.subsystems,
+          crashLog: res.data.crashLog,
+        };
+      });
     } catch {
       // ignore background telemetry transient errors
     }
@@ -416,10 +440,19 @@ export default function App() {
   }, [snap.settings.theme, applyTheme]);
 
   useEffect(() => {
+    let timer: number | null = null;
     const unsub = activityLogger.subscribe(() => {
-      void refreshActivity();
+      if (activeTabRef.current !== 'debug') return;
+      if (timer !== null) window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        timer = null;
+        void refreshActivity();
+      }, 120);
     });
-    return unsub;
+    return () => {
+      if (timer !== null) window.clearTimeout(timer);
+      unsub();
+    };
   }, [refreshActivity]);
 
   const activeModem = useMemo(

@@ -1,6 +1,6 @@
 use crate::com_guard::{acquire_com_lock, try_acquire_com_lock};
 use crate::core_bridge::{
-    modem_snapshot_to_dto, offload_sms_from_port, scan_huawei_ports,
+    modem_snapshot_to_dto, offload_sms_from_port, scan_huawei_ports, scan_huawei_ports_fast,
 };
 use crate::dto::{ModemDto, PopupAlertDto};
 use crate::state::AppState;
@@ -8,6 +8,7 @@ use chrono::Local;
 use huawei_e173_studio::core::events::UrcEvent;
 use huawei_e173_studio::core::modem_manager::{compute_poll_interval, PowerState};
 use huawei_e173_studio::core::serial_session::SerialSession;
+use huawei_e173_studio::platform::DiscoveredModemPorts;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager, Wry};
@@ -104,7 +105,9 @@ pub fn spawn_background_worker(app: AppHandle<Wry>) {
                 if run_scan_and_sync(&app, &st, forced) {
                     last_poll = Instant::now();
                 }
-            } else if last_urc.elapsed() >= Duration::from_secs(2) {
+            } else if last_poll.elapsed() >= Duration::from_millis(1500)
+                && last_urc.elapsed() >= Duration::from_secs(2)
+            {
                 last_urc = Instant::now();
                 poll_active_modem_urcs(&app, &st);
             }
@@ -146,10 +149,25 @@ fn run_scan_and_sync(app: &AppHandle<Wry>, st: &AppState, forced: bool) -> bool 
         read_only,
         db,
         profiler,
+        known_groups,
+        prev_diag,
     ) = {
         let Ok(g) = st.inner.lock() else {
             return false;
         };
+        let known: Vec<DiscoveredModemPorts> = g
+            .modems
+            .iter()
+            .filter(|m| !m.active_port.is_empty())
+            .map(|m| DiscoveredModemPorts {
+                parent_id: format!("KNOWN_{}", m.imei),
+                pc_ui_port: Some(m.active_port.clone()),
+                voice_app_port: (m.voice_port != "—" && !m.voice_port.is_empty())
+                    .then(|| m.voice_port.clone()),
+                modem_ras_port: (m.ras_port != "—" && !m.ras_port.is_empty())
+                    .then(|| m.ras_port.clone()),
+            })
+            .collect();
         (
             g.settings.baud_rate.max(9600),
             g.settings.preferred_at_port.trim().to_string(),
@@ -164,18 +182,47 @@ fn run_scan_and_sync(app: &AppHandle<Wry>, st: &AppState, forced: bool) -> bool 
             g.storage.is_read_only(),
             g.db.clone(),
             g.profiler.clone(),
+            known,
+            g.last_scan_diagnostics.clone(),
         )
     };
 
-    let scan_out = scan_huawei_ports(
-        baud,
-        &manual_port,
-        auto_pin,
-        &pin_obf,
-        master_pw.as_deref(),
-        &prev_attempted,
-        &db,
-    );
+    let scan_out = if !forced && !known_groups.is_empty() {
+        let fast = scan_huawei_ports_fast(
+            baud,
+            &manual_port,
+            auto_pin,
+            &pin_obf,
+            master_pw.as_deref(),
+            &prev_attempted,
+            &db,
+            &known_groups,
+            &prev_diag,
+        );
+        if fast.snapshots.is_empty() {
+            scan_huawei_ports(
+                baud,
+                &manual_port,
+                auto_pin,
+                &pin_obf,
+                master_pw.as_deref(),
+                &prev_attempted,
+                &db,
+            )
+        } else {
+            fast
+        }
+    } else {
+        scan_huawei_ports(
+            baud,
+            &manual_port,
+            auto_pin,
+            &pin_obf,
+            master_pw.as_deref(),
+            &prev_attempted,
+            &db,
+        )
+    };
     let elapsed = t0.elapsed();
     profiler.record(
         "COM_SCAN",
