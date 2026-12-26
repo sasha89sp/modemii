@@ -105,6 +105,11 @@
 - **Проблема:** (1) На Ubuntu в `ci-check.yml` и `build-linux` отсутствовали `pkg-config`, `libudev-dev` (`serialport`) и `libasound2-dev` (`cpal`); (2) в `build.yml` джоба `publish` падала с `find: 'downloaded-artifacts/': No such file or directory`, если платформенный шаг завершался без загруженных артефактов (по умолчанию `if-no-files-found: warn`).
 - **Решение (исправлено):** В `ci-check.yml` и `build-linux` добавлены `pkg-config`, `libudev-dev`, `libasound2-dev`, `libxdo-dev` и `NO_STRIP=true` для AppImage; во всех `upload-artifact@v4` включено `if-no-files-found: error`; в `publish` добавлены `mkdir -p downloaded-artifacts release-staging`, `pattern: artifacts-*`, `merge-multiple: true` и проверка непустого `release-staging/`.
 
+### CI-005: Ошибка `upload-artifact@v4` на Windows (`No files were found with the provided path`) (исправлено в v1.5.3)
+- **Проблема:** При передаче многострочного списка путей с разными корнями в `actions/upload-artifact@v4` (`Multiple search paths detected`) в `build-windows` шаг падал с `No files were found`.
+- **Решение (исправлено):** В `scripts/package-windows.ps1` и `scripts/verify-binaries.ps1` пути привязаны к `(Get-Location).Path`, добавлен резервный поиск `.exe`, жёсткие исключения `throw` при отсутствии/повреждении файла и формирование единой плоской папки `dist-upload/`; в `build.yml` загрузка переведена на одиночные каталоги (`dist-upload/`, `dist-linux/`, `dist-macos/`).
+
+
 
 
 

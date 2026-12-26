@@ -222,10 +222,7 @@ jobs:
         with:
           name: artifacts-windows
           if-no-files-found: error
-          path: |
-            HuaweiE173Studio-Windows-x64-Portable.zip
-            dist-portable/HuaweiE173Studio-Windows-x64-Portable/HuaweiE173Studio.exe
-            checksums-windows.txt
+          path: dist-upload/
 
   # ============================================================
   # 3. ANDROID: APK с обходом W^X (jniLibs / useLegacyPackaging)
@@ -447,7 +444,7 @@ jobs:
         with:
           name: artifacts-linux
           if-no-files-found: error
-          path: dist-linux/*
+          path: dist-linux/
 
   # ============================================================
   # 5. MACOS: Сборка DMG с ad-hoc подписью
@@ -535,7 +532,7 @@ jobs:
         with:
           name: artifacts-macos
           if-no-files-found: error
-          path: dist-macos/*
+          path: dist-macos/
 
   # ============================================================
   # 6. PUBLISH: Сборка checksums.txt, публикация релиза и Step Summary
