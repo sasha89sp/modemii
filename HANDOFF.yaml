@@ -8,7 +8,7 @@ build_targets:
   mobile: aarch64-linux-android (Tauri v2 from 360px)
   planned: x86_64-unknown-linux-gnu, aarch64-apple-darwin
 
-current_task: "Исправлены ошибки компиляции Rust на CI (CI-003): CompressionMethod::Deflated в src-tauri/src/updater/apply.rs и конфликт заимствования E0502 в src-tauri/src/commands/sms_ussd.rs (sms_delete); ранее устранены tauri ^2.13.1 и CI-002 (кэширование node_modules без package-lock.json)."
+current_task: "Исправлены системные зависимости Linux CI (CI-004: pkg-config, libudev-dev, libasound2-dev, libxdo-dev в ci-check.yml и build.yml) и защита публикации в publish (if-no-files-found: error, mkdir -p downloaded-artifacts, pattern: artifacts-*, merge-multiple: true)."
 last_green_commit: "1c317c3 (GitHub Actions Success — Slint v1.5.0)"
 
 known_issues:

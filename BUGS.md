@@ -101,5 +101,10 @@
 - **Проблема:** При первом успешном прогоне `tauri 2.13.1` на Windows CI компилятор `rustc` выявил 2 ошибки в `huawei_e173_studio_tauri`: (1) в `src-tauri/src/updater/apply.rs:54` указан вариант `CompressionMethod::Deflate` вместо `CompressionMethod::Deflated` (`zip 2.x`); (2) в `src-tauri/src/commands/sms_ussd.rs:292` внутри `&mut g.activity.record(...)` читалось поле `g.sms_counters.tombstones_count` (`error[E0502]`).
 - **Решение (исправлено):** Вариант заменён на `CompressionMethod::Deflated`, счётчик `tombstones` вынесен в локальную переменную до мутабельного заимствования `g.activity`; проверено отсутствие аналогичных конфликтов во всём `src-tauri/src/`.
 
+### CI-004: Ошибки Linux `cargo check` (`libudev-sys`, `alsa-sys`) и отсутствие `downloaded-artifacts/` в `publish` (исправлено в v1.5.3)
+- **Проблема:** (1) На Ubuntu в `ci-check.yml` и `build-linux` отсутствовали `pkg-config`, `libudev-dev` (`serialport`) и `libasound2-dev` (`cpal`); (2) в `build.yml` джоба `publish` падала с `find: 'downloaded-artifacts/': No such file or directory`, если платформенный шаг завершался без загруженных артефактов (по умолчанию `if-no-files-found: warn`).
+- **Решение (исправлено):** В `ci-check.yml` и `build-linux` добавлены `pkg-config`, `libudev-dev`, `libasound2-dev`, `libxdo-dev` и `NO_STRIP=true` для AppImage; во всех `upload-artifact@v4` включено `if-no-files-found: error`; в `publish` добавлены `mkdir -p downloaded-artifacts release-staging`, `pattern: artifacts-*`, `merge-multiple: true` и проверка непустого `release-staging/`.
+
+
 
 
