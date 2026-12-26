@@ -20,7 +20,9 @@
 | `assets/app.ico` / `assets/app_icon.png` / `assets/app.manifest` | Иконка окон/бинарника (`app.ico`, резерв `app_icon.ico`) и Windows-манифест (Per-Monitor DPI v2, `longPathAware`, `asInvoker`) |
 | `assets/icons/*.svg` | 17 отдельных векторных SVG-иконок навигации и действий (синхронизированы с `ui/icons.slint`) |
 | `assets/i18n/ru.json` / `assets/i18n/en.json` | Полные словари локализации RU / EN для главного окна, 11 модулей, Конструктора и всплывающих окон |
-| `.github/workflows/build.yml` | **Отключён от автозапуска** (`workflow_dispatch` только для ручного отката Slint v1.5.0); автоматическая сборка переведена на `build-tauri.yml` |
+| `.github/workflows/build.yml` | Мультиплатформенный CI/CD пайплайн (быстрый Windows Portable pre-release на push, полная матрица Windows / Android / Linux / macOS по тегу `v*` или `workflow_dispatch`, недельный кэш сайдкаров, автопубликация в GitHub Releases и Step Summary) |
+| `.github/workflows/ci-check.yml` | Быстрый валидатор кода (<2 мин: `tsc --noEmit`, `npm run build`, `cargo check`, проверка shell-синтаксиса) |
+| `scripts/` | Набор кроссплатформенных сборочных скриптов (`get-version.js`, `verify-binaries.sh`/`.ps1`, `package-windows.ps1`, `prepare-android-assets.sh`, `sign-android-apk.sh`, `generate-checksums.sh`) |
 
 ## Слой приложения и связки UI ↔ Core (`src/`)
 | Файл | Назначение |

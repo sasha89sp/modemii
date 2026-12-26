@@ -1,7 +1,32 @@
-name: Legacy Slint Build (Disabled Auto, Manual Rollback Only)
+name: Build & Release Huawei E173 Studio (Multi-Platform)
 
 on:
+  push:
+    branches: [ main, master ]
+    tags: [ 'v*' ]
   workflow_dispatch:
+    inputs:
+      target_platform:
+        description: 'Целевая платформа сборки'
+        required: true
+        default: 'all'
+        type: choice
+        options:
+          - 'all'
+          - 'windows'
+          - 'android'
+          - 'linux'
+          - 'macos'
+      refresh_cache:
+        description: 'Принудительно обновить недельный кэш сайдкаров/бинарников'
+        required: false
+        default: false
+        type: boolean
+      is_prerelease:
+        description: 'Опубликовать как Pre-release (тестовая сборка)'
+        required: false
+        default: true
+        type: boolean
 
 permissions:
   contents: write
@@ -11,135 +36,459 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  build-and-test:
-    name: Test & Build Windows x64 Portable (.exe)
-    runs-on: windows-latest
-    env:
-      RUSTFLAGS: "-C target-feature=+crt-static"
+  # ============================================================
+  # 1. PREPARE: Определение версий, тегов, платформ и недельного кэша
+  # ============================================================
+  prepare:
+    name: Prepare Build Metadata & Matrix
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.ver.outputs.version }}
+      build_number: ${{ steps.ver.outputs.build_number }}
+      release_tag: ${{ steps.ver.outputs.release_tag }}
+      release_name: ${{ steps.ver.outputs.release_name }}
+      week_num: ${{ steps.week.outputs.week_num }}
+      build_windows: ${{ steps.matrix.outputs.build_windows }}
+      build_android: ${{ steps.matrix.outputs.build_android }}
+      build_linux: ${{ steps.matrix.outputs.build_linux }}
+      build_macos: ${{ steps.matrix.outputs.build_macos }}
+      is_prerelease: ${{ steps.matrix.outputs.is_prerelease }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Extract project version and release tags
+        id: ver
+        env:
+          BUILD_NUMBER: ${{ github.run_number }}
+        run: |
+          node scripts/get-version.js env
+
+      - name: Compute weekly cache key (e.g. 2026-W52)
+        id: week
+        run: |
+          WEEK_VAL=$(date +'%Y-W%V')
+          echo "week_num=${WEEK_VAL}" >> $GITHUB_OUTPUT
+          echo "📅 Недельный ключ кэша: ${WEEK_VAL}"
+
+      - name: Determine platform execution targets
+        id: matrix
+        run: |
+          IS_TAG="${{ startsWith(github.ref, 'refs/tags/v') }}"
+          IS_DISPATCH="${{ github.event_name == 'workflow_dispatch' }}"
+          TARGET="${{ github.event.inputs.target_platform || 'all' }}"
+          
+          # По умолчанию на обычный push собирается только Windows (быстрый пайплайн)
+          BUILD_WIN="false"
+          BUILD_AND="false"
+          BUILD_LIN="false"
+          BUILD_MAC="false"
+          IS_PRE="true"
+
+          if [ "$IS_TAG" = "true" ]; then
+            # По тегу собирается полная матрица всех платформ
+            BUILD_WIN="true"
+            BUILD_AND="true"
+            BUILD_LIN="true"
+            BUILD_MAC="true"
+            IS_PRE="false"
+          elif [ "$IS_DISPATCH" = "true" ]; then
+            IS_PRE="${{ github.event.inputs.is_prerelease || 'true' }}"
+            if [ "$TARGET" = "all" ]; then
+              BUILD_WIN="true"; BUILD_AND="true"; BUILD_LIN="true"; BUILD_MAC="true"
+            elif [ "$TARGET" = "windows" ]; then
+              BUILD_WIN="true"
+            elif [ "$TARGET" = "android" ]; then
+              BUILD_AND="true"
+            elif [ "$TARGET" = "linux" ]; then
+              BUILD_LIN="true"
+            elif [ "$TARGET" = "macos" ]; then
+              BUILD_MAC="true"
+            fi
+          else
+            # Обычный push в main/master: быстрый билд Windows portable (Pre-release)
+            BUILD_WIN="true"
+            IS_PRE="true"
+          fi
+
+          echo "build_windows=${BUILD_WIN}" >> $GITHUB_OUTPUT
+          echo "build_android=${BUILD_AND}" >> $GITHUB_OUTPUT
+          echo "build_linux=${BUILD_LIN}" >> $GITHUB_OUTPUT
+          echo "build_macos=${BUILD_MAC}" >> $GITHUB_OUTPUT
+          echo "is_prerelease=${IS_PRE}" >> $GITHUB_OUTPUT
+          
+          echo "🎯 Цели сборки: Windows=$BUILD_WIN, Android=$BUILD_AND, Linux=$BUILD_LIN, macOS=$BUILD_MAC (Pre-release: $IS_PRE)"
+
+  # ============================================================
+  # 2. WINDOWS: Портативный x64 пакет (.zip + .exe)
+  # ============================================================
+  build-windows:
+    name: Build Windows x64 Portable
+    needs: prepare
+    if: needs.prepare.outputs.build_windows == 'true'
+    runs-on: windows-latest
+    env:
+      BUILD_NUMBER: ${{ needs.prepare.outputs.build_number }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
 
       - name: Install Rust toolchain (stable)
         uses: dtolnay/rust-toolchain@stable
         with:
           targets: x86_64-pc-windows-msvc
 
-      - name: Cache Cargo registry & target
+      - name: Cache Cargo dependencies
         uses: Swatinem/rust-cache@v2
         with:
-          shared-key: "win-release-v2"
+          workspaces: |
+            . -> target
+            src-tauri -> target
+          shared-key: "win-tauri-v2-213"
           cache-on-failure: true
 
-      - name: Verify Cargo.toml version matches tag (on tag push)
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Cache weekly sidecars / external utilities
+        uses: actions/cache@v4
+        with:
+          path: |
+            src-tauri/binaries
+          key: sidecars-windows-${{ needs.prepare.outputs.week_num }}-${{ github.event.inputs.refresh_cache == true && github.run_id || 'cached' }}
+          restore-keys: |
+            sidecars-windows-${{ needs.prepare.outputs.week_num }}-
+            sidecars-windows-
+
+      - name: Install frontend dependencies
         shell: pwsh
         run: |
-          $tag = "${{ github.ref_name }}".TrimStart('v')
-          $cargo = (Select-String -Path Cargo.toml -Pattern '^version\s*=\s*"([^"]+)"').Matches[0].Groups[1].Value
-          if ($tag -ne $cargo) {
-            Write-Error "Tag v$tag does not match Cargo.toml version $cargo"
-            exit 1
+          if (Test-Path package-lock.json) {
+            npm ci --legacy-peer-deps
+          } else {
+            npm install --legacy-peer-deps --no-audit --no-fund
           }
 
-      - name: Run core unit tests without Slint UI (fast, hard)
-        shell: pwsh
-        run: cargo test --lib --release --no-default-features --target x86_64-pc-windows-msvc
+      - name: Typecheck & build frontend (Vite)
+        run: |
+          npm run lint
+          npm run build
 
-      - name: Build release binary with static CRT (compiles Slint UI once)
-        shell: pwsh
-        run: cargo build --release --target x86_64-pc-windows-msvc
-
-      - name: Assemble clean portable package and SHA256SUMS.txt
+      - name: Build Tauri v2 release binary (Windows x64)
         shell: pwsh
         run: |
-          $stage = "dist-portable"
-          Remove-Item -Recurse -Force $stage -ErrorAction SilentlyContinue
-          New-Item -ItemType Directory -Force -Path $stage | Out-Null
-          Copy-Item "target/x86_64-pc-windows-msvc/release/huawei_e173_studio.exe" "$stage/HuaweiE173Studio.exe"
-          Compress-Archive -Path "$stage/HuaweiE173Studio.exe" -DestinationPath "HuaweiE173Studio-Windows-x64-Portable.zip" -Force
+          npx --yes @tauri-apps/cli@2 build --no-bundle --target x86_64-pc-windows-msvc
 
-          $hExe = (Get-FileHash "$stage/HuaweiE173Studio.exe" -Algorithm SHA256).Hash.ToLower()
-          $hZip = (Get-FileHash "HuaweiE173Studio-Windows-x64-Portable.zip" -Algorithm SHA256).Hash.ToLower()
-          @(
-            "$hExe  HuaweiE173Studio.exe"
-            "$hZip  HuaweiE173Studio-Windows-x64-Portable.zip"
-          ) | Set-Content -Path "SHA256SUMS.txt" -Encoding ascii
+      - name: Package Windows x64 Portable & verify
+        shell: pwsh
+        run: |
+          & ./scripts/package-windows.ps1
 
-      - name: Upload portable Windows x64 executable
+      - name: Upload Windows artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: HuaweiE173Studio-exe
-          path: dist-portable/HuaweiE173Studio.exe
-
-      - name: Upload portable archive (.zip)
-        uses: actions/upload-artifact@v4
-        with:
-          name: HuaweiE173Studio-Windows-x64-Portable
-          path: HuaweiE173Studio-Windows-x64-Portable.zip
-
-      - name: Upload SHA256SUMS.txt
-        uses: actions/upload-artifact@v4
-        with:
-          name: SHA256SUMS
-          path: SHA256SUMS.txt
-
-      - name: Upload generated Cargo.lock
-        uses: actions/upload-artifact@v4
-        with:
-          name: Cargo-lock
-          path: Cargo.lock
-
-      - name: Create GitHub Release (on v* tag)
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
-        with:
-          generate_release_notes: true
-          files: |
-            dist-portable/HuaweiE173Studio.exe
+          name: artifacts-windows
+          path: |
             HuaweiE173Studio-Windows-x64-Portable.zip
-            SHA256SUMS.txt
+            dist-portable/HuaweiE173Studio-Windows-x64-Portable/HuaweiE173Studio.exe
+            checksums-windows.txt
 
-  lint-and-audit:
-    name: Clippy, Rustfmt & Security Audit (PR / Manual)
-    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
-    runs-on: windows-latest
-    continue-on-error: true
+  # ============================================================
+  # 3. ANDROID: APK с обходом W^X (jniLibs / useLegacyPackaging)
+  # ============================================================
+  build-android:
+    name: Build Android APK (arm64-v8a W^X bypass)
+    needs: prepare
+    if: needs.prepare.outputs.build_android == 'true'
+    runs-on: ubuntu-latest
+    env:
+      BUILD_NUMBER: ${{ needs.prepare.outputs.build_number }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install Rust toolchain (stable + rustfmt/clippy)
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Rust toolchain & Android targets
         uses: dtolnay/rust-toolchain@stable
         with:
-          targets: x86_64-pc-windows-msvc
-          components: rustfmt, clippy
+          targets: aarch64-linux-android, armv7-linux-androideabi, x86_64-linux-android
 
-      - name: Cache Cargo registry & target
+      - name: Cache Cargo dependencies
         uses: Swatinem/rust-cache@v2
         with:
-          shared-key: "win-lint"
+          workspaces: |
+            . -> target
+            src-tauri -> target
+          shared-key: "android-tauri-v2"
           cache-on-failure: true
 
-      - name: Check formatting (informational)
-        continue-on-error: true
-        shell: pwsh
-        run: cargo fmt --all -- --check
-
-      - name: Run Clippy (informational)
-        continue-on-error: true
-        shell: pwsh
-        run: cargo clippy --lib --target x86_64-pc-windows-msvc
-
-      - name: Install cargo-audit (via taiki-e/install-action)
-        continue-on-error: true
-        uses: taiki-e/install-action@v2
+      - name: Cache weekly Android sidecars
+        uses: actions/cache@v4
         with:
-          tool: cargo-audit
+          path: src-tauri/binaries/android
+          key: sidecars-android-${{ needs.prepare.outputs.week_num }}-${{ github.event.inputs.refresh_cache == true && github.run_id || 'cached' }}
+          restore-keys: |
+            sidecars-android-${{ needs.prepare.outputs.week_num }}-
 
-      - name: Ensure Cargo.lock exists & run cargo audit (informational)
-        continue-on-error: true
-        shell: pwsh
+      - name: Install frontend dependencies & build bundle
         run: |
-          if (-not (Test-Path Cargo.lock)) { cargo generate-lockfile }
-          cargo audit
+          npm install --legacy-peer-deps --no-audit --no-fund
+          npm run build
+
+      - name: Configure Android W^X bypass assets (jniLibs & useLegacyPackaging)
+        run: |
+          chmod +x scripts/*.sh
+          ./scripts/prepare-android-assets.sh
+
+      - name: Build Tauri Android APK (release)
+        run: |
+          # Инициализируем Android-обёртку если не инициализирована
+          if [ ! -d "src-tauri/gen/android" ]; then
+            npx --yes @tauri-apps/cli@2 android init
+            ./scripts/prepare-android-assets.sh
+          fi
+          npx --yes @tauri-apps/cli@2 android build --apk --target aarch64
+
+      - name: Locate, Align and Sign APK
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          mkdir -p dist-android
+          RAW_APK=$(find src-tauri/gen/android -name "*.apk" | head -n 1 || true)
+          if [ -z "$RAW_APK" ]; then
+            echo "::error::Не найден собранный APK в src-tauri/gen/android!"
+            exit 1
+          fi
+          TARGET_APK="dist-android/HuaweiE173Studio-Android-arm64-v8a.apk"
+          ./scripts/sign-android-apk.sh "$RAW_APK" "$TARGET_APK"
+
+      - name: Upload Android artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: artifacts-android
+          path: dist-android/HuaweiE173Studio-Android-arm64-v8a.apk
+
+  # ============================================================
+  # 4. LINUX: Самодостаточный пакет AppImage
+  # ============================================================
+  build-linux:
+    name: Build Linux x64 AppImage
+    needs: prepare
+    if: needs.prepare.outputs.build_linux == 'true'
+    runs-on: ubuntu-22.04
+    env:
+      BUILD_NUMBER: ${{ needs.prepare.outputs.build_number }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install Linux build dependencies & WebKitGTK
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev \
+            libgtk-3-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev \
+            patchelf \
+            libfuse2 \
+            file
+
+      - name: Install Rust toolchain (stable)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-unknown-linux-gnu
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            . -> target
+            src-tauri -> target
+          shared-key: "linux-tauri-v2"
+          cache-on-failure: true
+
+      - name: Cache weekly Linux sidecars
+        uses: actions/cache@v4
+        with:
+          path: src-tauri/binaries/linux
+          key: sidecars-linux-${{ needs.prepare.outputs.week_num }}-${{ github.event.inputs.refresh_cache == true && github.run_id || 'cached' }}
+          restore-keys: |
+            sidecars-linux-${{ needs.prepare.outputs.week_num }}-
+
+      - name: Install frontend dependencies & build bundle
+        run: |
+          npm install --legacy-peer-deps --no-audit --no-fund
+          npm run build
+
+      - name: Build Tauri release AppImage
+        run: |
+          npx --yes @tauri-apps/cli@2 build --bundles appimage,deb
+
+      - name: Verify AppImage and package
+        run: |
+          chmod +x scripts/*.sh
+          mkdir -p dist-linux
+          APPIMAGE=$(find src-tauri/target/release/bundle/appimage -name "*.AppImage" 2>/dev/null | head -n 1 || true)
+          DEB=$(find src-tauri/target/release/bundle/deb -name "*.deb" 2>/dev/null | head -n 1 || true)
+          
+          if [ -n "$APPIMAGE" ]; then
+            TARGET_APPIMAGE="dist-linux/HuaweiE173Studio-Linux-x64.AppImage"
+            cp "$APPIMAGE" "$TARGET_APPIMAGE"
+            ./scripts/verify-binaries.sh --min-kb 1000 "$TARGET_APPIMAGE"
+          fi
+          if [ -n "$DEB" ]; then
+            cp "$DEB" "dist-linux/HuaweiE173Studio-Linux-x64.deb"
+          fi
+
+      - name: Upload Linux artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: artifacts-linux
+          path: dist-linux/*
+
+  # ============================================================
+  # 5. MACOS: Сборка DMG с ad-hoc подписью
+  # ============================================================
+  build-macos:
+    name: Build macOS DMG (Ad-hoc signed)
+    needs: prepare
+    if: needs.prepare.outputs.build_macos == 'true'
+    runs-on: macos-latest
+    env:
+      BUILD_NUMBER: ${{ needs.prepare.outputs.build_number }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install Rust toolchain (stable)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin, x86_64-apple-darwin
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            . -> target
+            src-tauri -> target
+          shared-key: "macos-tauri-v2"
+          cache-on-failure: true
+
+      - name: Cache weekly macOS sidecars
+        uses: actions/cache@v4
+        with:
+          path: src-tauri/binaries/macos
+          key: sidecars-macos-${{ needs.prepare.outputs.week_num }}-${{ github.event.inputs.refresh_cache == true && github.run_id || 'cached' }}
+          restore-keys: |
+            sidecars-macos-${{ needs.prepare.outputs.week_num }}-
+
+      - name: Install frontend dependencies & build bundle
+        run: |
+          npm install --legacy-peer-deps --no-audit --no-fund
+          npm run build
+
+      - name: Build Tauri release DMG
+        run: |
+          npx --yes @tauri-apps/cli@2 build --bundles dmg
+
+      - name: Apply ad-hoc signature and verify DMG
+        run: |
+          chmod +x scripts/*.sh
+          mkdir -p dist-macos
+          DMG=$(find src-tauri/target/release/bundle/dmg -name "*.dmg" 2>/dev/null | head -n 1 || true)
+          APP=$(find src-tauri/target/release/bundle/macos -name "*.app" 2>/dev/null | head -n 1 || true)
+          
+          if [ -d "$APP" ]; then
+            echo "🔏 Применение ad-hoc подписи к macOS приложению..."
+            codesign --force --deep --sign - "$APP"
+          fi
+          
+          if [ -n "$DMG" ]; then
+            TARGET_DMG="dist-macos/HuaweiE173Studio-macOS.dmg"
+            cp "$DMG" "$TARGET_DMG"
+            ./scripts/verify-binaries.sh --min-kb 1000 "$TARGET_DMG"
+          fi
+
+      - name: Upload macOS artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: artifacts-macos
+          path: dist-macos/*
+
+  # ============================================================
+  # 6. PUBLISH: Сборка checksums.txt, публикация релиза и Step Summary
+  # ============================================================
+  publish:
+    name: Consolidate Checksums & Publish Release
+    needs: [prepare, build-windows, build-android, build-linux, build-macos]
+    if: always() && needs.prepare.result == 'success' && (needs.build-windows.result == 'success' || needs.build-android.result == 'success' || needs.build-linux.result == 'success' || needs.build-macos.result == 'success')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup staging folder
+        run: |
+          mkdir -p release-staging
+
+      - name: Download all build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: downloaded-artifacts/
+
+      - name: Consolidate release artifacts
+        run: |
+          echo "📥 Перенос и группировка артефактов со всех платформ..."
+          find downloaded-artifacts/ -type f \( -name "*.zip" -o -name "*.exe" -o -name "*.apk" -o -name "*.aab" -o -name "*.dmg" -o -name "*.AppImage" -o -name "*.deb" \) -exec cp -f {} release-staging/ \;
+          ls -la release-staging/
+
+      - name: Generate unified checksums.txt and Step Summary table
+        run: |
+          chmod +x scripts/*.sh
+          ./scripts/generate-checksums.sh release-staging
+          ls -la release-staging/
+
+      - name: Publish to GitHub Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.prepare.outputs.release_tag }}
+          name: ${{ needs.prepare.outputs.release_name }}
+          prerelease: ${{ needs.prepare.outputs.is_prerelease == 'true' }}
+          draft: false
+          files: |
+            release-staging/*
+          generate_release_notes: true

@@ -8,11 +8,12 @@ build_targets:
   mobile: aarch64-linux-android (Tauri v2 from 360px)
   planned: x86_64-unknown-linux-gnu, aarch64-apple-darwin
 
-current_task: "Реализована модульная система надёжного самообновления GitHub Releases (v1.5.3, шаг +0.01): src-tauri/src/updater/{mod,network,parser,apply}.rs + commands/updater.rs (REST API + Atom + SOCKS5h 10808/10809, каналы Stable/RC, SemVer + BUILD_NUMBER, потоковый SHA-256 и asrx://update-progress, ZIP-бэкап UserData/, горячая замена Windows .exe с проверкой MZ и откатом, стартовая очистка .old.exe и UserData/Updates/), а также экран AboutUpdateCard.tsx и checksums.txt в build-tauri.yml."
+current_task: "Настроена архитектура автоматической сборки и CI/CD в GitHub Actions (v1.5.3): быстрый Windows Portable pre-release на push (.github/workflows/build.yml), быстрый валидатор кода ci-check.yml (<2 мин), полная матрица платформ по тегам и workflow_dispatch, сквозная версионность (scripts/get-version.js), недельное кэширование сайдкаров (scripts/verify-binaries.{sh,ps1}), обход W^X на Android (scripts/prepare-android-assets.sh + scripts/sign-android-apk.sh), портативная упаковка (scripts/package-windows.ps1) и сводка checksums.txt (scripts/generate-checksums.sh)."
 last_green_commit: "1c317c3 (GitHub Actions Success — Slint v1.5.0)"
 
 known_issues:
-  - "В текущем Linux-контейнере отсутствует rustc/cargo: ждём прогон cargo check / test / tauri build на Windows GitHub Actions CI (.github/workflows/build-tauri.yml)"
+  - "В текущем Linux-контейнере отсутствует rustc/cargo: требуется прогон .github/workflows/build.yml на GitHub Actions для подтверждения компиляции всех платформ"
+
   - "Удаление файлов Slint (ui/, src/app_state/, src/background.rs, src/wiring_*) отложено до зелёного Windows-билда Tauri и переноса фоновых сервисов (фоновый опрос URC/+CLIP/+CMTI/Hotplug, SingleInstance, системный трей) в src-tauri/"
   - "Неподписанный .exe вызывает предупреждение Windows SmartScreen (сверка по checksums.txt и SHA256SUMS-TAURI.txt)"
   - "Нативный захват экрана F9 в Tauri пока сохраняет служебную запись с защитой от чёрных кадров WebView2"
@@ -54,5 +55,6 @@ modules:
   tauri_unified_observability_and_sanitizer: implemented
   tauri_github_self_updater_hot_swap_and_progress: implemented
 
-next_step: "Прогнать .github/workflows/build-tauri.yml на Windows CI для проверки сборки v1.5.3 и генерации checksums.txt, затем перенести фоновые сервисы (background URC/Hotplug, SingleInstance, трей) в src-tauri/ и окончательно удалить остатки Slint."
+next_step: "Запустить .github/workflows/build.yml в GitHub Actions (или дождаться push) для проверки быстрой сборки Windows x64 Portable и тестового pre-release, затем перенести оставшиеся фоновые сервисы (URC/Hotplug/SingleInstance/трей) в src-tauri/."
 entry_point: "src-tauri/src/lib.rs::run() + src/main.tsx (legacy Slint build disabled)"
+

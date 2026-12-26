@@ -7,6 +7,7 @@ pub mod ras;
 pub mod serial_pnp;
 pub mod single_instance;
 pub mod theme;
+#[cfg(feature = "ui")]
 pub mod tray;
 
 use crate::platform::{DiscoveredModemPorts, PlatformBackend, ProcessMetrics};

@@ -1,0 +1,998 @@
+
+Skip to content
+
+    sasha89sp
+    modemii
+
+Repository navigation
+
+    Code
+    Issues
+    Pull requests
+    Agents
+    Actions
+    Projects
+    Wiki
+    Security and quality
+    Insights
+    Settings
+
+Build Huawei E173 Studio (Tauri v2 Windows x64 Portable)
+ci: add legacy-peer-deps flag to npm install commands #3
+
+    All jobs
+    Run details
+
+Check, Test & Build Tauri v2 (Windows x64)
+failed 2 minutes ago in 11m 3s
+3s
+5s
+4s
+21s
+12s
+22s
+2s
+5m 22s
+4m 28s
+Run cargo check --manifest-path src-tauri/Cargo.toml --target x86_64-pc-windows-msvc
+  
+    Updating crates.io index
+     Locking 627 packages to highest compatible versions
+      Adding generic-array v0.14.7 (available: v0.14.9)
+      Adding i-slint-common v1.8.0 (available: v1.19.1)
+      Adding i-slint-compiler v1.8.0 (available: v1.19.1)
+      Adding proc-macro-crate v2.0.0 (available: v2.0.2)
+      Adding slint-build v1.8.0 (available: v1.19.1)
+      Adding tauri v2.11.6 (available: v2.13.1)
+      Adding tauri-runtime v2.11.3 (available: v2.13.1)
+      Adding tauri-runtime-wry v2.11.4 (available: v2.14.0)
+   Compiling proc-macro2 v1.0.112
+   Compiling unicode-ident v1.0.27
+   Compiling quote v1.0.47
+   Compiling serde_core v1.0.230
+   Compiling cfg-if v1.0.5
+   Compiling version_check v0.9.5
+   Compiling siphasher v1.0.6
+   Compiling smallvec v1.16.7
+   Compiling syn v3.0.10
+   Compiling syn v2.0.119
+   Compiling icu_normalizer_data v2.4.0
+   Compiling icu_properties_data v2.4.0
+   Compiling thiserror v2.0.24
+   Compiling stable_deref_trait v1.2.1
+   Compiling windows-link v0.2.1
+   Compiling phf_shared v0.14.0
+   Compiling find-msvc-tools v0.1.18
+   Compiling shlex v2.0.1
+   Compiling cc v1.16.0
+   Compiling synstructure v0.14.0
+   Compiling serde v1.0.230
+   Compiling zmij v1.0.23
+   Compiling fastrand v2.5.0
+   Compiling phf_generator v0.14.0
+   Compiling crc32fast v1.5.6
+   Compiling log v0.4.35
+   Compiling winnow v1.0.5
+   Compiling utf_types v1.0.0
+   Compiling litemap v0.8.3
+   Compiling equivalent v1.0.3
+   Compiling writeable v0.6.4
+   Compiling utf8_iter v1.1.0
+    Checking windows-sys v0.61.2
+   Compiling toml_parser v1.1.7+spec-1.1.0
+   Compiling zerofrom-derive v0.1.8
+   Compiling yoke-derive v0.8.4
+   Compiling serde_derive v1.0.230
+   Compiling zerovec-derive v0.11.7
+   Compiling displaydoc v0.2.7
+   Compiling thiserror-impl v2.0.24
+   Compiling zerofrom v0.1.8
+   Compiling yoke v0.8.4
+   Compiling zerovec v0.11.9
+   Compiling tinystr v0.8.5
+   Compiling icu_locale_core v2.4.0
+   Compiling potential_utf v0.1.6
+   Compiling zerotrie v0.2.5
+   Compiling toml_datetime v1.1.3+spec-1.1.0
+   Compiling memchr v2.8.4
+   Compiling parking_lot_core v0.9.12
+   Compiling simd-adler32 v0.3.10
+   Compiling icu_provider v2.4.0
+   Compiling icu_collections v2.4.0
+   Compiling hashbrown v0.17.2
+   Compiling bitflags v2.13.2
+   Compiling autocfg v1.5.2
+   Compiling indexmap v2.15.0
+   Compiling phf_macros v0.14.0
+    Checking getrandom v0.2.17
+   Compiling libc v0.2.192
+   Compiling adler2 v2.0.1
+   Compiling typeid v1.0.3
+   Compiling icu_properties v2.4.0
+   Compiling icu_normalizer v2.4.0
+   Compiling time-core v0.1.9
+    Checking itoa v1.0.19
+   Compiling num-conv v0.2.2
+   Compiling winapi-util v0.1.11
+   Compiling ident_case v1.0.1
+   Compiling strsim v0.11.1
+    Checking once_cell v1.21.4
+   Compiling idna_adapter v1.2.2
+   Compiling erased-serde v0.4.12
+   Compiling percent-encoding v2.3.2
+   Compiling form_urlencoded v1.2.3
+   Compiling idna v1.1.0
+   Compiling darling_core v0.24.1
+   Compiling miniz_oxide v0.9.1
+    Checking bytes v1.12.2
+   Compiling crossbeam-utils v0.8.23
+   Compiling anyhow v1.0.105
+   Compiling flate2 v1.1.11
+   Compiling url v2.5.9
+   Compiling generic-array v0.14.7
+    Checking pin-project-lite v0.2.19
+   Compiling scopeguard v1.2.0
+   Compiling new_debug_unreachable v1.0.6
+   Compiling libm v0.2.16
+   Compiling crossbeam-epoch v0.9.21
+   Compiling lock_api v0.4.14
+   Compiling phf v0.14.0
+   Compiling miniz_oxide v0.8.9
+   Compiling string_cache_codegen v0.11.2
+   Compiling phf_codegen v0.14.0
+    Checking windows-link v0.1.3
+   Compiling windows_x86_64_msvc v0.52.6
+   Compiling crossbeam-deque v0.8.8
+   Compiling serde_json v1.0.157
+   Compiling getrandom v0.4.4
+    Checking typenum v1.20.1
+   Compiling precomputed-hash v0.1.1
+   Compiling web_atoms v0.3.0
+   Compiling parking_lot v0.12.5
+   Compiling fdeflate v0.3.7
+   Compiling semver v1.0.28
+   Compiling rayon-core v1.13.0
+   Compiling string_cache v0.11.0
+   Compiling darling_macro v0.24.1
+   Compiling darling v0.24.1
+   Compiling serde_with_macros v3.25.0
+    Checking http v1.6.0
+    Checking rand_core v0.6.4
+   Compiling serde_spanned v1.1.3
+   Compiling arrayvec v0.7.9
+    Checking subtle v2.6.1
+   Compiling dtoa v1.0.11
+   Compiling toml_writer v1.2.0+spec-1.1.0
+    Checking windows-link v0.101.0
+   Compiling bytemuck v1.25.2
+   Compiling toml v1.2.3+spec-1.1.0
+   Compiling dtoa-short v0.3.5
+   Compiling uuid v1.30.0
+    Checking windows-targets v0.52.6
+    Checking windows-result v0.3.4
+    Checking windows-strings v0.4.2
+   Compiling tendril v0.5.1
+   Compiling num-traits v0.2.19
+   Compiling aho-corasick v1.1.5
+   Compiling windows-interface v0.59.3
+   Compiling windows-implement v0.60.2
+   Compiling derive_more-impl v2.1.1
+   Compiling cssparser-macros v0.7.1
+   Compiling regex-syntax v0.8.12
+   Compiling alloc-no-stdlib v3.0.0
+   Compiling heck v0.5.0
+   Compiling either v1.19.0
+   Compiling camino v1.2.6
+   Compiling derive_more v2.1.1
+   Compiling alloc-stdlib v0.3.0
+   Compiling cssparser v0.38.0
+    Checking windows-core v0.61.2
+   Compiling regex-automata v0.4.19
+   Compiling markup5ever v0.40.0
+    Checking crypto-common v0.1.7
+   Compiling vswhom-sys v0.1.3
+   Compiling serde_derive_internals v0.29.1
+   Compiling servo_arc v0.5.0
+   Compiling slotmap v1.1.1
+   Compiling fnv v1.0.7
+   Compiling schemars v0.8.22
+   Compiling deranged v0.5.9
+   Compiling thiserror v1.0.69
+   Compiling target-features v0.1.6
+   Compiling rustc-hash v2.1.5
+   Compiling bit-vec v0.10.2
+   Compiling powerfmt v0.2.1
+    Checking zeroize v1.9.2
+    Checking futures-core v0.3.34
+   Compiling web-time v1.1.0
+   Compiling cfb v0.14.0
+   Compiling time v0.3.55
+   Compiling bit-set v0.11.1
+   Compiling selectors v0.41.0
+   Compiling schemars_derive v0.8.22
+   Compiling regex v1.13.2
+   Compiling html5ever v0.40.1
+   Compiling brotli-decompressor v6.4.2
+   Compiling rayon v1.12.0
+   Compiling jsonptr v0.8.2
+   Compiling same-file v1.0.6
+   Compiling quick-xml v0.42.0
+    Checking mio v1.2.6
+    Checking socket2 v0.6.7
+   Compiling cargo-platform v0.3.5
+   Compiling tauri-utils v2.11.1
+   Compiling zerocopy v0.8.66
+   Compiling ttf-parser v0.21.1
+   Compiling float-cmp v0.9.0
+   Compiling rustversion v1.0.23
+    Checking tracing-core v0.1.37
+   Compiling foldhash v0.2.0
+   Compiling dunce v1.0.5
+   Compiling byteorder v1.5.1
+   Compiling base64 v0.23.1
+   Compiling dyn-clone v1.0.20
+   Compiling plist v1.11.0
+   Compiling dom_query v0.30.1
+   Compiling strict-num v0.1.1
+   Compiling cargo_metadata v0.23.1
+    Checking tokio v1.55.0
+   Compiling brotli v9.1.6
+   Compiling json-patch v5.0.0
+   Compiling walkdir v2.5.1
+   Compiling serde-untagged v0.1.9
+   Compiling urlpattern v0.6.0
+   Compiling infer v0.22.0
+   Compiling serde_with v3.25.0
+    Checking windows-threading v0.1.0
+    Checking dpi v0.1.2
+   Compiling zerocopy-derive v0.8.66
+   Compiling thiserror-impl v1.0.69
+   Compiling tracing-attributes v0.1.32
+   Compiling ring v0.17.14
+   Compiling tinyvec v1.13.3
+   Compiling glob v0.3.4
+   Compiling memmap2 v0.9.12
+   Compiling arrayref v0.3.9
+   Compiling bitflags v1.3.2
+   Compiling ctor v1.0.15
+    Checking tracing v0.1.45
+   Compiling png v0.17.16
+   Compiling fontdb v0.18.0
+   Compiling tiny-skia-path v0.11.4
+   Compiling windows-sys v0.101.0
+    Checking windows-future v0.2.1
+   Compiling multiversion-macros v0.8.1
+   Compiling vswhom v0.1.0
+   Compiling euclid v0.22.14
+    Checking windows-collections v0.2.0
+    Checking windows-numerics v0.2.0
+   Compiling kurbo v0.11.3
+   Compiling rustc_version v0.4.1
+   Compiling time-macros v0.2.32
+   Compiling toml_edit v0.25.22+spec-1.1.0
+   Compiling memoffset v0.9.1
+   Compiling winreg v0.56.0
+   Compiling unicode-ccc v0.2.0
+    Checking unicode-segmentation v1.14.0
+   Compiling unicode-script v0.5.9
+   Compiling unicode-properties v0.1.5
+   Compiling weezl v0.1.12
+   Compiling option-ext v0.2.0
+   Compiling unicode-bidi-mirroring v0.2.0
+   Compiling rustybuzz v0.14.1
+   Compiling dirs-sys v0.5.0
+   Compiling hybrid-array v0.4.16
+   Compiling embed-resource v3.0.12
+   Compiling proc-macro-crate v3.5.0
+   Compiling svgtypes v0.15.3
+   Compiling multiversion v0.8.1
+    Checking windows v0.61.3
+   Compiling lyon_geom v1.0.20
+    Checking crossbeam-channel v0.5.17
+   Compiling half v2.7.1
+   Compiling jpeg-decoder v0.3.2
+    Checking rustls-pki-types v1.16.0
+    Checking http-body v1.1.0
+   Compiling core_maths v0.1.1
+   Compiling zune-inflate v0.2.56
+   Compiling webview2-com-sys v0.38.2
+   Compiling simplecss v0.2.2
+    Checking raw-window-handle v0.6.2
+    Checking futures-task v0.3.34
+   Compiling xmlwriter v0.1.0
+   Compiling bit_field v0.10.4
+   Compiling foldhash v0.1.5
+   Compiling unicode-bidi v0.3.18
+   Compiling base64 v0.22.1
+    Checking slab v0.4.12
+   Compiling lebe v0.5.3
+   Compiling color_quant v1.1.0
+   Compiling unicode-vo v0.1.0
+   Compiling imagesize v0.12.0
+    Checking untrusted v0.9.0
+   Compiling convert_case v0.4.0
+   Compiling pico-args v0.5.0
+   Compiling allocator-api2 v0.2.22
+   Compiling httparse v1.10.1
+   Compiling data-url v0.3.2
+   Compiling roxmltree v0.20.0
+   Compiling hashbrown v0.15.5
+   Compiling usvg v0.42.0
+   Compiling derive_more v0.99.20
+   Compiling gif v0.13.3
+   Compiling exr v1.74.3
+    Checking futures-util v0.3.34
+   Compiling ttf-parser v0.25.1
+   Compiling tiff v0.9.1
+   Compiling lyon_path v1.0.19
+   Compiling num_enum_derive v0.7.6
+   Compiling tauri-winres v0.3.7
+   Compiling dirs v7.0.0
+   Compiling strum_macros v0.26.4
+   Compiling tiny-skia v0.11.4
+    Checking sync_wrapper v1.0.3
+   Compiling cargo_toml v1.0.1
+   Compiling qoi v0.4.1
+   Compiling rgb v0.8.53
+   Compiling termcolor v1.4.1
+   Compiling cookie v0.18.4
+   Compiling ahash v0.8.17
+   Compiling countme v3.0.1
+   Compiling i-slint-compiler v1.8.0
+   Compiling text-size v1.1.1
+   Compiling rustls v0.23.49
+   Compiling linked-hash-map v0.5.6
+   Compiling static_vcruntime v3.0.0
+   Compiling hashbrown v0.14.5
+    Checking tower-service v0.3.3
+   Compiling rustc-hash v1.1.0
+    Checking cpufeatures v0.2.17
+    Checking try-lock v0.2.5
+   Compiling cpufeatures v0.3.2
+   Compiling codemap v0.1.3
+   Compiling codemap-diagnostic v0.1.2
+    Checking want v0.3.2
+   Compiling rowan v0.15.19
+   Compiling tauri-build v2.8.1
+   Compiling linked_hash_set v0.1.6
+   Compiling resvg v0.42.0
+   Compiling image v0.24.9
+   Compiling strum v0.26.3
+   Compiling num_enum v0.7.6
+   Compiling lyon_extra v1.1.0
+   Compiling fontdue v0.9.5
+    Checking rustls-webpki v0.103.17
+   Compiling i-slint-common v1.8.0
+   Compiling crypto-common v0.2.2
+   Compiling block-buffer v0.12.3
+    Checking keyboard-types v0.7.0
+   Compiling itertools v0.13.0
+    Checking windows-sys v0.59.0
+    Checking block-buffer v0.10.4
+   Compiling webview2-com-macros v0.8.1
+    Checking windows-version v0.1.7
+   Compiling by_address v1.2.1
+   Compiling const-oid v0.10.3
+   Compiling smol_str v0.3.7
+    Checking atomic-waker v1.1.2
+   Compiling toml_datetime v0.6.11
+   Compiling winnow v0.7.15
+   Compiling vcpkg v0.2.15
+   Compiling pin-utils v0.1.1
+   Compiling pkg-config v0.3.34
+   Compiling toml_write v0.1.2
+   Compiling toml_edit v0.22.27
+   Compiling libsqlite3-sys v0.30.1
+   Compiling spin_on v0.1.1
+    Checking hyper v1.13.1
+   Compiling digest v0.11.3
+    Checking webview2-com v0.38.2
+    Checking digest v0.10.7
+    Checking futures-channel v0.3.34
+    Checking windows-result v0.1.2
+   Compiling png v0.18.1
+    Checking inout v0.1.4
+   Compiling toml v0.5.11
+   Compiling zip v2.6.1
+    Checking tower-layer v0.3.3
+   Compiling tauri-runtime v2.11.3
+    Checking ipnet v2.12.3
+    Checking bumpalo v3.20.4
+   Compiling wry v0.55.1
+    Checking hyper-util v0.1.22
+    Checking zopfli v0.8.4
+   Compiling winres v0.1.12
+    Checking tower v0.5.3
+   Compiling ico v0.6.0
+    Checking cipher v0.4.4
+    Checking tokio-rustls v0.26.6
+   Compiling slint-build v1.8.0
+    Checking windows-core v0.54.0
+   Compiling sha2 v0.11.3
+   Compiling tauri v2.11.6
+    Checking webpki-roots v1.0.12
+    Checking universal-hash v0.5.1
+    Checking lazy_static v1.5.1
+   Compiling cpal v0.15.3
+    Checking opaque-debug v0.3.1
+   Compiling tauri-runtime-wry v2.11.4
+    Checking base64ct v1.8.3
+    Checking ryu v1.0.23
+   Compiling getrandom v0.3.4
+    Checking serde_urlencoded v0.7.1
+    Checking password-hash v0.5.0
+    Checking poly1305 v0.8.0
+    Checking sharded-slab v0.1.7
+    Checking hyper-rustls v0.27.11
+    Checking hashlink v0.9.1
+   Compiling tauri-codegen v2.8.1
+    Checking windows v0.54.0
+    Checking tao v0.35.3
+    Checking muda v0.15.3
+    Checking chacha20 v0.9.1
+    Checking tower-http v0.6.11
+    Checking blake2 v0.10.6
+    Checking softbuffer v0.4.8
+    Checking http-body-util v0.1.5
+    Checking matchers v0.2.0
+    Checking tracing-log v0.2.0
+    Checking aead v0.5.2
+    Checking windows-sys v0.52.0
+    Checking nu-ansi-term v0.50.3
+   Compiling serialize-to-javascript-impl v0.1.2
+    Checking thread_local v1.1.10
+    Checking fallible-streaming-iterator v0.1.9
+    Checking fallible-iterator v0.3.0
+    Checking dasp_sample v0.11.0
+    Checking reqwest v0.12.28
+    Checking rusqlite v0.32.1
+    Checking tracing-subscriber v0.3.24
+    Checking serialize-to-javascript v0.1.2
+    Checking chacha20poly1305 v0.10.1
+    Checking serialport v4.10.1
+    Checking argon2 v0.5.3
+   Compiling tauri-macros v2.8.1
+    Checking chrono v0.4.46
+    Checking tray-icon v0.19.3
+    Checking rust_xlsxwriter v0.79.4
+   Compiling huawei_e173_studio v1.5.0 (D:\a\modemii\modemii)
+    Checking dirs v6.0.0
+    Checking sha2 v0.10.9
+    Checking window-vibrancy v0.6.0
+    Checking muda v0.19.3
+   Compiling huawei_e173_studio_tauri v1.5.2 (D:\a\modemii\modemii\src-tauri)
+   Compiling serde_repr v0.1.21
+    Checking mime v0.3.18
+    Checking hex v0.4.3
+    Checking hound v3.5.1
+error[E0599]: no variant, associated function, or constant named `UnexpectedMenuKind` found for enum `error::Error` in the current scope
+   --> C:\Users\runneradmin\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\tauri-2.11.6\src\menu\plugin.rs:335:9
+    |
+335 |         do_menu_item!(resources_table, rid, kind, |i| f(&*i))
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ variant, associated function, or constant not found in `error::Error`
+    |
+   ::: C:\Users\runneradmin\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\tauri-2.11.6\src\error.rs:33:1
+    |
+ 33 | pub enum Error {
+    | -------------- variant, associated function, or constant `UnexpectedMenuKind` not found for this enum
+    |
+    = note: this error originates in the macro `do_menu_item` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0599]: no variant, associated function, or constant named `UnexpectedMenuKind` found for enum `error::Error` in the current scope
+   --> C:\Users\runneradmin\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\tauri-2.11.6\src\menu\plugin.rs:565:7
+    |
+565 |       do_menu_item!(resources_table, item_rid, item_kind, |i| menu.remove(&*i))?;
+    |       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ variant, associated function, or constant not found in `error::Error`
+    |
+   ::: C:\Users\runneradmin\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\tauri-2.11.6\src\error.rs:33:1
+    |
+ 33 | pub enum Error {
+    | -------------- variant, associated function, or constant `UnexpectedMenuKind` not found for this enum
+    |
+    = note: this error originates in the macro `do_menu_item` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0599]: no variant, associated function, or constant named `UnexpectedMenuKind` found for enum `error::Error` in the current scope
+   --> C:\Users\runneradmin\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\tauri-2.11.6\src\menu\plugin.rs:569:7
+    |
+569 | /       do_menu_item!(resources_table, item_rid, item_kind, |i| submenu
+570 | |         .remove(&*i))?;
+    | |_____________________^ variant, associated function, or constant not found in `error::Error`
+    |
+   ::: C:\Users\runneradmin\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\tauri-2.11.6\src\error.rs:33:1
+    |
+ 33 |   pub enum Error {
+    |   -------------- variant, associated function, or constant `UnexpectedMenuKind` not found for this enum
+    |
+    = note: this error originates in the macro `do_menu_item` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0599]: no variant, associated function, or constant named `UnexpectedMenuKind` found for enum `error::Error` in the current scope
+   --> C:\Users\runneradmin\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\tauri-2.11.6\src\menu\plugin.rs:751:3
+    |
+751 |   do_menu_item!(resources_table, rid, kind, |i| i.text())
+    |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ variant, associated function, or constant not found in `error::Error`
+    |
+   ::: C:\Users\runneradmin\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\tauri-2.11.6\src\error.rs:33:1
+    |
+ 33 | pub enum Error {
+    | -------------- variant, associated function, or constant `UnexpectedMenuKind` not found for this enum
+    |
+    = note: this error originates in the macro `do_menu_item` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0599]: no variant, associated function, or constant named `UnexpectedMenuKind` found for enum `error::Error` in the current scope
+   --> C:\Users\runneradmin\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\tauri-2.11.6\src\menu\plugin.rs:762:3
+    |
+762 |   do_menu_item!(resources_table, rid, kind, |i| i.set_text(text))
+    |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ variant, associated function, or constant not found in `error::Error`
+    |
+   ::: C:\Users\runneradmin\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\tauri-2.11.6\src\error.rs:33:1
+    |
+ 33 | pub enum Error {
+    | -------------- variant, associated function, or constant `UnexpectedMenuKind` not found for this enum
+    |
+    = note: this error originates in the macro `do_menu_item` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0599]: no variant, associated function, or constant named `UnexpectedMenuKind` found for enum `error::Error` in the current scope
+   --> C:\Users\runneradmin\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\tauri-2.11.6\src\menu\plugin.rs:772:3
+    |
+772 |   do_menu_item!(resources_table, rid, kind, |i| i.is_enabled(), !Predefined)
+    |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ variant, associated function, or constant not found in `error::Error`
+    |
+   ::: C:\Users\runneradmin\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\tauri-2.11.6\src\error.rs:33:1
+    |
+ 33 | pub enum Error {
+    | -------------- variant, associated function, or constant `UnexpectedMenuKind` not found for this enum
+    |
+    = note: this error originates in the macro `do_menu_item` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0599]: no variant, associated function, or constant named `UnexpectedMenuKind` found for enum `error::Error` in the current scope
+   --> C:\Users\runneradmin\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\tauri-2.11.6\src\menu\plugin.rs:783:3
+    |
+783 | /   do_menu_item!(
+784 | |     resources_table,
+785 | |     rid,
+786 | |     kind,
+787 | |     |i| i.set_enabled(enabled),
+788 | |     !Predefined
+789 | |   )
+    | |___^ variant, associated function, or constant not found in `error::Error`
+    |
+   ::: C:\Users\runneradmin\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\tauri-2.11.6\src\error.rs:33:1
+    |
+ 33 |   pub enum Error {
+    |   -------------- variant, associated function, or constant `UnexpectedMenuKind` not found for this enum
+    |
+    = note: this error originates in the macro `do_menu_item` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0599]: no variant, associated function, or constant named `UnexpectedMenuKind` found for enum `error::Error` in the current scope
+   --> C:\Users\runneradmin\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\tauri-2.11.6\src\menu\plugin.rs:800:3
+    |
+800 | /   do_menu_item!(
+801 | |     resources_table,
+802 | |     rid,
+803 | |     kind,
+804 | |     |i| i.set_accelerator(accelerator),
+805 | |     !Predefined | !Submenu
+806 | |   )
+    | |___^ variant, associated function, or constant not found in `error::Error`
+    |
+   ::: C:\Users\runneradmin\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\tauri-2.11.6\src\error.rs:33:1
+    |
+ 33 |   pub enum Error {
+    |   -------------- variant, associated function, or constant `UnexpectedMenuKind` not found for this enum
+    |
+    = note: this error originates in the macro `do_menu_item` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0599]: no variant, associated function, or constant named `UnexpectedMenuKind` found for enum `error::Error` in the current scope
+   --> C:\Users\runneradmin\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\tauri-2.11.6\src\menu\plugin.rs:870:3
+    |
+870 | /   do_menu_item!(
+871 | |     resources_table,
+872 | |     rid,
+873 | |     kind,
+...   |
+885 | |     Icon | Submenu
+886 | |   )
+    | |___^ variant, associated function, or constant not found in `error::Error`
+    |
+   ::: C:\Users\runneradmin\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\tauri-2.11.6\src\error.rs:33:1
+    |
+ 33 |   pub enum Error {
+    |   -------------- variant, associated function, or constant `UnexpectedMenuKind` not found for this enum
+    |
+    = note: this error originates in the macro `do_menu_item` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+For more information about this error, try `rustc --explain E0599`.
+error: could not compile `tauri` (lib) due to 9 previous errors
+   Compiling cfg-if v1.0.5
+   Compiling serde_core v1.0.230
+   Compiling windows-link v0.2.1
+   Compiling zerofrom v0.1.8
+   Compiling windows-sys v0.61.2
+   Compiling stable_deref_trait v1.2.1
+   Compiling yoke v0.8.4
+   Compiling getrandom v0.2.17
+   Compiling smallvec v1.16.7
+   Compiling zerovec v0.11.9
+   Compiling itoa v1.0.19
+   Compiling memchr v2.8.4
+   Compiling once_cell v1.21.4
+   Compiling bytes v1.12.2
+   Compiling tinystr v0.8.5
+   Compiling writeable v0.6.4
+   Compiling litemap v0.8.3
+   Compiling serde v1.0.230
+   Compiling pin-project-lite v0.2.19
+   Compiling utf_types v1.0.0
+   Compiling icu_locale_core v2.4.0
+   Compiling utf8_iter v1.1.0
+   Compiling potential_utf v0.1.6
+   Compiling zerotrie v0.2.5
+   Compiling windows-link v0.1.3
+   Compiling typenum v1.20.1
+   Compiling icu_provider v2.4.0
+   Compiling icu_collections v2.4.0
+   Compiling percent-encoding v2.3.2
+   Compiling generic-array v0.14.7
+   Compiling icu_properties_data v2.4.0
+   Compiling icu_normalizer_data v2.4.0
+   Compiling windows_x86_64_msvc v0.52.6
+   Compiling http v1.6.0
+   Compiling rand_core v0.6.4
+   Compiling windows-link v0.101.0
+   Compiling subtle v2.6.1
+   Compiling windows-targets v0.52.6
+   Compiling icu_normalizer v2.4.0
+   Compiling icu_properties v2.4.0
+   Compiling windows-strings v0.4.2
+   Compiling windows-result v0.3.4
+   Compiling log v0.4.35
+   Compiling windows-core v0.61.2
+   Compiling idna_adapter v1.2.2
+   Compiling crypto-common v0.1.7
+   Compiling form_urlencoded v1.2.3
+   Compiling bitflags v2.13.2
+   Compiling futures-core v0.3.34
+   Compiling zeroize v1.9.2
+   Compiling idna v1.1.0
+   Compiling socket2 v0.6.7
+   Compiling mio v1.2.6
+   Compiling aho-corasick v1.1.5
+   Compiling regex-syntax v0.8.12
+   Compiling tracing-core v0.1.37
+   Compiling thiserror v2.0.24
+   Compiling zmij v1.0.23
+   Compiling tokio v1.55.0
+   Compiling url v2.5.9
+   Compiling regex-automata v0.4.19
+   Compiling windows-threading v0.1.0
+   Compiling dpi v0.1.2
+   Compiling equivalent v1.0.3
+   Compiling base64 v0.23.1
+   Compiling hashbrown v0.17.2
+   Compiling tracing v0.1.45
+   Compiling indexmap v2.15.0
+   Compiling windows-future v0.2.1
+   Compiling serde_json v1.0.157
+   Compiling crossbeam-utils v0.8.23
+   Compiling windows-numerics v0.2.0
+   Compiling windows-collections v0.2.0
+   Compiling unicode-segmentation v1.14.0
+   Compiling powerfmt v0.2.1
+   Compiling deranged v0.5.9
+   Compiling time-core v0.1.9
+   Compiling num-conv v0.2.2
+   Compiling libc v0.2.192
+   Compiling windows v0.61.3
+   Compiling time v0.3.55
+   Compiling crossbeam-channel v0.5.17
+   Compiling rustls-pki-types v1.16.0
+   Compiling http-body v1.1.0
+   Compiling untrusted v0.9.0
+   Compiling raw-window-handle v0.6.2
+   Compiling alloc-no-stdlib v3.0.0
+   Compiling slab v0.4.12
+   Compiling futures-task v0.3.34
+   Compiling scopeguard v1.2.0
+   Compiling futures-util v0.3.34
+   Compiling alloc-stdlib v0.3.0
+   Compiling ring v0.17.14
+   Compiling typeid v1.0.3
+   Compiling sync_wrapper v1.0.3
+   Compiling winapi-util v0.1.11
+   Compiling uuid v1.30.0
+   Compiling try-lock v0.2.5
+   Compiling tower-service v0.3.3
+   Compiling winnow v1.0.5
+   Compiling siphasher v1.0.6
+   Compiling simd-adler32 v0.3.10
+   Compiling web-time v1.1.0
+   Compiling fnv v1.0.7
+   Compiling cpufeatures v0.2.17
+   Compiling cfb v0.14.0
+   Compiling toml_parser v1.1.7+spec-1.1.0
+   Compiling phf_shared v0.14.0
+   Compiling want v0.3.2
+   Compiling crc32fast v1.5.6
+   Compiling erased-serde v0.4.12
+   Compiling anyhow v1.0.105
+   Compiling rustls-webpki v0.103.17
+   Compiling same-file v1.0.6
+   Compiling brotli-decompressor v6.4.2
+   Compiling httparse v1.10.1
+   Compiling zerocopy v0.8.66
+   Compiling keyboard-types v0.7.0
+   Compiling jsonptr v0.8.2
+   Compiling regex v1.13.2
+   Compiling windows-sys v0.59.0
+   Compiling block-buffer v0.10.4
+   Compiling serde_spanned v1.1.3
+   Compiling toml_datetime v1.1.3+spec-1.1.0
+   Compiling quick-xml v0.42.0
+   Compiling windows-version v0.1.7
+   Compiling adler2 v2.0.1
+   Compiling dunce v1.0.5
+   Compiling atomic-waker v1.1.2
+   Compiling toml_writer v1.2.0+spec-1.1.0
+   Compiling toml v1.2.3+spec-1.1.0
+   Compiling hyper v1.13.1
+   Compiling plist v1.11.0
+   Compiling miniz_oxide v0.9.1
+   Compiling parking_lot_core v0.9.12
+   Compiling ahash v0.8.17
+   Compiling digest v0.10.7
+   Compiling urlpattern v0.6.0
+   Compiling json-patch v5.0.0
+   Compiling brotli v9.1.6
+   Compiling rustls v0.23.49
+   Compiling walkdir v2.5.1
+   Compiling serde-untagged v0.1.9
+   Compiling cookie v0.18.4
+   Compiling phf v0.14.0
+   Compiling infer v0.22.0
+   Compiling lock_api v0.4.14
+   Compiling futures-channel v0.3.34
+   Compiling windows-result v0.1.2
+   Compiling inout v0.1.4
+   Compiling serde_with v3.25.0
+   Compiling bumpalo v3.20.4
+   Compiling glob v0.3.4
+   Compiling ipnet v2.12.3
+   Compiling ctor v1.0.15
+   Compiling semver v1.0.28
+   Compiling tower-layer v0.3.3
+   Compiling tower v0.5.3
+   Compiling tauri-utils v2.11.1
+   Compiling hyper-util v0.1.22
+   Compiling zopfli v0.8.4
+   Compiling cipher v0.4.4
+   Compiling windows-core v0.54.0
+   Compiling thiserror v1.0.69
+   Compiling parking_lot v0.12.5
+   Compiling tokio-rustls v0.26.6
+   Compiling hashbrown v0.14.5
+   Compiling flate2 v1.1.11
+   Compiling webpki-roots v1.0.12
+   Compiling webview2-com-sys v0.38.2
+   Compiling universal-hash v0.5.1
+   Compiling windows-sys v0.101.0
+   Compiling option-ext v0.2.0
+   Compiling ryu v1.0.23
+   Compiling base64ct v1.8.3
+   Compiling opaque-debug v0.3.1
+   Compiling lazy_static v1.5.1
+   Compiling sharded-slab v0.1.7
+   Compiling webview2-com v0.38.2
+   Compiling poly1305 v0.8.0
+   Compiling password-hash v0.5.0
+   Compiling serde_urlencoded v0.7.1
+   Compiling tauri-runtime v2.11.3
+   Compiling wry v0.55.1
+   Compiling dirs-sys v0.5.0
+   Compiling tao v0.35.3
+   Compiling hyper-rustls v0.27.11
+   Compiling hashlink v0.9.1
+   Compiling libsqlite3-sys v0.30.1
+   Compiling zip v2.6.1
+   Compiling windows v0.54.0
+   Compiling muda v0.15.3
+   Compiling chacha20 v0.9.1
+   Compiling num-traits v0.2.19
+   Compiling tower-http v0.6.11
+   Compiling blake2 v0.10.6
+   Compiling softbuffer v0.4.8
+   Compiling http-body-util v0.1.5
+   Compiling matchers v0.2.0
+   Compiling tracing-log v0.2.0
+   Compiling aead v0.5.2
+   Compiling nu-ansi-term v0.50.3
+   Compiling windows-sys v0.52.0
+   Compiling thread_local v1.1.10
+   Compiling dasp_sample v0.11.0
+   Compiling fallible-streaming-iterator v0.1.9
+   Compiling fallible-iterator v0.3.0
+   Compiling base64 v0.22.1
+   Compiling reqwest v0.12.28
+   Compiling rusqlite v0.32.1
+   Compiling serialize-to-javascript v0.1.2
+   Compiling tracing-subscriber v0.3.24
+   Compiling serialport v4.10.1
+   Compiling chacha20poly1305 v0.10.1
+   Compiling tauri-runtime-wry v2.11.4
+   Compiling argon2 v0.5.3
+   Compiling chrono v0.4.46
+   Compiling tray-icon v0.19.3
+   Compiling rust_xlsxwriter v0.79.4
+   Compiling dirs v6.0.0
+   Compiling getrandom v0.3.4
+   Compiling sha2 v0.10.9
+   Compiling window-vibrancy v0.6.0
+   Compiling muda v0.19.3
+   Compiling heck v0.5.0
+   Compiling mime v0.3.18
+   Compiling hound v3.5.1
+   Compiling hex v0.4.3
+   Compiling cpal v0.15.3
+   Compiling huawei_e173_studio v1.5.0 (D:\a\modemii\modemii)
+   Compiling tauri v2.11.6
+error[E0599]: no variant, associated function, or constant named `UnexpectedMenuKind` found for enum `error::Error` in the current scope
+   --> C:\Users\runneradmin\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\tauri-2.11.6\src\menu\plugin.rs:335:9
+    |
+335 |         do_menu_item!(resources_table, rid, kind, |i| f(&*i))
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ variant, associated function, or constant not found in `error::Error`
+    |
+   ::: C:\Users\runneradmin\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\tauri-2.11.6\src\error.rs:33:1
+    |
+ 33 | pub enum Error {
+    | -------------- variant, associated function, or constant `UnexpectedMenuKind` not found for this enum
+    |
+    = note: this error originates in the macro `do_menu_item` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0599]: no variant, associated function, or constant named `UnexpectedMenuKind` found for enum `error::Error` in the current scope
+   --> C:\Users\runneradmin\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\tauri-2.11.6\src\menu\plugin.rs:565:7
+    |
+565 |       do_menu_item!(resources_table, item_rid, item_kind, |i| menu.remove(&*i))?;
+    |       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ variant, associated function, or constant not found in `error::Error`
+    |
+   ::: C:\Users\runneradmin\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\tauri-2.11.6\src\error.rs:33:1
+    |
+ 33 | pub enum Error {
+    | -------------- variant, associated function, or constant `UnexpectedMenuKind` not found for this enum
+    |
+    = note: this error originates in the macro `do_menu_item` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0599]: no variant, associated function, or constant named `UnexpectedMenuKind` found for enum `error::Error` in the current scope
+   --> C:\Users\runneradmin\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\tauri-2.11.6\src\menu\plugin.rs:569:7
+    |
+569 | /       do_menu_item!(resources_table, item_rid, item_kind, |i| submenu
+570 | |         .remove(&*i))?;
+    | |_____________________^ variant, associated function, or constant not found in `error::Error`
+    |
+   ::: C:\Users\runneradmin\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\tauri-2.11.6\src\error.rs:33:1
+    |
+ 33 |   pub enum Error {
+    |   -------------- variant, associated function, or constant `UnexpectedMenuKind` not found for this enum
+    |
+    = note: this error originates in the macro `do_menu_item` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0599]: no variant, associated function, or constant named `UnexpectedMenuKind` found for enum `error::Error` in the current scope
+   --> C:\Users\runneradmin\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\tauri-2.11.6\src\menu\plugin.rs:751:3
+    |
+751 |   do_menu_item!(resources_table, rid, kind, |i| i.text())
+    |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ variant, associated function, or constant not found in `error::Error`
+    |
+   ::: C:\Users\runneradmin\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\tauri-2.11.6\src\error.rs:33:1
+    |
+ 33 | pub enum Error {
+    | -------------- variant, associated function, or constant `UnexpectedMenuKind` not found for this enum
+    |
+    = note: this error originates in the macro `do_menu_item` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0599]: no variant, associated function, or constant named `UnexpectedMenuKind` found for enum `error::Error` in the current scope
+   --> C:\Users\runneradmin\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\tauri-2.11.6\src\menu\plugin.rs:762:3
+    |
+762 |   do_menu_item!(resources_table, rid, kind, |i| i.set_text(text))
+    |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ variant, associated function, or constant not found in `error::Error`
+    |
+   ::: C:\Users\runneradmin\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\tauri-2.11.6\src\error.rs:33:1
+    |
+ 33 | pub enum Error {
+    | -------------- variant, associated function, or constant `UnexpectedMenuKind` not found for this enum
+    |
+    = note: this error originates in the macro `do_menu_item` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0599]: no variant, associated function, or constant named `UnexpectedMenuKind` found for enum `error::Error` in the current scope
+   --> C:\Users\runneradmin\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\tauri-2.11.6\src\menu\plugin.rs:772:3
+    |
+772 |   do_menu_item!(resources_table, rid, kind, |i| i.is_enabled(), !Predefined)
+    |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ variant, associated function, or constant not found in `error::Error`
+    |
+   ::: C:\Users\runneradmin\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\tauri-2.11.6\src\error.rs:33:1
+    |
+ 33 | pub enum Error {
+    | -------------- variant, associated function, or constant `UnexpectedMenuKind` not found for this enum
+    |
+    = note: this error originates in the macro `do_menu_item` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0599]: no variant, associated function, or constant named `UnexpectedMenuKind` found for enum `error::Error` in the current scope
+   --> C:\Users\runneradmin\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\tauri-2.11.6\src\menu\plugin.rs:783:3
+    |
+783 | /   do_menu_item!(
+784 | |     resources_table,
+785 | |     rid,
+786 | |     kind,
+787 | |     |i| i.set_enabled(enabled),
+788 | |     !Predefined
+789 | |   )
+    | |___^ variant, associated function, or constant not found in `error::Error`
+    |
+   ::: C:\Users\runneradmin\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\tauri-2.11.6\src\error.rs:33:1
+    |
+ 33 |   pub enum Error {
+    |   -------------- variant, associated function, or constant `UnexpectedMenuKind` not found for this enum
+    |
+    = note: this error originates in the macro `do_menu_item` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0599]: no variant, associated function, or constant named `UnexpectedMenuKind` found for enum `error::Error` in the current scope
+   --> C:\Users\runneradmin\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\tauri-2.11.6\src\menu\plugin.rs:800:3
+    |
+800 | /   do_menu_item!(
+801 | |     resources_table,
+802 | |     rid,
+803 | |     kind,
+804 | |     |i| i.set_accelerator(accelerator),
+805 | |     !Predefined | !Submenu
+806 | |   )
+    | |___^ variant, associated function, or constant not found in `error::Error`
+    |
+   ::: C:\Users\runneradmin\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\tauri-2.11.6\src\error.rs:33:1
+    |
+ 33 |   pub enum Error {
+    |   -------------- variant, associated function, or constant `UnexpectedMenuKind` not found for this enum
+    |
+    = note: this error originates in the macro `do_menu_item` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0599]: no variant, associated function, or constant named `UnexpectedMenuKind` found for enum `error::Error` in the current scope
+   --> C:\Users\runneradmin\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\tauri-2.11.6\src\menu\plugin.rs:870:3
+    |
+870 | /   do_menu_item!(
+871 | |     resources_table,
+872 | |     rid,
+873 | |     kind,
+...   |
+885 | |     Icon | Submenu
+886 | |   )
+    | |___^ variant, associated function, or constant not found in `error::Error`
+    |
+   ::: C:\Users\runneradmin\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\tauri-2.11.6\src\error.rs:33:1
+    |
+ 33 |   pub enum Error {
+    |   -------------- variant, associated function, or constant `UnexpectedMenuKind` not found for this enum
+    |
+    = note: this error originates in the macro `do_menu_item` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+For more information about this error, try `rustc --explain E0599`.
+error: could not compile `tauri` (lib) due to 9 previous errors
+warning: build failed, waiting for other jobs to finish...
+Error: Process completed with exit code 1.
+0s
+0s
+1s
+Post job cleanup.
+Cache up-to-date.
+0s
+2s
+Post job cleanup.
+"C:\Program Files\Git\bin\git.exe" version
+git version 2.56.1.windows.2
+Temporarily overriding HOME='D:\a\_temp\03e676f5-9723-4548-a725-df2066624b58' before making global git config changes
+Adding repository directory to the temporary git global config as a safe directory
+"C:\Program Files\Git\bin\git.exe" config --global --add safe.directory D:\a\modemii\modemii
+"C:\Program Files\Git\bin\git.exe" config --local --name-only --get-regexp core\.sshCommand
+"C:\Program Files\Git\bin\git.exe" submodule foreach --recursive "sh -c \"git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :\""
+"C:\Program Files\Git\bin\git.exe" config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+http.https://github.com/.extraheader
+"C:\Program Files\Git\bin\git.exe" config --local --unset-all http.https://github.com/.extraheader
+"C:\Program Files\Git\bin\git.exe" submodule foreach --recursive "sh -c \"git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :\""
+"C:\Program Files\Git\bin\git.exe" config --local --name-only --get-regexp ^includeIf\.gitdir:
+"C:\Program Files\Git\bin\git.exe" submodule foreach --recursive "git config --local --show-origin --name-only --get-regexp remote.origin.url"
+0s

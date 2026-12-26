@@ -11,7 +11,7 @@ required-features = ["ui"]
 
 [features]
 default = ["ui"]
-ui = ["dep:slint"]
+ui = ["dep:slint", "dep:slint-build", "dep:tray-icon"]
 
 [dependencies]
 slint = { version = "~1.8", optional = true }
@@ -37,7 +37,7 @@ cpal = "0.15"
 base64 = "0.22"
 
 [target.'cfg(windows)'.dependencies]
-tray-icon = "0.19"
+tray-icon = { version = "0.19", optional = true }
 windows-sys = { version = "0.59", features = [
     "Win32_Foundation",
     "Win32_Security",
@@ -50,7 +50,7 @@ windows-sys = { version = "0.59", features = [
 ] }
 
 [build-dependencies]
-slint-build = "~1.8"
+slint-build = { version = "~1.8", optional = true }
 
 [target.'cfg(windows)'.build-dependencies]
 winres = "0.1"

@@ -9,7 +9,15 @@
   - **Горячая замена Windows Portable `.exe`:** предваряющий ZIP-бэкап `UserData/` в `UserData/Backups/` (с исключением `Logs/`, `Updates/`, `Backups/`, `.part`, `.tmp`, `.sync.lock`, `*.log`), `wal_checkpoint(TRUNCATE)`, безопасная распаковка `.zip` с полным пропуском `UserData/`, проверка Windows PE-заголовка (`MZ`, `> 500 КБ`), атомарная замена `App.exe` с мгновенным откатом при ошибке, перезапуск с `--after-update --wait-pid` и стартовая очистка `.old.exe`/`.asrx_old` с хранением не более 1 последнего архива в `UserData/Updates/`.
   - **UI «О программе и обновления» (`src/components/AboutUpdateCard.tsx`):** версия и номер сборки, выбор канала, карточка найденного релиза с примечаниями и размером, полоса прогресса 0–100% в реальном времени, кнопка «Папка обновлений», таблица открытых лицензий и `CHANGELOG.md`.
 - **Исправления UI и Конструктора:** устранено вертикальное сжатие карточек в Настройках, расширена колонка текста SMS без обрезки действий, а Конструктор переведён на свободные перетаскиваемые мини-окна с ресайзом, z-order и полноценными экранами всех 11 модулей.
+- **Исправление сборки Windows CI (`CI-001`):** `slint-build` и `tray-icon` в корневом `Cargo.toml` изолированы под фичей `ui` (убрана несовместимость `gtk-sys 0.18` с `tauri 2.13.1` и ускорен CI без перекомпиляции Slint), зафиксированы `tauri = "^2.13.1"` / `tauri-build = "^2.8.1"` (исключена связка `tauri 2.11.6` + `tauri-macros 2.8.1` с `UnexpectedMenuKind`), добавлены фичи `tokio/net` и `reqwest/json`, сброшен ключ кэша `build-tauri.yml`.
+- **Автоматизация сборки и CI/CD в GitHub Actions (`.github/workflows/build.yml`, `ci-check.yml`, `scripts/`):**
+  - **Быстрый пайплайн на push:** на каждый push в `main`/`master` собирается только Windows Portable x64 и публикуется тестовый Pre-release (`v{версия}.{номер_сборки}`).
+  - **Полная мультиплатформенная матрица:** ручной запуск `workflow_dispatch` (выбор `all`/`windows`/`android`/`linux`/`macos`, сброс кэша `refresh_cache`, флаг `is_prerelease`) и автосборка всех платформ по тегам `v*`.
+  - **Быстрый валидатор `CI Check` (<2 мин):** проверка типов `tsc --noEmit`, сборка Vite-бандла, валидация синтаксиса скриптов и статический `cargo check` бэкенда на PR и коммитах.
+  - **Сквозная версионность и кэширование:** чтение версии из `src-tauri/tauri.conf.json` (`scripts/get-version.js`), вшивание `BUILD_NUMBER`, недельный ключ кэша сайдкаров (`$(date +'%Y-W%V')`) и строгая проверка бинарников (`scripts/verify-binaries.{sh,ps1}`).
+  - **Платформенная упаковка:** плоский Windows Portable `.zip` (`scripts/package-windows.ps1`), обход Android W^X через `jniLibs/arm64-v8a/lib*.so` и `useLegacyPackaging = true` (`scripts/prepare-android-assets.sh` + `scripts/sign-android-apk.sh`), ad-hoc codesign на macOS, WebKitGTK на Linux, единый `checksums.txt` (SHA-256) и Markdown-таблица в `GITHUB_STEP_SUMMARY`.
 - **Регламент версионирования (`AGENTS.md`):** закреплён шаг инкремента `+0.01` для каждого нового релиза/обновления синхронно во всех манифестах.
+
 
 ## [1.5.2] — 2026-12-26 (Этап 2: Подключение реального чистого Rust-ядра к Tauri v2)
 ### Добавлено и переведено
