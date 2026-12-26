@@ -1,0 +1,307 @@
+import { useEffect, useState } from 'react';
+import type {
+  ActivityPageDto,
+  CrashLogInfoDto,
+  LogTag,
+  ResourceMetricsDto,
+  SubsystemProfileDto,
+} from '../types/models';
+import { activityLogger } from '../api/activityLogger';
+
+interface DebugScreenProps {
+  version: string;
+  crashLog: CrashLogInfoDto;
+  resources: ResourceMetricsDto;
+  subsystems: SubsystemProfileDto[];
+  page: ActivityPageDto;
+  scope: 'session' | 'history';
+  tagFilter: LogTag;
+  onChangeScope: (scope: 'session' | 'history') => void;
+  onChangeTag: (tag: LogTag) => void;
+  onRefresh: () => void;
+  onLoadMore: () => void;
+  onClearSession: () => void;
+  onRunFullDiag: () => void;
+  onCaptureF9: () => void;
+  onExportBundle: () => void;
+  onNotify: (msg: string, variant?: 'cyan' | 'emerald' | 'amber' | 'rose') => void;
+}
+
+const FILTERS: LogTag[] = ['ALL', 'TX', 'RX', 'URC', 'INFO', 'WARN', 'ERR', 'DIAG'];
+
+const TAG_COLOR: Record<string, string> = {
+  TX: 'var(--cyan-bright)',
+  RX: 'var(--emerald-bright)',
+  URC: 'var(--purple)',
+  INFO: 'var(--info-blue)',
+  WARN: 'var(--amber)',
+  ERR: 'var(--rose-bright)',
+  DIAG: 'var(--text-muted)',
+};
+
+export function DebugScreen({
+  version,
+  crashLog,
+  resources,
+  subsystems,
+  page,
+  scope,
+  tagFilter,
+  onChangeScope,
+  onChangeTag,
+  onRefresh,
+  onLoadMore,
+  onClearSession,
+  onRunFullDiag,
+  onCaptureF9,
+  onExportBundle,
+  onNotify,
+}: DebugScreenProps) {
+  const [resMonEnabled, setResMonEnabled] = useState(true);
+  const [lastShotNote, setLastShotNote] = useState('');
+
+  useEffect(() => {
+    const unsub = activityLogger.subscribe(() => {
+      // Live refresh when local logger writes an event in preview mode
+    });
+    return unsub;
+  }, []);
+
+  const copyText = async (text: string, label: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      onNotify(label, 'emerald');
+    } catch {
+      onNotify('Буфер обмена недоступен в текущем окне', 'amber');
+    }
+  };
+
+  const handleCopySession = () => {
+    const bundle = activityLogger.formatTextBundle(scope, version, 'Header: UI Copy Session');
+    void copyText(bundle, 'Логи сессии скопированы (с маскировкой секретов)');
+  };
+
+  const handleCopyScreenshot = () => {
+    const note = `Запрос копирования скриншота сессии ${page.sessionId} (v${version}).`;
+    setLastShotNote(note);
+    onCaptureF9();
+    void copyText(note, 'Скриншот зарегистрирован, метаданные скопированы');
+  };
+
+  const handleCopyReport = () => {
+    const report = [
+      `Huawei E173 Studio v${version} — Сводный отчёт диагностики`,
+      `Session: ${page.sessionId}`,
+      `CPU: ${resources.cpuTotalPct}% (peak ${resources.cpuPeakPct}%) · RAM: ${resources.ramMb} МБ (peak ${resources.ramPeakMb} МБ) · Handles: ${resources.handles}`,
+      `Ошибок: ${page.errorCount} · Предупреждений: ${page.warnCount} · Всего записей: ${page.totalCount}`,
+    ].join('\n');
+    void copyText(report, 'Сводный отчёт скопирован');
+  };
+
+  return (
+    <>
+      <div className="card">
+        <div className="card-hdr">
+          <span className="card-title">Отладка и Реальный монитор</span>
+          <div className="row wrap">
+            <button className="btn btn-xs btn-primary" onClick={onRunFullDiag}>▶ Полная AT-диагностика</button>
+            <button className="btn btn-xs" onClick={handleCopyReport}>Собрать сводную</button>
+            <button className="btn btn-xs" onClick={handleCopySession}>Копировать сессию</button>
+            <button className="btn btn-xs" onClick={handleCopyScreenshot}>Копировать скриншот</button>
+            <button className="btn btn-xs" onClick={onCaptureF9}>F9 Скриншот</button>
+            <button className="btn btn-xs" onClick={handleCopyReport}>Копировать отчёт</button>
+            <button className="btn btn-xs" onClick={onExportBundle}>Экспорт дампа (.txt)</button>
+          </div>
+        </div>
+        {crashLog.exists && (
+          <div className="card-body" style={{ padding: '8px 12px' }}>
+            <div
+              className="well mono"
+              style={{
+                padding: '7px 10px',
+                borderColor: 'var(--amber-border)',
+                background: 'var(--amber-bg)',
+                color: 'var(--amber)',
+                fontSize: 11.5,
+              }}
+            >
+              Обнаружен crash.log ({crashLog.sizeBytes} байт): {crashLog.path} — приложите его при диагностике.
+              {lastShotNote ? ` · ${lastShotNote}` : ''}
+            </div>
+          </div>
+        )}
+      </div>
+
+      <div className="card">
+        <div className="card-hdr">
+          <span className="card-title">Монитор ресурсов Windows (CPU / RAM / Handles)</span>
+          <button
+            className={`switch ${resMonEnabled ? 'on' : ''}`}
+            onClick={() => setResMonEnabled((v) => !v)}
+            aria-label="Монитор ресурсов Windows"
+          />
+        </div>
+        {resMonEnabled && (
+          <div className="card-body">
+            <div className="argus-grid grid-3">
+              <div className="well" style={{ padding: '9px 10px' }}>
+                <div className="card-sub">CPU (GetProcessTimes)</div>
+                <div className="mono" style={{ fontSize: 16, fontWeight: 700, margin: '2px 0' }}>
+                  {resources.cpuTotalPct.toFixed(1)}%
+                </div>
+                <div className="mono" style={{ fontSize: 10.5, color: 'var(--emerald-bright)' }}>
+                  User: {resources.cpuUserPct}% · Kernel: {resources.cpuKernelPct}% · Пик: {resources.cpuPeakPct}%
+                </div>
+              </div>
+              <div className="well" style={{ padding: '9px 10px' }}>
+                <div className="card-sub">RAM (Working Set / Пик)</div>
+                <div className="mono" style={{ fontSize: 16, fontWeight: 700, margin: '2px 0' }}>
+                  {resources.ramMb.toFixed(1)} МБ
+                </div>
+                <div className="mono" style={{ fontSize: 10.5, color: 'var(--cyan-bright)' }}>
+                  Private: {resources.ramPrivateMb} МБ · Пик: {resources.ramPeakMb} МБ
+                </div>
+              </div>
+              <div className="well" style={{ padding: '9px 10px' }}>
+                <div className="card-sub">Win32 Handles</div>
+                <div className="mono" style={{ fontSize: 16, fontWeight: 700, margin: '2px 0' }}>
+                  {resources.handles}
+                </div>
+                <div className="mono" style={{ fontSize: 10.5, color: 'var(--amber)' }}>
+                  GDI: {resources.gdiHandles} · USER: {resources.userHandles}
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+
+      <div className="card">
+        <div className="card-hdr">
+          <span className="card-title">Профиль подсистем и анализатор узких мест (&gt;100 мс)</span>
+        </div>
+        <div className="table-wrap">
+          <table className="data-table mono">
+            <thead>
+              <tr>
+                <th>Подсистема</th>
+                <th className="num">Вызовы</th>
+                <th className="num">Среднее</th>
+                <th className="num">Макс.</th>
+                <th className="num">Доля</th>
+                <th className="num">Ошибки</th>
+              </tr>
+            </thead>
+            <tbody>
+              {subsystems.map((sub) => (
+                <tr key={sub.name}>
+                  <td>{sub.name}</td>
+                  <td className="num">{sub.calls}</td>
+                  <td className="num">{sub.avgMs.toFixed(1)} мс</td>
+                  <td className="num" style={{ color: sub.isBottleneck ? 'var(--amber)' : undefined }}>
+                    {sub.maxMs.toFixed(1)} мс
+                  </td>
+                  <td className="num" style={{ color: sub.sharePct >= 50 ? 'var(--amber)' : undefined }}>
+                    {sub.sharePct}%
+                  </td>
+                  <td className="num">{sub.errors}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div className="card">
+        <div className="card-hdr">
+          <div className="row wrap">
+            <span className="card-title">
+              Единый журнал событий ({scope === 'session' ? 'Текущая сессия' : 'Вся история'} · {page.totalCount})
+            </span>
+            <button className="pill pill-rose mono" style={{ cursor: 'pointer' }} onClick={() => onChangeTag('ERR')}>
+              ERR ({page.errorCount})
+            </button>
+            <button className="pill pill-amber mono" style={{ cursor: 'pointer' }} onClick={() => onChangeTag('WARN')}>
+              WARN ({page.warnCount})
+            </button>
+          </div>
+          <div className="row wrap">
+            <div className="seg-group">
+              <button className={`seg-btn ${scope === 'session' ? 'active' : ''}`} onClick={() => onChangeScope('session')}>
+                Текущая сессия
+              </button>
+              <button className={`seg-btn ${scope === 'history' ? 'active' : ''}`} onClick={() => onChangeScope('history')}>
+                Вся история (500)
+              </button>
+            </div>
+            <button className="btn btn-xs" onClick={onRefresh}>Обновить</button>
+            <button className="btn btn-xs btn-solid-danger" onClick={onClearSession}>Очистить</button>
+          </div>
+        </div>
+
+        <div className="card-body" style={{ padding: '7px 12px', borderBottom: '1px solid var(--border-hairline)' }}>
+          <div className="row wrap">
+            {FILTERS.map((f) => (
+              <button
+                key={f}
+                className={`btn btn-xs mono ${tagFilter === f ? 'btn-active' : ''}`}
+                onClick={() => onChangeTag(f)}
+              >
+                {f}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="table-wrap" style={{ maxHeight: 280, overflowY: 'auto' }}>
+          <table className="data-table mono" style={{ fontSize: 11.5 }}>
+            <thead>
+              <tr>
+                <th style={{ width: 78 }}>Время</th>
+                <th style={{ width: 62 }}>Тег</th>
+                <th style={{ width: 130 }}>Источник</th>
+                <th style={{ width: 84 }}>Порт</th>
+                <th style={{ width: 70 }} className="num">мс</th>
+                <th>Событие (секреты маскированы)</th>
+              </tr>
+            </thead>
+            <tbody>
+              {page.items.length ? (
+                page.items.map((l) => (
+                  <tr key={l.seq}>
+                    <td className="card-sub">{l.ts}</td>
+                    <td style={{ fontWeight: 700, color: TAG_COLOR[l.tag] ?? 'var(--text-primary)' }}>{l.tag}</td>
+                    <td className="card-sub">{l.source}</td>
+                    <td className="card-sub">{l.activePort || l.sourcePort || '—'}</td>
+                    <td className="num card-sub">{l.durationMs !== null ? l.durationMs : '—'}</td>
+                    <td style={{ overflowWrap: 'anywhere' }}>
+                      {l.errorCode && (
+                        <span className="pill pill-rose mono" style={{ marginRight: 6 }}>{l.errorCode}</span>
+                      )}
+                      {l.message}
+                    </td>
+                  </tr>
+                ))
+              ) : (
+                <tr>
+                  <td colSpan={6} style={{ textAlign: 'center', padding: 18, color: 'var(--text-muted)' }}>
+                    Событий по текущему фильтру нет
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        {page.hasMore && (
+          <div className="card-hdr" style={{ borderTop: '1px solid var(--border-card)', borderBottom: 'none' }}>
+            <span className="card-sub mono">Показано {page.items.length} из {page.totalCount}</span>
+            <button className="btn btn-xs btn-primary" onClick={onLoadMore}>
+              Загрузить ещё (500)
+            </button>
+          </div>
+        )}
+      </div>
+    </>
+  );
+}

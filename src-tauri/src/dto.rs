@@ -1,0 +1,374 @@
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+
+pub const APP_VERSION: &str = "1.5.2";
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ApiResult<T> {
+    pub ok: bool,
+    pub data: T,
+    pub message: String,
+    pub duration_ms: u64,
+}
+
+impl<T> ApiResult<T> {
+    pub fn ok(data: T, message: impl Into<String>, duration_ms: u64) -> Self {
+        Self {
+            ok: true,
+            data,
+            message: message.into(),
+            duration_ms,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModemDto {
+    pub id: String,
+    pub name: String,
+    /// Live hardware PC UI port currently enumerated on the host (e.g. "COM4").
+    pub active_port: String,
+    pub voice_port: String,
+    pub ras_port: String,
+    pub online: bool,
+    pub operator: String,
+    pub net_type: String,
+    pub sim_state: String,
+    pub signal_pct: u8,
+    pub signal_dbm: i32,
+    pub csq: u8,
+    pub balance: String,
+    pub poll_note: String,
+    pub imei: String,
+    pub imsi: String,
+    pub sim_num: String,
+    pub firmware: String,
+    pub cardlock: String,
+    pub rx_kbps: u32,
+    pub tx_kbps: u32,
+    pub checked: bool,
+    pub progress_pct: u8,
+    pub progress_note: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RasConfigDto {
+    pub apn: String,
+    pub dial: String,
+    pub user: String,
+    pub pass: String,
+    pub connected: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SmsMessageDto {
+    pub id: String,
+    pub folder: String,
+    pub sender: String,
+    /// Cached label recorded at reception time (e.g. "МТС-1 (COM22)" or "SIM •5459").
+    pub cached_label: String,
+    /// Historical origin port stored in SQLite (distinct from live active_port).
+    pub source_port: String,
+    pub date: String,
+    pub text: String,
+    pub unread: bool,
+    pub selected: bool,
+    pub parts_count: u8,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SmsCountersDto {
+    pub sim_used: u32,
+    pub sim_total: u32,
+    pub modem_used: u32,
+    pub modem_total: u32,
+    pub db_total: u32,
+    pub cnmi: String,
+    pub cpms: String,
+    pub cds_status: String,
+    pub cmti_count: u32,
+    pub tombstones_count: u32,
+    pub last_offload_summary: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UssdLogDto {
+    pub ts: String,
+    pub cmd: String,
+    pub dcs: String,
+    pub resp: String,
+    pub source_port: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UssdPresetDto {
+    pub id: String,
+    pub code: String,
+    pub title: String,
+    pub dcs: String,
+    pub checked: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CallHistoryDto {
+    pub id: String,
+    pub number: String,
+    pub label: String,
+    pub call_type: String,
+    pub dur: String,
+    /// Origin label from SQLite (e.g. "МТС-1 (COM22)").
+    pub cached_label: String,
+    /// Origin port from SQLite (separate from active_port).
+    pub source_port: String,
+    pub date: String,
+    pub in_contacts: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WavFileDto {
+    pub name: String,
+    pub meta: String,
+    pub duration_sec: f32,
+    pub size_bytes: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ScenarioStepDto {
+    pub id: String,
+    pub step_type: String,
+    pub param1: String,
+    pub param2: String,
+    pub param3: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExcelColumnDto {
+    pub key: String,
+    pub title: String,
+    pub enabled: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ScenarioRunDto {
+    pub ts: String,
+    pub cached_label: String,
+    pub source_port: String,
+    pub num: String,
+    pub bal_start: String,
+    pub bal_end: String,
+    pub status: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ContactDto {
+    pub id: String,
+    pub name: String,
+    pub phone: String,
+    pub source: String,
+    pub slot: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ActivityEventDto {
+    pub seq: u64,
+    pub session_id: String,
+    pub ts: String,
+    pub tag: String,
+    pub source: String,
+    /// Active hardware port if applicable (empty if global/UI event).
+    pub active_port: String,
+    /// Historical or origin port when browsing stored records.
+    pub source_port: String,
+    pub message: String,
+    pub duration_ms: Option<u64>,
+    pub error_code: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ActivityPageDto {
+    pub session_id: String,
+    pub total_count: usize,
+    pub error_count: usize,
+    pub warn_count: usize,
+    pub offset: usize,
+    pub limit: usize,
+    pub has_more: bool,
+    pub items: Vec<ActivityEventDto>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ResourceMetricsDto {
+    pub cpu_total_pct: f32,
+    pub cpu_user_pct: f32,
+    pub cpu_kernel_pct: f32,
+    pub cpu_peak_pct: f32,
+    pub ram_mb: f32,
+    pub ram_private_mb: f32,
+    pub ram_peak_mb: f32,
+    pub handles: u32,
+    pub gdi_handles: u32,
+    pub user_handles: u32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SubsystemProfileDto {
+    pub name: String,
+    pub calls: u64,
+    pub avg_ms: f32,
+    pub max_ms: f32,
+    pub share_pct: u8,
+    pub errors: u64,
+    pub is_bottleneck: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WebDavConfigDto {
+    pub provider: String,
+    pub url: String,
+    pub folder: String,
+    pub user: String,
+    pub pass: String,
+    pub sync_db: bool,
+    pub auto_sync: bool,
+    pub status: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AppSettingsDto {
+    pub theme: String,
+    pub lang: String,
+    pub log_level: String,
+    pub auto_connect: bool,
+    pub sms_sound: bool,
+    pub sms_popup: bool,
+    pub sms_auto_db: bool,
+    pub sms_delete_after_db: bool,
+    pub call_popup: bool,
+    pub baud: String,
+    pub manual_port: String,
+    pub auto_pin: bool,
+    pub has_saved_pin: bool,
+    pub sms_sound_file: String,
+    pub ring_sound_file: String,
+    pub sms_vol: u8,
+    pub ring_vol: u8,
+    pub int_active: u32,
+    pub int_idle: u32,
+    pub int_tray: u32,
+    pub int_no_sim: u32,
+    pub sidebar_mode: String,
+    pub mobile_bottom_bar: bool,
+    pub mobile_status_bar_pos: String,
+    pub tray_on_close: bool,
+    pub secret_mode: String,
+    pub autostart: String,
+    pub auto_backup: bool,
+    pub backup_webdav: bool,
+    pub backup_period_hours: u32,
+    pub allow_github_check: bool,
+    pub data_dir: String,
+    pub settings_revision: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConstructorStateDto {
+    pub active_preset: String,
+    pub layout: String,
+    pub presets: HashMap<String, Vec<String>>,
+    pub modules: Vec<String>,
+    pub minimized: HashMap<String, bool>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CrashLogInfoDto {
+    pub exists: bool,
+    pub path: String,
+    pub size_bytes: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ScreenshotResultDto {
+    pub saved: bool,
+    pub path: String,
+    pub note: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExportBundleResultDto {
+    pub path: String,
+    pub entries_written: usize,
+    pub size_bytes: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateCheckResultDto {
+    pub current_version: String,
+    pub latest_version: String,
+    pub update_available: bool,
+    pub release_url: String,
+    pub message: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BootstrapSnapshotDto {
+    pub version: String,
+    pub session_id: String,
+    pub platform: String,
+    pub changelog_md: String,
+    pub active_modem_id: String,
+    pub modems: Vec<ModemDto>,
+    pub net_mode: String,
+    pub usb_comp: String,
+    pub ras: RasConfigDto,
+    pub sms_messages: Vec<SmsMessageDto>,
+    pub sms_counters: SmsCountersDto,
+    pub ussd_mode: String,
+    pub ussd_dcs: String,
+    pub ussd_log: Vec<UssdLogDto>,
+    pub ussd_presets: Vec<UssdPresetDto>,
+    pub call_history: Vec<CallHistoryDto>,
+    pub wav_files: Vec<WavFileDto>,
+    pub scenario_name: String,
+    pub scenario_op: String,
+    pub scenario_auto_start: bool,
+    pub scenario_continue_on_err: bool,
+    pub scenario_steps: Vec<ScenarioStepDto>,
+    pub excel_preset: String,
+    pub excel_presets: Vec<String>,
+    pub excel_cols: Vec<ExcelColumnDto>,
+    pub scenario_runs: Vec<ScenarioRunDto>,
+    pub contacts: Vec<ContactDto>,
+    pub webdav: WebDavConfigDto,
+    pub settings: AppSettingsDto,
+    pub constructor_state: ConstructorStateDto,
+    pub crash_log: CrashLogInfoDto,
+    pub resources: ResourceMetricsDto,
+    pub subsystems: Vec<SubsystemProfileDto>,
+    #[serde(default)]
+    pub read_only_warning: Option<String>,
+}

@@ -1,18 +1,832 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { activityLogger, nowTimeStr } from './api/activityLogger';
+import { createInitialPreviewSnapshot, tauriBridge } from './api/tauriBridge';
+import { AppShell } from './components/AppShell';
+import { PopupStack } from './components/PopupStack';
+import { ToastStack } from './components/ToastStack';
+import { AtTerminalScreen } from './screens/AtTerminalScreen';
+import { CallsScreen } from './screens/CallsScreen';
+import { ConstructorScreen } from './screens/ConstructorScreen';
+import { ContactsScreen } from './screens/ContactsScreen';
+import { DebugScreen } from './screens/DebugScreen';
+import { ModemScreen } from './screens/ModemScreen';
+import { MultimodemScreen } from './screens/MultimodemScreen';
+import { ScenariosScreen } from './screens/ScenariosScreen';
+import { SettingsScreen } from './screens/SettingsScreen';
+import { SmsScreen } from './screens/SmsScreen';
+import { UssdScreen } from './screens/UssdScreen';
+import { WebDavScreen } from './screens/WebDavScreen';
+import type {
+  ActivityPageDto,
+  AppSettingsDto,
+  BootstrapSnapshotDto,
+  ConstructorStateDto,
+  ExcelColumnDto,
+  LogTag,
+  NavTabId,
+  PopupAlert,
+  RasConfigDto,
+  ScenarioStepDto,
+  ThemeMode,
+  ToastItem,
+  WebDavConfigDto,
+} from './types/models';
+
 export default function App() {
+  const [snap, setSnap] = useState<BootstrapSnapshotDto>(() => createInitialPreviewSnapshot());
+  const [activeTab, setActiveTab] = useState<NavTabId>('modem');
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [isLight, setIsLight] = useState(false);
+
+  const [multiMode, setMultiMode] = useState<'parallel' | 'sequential'>('parallel');
+  const [multiScenario, setMultiScenario] = useState('Проверка номера + Баланс + SMS');
+  const [multiRunning, setMultiRunning] = useState(false);
+
+  const [smsDraftTo, setSmsDraftTo] = useState('');
+  const [smsDraftText, setSmsDraftText] = useState('');
+
+  const [callNumber, setCallNumber] = useState('+78633092360');
+  const [callActive, setCallActive] = useState(false);
+  const [callSec, setCallSec] = useState(0);
+  const callTimerRef = useRef<number | null>(null);
+
+  const [atLines, setAtLines] = useState<string[]>([
+    '[19:10:02] > ATI',
+    'Manufacturer: huawei',
+    'Model: E173',
+    'Revision: 11.126.85.00.209',
+    'IMEI: UNKNOWN_COM4',
+    'OK',
+  ]);
+
+  const [logScope, setLogScope] = useState<'session' | 'history'>('session');
+  const [logTag, setLogTag] = useState<LogTag>('ALL');
+  const [logLimit, setLogLimit] = useState(500);
+  const [activityPage, setActivityPage] = useState<ActivityPageDto>(() =>
+    activityLogger.query('session', 'ALL', 0, 500),
+  );
+
+  const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const [popups, setPopups] = useState<PopupAlert[]>([]);
+
+  const notify = useCallback((message: string, variant: ToastItem['variant'] = 'cyan') => {
+    const id = `t_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    setToasts((prev) => [...prev.slice(-4), { id, message, variant }]);
+    window.setTimeout(() => {
+      setToasts((prev) => prev.filter((x) => x.id !== id));
+    }, 2800);
+  }, []);
+
+  const refreshActivity = useCallback(
+    async (scope = logScope, tag = logTag, limit = logLimit) => {
+      try {
+        const res = await tauriBridge.activityQuery(scope, tag, 0, limit);
+        setActivityPage(res.data);
+      } catch (err) {
+        notify(err instanceof Error ? err.message : 'Ошибка загрузки журнала', 'rose');
+      }
+    },
+    [logScope, logTag, logLimit, notify],
+  );
+
+  const applyTheme = useCallback((mode: ThemeMode) => {
+    const light =
+      mode === 'light' ||
+      (mode === 'system' && window.matchMedia('(prefers-color-scheme: light)').matches);
+    document.documentElement.classList.toggle('light', light);
+    document.documentElement.classList.toggle('dark', !light);
+    setIsLight(light);
+  }, []);
+
+  useEffect(() => {
+    void (async () => {
+      try {
+        const res = await tauriBridge.appBootstrap();
+        setSnap(res.data);
+        activityLogger.setSessionId(res.data.sessionId);
+        applyTheme(res.data.settings.theme);
+        await refreshActivity('session', 'ALL', 500);
+      } catch (err) {
+        notify(err instanceof Error ? err.message : 'Ошибка инициализации', 'rose');
+      }
+    })();
+  }, [applyTheme, notify, refreshActivity]);
+
+  useEffect(() => {
+    applyTheme(snap.settings.theme);
+  }, [snap.settings.theme, applyTheme]);
+
+  useEffect(() => {
+    const unsub = activityLogger.subscribe(() => {
+      void refreshActivity();
+    });
+    return unsub;
+  }, [refreshActivity]);
+
+  const activeModem = useMemo(
+    () => snap.modems.find((m) => m.id === snap.activeModemId) ?? snap.modems[0],
+    [snap.modems, snap.activeModemId],
+  );
+
+  const unreadSms = useMemo(
+    () => snap.smsMessages.filter((s) => s.folder === 'inbox' && s.unread).length,
+    [snap.smsMessages],
+  );
+
+  const captureF9 = useCallback(async () => {
+    try {
+      const res = await activityLogger.track(
+        'Monitor',
+        'F9 Скриншот окна',
+        () => tauriBridge.debugCaptureScreenshot(),
+        { activePort: activeModem.activePort },
+      );
+      notify(res.message, 'emerald');
+      await refreshActivity();
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Ошибка скриншота F9', 'rose');
+    }
+  }, [activeModem.activePort, notify, refreshActivity]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'F9') {
+        e.preventDefault();
+        void captureF9();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [captureF9]);
+
+  useEffect(() => {
+    return () => {
+      if (callTimerRef.current !== null) window.clearInterval(callTimerRef.current);
+    };
+  }, []);
+
+  const handleSelectTab = (tab: NavTabId) => {
+    setActiveTab(tab);
+    setDrawerOpen(false);
+    if (tab === 'debug') void refreshActivity();
+  };
+
+  const handleToggleMenu = () => {
+    if (window.innerWidth < 768) {
+      setDrawerOpen((v) => !v);
+    } else {
+      const nextMode = snap.settings.sidebarMode === 'full' ? 'icons' : 'full';
+      setSnap((prev) => ({ ...prev, settings: { ...prev.settings, sidebarMode: nextMode } }));
+    }
+  };
+
+  const handleToggleCall = async (overrideNum?: string) => {
+    const targetNum = (overrideNum ?? callNumber).trim();
+    if (callActive) {
+      if (callTimerRef.current !== null) {
+        window.clearInterval(callTimerRef.current);
+        callTimerRef.current = null;
+      }
+      setCallActive(false);
+      try {
+        await activityLogger.track('Voice', 'AT+CHUP', () => tauriBridge.callHangup(), {
+          activePort: activeModem.activePort,
+          tag: 'TX',
+        });
+        notify('Вызов завершён (AT+CHUP)');
+      } catch (err) {
+        notify(err instanceof Error ? err.message : 'Ошибка сброса вызова', 'rose');
+      }
+      return;
+    }
+
+    if (!targetNum) {
+      notify('Введите номер абонента', 'amber');
+      return;
+    }
+    setCallNumber(targetNum);
+    try {
+      const res = await activityLogger.track(
+        'Voice',
+        `ATD${targetNum};`,
+        () => tauriBridge.callDial(targetNum, activeModem),
+        { activePort: activeModem.activePort, tag: 'TX' },
+      );
+      setSnap((prev) => ({ ...prev, callHistory: [res.data, ...prev.callHistory] }));
+      setCallActive(true);
+      setCallSec(0);
+      callTimerRef.current = window.setInterval(() => setCallSec((s) => s + 1), 1000);
+      notify(res.message, 'emerald');
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Ошибка вызова', 'rose');
+    }
+  };
+
+  const handleSendUssd = async (code: string) => {
+    const trimmed = code.trim();
+    if (!trimmed) return;
+    try {
+      const res = await activityLogger.track(
+        'USSD',
+        `USSD ${trimmed} (${snap.ussdDcs})`,
+        () => tauriBridge.ussdSend(trimmed, snap.ussdDcs, activeModem.activePort),
+        { activePort: activeModem.activePort, tag: 'RX' },
+      );
+      setSnap((prev) => ({ ...prev, ussdLog: [res.data, ...prev.ussdLog].slice(0, 220) }));
+      notify(res.message, 'emerald');
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Ошибка USSD', 'rose');
+    }
+  };
+
+  const spawnSmsPopup = () => {
+    setPopups((prev) => [
+      ...prev,
+      {
+        id: `p_${Date.now()}`,
+        kind: 'sms',
+        title: 'Новое SMS (+CMTI)',
+        subtitle: '06.МТС Сервис (111)',
+        phone: '111',
+        body: 'Ваш номер телефона 79894258592',
+      },
+    ]);
+    activityLogger.log('URC', activeModem.activePort, '+CMTI: "ME",1 · 06.МТС Сервис (111)', {
+      activePort: activeModem.activePort,
+    });
+  };
+
+  const spawnCallPopup = () => {
+    setPopups((prev) => [
+      ...prev,
+      {
+        id: `p_${Date.now()}`,
+        kind: 'call',
+        title: 'Входящий звонок (+CLIP)',
+        subtitle: '+78633092360 (хофф)',
+        phone: '+78633092360',
+        body: '',
+      },
+    ]);
+    activityLogger.log('URC', activeModem.activePort, '+CLIP: "+78633092360",145', {
+      activePort: activeModem.activePort,
+    });
+  };
+
   return (
-    <main className="h-screen w-screen flex items-center justify-center bg-[#1c1c1c] text-neutral-100 p-6">
-      <div className="max-w-lg w-full rounded-lg bg-[#242424] border border-[#383838] p-6 space-y-3">
-        <h1 className="text-base font-semibold">Huawei E173 Studio (Rust + Slint)</h1>
-        <p className="text-xs text-neutral-400 leading-relaxed">
-          Репозиторий содержит чистый портативный десктопный проект на Rust + Slint (
-          <code className="font-mono text-neutral-200">Cargo.toml</code>,{' '}
-          <code className="font-mono text-neutral-200">src/core/</code>,{' '}
-          <code className="font-mono text-neutral-200">src/platform/</code>,{' '}
-          <code className="font-mono text-neutral-200">ui/</code>). Сборка портативного Windows x64{' '}
-          <code className="font-mono text-neutral-200">.exe</code> настроена в{' '}
-          <code className="font-mono text-neutral-200">.github/workflows/build.yml</code>.
-        </p>
-      </div>
-    </main>
+    <>
+      <AppShell
+        version={snap.version}
+        activeTab={activeTab}
+        activeModem={activeModem}
+        modemsCount={snap.modems.length}
+        unreadSms={unreadSms}
+        multiRunning={multiRunning}
+        webdavStatus={snap.webdav.status}
+        resources={snap.resources}
+        isLight={isLight}
+        sidebarMode={snap.settings.sidebarMode}
+        drawerOpen={drawerOpen}
+        mobileBottomBar={snap.settings.mobileBottomBar}
+        mobileStatusBarPos={snap.settings.mobileStatusBarPos}
+        onToggleMenu={handleToggleMenu}
+        onCloseDrawer={() => setDrawerOpen(false)}
+        onOpenDrawer={() => setDrawerOpen(true)}
+        onSelectTab={handleSelectTab}
+        onToggleTheme={() =>
+          setSnap((prev) => ({
+            ...prev,
+            settings: { ...prev.settings, theme: isLight ? 'dark' : 'light' },
+          }))
+        }
+      >
+        {snap.readOnlyWarning && (
+          <div className="mb-2.5 border border-[var(--amber)] bg-[var(--bg-card)] px-3 py-2 text-[12px] text-[var(--amber)] rounded-[var(--r)]">
+            {snap.readOnlyWarning}
+          </div>
+        )}
+        {activeTab === 'modem' && (
+          <ModemScreen
+            modem={activeModem}
+            netMode={snap.netMode}
+            usbComp={snap.usbComp}
+            ras={snap.ras}
+            onSetNetMode={async (mode) => {
+              const res = await activityLogger.track('AT', `AT^SYSCFG (${mode})`, () => tauriBridge.modemSetNetMode(mode), {
+                activePort: activeModem.activePort,
+                tag: 'TX',
+              });
+              setSnap((prev) => ({ ...prev, netMode: res.data }));
+              notify(res.message, 'emerald');
+            }}
+            onSetUsbComp={async (comp) => {
+              const res = await activityLogger.track('AT', `AT^U2DIAG (${comp})`, () => tauriBridge.modemSetUsbComp(comp), {
+                activePort: activeModem.activePort,
+                tag: 'TX',
+              });
+              setSnap((prev) => ({ ...prev, usbComp: res.data }));
+              notify(res.message);
+            }}
+            onSendNck={async (nck) => {
+              try {
+                const res = await activityLogger.track(
+                  'AT',
+                  `AT^CARDLOCK=${nck}`,
+                  () => tauriBridge.modemSendNck(nck),
+                  { activePort: activeModem.activePort, tag: 'TX' },
+                );
+                notify(res.message, 'emerald');
+              } catch (err) {
+                notify(err instanceof Error ? err.message : 'Ошибка NCK', 'amber');
+              }
+            }}
+            onPowerAction={async (action) => {
+              const res = await activityLogger.track(
+                'Modem',
+                `Power action: ${action}`,
+                () => tauriBridge.modemPowerAction(action),
+                { activePort: activeModem.activePort, tag: action === 'usb_reset' ? 'WARN' : 'TX' },
+              );
+              notify(res.message, 'amber');
+            }}
+            onScanPorts={async () => {
+              const res = await activityLogger.track('COM_SCAN', 'Поиск COM-портов', () => tauriBridge.modemScanPorts(snap.modems));
+              setSnap((prev) => ({ ...prev, modems: res.data }));
+              notify(res.message, 'emerald');
+            }}
+            onChangeRas={(next: RasConfigDto) => setSnap((prev) => ({ ...prev, ras: next }))}
+            onToggleRas={async () => {
+              const res = await activityLogger.track(
+                'RAS',
+                `Переключение RAS (apn=${snap.ras.apn} pass=${snap.ras.pass})`,
+                () => tauriBridge.modemToggleRas(snap.ras),
+              );
+              setSnap((prev) => ({ ...prev, ras: res.data }));
+              notify(res.message, res.data.connected ? 'emerald' : 'cyan');
+            }}
+          />
+        )}
+
+        {activeTab === 'multimodem' && (
+          <MultimodemScreen
+            modems={snap.modems}
+            activeModemId={snap.activeModemId}
+            multiMode={multiMode}
+            multiScenario={multiScenario}
+            multiRunning={multiRunning}
+            onSetMode={setMultiMode}
+            onSetScenario={setMultiScenario}
+            onToggleChecked={(id) =>
+              setSnap((prev) => ({
+                ...prev,
+                modems: prev.modems.map((m) => (m.id === id ? { ...m, checked: !m.checked } : m)),
+              }))
+            }
+            onSelectActive={async (id, openModem) => {
+              await tauriBridge.modemSetActive(id);
+              setSnap((prev) => ({ ...prev, activeModemId: id }));
+              if (openModem) setActiveTab('modem');
+            }}
+            onRenameActive={async (name) => {
+              if (!name.trim()) return notify('Введите имя модема', 'amber');
+              const res = await activityLogger.track(
+                'MultiModem',
+                `Переименование ${activeModem.activePort} -> ${name}`,
+                () => tauriBridge.multimodemRename(activeModem.id, name, snap.modems),
+              );
+              setSnap((prev) => ({ ...prev, modems: res.data }));
+              notify(res.message, 'emerald');
+            }}
+            onRunBatch={async () => {
+              const ids = snap.modems.filter((m) => m.checked).map((m) => m.id);
+              if (!ids.length) return notify('Отметьте модемы', 'amber');
+              setMultiRunning(true);
+              try {
+                const res = await activityLogger.track(
+                  'MultiModem',
+                  `Пакетный запуск «${multiScenario}»`,
+                  () => tauriBridge.multimodemRunBatch(ids, multiMode, multiScenario),
+                );
+                notify(res.message, 'emerald');
+              } finally {
+                window.setTimeout(() => setMultiRunning(false), 900);
+              }
+            }}
+          />
+        )}
+
+        {activeTab === 'sms' && (
+          <SmsScreen
+            messages={snap.smsMessages}
+            counters={snap.smsCounters}
+            autoOffload={snap.settings.smsAutoDb}
+            draftTo={smsDraftTo}
+            draftText={smsDraftText}
+            onChangeDraftTo={setSmsDraftTo}
+            onChangeDraftText={setSmsDraftText}
+            onToggleAutoOffload={() =>
+              setSnap((prev) => ({
+                ...prev,
+                settings: { ...prev.settings, smsAutoDb: !prev.settings.smsAutoDb },
+              }))
+            }
+            onCheckSim={async () => {
+              const res = await activityLogger.track('SMS', 'AT+CPMS?', () => tauriBridge.smsCheckSim(snap.smsCounters), { tag: 'TX' });
+              setSnap((prev) => ({ ...prev, smsCounters: res.data }));
+              notify(res.message);
+            }}
+            onSyncAll={async () => {
+              const res = await activityLogger.track('SMS', 'Синхр. SM+ME -> SQLite', () => tauriBridge.smsSyncAll(snap.smsCounters));
+              setSnap((prev) => ({ ...prev, smsCounters: res.data }));
+              notify(res.message, 'emerald');
+            }}
+            onClearSim={async () => {
+              const res = await activityLogger.track('SMS', 'AT+CMGD=1,4 очистка SIM', () => tauriBridge.smsClearSim(snap.smsCounters), { tag: 'WARN' });
+              setSnap((prev) => ({ ...prev, smsCounters: res.data }));
+              notify(res.message, 'amber');
+            }}
+            onToggleSelect={(id) =>
+              setSnap((prev) => ({
+                ...prev,
+                smsMessages: prev.smsMessages.map((m) => (m.id === id ? { ...m, selected: !m.selected } : m)),
+              }))
+            }
+            onSelectAll={(folder) =>
+              setSnap((prev) => ({
+                ...prev,
+                smsMessages: prev.smsMessages.map((m) => (m.folder === folder ? { ...m, selected: true } : m)),
+              }))
+            }
+            onDeleteSelected={async (folder) => {
+              const ids = snap.smsMessages.filter((m) => m.folder === folder && m.selected).map((m) => m.id);
+              if (!ids.length) return notify('Нет выделенных SMS', 'amber');
+              await activityLogger.track('SMS', `Удаление ${ids.length} SMS из ${folder}`, () => tauriBridge.smsDeleteSelected(folder, ids));
+              setSnap((prev) => {
+                const next = prev.smsMessages.filter((m) => !(m.folder === folder && ids.includes(m.id)));
+                return { ...prev, smsMessages: next, smsCounters: { ...prev.smsCounters, dbTotal: next.length } };
+              });
+              notify(`Удалено: ${ids.length}`);
+            }}
+            onMarkRead={async (id) => {
+              await tauriBridge.smsMarkRead(id);
+              setSnap((prev) => ({
+                ...prev,
+                smsMessages: prev.smsMessages.map((m) => (m.id === id ? { ...m, unread: false } : m)),
+              }));
+            }}
+            onMoveTrash={async (id) => {
+              await tauriBridge.smsMoveTrash(id);
+              setSnap((prev) => ({
+                ...prev,
+                smsMessages: prev.smsMessages.map((m) => (m.id === id ? { ...m, folder: 'trash', unread: false, selected: false } : m)),
+              }));
+              notify('Перемещено в корзину');
+            }}
+            onSendSms={async () => {
+              if (!smsDraftTo.trim() || !smsDraftText.trim()) return notify('Введите номер и текст SMS', 'amber');
+              const res = await activityLogger.track(
+                'SMS',
+                `AT+CMGS="${smsDraftTo.trim()}"`,
+                () => tauriBridge.smsSend(smsDraftTo, smsDraftText, activeModem),
+                { activePort: activeModem.activePort, tag: 'TX' },
+              );
+              setSnap((prev) => {
+                const next = [res.data, ...prev.smsMessages];
+                return { ...prev, smsMessages: next, smsCounters: { ...prev.smsCounters, dbTotal: next.length } };
+              });
+              setSmsDraftText('');
+              notify(res.message, 'emerald');
+            }}
+          />
+        )}
+
+        {activeTab === 'ussd' && (
+          <UssdScreen
+            ussdMode={snap.ussdMode}
+            ussdDcs={snap.ussdDcs}
+            ussdLog={snap.ussdLog}
+            presets={snap.ussdPresets}
+            onSetMode={(m) => setSnap((prev) => ({ ...prev, ussdMode: m }))}
+            onSetDcs={(d) => setSnap((prev) => ({ ...prev, ussdDcs: d }))}
+            onClearLog={() => setSnap((prev) => ({ ...prev, ussdLog: [] }))}
+            onSend={handleSendUssd}
+            onTogglePreset={(id) =>
+              setSnap((prev) => ({
+                ...prev,
+                ussdPresets: prev.ussdPresets.map((p) => (p.id === id ? { ...p, checked: !p.checked } : p)),
+              }))
+            }
+            onAddPreset={async (title, code) => {
+              if (!title.trim() || !code.trim()) return notify('Заполните название и код', 'amber');
+              const res = await tauriBridge.ussdSavePreset(title, code, snap.ussdDcs);
+              setSnap((prev) => ({ ...prev, ussdPresets: [...prev.ussdPresets, res.data] }));
+              notify(res.message, 'emerald');
+            }}
+            onDeletePreset={async (id) => {
+              await tauriBridge.ussdDeletePreset(id);
+              setSnap((prev) => ({ ...prev, ussdPresets: prev.ussdPresets.filter((p) => p.id !== id) }));
+            }}
+            onRunBatch={(pauseSec, repeats) => {
+              const selected = snap.ussdPresets.filter((p) => p.checked);
+              if (!selected.length) return notify('Нет отмеченных команд', 'amber');
+              const total = selected.length * repeats;
+              notify(`Запущен пакет: ${total} запросов (пауза ${pauseSec}с)`, 'cyan');
+              let idx = 0;
+              for (let r = 0; r < repeats; r++) {
+                selected.forEach((p) => {
+                  idx += 1;
+                  window.setTimeout(() => void handleSendUssd(p.code), idx * 350);
+                });
+              }
+            }}
+          />
+        )}
+
+        {activeTab === 'calls' && (
+          <CallsScreen
+            activeModem={activeModem}
+            callNumber={callNumber}
+            callActive={callActive}
+            callSec={callSec}
+            callHistory={snap.callHistory}
+            wavFiles={snap.wavFiles}
+            onChangeNumber={setCallNumber}
+            onToggleCall={() => void handleToggleCall()}
+            onDialNumber={(num) => void handleToggleCall(num)}
+            onDtmf={async (tone) => {
+              if (callActive) {
+                const res = await activityLogger.track('Voice', `AT+VTS="${tone}"`, () => tauriBridge.callDtmf(tone), { tag: 'TX' });
+                notify(res.message);
+              } else {
+                setCallNumber((n) => n + tone);
+              }
+            }}
+            onCheckCvoice={async () => {
+              const res = await activityLogger.track('Voice', 'AT^CVOICE?', () => tauriBridge.callCheckCvoice(), { tag: 'TX' });
+              notify(res.message, 'emerald');
+            }}
+            onQuickAddContact={async (num) => {
+              const res = await tauriBridge.contactsAdd(`Контакт ${num.slice(-4)}`, num, 'sqlite', 0);
+              setSnap((prev) => ({
+                ...prev,
+                contacts: [res.data, ...prev.contacts],
+                callHistory: prev.callHistory.map((h) => (h.number === num ? { ...h, inContacts: true } : h)),
+              }));
+              notify('Добавлен в SQLite', 'emerald');
+            }}
+            onRecordWav={async (name) => {
+              const res = await tauriBridge.callWavRecord(name);
+              setSnap((prev) => ({ ...prev, wavFiles: [...prev.wavFiles, res.data] }));
+              notify(res.message, 'emerald');
+            }}
+            onDeleteWav={async (name) => {
+              await tauriBridge.callWavDelete(name);
+              setSnap((prev) => ({ ...prev, wavFiles: prev.wavFiles.filter((w) => w.name !== name) }));
+              notify(`Удалено: ${name}`);
+            }}
+            onNotify={notify}
+          />
+        )}
+
+        {activeTab === 'scenarios' && (
+          <ScenariosScreen
+            name={snap.scenarioName}
+            opFilter={snap.scenarioOp}
+            autoStart={snap.scenarioAutoStart}
+            continueOnErr={snap.scenarioContinueOnErr}
+            steps={snap.scenarioSteps}
+            excelPreset={snap.excelPreset}
+            excelPresets={snap.excelPresets}
+            excelCols={snap.excelCols}
+            runs={snap.scenarioRuns}
+            onSaveHeader={async (name, op, autoStart, cont) => {
+              await tauriBridge.scenarioSaveHeader(name, op, autoStart, cont);
+              setSnap((prev) => ({
+                ...prev,
+                scenarioName: name,
+                scenarioOp: op,
+                scenarioAutoStart: autoStart,
+                scenarioContinueOnErr: cont,
+              }));
+            }}
+            onSaveSteps={async (steps: ScenarioStepDto[]) => {
+              await tauriBridge.scenarioSaveSteps(steps);
+              setSnap((prev) => ({ ...prev, scenarioSteps: steps }));
+            }}
+            onRun={async () => {
+              const res = await activityLogger.track('Scenario', `Запуск «${snap.scenarioName}»`, () => tauriBridge.scenarioRun(activeModem));
+              setSnap((prev) => ({ ...prev, scenarioRuns: [res.data, ...prev.scenarioRuns] }));
+              notify(res.message, 'emerald');
+            }}
+            onSaveExcel={async (preset, presets, cols: ExcelColumnDto[]) => {
+              await tauriBridge.excelSaveColumns(preset, presets, cols);
+              setSnap((prev) => ({ ...prev, excelPreset: preset, excelPresets: presets, excelCols: cols }));
+            }}
+            onRebuildExcel={async () => {
+              const res = await activityLogger.track('Excel', 'Пересборка scenario_results.xlsx', () => tauriBridge.excelRebuild());
+              notify(res.message, 'emerald');
+            }}
+            onNotify={notify}
+          />
+        )}
+
+        {activeTab === 'contacts' && (
+          <ContactsScreen
+            contacts={snap.contacts}
+            onAdd={async (name, phone, target) => {
+              if (!name.trim() || !phone.trim()) return notify('Введите имя и номер', 'amber');
+              const simCount = snap.contacts.filter((c) => c.source === 'SIM').length;
+              const res = await activityLogger.track('Contacts', `Добавлен контакт ${name} (${target})`, () =>
+                tauriBridge.contactsAdd(name, phone, target, simCount),
+              );
+              setSnap((prev) => ({ ...prev, contacts: [res.data, ...prev.contacts] }));
+              notify(res.message, 'emerald');
+            }}
+            onDelete={async (id) => {
+              await tauriBridge.contactsDelete(id);
+              setSnap((prev) => ({ ...prev, contacts: prev.contacts.filter((c) => c.id !== id) }));
+              notify('Контакт удалён');
+            }}
+            onCall={(phone) => {
+              setCallNumber(phone);
+              setActiveTab('calls');
+            }}
+            onSms={(phone) => {
+              setSmsDraftTo(phone);
+              setActiveTab('sms');
+            }}
+          />
+        )}
+
+        {activeTab === 'at' && (
+          <AtTerminalScreen
+            lines={atLines}
+            onClear={() => setAtLines([])}
+            onSend={async (cmd) => {
+              const c = cmd.trim().toUpperCase();
+              if (!c) return;
+              const res = await activityLogger.track(
+                'AT',
+                c,
+                () => tauriBridge.atSendCommand(c, activeModem),
+                { activePort: activeModem.activePort, tag: 'TX' },
+              );
+              setAtLines((prev) => [...prev, `[${nowTimeStr()}] > ${c}`, ...res.data, '']);
+            }}
+          />
+        )}
+
+        {activeTab === 'debug' && (
+          <DebugScreen
+            version={snap.version}
+            crashLog={snap.crashLog}
+            resources={snap.resources}
+            subsystems={snap.subsystems}
+            page={activityPage}
+            scope={logScope}
+            tagFilter={logTag}
+            onChangeScope={(sc) => {
+              setLogScope(sc);
+              setLogLimit(500);
+              void refreshActivity(sc, logTag, 500);
+            }}
+            onChangeTag={(tg) => {
+              setLogTag(tg);
+              void refreshActivity(logScope, tg, logLimit);
+            }}
+            onRefresh={() => void refreshActivity()}
+            onLoadMore={() => {
+              const next = logLimit + 500;
+              setLogLimit(next);
+              void refreshActivity(logScope, logTag, next);
+            }}
+            onClearSession={async () => {
+              await tauriBridge.activityClearSession();
+              await refreshActivity();
+              notify('Журнал текущей сессии очищен');
+            }}
+            onRunFullDiag={async () => {
+              const res = await activityLogger.track(
+                'Diagnostics',
+                'Полная AT-диагностика (15 команд)',
+                () => tauriBridge.debugRunFullDiag(activeModem.activePort),
+                { activePort: activeModem.activePort, tag: 'DIAG' },
+              );
+              await refreshActivity();
+              notify(res.message, 'emerald');
+            }}
+            onCaptureF9={() => void captureF9()}
+            onExportBundle={async () => {
+              const res = await activityLogger.track(
+                'Monitor',
+                'Экспорт единого дампа (.txt)',
+                () => tauriBridge.debugExportUnifiedBundle(logScope, snap.version, `ActivePort: ${activeModem.activePort}`),
+              );
+              notify(res.message, 'emerald');
+            }}
+            onNotify={notify}
+          />
+        )}
+
+        {activeTab === 'webdav' && (
+          <WebDavScreen
+            config={snap.webdav}
+            onChange={(next: WebDavConfigDto) => setSnap((prev) => ({ ...prev, webdav: next }))}
+            onSave={async () => {
+              const res = await activityLogger.track(
+                'WebDAV',
+                `Сохранение WebDAV url=${snap.webdav.url} pass=${snap.webdav.pass}`,
+                () => tauriBridge.webdavSaveConfig(snap.webdav),
+              );
+              setSnap((prev) => ({ ...prev, webdav: res.data }));
+              notify(res.message, 'emerald');
+            }}
+            onAction={async (action) => {
+              const res = await activityLogger.track('WebDAV', `Действие: ${action}`, () =>
+                tauriBridge.webdavAction(action, snap.webdav),
+              );
+              setSnap((prev) => ({ ...prev, webdav: res.data }));
+              notify(res.message, 'emerald');
+            }}
+          />
+        )}
+
+        {activeTab === 'settings' && (
+          <SettingsScreen
+            version={snap.version}
+            changelogMd={snap.changelogMd}
+            settings={snap.settings}
+            onChange={(next: AppSettingsDto) => setSnap((prev) => ({ ...prev, settings: next }))}
+            onSaveAll={async () => {
+              const res = await activityLogger.track('Settings', 'Сохранение настроек', () => tauriBridge.settingsSave(snap.settings));
+              setSnap((prev) => ({ ...prev, settings: res.data }));
+              notify(res.message, 'emerald');
+            }}
+            onSavePin={async (pin) => {
+              try {
+                const res = await activityLogger.track(
+                  'SecretStore',
+                  `Сохранение PIN pin=${pin}`,
+                  () => tauriBridge.settingsSavePin(pin),
+                );
+                setSnap((prev) => ({ ...prev, settings: { ...prev.settings, hasSavedPin: res.data } }));
+                notify(res.message, 'emerald');
+              } catch (err) {
+                notify(err instanceof Error ? err.message : 'Ошибка PIN', 'amber');
+              }
+            }}
+            onSpawnSmsPopup={spawnSmsPopup}
+            onSpawnCallPopup={spawnCallPopup}
+            onCreateBackup={async () => {
+              const res = await activityLogger.track('Backup', 'Создание резервной копии', () => tauriBridge.backupCreateNow());
+              notify(res.message, 'emerald');
+            }}
+            onCheckUpdates={async () => {
+              const res = await activityLogger.track('Updater', 'Проверка обновлений GitHub', () => tauriBridge.updaterCheckReleases());
+              notify(res.data.message, 'emerald');
+            }}
+            onNotify={notify}
+          />
+        )}
+
+        {activeTab === 'constructor' && (
+          <ConstructorScreen
+            state={snap.constructorState}
+            activeModem={activeModem}
+            ussdLog={snap.ussdLog}
+            smsMessages={snap.smsMessages}
+            callNumber={callNumber}
+            callActive={callActive}
+            callHistory={snap.callHistory}
+            onChangeState={async (next: ConstructorStateDto) => {
+              setSnap((prev) => ({ ...prev, constructorState: next }));
+              await tauriBridge.constructorSaveState(next);
+            }}
+            onSendUssd={(code) => void handleSendUssd(code)}
+            onChangeCallNumber={setCallNumber}
+            onToggleCall={() => void handleToggleCall()}
+            onOpenTab={handleSelectTab}
+            onNotify={notify}
+          />
+        )}
+      </AppShell>
+
+      <ToastStack items={toasts} />
+      <PopupStack
+        popups={popups}
+        onDismiss={(id) => setPopups((prev) => prev.filter((x) => x.id !== id))}
+        onAcceptCall={(p) => {
+          setPopups((prev) => prev.filter((x) => x.id !== p.id));
+          void handleToggleCall(p.phone);
+        }}
+        onRejectCall={(p) => {
+          setPopups((prev) => prev.filter((x) => x.id !== p.id));
+          activityLogger.log('TX', activeModem.activePort, 'AT+CHUP (входящий отклонён)', {
+            activePort: activeModem.activePort,
+          });
+          notify('Сброшено (AT+CHUP)');
+        }}
+      />
+    </>
   );
 }

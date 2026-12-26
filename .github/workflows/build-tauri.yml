@@ -1,0 +1,91 @@
+name: Build Huawei E173 Studio (Tauri v2 Windows x64 Portable)
+
+on:
+  push:
+    branches: [ main, master ]
+    paths:
+      - 'src-tauri/**'
+      - 'src/**'
+      - 'index.html'
+      - 'package.json'
+      - '.github/workflows/build-tauri.yml'
+  pull_request:
+    branches: [ main, master ]
+    paths:
+      - 'src-tauri/**'
+      - 'src/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_INCREMENTAL: 0
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build-tauri-windows:
+    name: Check, Test & Build Tauri v2 (Windows x64)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install Rust toolchain (stable)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Cache Cargo registry & target (root + src-tauri)
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            . -> target
+            src-tauri -> target
+          shared-key: "win-tauri-v2"
+          cache-on-failure: true
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Typecheck & build frontend (Vite)
+        run: |
+          npm run lint
+          npm run build
+
+      - name: Verify headless core crate compiles without Slint UI
+        shell: pwsh
+        run: cargo test --lib --release --no-default-features --target x86_64-pc-windows-msvc
+
+      - name: Check & test Tauri backend (src-tauri)
+        shell: pwsh
+        run: |
+          cargo check --manifest-path src-tauri/Cargo.toml --target x86_64-pc-windows-msvc
+          cargo test --manifest-path src-tauri/Cargo.toml --lib --target x86_64-pc-windows-msvc
+
+      - name: Build Tauri v2 release binary (Windows x64)
+        shell: pwsh
+        run: |
+          npx --yes @tauri-apps/cli@2 build --no-bundle --target x86_64-pc-windows-msvc
+          $stage = "dist-tauri-portable"
+          Remove-Item -Recurse -Force $stage -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+          Copy-Item "src-tauri/target/x86_64-pc-windows-msvc/release/huawei_e173_studio_tauri.exe" "$stage/HuaweiE173Studio-Tauri.exe"
+          Compress-Archive -Path "$stage/HuaweiE173Studio-Tauri.exe" -DestinationPath "HuaweiE173Studio-Tauri-Windows-x64-Portable.zip" -Force
+          $hExe = (Get-FileHash "$stage/HuaweiE173Studio-Tauri.exe" -Algorithm SHA256).Hash.ToLower()
+          "$hExe  HuaweiE173Studio-Tauri.exe" | Set-Content -Path "SHA256SUMS-TAURI.txt" -Encoding ascii
+
+      - name: Upload Tauri v2 Windows x64 Portable artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: HuaweiE173Studio-Tauri-Windows-x64-Portable
+          path: |
+            dist-tauri-portable/HuaweiE173Studio-Tauri.exe
+            HuaweiE173Studio-Tauri-Windows-x64-Portable.zip
+            SHA256SUMS-TAURI.txt

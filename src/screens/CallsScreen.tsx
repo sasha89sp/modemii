@@ -1,0 +1,277 @@
+import { useState } from 'react';
+import type { CallHistoryDto, ModemDto, WavFileDto } from '../types/models';
+import { sanitizePhoneNumber } from '../utils/sanitize';
+
+interface CallsScreenProps {
+  activeModem: ModemDto;
+  callNumber: string;
+  callActive: boolean;
+  callSec: number;
+  callHistory: CallHistoryDto[];
+  wavFiles: WavFileDto[];
+  onChangeNumber: (val: string) => void;
+  onToggleCall: () => void;
+  onDialNumber: (num: string) => void;
+  onDtmf: (tone: string) => void;
+  onCheckCvoice: () => void;
+  onQuickAddContact: (num: string) => void;
+  onRecordWav: (name: string) => void;
+  onDeleteWav: (name: string) => void;
+  onNotify: (msg: string, variant?: 'cyan' | 'emerald' | 'amber') => void;
+}
+
+const DTMF_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '*', '0', '#'];
+
+export function CallsScreen({
+  activeModem,
+  callNumber,
+  callActive,
+  callSec,
+  callHistory,
+  wavFiles,
+  onChangeNumber,
+  onToggleCall,
+  onDialNumber,
+  onDtmf,
+  onCheckCvoice,
+  onQuickAddContact,
+  onRecordWav,
+  onDeleteWav,
+  onNotify,
+}: CallsScreenProps) {
+  const [micOn, setMicOn] = useState(true);
+  const [spkOn, setSpkOn] = useState(true);
+  const [spkVol, setSpkVol] = useState(160);
+  const [micVol, setMicVol] = useState(120);
+  const [wavName, setWavName] = useState('phrase_1');
+
+  const fmt = (s: number) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+
+  return (
+    <div className="argus-grid grid-calls" style={{ alignItems: 'start' }}>
+      <div className="card">
+        <div className="card-hdr">
+          <span className="card-title">Голосовой вызов и аудиомост (8 кГц PCM)</span>
+          <div className="row wrap">
+            <button className="btn btn-xs mono" onClick={onCheckCvoice}>^CVOICE?</button>
+            <button className="btn btn-xs mono" onClick={() => onNotify('AT^CVOICE=0 OK', 'emerald')}>
+              AT^CVOICE=0
+            </button>
+          </div>
+        </div>
+
+        <div className="card-body flush">
+          <table className="prop-table compact">
+            <tbody>
+              <tr>
+                <td className="p-label">Линия / CVOICE</td>
+                <td className="p-ctrl mono" style={{ color: 'var(--cyan-bright)' }}>
+                  {callActive ? `Активный ${fmt(callSec)}` : 'Ожидание (AT+CHUP)'} · {activeModem.online ? '0' : '—'}
+                </td>
+              </tr>
+              <tr>
+                <td className="p-label">Номер абонента</td>
+                <td className="p-ctrl">
+                  <div className="ctrl-box">
+                    <input
+                      className="input mono"
+                      value={callNumber}
+                      onChange={(e) => onChangeNumber(sanitizePhoneNumber(e.target.value))}
+                      placeholder="+7..."
+                    />
+                    <button className="btn btn-xs" onClick={() => onChangeNumber('+78633092360')}>Вст.</button>
+                    <button className="btn btn-xs" onClick={() => onChangeNumber('')}>×</button>
+                    <button
+                      className={`btn btn-xs ${callActive ? 'btn-solid-danger' : 'btn-primary'}`}
+                      onClick={onToggleCall}
+                    >
+                      {callActive ? 'Сброс' : 'Позвонить'}
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+
+          <div style={{ padding: '10px 12px', borderTop: '1px solid var(--border-hairline)', borderBottom: '1px solid var(--border-hairline)' }}>
+            <div className="argus-grid grid-3" style={{ gap: 6 }}>
+              {DTMF_KEYS.map((k) => (
+                <button
+                  key={k}
+                  className="btn mono"
+                  style={{ padding: 8, fontSize: 14 }}
+                  onClick={() => onDtmf(k)}
+                >
+                  {k}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <table className="prop-table compact">
+            <tbody>
+              <tr>
+                <td className="p-label">Микрофон / Динамик</td>
+                <td className="p-ctrl">
+                  <div className="seg-group">
+                    <button className={`seg-btn ${micOn ? 'active' : ''}`} onClick={() => setMicOn((v) => !v)}>
+                      Микр. {micOn ? 'вкл' : 'выкл'}
+                    </button>
+                    <button className={`seg-btn ${spkOn ? 'active' : ''}`} onClick={() => setSpkOn((v) => !v)}>
+                      Дин. {spkOn ? 'вкл' : 'выкл'}
+                    </button>
+                  </div>
+                </td>
+              </tr>
+              <tr>
+                <td className="p-label">Громк. дин. / Микр.</td>
+                <td className="p-ctrl">
+                  <div className="ctrl-box mono" style={{ fontSize: 11, flexWrap: 'wrap' }}>
+                    <span>{spkVol}%</span>
+                    <input
+                      type="range"
+                      min={25}
+                      max={300}
+                      value={spkVol}
+                      onChange={(e) => setSpkVol(Number(e.target.value))}
+                      style={{ width: 62, accentColor: 'var(--cyan)' }}
+                    />
+                    <span>{micVol}%</span>
+                    <input
+                      type="range"
+                      min={25}
+                      max={250}
+                      value={micVol}
+                      onChange={(e) => setMicVol(Number(e.target.value))}
+                      style={{ width: 62, accentColor: 'var(--cyan)' }}
+                    />
+                  </div>
+                </td>
+              </tr>
+              <tr>
+                <td className="p-label">Поток PCM (TX / RX)</td>
+                <td className="p-ctrl mono card-sub">TX: 246720 B · RX: 197120 B</td>
+              </tr>
+              <tr>
+                <td className="p-label">Устройства аудио</td>
+                <td className="p-ctrl">
+                  <div className="ctrl-box">
+                    <select className="select">
+                      <option>По умолчанию</option>
+                    </select>
+                    <button className="btn btn-xs" onClick={() => onNotify('Аудиоустройства обновлены')}>
+                      Обн.
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div className="col-stack">
+        <div className="card">
+          <div className="card-hdr">
+            <span className="card-title">История звонков (SQLite)</span>
+            <span className="pill pill-cyan mono">{activeModem.activePort}</span>
+          </div>
+          <div className="table-wrap" style={{ maxHeight: 310, overflowY: 'auto' }}>
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Номер / Контакт</th>
+                  <th>Статус / Длит.</th>
+                  <th>Модем (Источник)</th>
+                  <th>Дата</th>
+                  <th className="act">Действия</th>
+                </tr>
+              </thead>
+              <tbody>
+                {callHistory.map((c) => (
+                  <tr key={c.id}>
+                    <td className="mono" style={{ fontWeight: 600 }}>
+                      {c.number} <span className="card-sub">{c.label}</span>
+                    </td>
+                    <td className="mono" style={{ color: c.callType === 'Пропущенный' ? 'var(--rose-bright)' : 'var(--text-secondary)' }}>
+                      {c.callType} · {c.dur}
+                    </td>
+                    <td className="mono card-sub">{c.cachedLabel}</td>
+                    <td className="mono card-sub" style={{ fontSize: 11 }}>{c.date}</td>
+                    <td className="act">
+                      <div className="row" style={{ justifyContent: 'flex-end' }}>
+                        <button className="btn btn-xs btn-primary" onClick={() => onDialNumber(c.number)}>
+                          Вызов
+                        </button>
+                        {!c.inContacts && (
+                          <button className="btn btn-xs" onClick={() => onQuickAddContact(c.number)}>
+                            +Конт.
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div className="card">
+          <div className="card-hdr">
+            <span className="card-title">Библиотека WAV-фраз (UserData/Sounds/)</span>
+            <div className="row wrap">
+              <input
+                className="input mono"
+                style={{ width: 96, padding: '3px 6px' }}
+                value={wavName}
+                onChange={(e) => setWavName(e.target.value)}
+              />
+              <button className="btn btn-xs btn-primary" onClick={() => onRecordWav(wavName)}>
+                ● Записать 5с
+              </button>
+              <button className="btn btn-xs" onClick={() => onNotify('Импорт .wav (8 кГц моно) готов')}>
+                Импорт .wav
+              </button>
+              <button className="btn btn-xs" onClick={() => onNotify('Библиотека WAV обновлена')}>
+                Обновить
+              </button>
+            </div>
+          </div>
+          <div className="table-wrap">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Файл</th>
+                  <th>Параметры</th>
+                  <th className="act">Действия</th>
+                </tr>
+              </thead>
+              <tbody>
+                {wavFiles.map((f) => (
+                  <tr key={f.name}>
+                    <td className="mono" style={{ fontWeight: 600 }}>{f.name}</td>
+                    <td className="mono card-sub">{f.meta}</td>
+                    <td className="act">
+                      <div className="row" style={{ justifyContent: 'flex-end' }}>
+                        <button className="btn btn-xs" onClick={() => onNotify(`Прослушивание ${f.name}`)}>
+                          Прослушать
+                        </button>
+                        <button className="btn btn-xs btn-primary" onClick={() => onNotify(`В линию: ${f.name}`, 'emerald')}>
+                          ▶ В линию
+                        </button>
+                        <button className="btn btn-xs btn-solid-danger" onClick={() => onDeleteWav(f.name)}>
+                          ×
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

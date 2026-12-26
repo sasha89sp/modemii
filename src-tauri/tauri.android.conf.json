@@ -1,0 +1,24 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Huawei E173 Studio",
+  "version": "1.5.2",
+  "identifier": "com.huaweie173.studio",
+  "app": {
+    "windows": [
+      {
+        "title": "Huawei E173 Studio",
+        "resizable": true
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; connect-src 'self' ipc: http://ipc.localhost"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["apk", "aab"],
+    "android": {
+      "minSdkVersion": 24
+    }
+  }
+}

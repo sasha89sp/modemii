@@ -1,0 +1,368 @@
+use crate::activity::ActivityMonitor;
+use crate::core_bridge::{
+    app_settings_to_dto, call_record_to_dto, constructor_state_from_settings,
+    contact_record_to_dto, excel_cols_to_dto, sample_resources_and_subsystems, scan_wav_files,
+    scenario_run_to_dto, scenario_steps_to_dto, sms_record_to_dto, ussd_presets_from_settings,
+    webdav_dto_from_settings,
+};
+use crate::dto::{
+    BootstrapSnapshotDto, CrashLogInfoDto, ModemDto, RasConfigDto, SmsCountersDto, SmsMessageDto,
+    UssdLogDto, APP_VERSION,
+};
+use huawei_e173_studio::core::db::Database;
+use huawei_e173_studio::core::events::EventBus;
+use huawei_e173_studio::core::logging::{init_tracing, install_panic_hook};
+use huawei_e173_studio::core::modem_manager::ModemManager;
+use huawei_e173_studio::core::profiler::Profiler;
+use huawei_e173_studio::core::storage::{parse_launch_args, AppSettings, PortableStorage};
+use huawei_e173_studio::core::voice_service::VoiceService;
+use huawei_e173_studio::platform::inspect_autostart_status;
+use std::collections::{HashMap, HashSet};
+use std::fs;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, OnceLock};
+
+pub struct AppInnerState {
+    pub storage: PortableStorage,
+    pub db: Arc<Database>,
+    pub settings: AppSettings,
+    pub event_bus: Arc<EventBus>,
+    pub modem_manager: Arc<ModemManager>,
+    pub profiler: Arc<Profiler>,
+    pub voice: VoiceService,
+    pub activity: ActivityMonitor,
+    pub read_only_warning: Option<String>,
+    pub master_password: Option<String>,
+    pub attempted_pin_imeis: HashSet<String>,
+    pub active_modem_id: String,
+    pub modems: Vec<ModemDto>,
+    pub net_mode: String,
+    pub usb_comp: String,
+    pub ras_connected: bool,
+    pub sms_hashes: HashMap<String, String>,
+    pub sms_counters: SmsCountersDto,
+    pub ussd_mode: String,
+    pub ussd_dcs: String,
+    pub ussd_log: Vec<UssdLogDto>,
+    pub excel_preset: String,
+    pub source_port_by_imei: HashMap<String, String>,
+    pub active_scenario_idx: usize,
+    pub webdav_status: String,
+}
+
+pub struct AppState {
+    pub inner: Mutex<AppInnerState>,
+    tokio_rt: OnceLock<tokio::runtime::Runtime>,
+}
+
+pub fn resolve_portable_data_dir() -> Option<PathBuf> {
+    #[cfg(target_os = "android")]
+    {
+        return Some(PathBuf::from("UserData"));
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        parse_launch_args(std::env::args()).custom_data_dir
+    }
+}
+
+impl AppState {
+    pub fn new(custom_dir: Option<PathBuf>) -> Self {
+        let storage = match PortableStorage::initialize_with_dir(custom_dir) {
+            Ok(s) => s,
+            Err(_) => {
+                // Fallback to relative UserData only if exe resolution itself failed.
+                let fallback = PathBuf::from("UserData");
+                PortableStorage::initialize_with_dir(Some(fallback))
+                    .unwrap_or_else(|_| panic!("Не удалось инициализировать каталог UserData"))
+            }
+        };
+
+        install_panic_hook(storage.crash_log_path());
+        let settings = storage.load_or_migrate_settings().unwrap_or_default();
+        init_tracing(
+            storage.logs_dir(),
+            &settings.log_level,
+            storage.is_read_only(),
+        );
+
+        let (db_raw, db_warning) = match Database::open_checked(&storage.db_path(), storage.is_read_only()) {
+            Ok(pair) => pair,
+            Err(e) => {
+                storage.mark_read_only(format!("Ошибка открытия SQLite ({e}). Включён безопасный режим."));
+                let fallback = Database::open_checked(&storage.db_path(), true)
+                    .map(|(d, _)| d)
+                    .unwrap_or_else(|_| {
+                        Database::open_and_migrate(std::path::Path::new(":memory:"))
+                            .unwrap_or_else(|_| panic!("SQLite unavailable"))
+                    });
+                (fallback, Some(format!("SQLite недоступна: {e}")))
+            }
+        };
+        if let Some(w) = &db_warning {
+            storage.mark_read_only(w.clone());
+        }
+        let db = Arc::new(db_raw);
+
+        let event_bus = Arc::new(EventBus::new(256));
+        let modem_manager = Arc::new(ModemManager::new(event_bus.clone(), db.clone()));
+        let profiler = Arc::new(Profiler::default());
+        profiler.set_enabled(settings.profiler_enabled);
+
+        let voice = VoiceService::default();
+        voice.set_input_device(&settings.audio_input_device);
+        voice.set_output_device(&settings.audio_output_device);
+        voice
+            .state
+            .speaker_gain_pct
+            .store(settings.call_speaker_gain_pct.clamp(25, 300), std::sync::atomic::Ordering::Relaxed);
+        voice
+            .state
+            .mic_gain_pct
+            .store(settings.call_mic_gain_pct.clamp(25, 300), std::sync::atomic::Ordering::Relaxed);
+
+        let mut activity = ActivityMonitor::new(storage.root_dir());
+        let ro_warning = storage.warning_banner();
+        activity.record(
+            "INFO",
+            "Runtime",
+            "",
+            "",
+            &format!(
+                "Инициализация Huawei E173 Studio v{APP_VERSION} (Tauri v2 + pure-Rust core, read_only={})",
+                storage.is_read_only()
+            ),
+            Some(0),
+            None,
+        );
+        if let Some(w) = &ro_warning {
+            activity.record("WARN", "Storage", "", "", w, None, Some("READ_ONLY".into()));
+        }
+
+        let tombstones = db.tombstone_count().max(0) as u32;
+        let db_total = ["inbox", "sent", "trash"]
+            .iter()
+            .map(|f| db.list_sms(f).map(|v| v.len()).unwrap_or(0))
+            .sum::<usize>() as u32;
+
+        let mut sms_hashes = HashMap::new();
+        for folder in ["inbox", "sent", "trash"] {
+            if let Ok(rows) = db.list_sms(folder) {
+                for r in rows {
+                    sms_hashes.insert(r.id.to_string(), r.pdu_hash);
+                }
+            }
+        }
+
+        let webdav_status = if !settings.webdav_url.trim().is_empty()
+            && !settings.webdav_user.trim().is_empty()
+        {
+            "настроен".to_string()
+        } else {
+            "не настроен".to_string()
+        };
+
+        Self {
+            inner: Mutex::new(AppInnerState {
+                storage,
+                db,
+                settings,
+                event_bus,
+                modem_manager,
+                profiler,
+                voice,
+                activity,
+                read_only_warning: ro_warning,
+                master_password: None,
+                attempted_pin_imeis: HashSet::new(),
+                active_modem_id: String::new(),
+                modems: Vec::new(),
+                net_mode: "Авто 2G/3G CS+PS".into(),
+                usb_comp: "Модем+SD (256)".into(),
+                ras_connected: false,
+                sms_hashes,
+                sms_counters: SmsCountersDto {
+                    sim_used: 0,
+                    sim_total: 5,
+                    modem_used: 0,
+                    modem_total: 23,
+                    db_total,
+                    cnmi: "—".into(),
+                    cpms: "—".into(),
+                    cds_status: "ожидание".into(),
+                    cmti_count: 0,
+                    tombstones_count: tombstones,
+                    last_offload_summary: format!("В базе SQLite: {db_total} SMS"),
+                },
+                ussd_mode: "Авто CS+PS".into(),
+                ussd_dcs: "DCS 15".into(),
+                ussd_log: Vec::new(),
+                excel_preset: "Полный".into(),
+                source_port_by_imei: HashMap::new(),
+                active_scenario_idx: 0,
+                webdav_status,
+            }),
+            tokio_rt: OnceLock::new(),
+        }
+    }
+
+    pub fn runtime(&self) -> Result<&tokio::runtime::Runtime, String> {
+        if let Some(rt) = self.tokio_rt.get() {
+            return Ok(rt);
+        }
+        let rt = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .enable_all()
+            .build()
+            .map_err(|e| format!("Не удалось запустить Tokio runtime: {e}"))?;
+        let _ = self.tokio_rt.set(rt);
+        self.tokio_rt
+            .get()
+            .ok_or_else(|| "Tokio runtime недоступен".to_string())
+    }
+
+    pub fn checkpoint_on_exit(&self) {
+        if let Ok(g) = self.inner.lock() {
+            g.db.checkpoint_truncate();
+        }
+    }
+
+    pub fn load_all_sms_dtos(g: &AppInnerState) -> Vec<SmsMessageDto> {
+        let mut all = Vec::new();
+        for folder in ["inbox", "sent", "trash"] {
+            if let Ok(rows) = g.db.list_sms(folder) {
+                for rec in &rows {
+                    all.push(sms_record_to_dto(
+                        rec,
+                        &g.settings.modem_labels,
+                        &g.source_port_by_imei,
+                    ));
+                }
+            }
+        }
+        all
+    }
+
+    pub fn snapshot(&self) -> Result<BootstrapSnapshotDto, String> {
+        let g = self.inner.lock().map_err(|_| "State lock poisoned".to_string())?;
+        let crash_path = g.storage.crash_log_path();
+        let (crash_exists, crash_size) = match fs::metadata(&crash_path) {
+            Ok(m) => (true, m.len()),
+            Err(_) => (false, 0),
+        };
+
+        let sms_messages = Self::load_all_sms_dtos(&g);
+        let contacts_raw = g.db.list_contacts().unwrap_or_default();
+        let contact_digits: HashSet<String> = contacts_raw
+            .iter()
+            .map(|c| c.number.chars().filter(|ch| ch.is_ascii_digit()).collect::<String>())
+            .filter(|s| !s.is_empty())
+            .collect();
+        let call_history = g
+            .db
+            .list_calls()
+            .unwrap_or_default()
+            .iter()
+            .map(|r| {
+                let num_d: String = r.number.chars().filter(|ch| ch.is_ascii_digit()).collect();
+                let in_c = !num_d.is_empty()
+                    && contact_digits
+                        .iter()
+                        .any(|cd| cd.ends_with(&num_d) || num_d.ends_with(cd));
+                call_record_to_dto(r, in_c)
+            })
+            .collect();
+        let contacts = contacts_raw.iter().map(contact_record_to_dto).collect();
+        let scenario_runs = g
+            .db
+            .list_scenario_runs()
+            .unwrap_or_default()
+            .iter()
+            .map(scenario_run_to_dto)
+            .collect();
+
+        let sc = g.settings.scenarios.get(g.active_scenario_idx).or_else(|| g.settings.scenarios.first());
+        let (scenario_name, scenario_op, scenario_auto_start, scenario_continue_on_err, scenario_steps) =
+            match sc {
+                Some(s) => (
+                    s.name.clone(),
+                    s.operator_filter.clone().unwrap_or_default(),
+                    s.auto_run_on_register,
+                    !matches!(
+                        s.error_policy,
+                        huawei_e173_studio::core::scenarios::ErrorPolicy::Stop
+                    ),
+                    scenario_steps_to_dto(&s.steps),
+                ),
+                None => (String::new(), String::new(), false, true, Vec::new()),
+            };
+
+        let excel_presets: Vec<String> = g
+            .settings
+            .excel_presets
+            .iter()
+            .map(|p| p.name.clone())
+            .collect();
+        let (autostart_mode, _, _) = inspect_autostart_status();
+        let (resources, subsystems) = sample_resources_and_subsystems(&g.profiler);
+        let mut webdav = webdav_dto_from_settings(&g.settings);
+        webdav.status = g.webdav_status.clone();
+
+        let mut counters = g.sms_counters.clone();
+        counters.db_total = sms_messages.len() as u32;
+        counters.tombstones_count = g.db.tombstone_count().max(0) as u32;
+
+        Ok(BootstrapSnapshotDto {
+            version: APP_VERSION.to_string(),
+            session_id: g.activity.session_id.clone(),
+            platform: std::env::consts::OS.to_string(),
+            changelog_md: include_str!("../../CHANGELOG.md").to_string(),
+            active_modem_id: g.active_modem_id.clone(),
+            modems: g.modems.clone(),
+            net_mode: g.net_mode.clone(),
+            usb_comp: g.usb_comp.clone(),
+            ras: RasConfigDto {
+                apn: g.settings.ras_apn.clone(),
+                dial: g.settings.ras_dial.clone(),
+                user: g.settings.ras_username.clone(),
+                pass: String::new(),
+                connected: g.ras_connected,
+            },
+            sms_messages,
+            sms_counters: counters,
+            ussd_mode: g.ussd_mode.clone(),
+            ussd_dcs: g.ussd_dcs.clone(),
+            ussd_log: g.ussd_log.clone(),
+            ussd_presets: ussd_presets_from_settings(&g.settings),
+            call_history,
+            wav_files: scan_wav_files(&g.storage.sounds_dir()),
+            scenario_name,
+            scenario_op,
+            scenario_auto_start,
+            scenario_continue_on_err,
+            scenario_steps,
+            excel_preset: g.excel_preset.clone(),
+            excel_presets,
+            excel_cols: excel_cols_to_dto(&g.settings.excel_columns),
+            scenario_runs,
+            contacts,
+            webdav,
+            settings: app_settings_to_dto(&g.settings, g.storage.root_dir(), autostart_mode),
+            constructor_state: constructor_state_from_settings(&g.settings),
+            crash_log: CrashLogInfoDto {
+                exists: crash_exists,
+                path: crash_path.to_string_lossy().to_string(),
+                size_bytes: crash_size,
+            },
+            resources,
+            subsystems,
+            read_only_warning: g.read_only_warning.clone(),
+        })
+    }
+}
+
+pub fn save_settings_checked(storage: &PortableStorage, settings: &AppSettings) -> Result<(), String> {
+    storage
+        .save_settings(settings)
+        .map_err(|e| format!("Ошибка сохранения настроек: {e}"))
+}

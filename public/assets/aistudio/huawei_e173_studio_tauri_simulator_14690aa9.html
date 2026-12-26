@@ -1,0 +1,1750 @@
+<!DOCTYPE html>
+<html lang="ru" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Huawei E173 Studio v1.5.0 — Симулятор Tauri v2 (Argus Tabular Symmetry)</title>
+  <style>
+    :root {
+      --bg-stage: #05080c;
+      --bg-app: #080c11;
+      --bg-chrome: #0d131b;
+      --bg-card-top: #121b26;
+      --bg-card-bot: #0f1720;
+      --bg-th: #0b1118;
+      --bg-well: #070b10;
+      --bg-hover: #162231;
+      --border-chrome: #1a2634;
+      --border-card: #1f2e40;
+      --border-hairline: rgba(31, 46, 64, 0.75);
+      --border-card-hover: #2d445e;
+      --text-primary: #e6edf3;
+      --text-secondary: #8b9bb4;
+      --text-muted: #5a6c84;
+      --cyan: #06b6d4;
+      --cyan-bright: #22d3ee;
+      --cyan-bg: rgba(6, 182, 212, 0.12);
+      --cyan-border: rgba(34, 211, 238, 0.40);
+      --emerald: #10b981;
+      --emerald-bright: #34d399;
+      --emerald-bg: rgba(16, 185, 129, 0.12);
+      --emerald-border: rgba(16, 185, 129, 0.35);
+      --amber: #f59e0b;
+      --amber-bg: rgba(245, 158, 11, 0.12);
+      --amber-border: rgba(245, 158, 11, 0.38);
+      --rose: #ef4444;
+      --rose-bright: #f87171;
+      --rose-bg: rgba(239, 68, 68, 0.12);
+      --rose-border: rgba(239, 68, 68, 0.40);
+      --purple: #a78bfa;
+      --card-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+      --scroll-thumb: #1f2e40;
+      --font-sans: 'Inter', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+      --font-mono: 'JetBrains Mono', 'Cascadia Code', Consolas, 'Courier New', monospace;
+    }
+
+    html.light {
+      --bg-stage: #cbd5e1;
+      --bg-app: #eef2f6;
+      --bg-chrome: #f8fafc;
+      --bg-card-top: #ffffff;
+      --bg-card-bot: #ffffff;
+      --bg-th: #f1f5f9;
+      --bg-well: #f8fafc;
+      --bg-hover: #e2e8f0;
+      --border-chrome: #cbd5e1;
+      --border-card: #cbd5e1;
+      --border-hairline: #e2e8f0;
+      --border-card-hover: #94a3b8;
+      --text-primary: #0f172a;
+      --text-secondary: #475569;
+      --text-muted: #64748b;
+      --cyan: #0284c7;
+      --cyan-bright: #0284c7;
+      --cyan-bg: rgba(2, 132, 199, 0.10);
+      --cyan-border: rgba(2, 132, 199, 0.38);
+      --emerald: #059669;
+      --emerald-bright: #059669;
+      --emerald-bg: rgba(5, 150, 105, 0.10);
+      --emerald-border: rgba(5, 150, 105, 0.35);
+      --amber: #d97706;
+      --amber-bg: rgba(217, 119, 6, 0.10);
+      --amber-border: rgba(217, 119, 6, 0.35);
+      --rose: #dc2626;
+      --rose-bright: #dc2626;
+      --rose-bg: rgba(220, 38, 38, 0.08);
+      --rose-border: rgba(220, 38, 38, 0.35);
+      --card-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+      --scroll-thumb: #cbd5e1;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      height: 100%; width: 100%; overflow: hidden;
+      font-family: var(--font-sans);
+      background: var(--bg-stage);
+      color: var(--text-primary);
+      font-size: 12.5px;
+      line-height: 1.4;
+      -webkit-font-smoothing: antialiased;
+    }
+    body { display: flex; flex-direction: column; }
+    .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--scroll-thumb); border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: var(--border-card-hover); }
+
+    /* ================= SIMULATOR TOP BAR ================= */
+    .sim-bar {
+      height: 40px; background: #090e15; border-bottom: 1px solid #1a2634;
+      padding: 0 12px; display: flex; align-items: center; justify-content: space-between;
+      gap: 8px; flex-shrink: 0; user-select: none; z-index: 60; overflow-x: auto;
+    }
+    .sim-group { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+    .sim-sep { width: 1px; height: 18px; background: #1f2e40; margin: 0 2px; }
+    .sim-badge {
+      display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px; border-radius: 5px;
+      background: rgba(6, 182, 212, 0.12); border: 1px solid rgba(34, 211, 238, 0.35);
+      color: #22d3ee; font-size: 11px; font-weight: 600;
+    }
+
+    /* ================= STAGE & SHELL ================= */
+    #sim-stage {
+      flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center;
+      background: radial-gradient(circle at 50% 0%, #0f1b29 0%, #05080c 72%);
+      overflow: hidden;
+    }
+    html.light #sim-stage { background: #cbd5e1; }
+
+    #app-shell {
+      width: 100%; height: 100%; background: var(--bg-app); color: var(--text-primary);
+      display: flex; flex-direction: column; overflow: hidden; position: relative;
+      transition: width 0.2s ease, height 0.2s ease, border-radius 0.2s ease;
+    }
+    #app-shell.mobile-frame {
+      border: 8px solid #182332; border-radius: 26px;
+      box-shadow: 0 28px 70px rgba(0,0,0,0.78), 0 0 0 1px #2d445e;
+      max-height: calc(100vh - 52px);
+    }
+
+    /* Android System Bar */
+    .android-sysbar {
+      height: 24px; background: var(--bg-well); padding: 0 14px;
+      display: flex; align-items: center; justify-content: space-between;
+      font-size: 11px; color: var(--text-secondary); flex-shrink: 0;
+    }
+
+    /* App Top Bar (48px) */
+    .app-header {
+      height: 48px; background: var(--bg-chrome); border-bottom: 1px solid var(--border-chrome);
+      padding: 0 12px; display: flex; align-items: center; justify-content: space-between;
+      gap: 10px; flex-shrink: 0;
+    }
+    .brand-icon {
+      width: 24px; height: 24px; border-radius: 6px;
+      background: linear-gradient(135deg, #06b6d4 0%, #0284c7 100%);
+      color: #fff; font-weight: 700; font-size: 12.5px;
+      display: inline-flex; align-items: center; justify-content: center;
+      box-shadow: 0 0 10px rgba(6, 182, 212, 0.35); flex-shrink: 0;
+    }
+    .telemetry-strip {
+      display: flex; align-items: center; gap: 0;
+      background: var(--bg-well); border: 1px solid var(--border-card);
+      border-radius: 6px; overflow: hidden; font-size: 11px; color: var(--text-secondary);
+    }
+    .tel-chip {
+      display: inline-flex; align-items: center; gap: 5px; padding: 4px 9px;
+      border-right: 1px solid var(--border-hairline); white-space: nowrap;
+    }
+    .tel-chip:last-child { border-right: none; }
+
+    /* Workspace Body */
+    .app-body { flex: 1; min-height: 0; display: flex; position: relative; overflow: hidden; }
+
+    /* Sidebar (224px) */
+    #app-sidebar {
+      width: 224px; background: var(--bg-chrome); border-right: 1px solid var(--border-chrome);
+      display: flex; flex-direction: column; flex-shrink: 0; z-index: 40;
+      transition: width 0.16s ease;
+    }
+    #app-sidebar.sidebar-icons { width: 54px; }
+    #app-sidebar.sidebar-icons .nav-label, #app-sidebar.sidebar-icons .nav-badge { display: none; }
+    #app-sidebar.sidebar-hidden { display: none; }
+
+    .sidebar-nav { flex: 1; overflow-y: auto; padding: 8px; display: flex; flex-direction: column; gap: 2px; }
+    .nav-item {
+      position: relative; display: flex; align-items: center; gap: 9px;
+      padding: 7px 10px; border-radius: 6px; color: var(--text-secondary);
+      font-size: 12.5px; font-weight: 500; cursor: pointer; border: 1px solid transparent;
+      user-select: none; transition: all 0.12s ease;
+    }
+    .nav-item:hover { background: var(--bg-hover); color: var(--text-primary); }
+    .nav-item.active { background: var(--cyan-bg); color: var(--cyan-bright); border-color: var(--cyan-border); }
+    .nav-item.active::before {
+      content: ''; position: absolute; left: -1px; top: 5px; bottom: 5px; width: 3px;
+      border-radius: 0 3px 3px 0; background: var(--cyan-bright); box-shadow: 0 0 8px var(--cyan-bright);
+    }
+    .nav-badge {
+      margin-left: auto; padding: 1px 6px; border-radius: 999px;
+      background: var(--cyan); color: #041017; font-size: 10px; font-weight: 700;
+    }
+    .sidebar-footer { padding: 8px; border-top: 1px solid var(--border-chrome); }
+
+    /* Main Content */
+    #main-content {
+      flex: 1; min-width: 0; min-height: 0; overflow-y: auto; overflow-x: hidden;
+      padding: 12px; display: flex; flex-direction: column; gap: 12px;
+    }
+
+    /* ================= ARGUS CARDS & STRICT TABULAR SYSTEM ================= */
+    .card {
+      background: linear-gradient(180deg, var(--bg-card-top) 0%, var(--bg-card-bot) 100%);
+      border: 1px solid var(--border-card); border-radius: 8px;
+      box-shadow: var(--card-highlight); overflow: hidden;
+      display: flex; flex-direction: column;
+    }
+    .card-hdr {
+      min-height: 38px; padding: 6px 12px; background: var(--bg-th);
+      border-bottom: 1px solid var(--border-card);
+      display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+    }
+    .card-title { font-size: 12.5px; font-weight: 600; color: var(--text-primary); letter-spacing: -0.01em; }
+    .card-sub { font-size: 11px; color: var(--text-muted); }
+    .card-body { padding: 10px 12px; display: flex; flex-direction: column; gap: 10px; flex: 1; }
+    .card-body.flush { padding: 0; gap: 0; }
+
+    /* PROPERTY TABLE (.prop-table) — DEAD-STRAIGHT VERTICAL SYMMETRY */
+    .prop-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+    .prop-table tr { border-bottom: 1px solid var(--border-hairline); }
+    .prop-table tr:last-child { border-bottom: none; }
+    .prop-table tr:hover td { background: rgba(34, 211, 238, 0.03); }
+    .prop-table td { padding: 7px 12px; vertical-align: middle; }
+    .prop-table td.p-label { color: var(--text-primary); font-weight: 500; }
+    .prop-table td.p-label .p-hint { display: block; font-size: 11px; font-weight: 400; color: var(--text-muted); margin-top: 1px; }
+    .prop-table td.p-ctrl { width: 320px; text-align: right; }
+    .prop-table.compact td.p-ctrl { width: 220px; }
+    .prop-table.narrow td { padding: 6px 10px; }
+    .prop-table.narrow td.p-ctrl { width: 170px; }
+    .ctrl-box { display: flex; align-items: center; justify-content: flex-end; gap: 6px; width: 100%; }
+    .ctrl-box > .input, .ctrl-box > .select, .ctrl-box > .seg-group { width: 100%; }
+
+    /* DATA TABLE (.data-table) — UNIFIED TABULAR LISTS */
+    .table-wrap { width: 100%; overflow-x: auto; }
+    .data-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    .data-table th {
+      background: var(--bg-th); color: var(--text-muted); font-size: 10.5px; font-weight: 600;
+      text-transform: uppercase; letter-spacing: 0.04em; text-align: left;
+      padding: 7px 10px; border-bottom: 1px solid var(--border-card); white-space: nowrap;
+    }
+    .data-table td {
+      padding: 7px 10px; border-bottom: 1px solid var(--border-hairline);
+      vertical-align: middle;
+    }
+    .data-table tbody tr:last-child td { border-bottom: none; }
+    .data-table tbody tr:hover td { background: var(--bg-hover); }
+    .data-table tr.row-active td { background: var(--cyan-bg); }
+    .data-table .num, .data-table .act { text-align: right; white-space: nowrap; }
+
+    /* SEGMENTED CONTROL (100% EQUAL WIDTHS) */
+    .seg-group {
+      display: grid; grid-auto-flow: column; grid-auto-columns: 1fr;
+      background: var(--bg-well); border: 1px solid var(--border-card);
+      border-radius: 6px; padding: 2px; gap: 2px;
+    }
+    .seg-btn {
+      background: transparent; border: 1px solid transparent; color: var(--text-secondary);
+      border-radius: 4px; padding: 4px 8px; font-size: 11.5px; font-weight: 500;
+      cursor: pointer; white-space: nowrap; text-align: center; transition: all 0.12s;
+      font-family: var(--font-sans);
+    }
+    .seg-btn:hover { color: var(--text-primary); }
+    .seg-btn.active {
+      background: var(--cyan-bg); border-color: var(--cyan-border); color: var(--cyan-bright); font-weight: 600;
+    }
+
+    /* BUTTONS */
+    .btn {
+      background: var(--bg-card-top); border: 1px solid var(--border-card); color: var(--text-primary);
+      border-radius: 5px; padding: 5px 10px; font-size: 11.5px; font-weight: 500;
+      font-family: var(--font-sans); cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+      white-space: nowrap; transition: all 0.12s ease;
+    }
+    .btn:hover:not(:disabled) { border-color: var(--cyan); background: var(--bg-hover); }
+    .btn:disabled { opacity: 0.42; cursor: not-allowed; }
+    .btn-xs { padding: 3px 7px; font-size: 11px; }
+    .btn-primary {
+      background: linear-gradient(180deg, #0891b2 0%, #0284c7 100%);
+      border: 1px solid rgba(34, 211, 238, 0.5); color: #fff;
+    }
+    .btn-primary:hover:not(:disabled) { filter: brightness(1.1); background: linear-gradient(180deg, #06b6d4 0%, #0284c7 100%); }
+    .btn-active { background: var(--cyan-bg); border-color: var(--cyan-bright); color: var(--cyan-bright); }
+    .btn-danger { background: var(--rose-bg); border-color: var(--rose-border); color: var(--rose-bright); }
+    .btn-danger:hover:not(:disabled) { background: #dc2626; color: #fff; border-color: #ef4444; }
+    .btn-solid-danger { background: linear-gradient(180deg, #dc2626 0%, #b91c1c 100%); border: 1px solid #ef4444; color: #fff; }
+    .btn-solid-danger:hover:not(:disabled) { filter: brightness(1.1); }
+
+    /* INPUTS */
+    .input, .select, .textarea {
+      background: var(--bg-well); border: 1px solid var(--border-card); color: var(--text-primary);
+      border-radius: 5px; padding: 5px 9px; font-size: 12px; font-family: var(--font-sans);
+      outline: none; min-width: 0; transition: border-color 0.12s;
+    }
+    .input:focus, .select:focus, .textarea:focus { border-color: var(--cyan); }
+    .input::placeholder, .textarea::placeholder { color: var(--text-muted); }
+
+    /* PILLS & LEDS & SWITCH */
+    .pill {
+      display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px;
+      border-radius: 999px; font-size: 10.5px; font-weight: 600; white-space: nowrap;
+    }
+    .pill-emerald { background: var(--emerald-bg); border: 1px solid var(--emerald-border); color: var(--emerald-bright); }
+    .pill-cyan { background: var(--cyan-bg); border: 1px solid var(--cyan-border); color: var(--cyan-bright); }
+    .pill-amber { background: var(--amber-bg); border: 1px solid var(--amber-border); color: var(--amber); }
+    .pill-rose { background: var(--rose-bg); border: 1px solid var(--rose-border); color: var(--rose-bright); }
+
+    .led { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex-shrink: 0; }
+    .led-emerald { background: var(--emerald-bright); box-shadow: 0 0 8px var(--emerald-bright); }
+    .led-rose { background: var(--rose-bright); box-shadow: 0 0 6px var(--rose-bright); }
+
+    .switch {
+      width: 36px; height: 20px; border-radius: 999px; background: var(--border-card);
+      position: relative; cursor: pointer; transition: background 0.15s; flex-shrink: 0;
+      border: 1px solid var(--border-card-hover); display: inline-block;
+    }
+    .switch.on { background: var(--cyan); border-color: var(--cyan-bright); }
+    .switch::after {
+      content: ''; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px;
+      border-radius: 50%; background: #fff; transition: transform 0.15s;
+    }
+    .switch.on::after { transform: translateX(16px); }
+
+    /* GRID & FLEX HELPERS */
+    .grid { display: grid; gap: 12px; }
+    .grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .grid-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .grid-sms { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); }
+    .grid-calls { grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr); }
+    .row { display: flex; align-items: center; gap: 6px; }
+    .row-between { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .wrap { flex-wrap: wrap; }
+    .col { display: flex; flex-direction: column; gap: 10px; }
+    .flex-1 { flex: 1; min-width: 0; }
+    .truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .well { background: var(--bg-well); border: 1px solid var(--border-card); border-radius: 6px; }
+
+    /* BOTTOM STATUS BAR & MOBILE TAB BAR */
+    #app-statusbar {
+      height: 28px; background: var(--bg-well); border-top: 1px solid var(--border-chrome);
+      padding: 0 12px; display: flex; align-items: center; justify-content: space-between;
+      gap: 10px; font-size: 11px; color: var(--text-secondary); flex-shrink: 0; user-select: none;
+    }
+    #mobile-bottom-bar {
+      height: 52px; background: var(--bg-chrome); border-top: 1px solid var(--border-chrome);
+      display: grid; grid-template-columns: repeat(5, 1fr); flex-shrink: 0; padding: 3px 2px;
+    }
+    .mnav-btn {
+      background: transparent; border: none; color: var(--text-secondary);
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 2px; font-size: 10px; cursor: pointer; position: relative; border-radius: 6px;
+    }
+    .mnav-btn.active { color: var(--cyan-bright); font-weight: 600; }
+
+    /* RESPONSIVE MOBILE RULES */
+    #app-shell.is-mobile .desktop-only { display: none !important; }
+    #app-shell:not(.is-mobile) .mobile-only { display: none !important; }
+    #app-shell.is-mobile .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    #app-shell.is-mobile .grid-3,
+    #app-shell.is-mobile .grid-2,
+    #app-shell.is-mobile .grid-sms,
+    #app-shell.is-mobile .grid-calls { grid-template-columns: minmax(0, 1fr); }
+    #app-shell.is-mobile #main-content { padding: 8px; gap: 10px; }
+    #app-shell.is-mobile .prop-table,
+    #app-shell.is-mobile .prop-table tbody,
+    #app-shell.is-mobile .prop-table tr,
+    #app-shell.is-mobile .prop-table td { display: block; width: 100% !important; text-align: left !important; }
+    #app-shell.is-mobile .prop-table td.p-label { padding-bottom: 3px; }
+    #app-shell.is-mobile .prop-table td.p-ctrl { padding-top: 2px; padding-bottom: 8px; }
+    #app-shell.is-mobile .ctrl-box { justify-content: flex-start; }
+
+    /* DRAWER */
+    #drawer-backdrop { position: absolute; inset: 0; background: rgba(0,0,0,0.65); z-index: 35; display: none; backdrop-filter: blur(2px); }
+    #drawer-backdrop.open { display: block; }
+    #app-sidebar.drawer-open {
+      display: flex !important; position: absolute; top: 0; bottom: 0; left: 0;
+      width: 236px !important; box-shadow: 12px 0 40px rgba(0,0,0,0.75);
+    }
+
+    /* TOASTS & POPUPS */
+    #toast-box {
+      position: absolute; bottom: 36px; right: 12px; z-index: 70;
+      display: flex; flex-direction: column; gap: 6px; pointer-events: none; max-width: 320px;
+    }
+    .toast {
+      pointer-events: auto; padding: 8px 12px; border-radius: 6px; font-size: 12px;
+      background: var(--bg-card-top); border: 1px solid var(--cyan-border); color: var(--text-primary);
+      box-shadow: 0 10px 28px rgba(0,0,0,0.55); animation: slideUp 0.16s ease;
+    }
+    .toast.emerald { border-color: var(--emerald-border); color: var(--emerald-bright); }
+    .toast.amber { border-color: var(--amber-border); color: var(--amber); }
+    .toast.rose { border-color: var(--rose-border); color: var(--rose-bright); }
+    @keyframes slideUp { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+
+    #popup-box {
+      position: absolute; top: 56px; right: 12px; z-index: 70;
+      display: flex; flex-direction: column; gap: 8px; width: 300px; max-width: calc(100% - 24px);
+    }
+  </style>
+</head>
+<body>
+  <!-- SIMULATOR CONTROL BAR -->
+  <div class="sim-bar">
+    <div class="sim-group">
+      <span class="sim-badge"><span class="led led-emerald"></span> Argus Tabular · Tauri v2</span>
+      <div class="sim-sep"></div>
+      <button onclick="setViewport('desktop')" id="vp-desktop" class="btn btn-xs btn-active">Windows (100%)</button>
+      <button onclick="setViewport('android')" id="vp-android" class="btn btn-xs">Android (390×844)</button>
+      <button onclick="setViewport('mini')" id="vp-mini" class="btn btn-xs">Android Mini (360×740)</button>
+    </div>
+    <div class="sim-group">
+      <button onclick="setDemoMode('nosim')" id="demo-nosim" class="btn btn-xs btn-active">COM4: Нет SIM (Скриншоты)</button>
+      <button onclick="setDemoMode('active')" id="demo-active" class="btn btn-xs">COM22: МТС 3G -67 dBm (Онлайн)</button>
+      <div class="sim-sep"></div>
+      <button onclick="toggleTheme()" id="sim-theme-btn" class="btn btn-xs">Тёмная (Argus)</button>
+      <div class="sim-sep"></div>
+      <button onclick="spawnSmsPopup()" class="btn btn-xs">+CMTI SMS</button>
+      <button onclick="spawnCallPopup()" class="btn btn-xs">+CLIP Звонок</button>
+      <button onclick="captureF9()" class="btn btn-xs">F9 Скриншот</button>
+    </div>
+  </div>
+
+  <!-- STAGE -->
+  <div id="sim-stage">
+    <div id="app-shell">
+      <!-- ANDROID SYSTEM BAR -->
+      <div class="android-sysbar mobile-only mono">
+        <span>12:45</span><span>5G · 92%</span>
+      </div>
+
+      <!-- TOP APP BAR (48px) -->
+      <header class="app-header">
+        <div class="row" style="min-width:0;">
+          <button class="btn btn-xs" onclick="toggleNav()" title="Меню" style="padding:5px 7px;">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
+          </button>
+          <span class="brand-icon">H</span>
+          <span style="font-weight:700;font-size:13px;" class="truncate">Huawei E173 Studio <span class="mono" style="font-weight:500;color:var(--text-muted);font-size:11px;">v1.5.0</span></span>
+          <button onclick="switchTab('multimodem')" class="pill pill-emerald" style="cursor:pointer;">Модемов: 3</button>
+        </div>
+
+        <div class="telemetry-strip desktop-only mono" id="hdr-telemetry"></div>
+
+        <div class="row" style="flex-shrink:0;">
+          <button onclick="toggleTheme()" class="btn btn-xs" id="hdr-theme-btn">☀ Светлая</button>
+        </div>
+      </header>
+
+      <!-- BODY -->
+      <div class="app-body">
+        <div id="drawer-backdrop" onclick="closeDrawer()"></div>
+        <aside id="app-sidebar">
+          <nav class="sidebar-nav" id="sidebar-nav"></nav>
+          <div class="sidebar-footer">
+            <div onclick="switchTab('constructor')" id="nav-constructor" class="nav-item" style="background:var(--cyan-bg);border-color:var(--cyan-border);color:var(--cyan-bright);">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
+              <span class="nav-label" style="font-weight:600;">Конструктор</span>
+            </div>
+          </div>
+        </aside>
+        <main id="main-content"></main>
+      </div>
+
+      <!-- MOBILE BOTTOM 5-TAB BAR -->
+      <div id="mobile-bottom-bar" class="mobile-only">
+        <button class="mnav-btn" data-m="modem" onclick="switchTab('modem')">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 20h.01M7 20v-4M12 20v-8M17 20V8M22 4v16"/></svg>
+          <span>Модем</span>
+        </button>
+        <button class="mnav-btn" data-m="sms" onclick="switchTab('sms')">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+          <span>SMS</span>
+          <span id="m-sms-badge" class="mono" style="position:absolute;top:2px;right:14px;background:var(--cyan);color:#041017;font-size:9px;font-weight:700;padding:0 4px;border-radius:99px;">1</span>
+        </button>
+        <button class="mnav-btn" data-m="ussd" onclick="switchTab('ussd')">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" y1="9" x2="20" y2="9"/><line x1="4" y1="15" x2="20" y2="15"/><line x1="10" y1="3" x2="8" y2="21"/><line x1="16" y1="3" x2="14" y2="21"/></svg>
+          <span>USSD</span>
+        </button>
+        <button class="mnav-btn" data-m="debug" onclick="switchTab('debug')">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+          <span>Логи</span>
+        </button>
+        <button class="mnav-btn" onclick="openDrawer()">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
+          <span>Ещё</span>
+        </button>
+      </div>
+
+      <!-- BOTTOM STATUS BAR -->
+      <footer id="app-statusbar" class="mono">
+        <div class="row truncate" style="min-width:0;">
+          <span id="sb-led" class="led led-rose"></span>
+          <span id="sb-text" class="truncate"></span>
+        </div>
+        <div class="desktop-only" style="color:var(--text-muted);flex-shrink:0;">Portable (UserData/) · v1.5.0</div>
+      </footer>
+
+      <div id="toast-box"></div>
+      <div id="popup-box"></div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. STATE
+    // =========================================================================
+    const state = {
+      viewport: 'desktop',
+      demoMode: 'nosim',
+      activeTab: 'modem',
+      theme: 'dark',
+      lang: 'ru',
+      logLevel: 'INFO',
+      sidebarMode: 'full',
+      drawerOpen: false,
+      mobileBottomBar: true,
+      mobileStatusBarPos: 'bottom',
+
+      activeModemId: 'm1',
+      modems: [
+        { id: 'm1', name: 'Нет-1', port: 'COM4', online: false, operator: 'Нет SIM-карты', netType: 'Нет', simState: 'SIM отсутствует', signalPct: 0, signalDbm: -113, csq: 0, balance: '—', pollNote: 'Нет SIM (опрос 60с)', imei: 'UNKNOWN_COM4', imsi: '—', simNum: '—', cardlock: '—', rxKbps: 0, txKbps: 0, checked: true },
+        { id: 'm2', name: 'Нет-2', port: 'COM5', online: false, operator: 'Нет SIM-карты', netType: 'Нет', simState: 'SIM отсутствует', signalPct: 0, signalDbm: -113, csq: 0, balance: '—', pollNote: 'Нет SIM (опрос 60с)', imei: 'UNKNOWN_COM5', imsi: '—', simNum: '—', cardlock: '—', rxKbps: 0, txKbps: 0, checked: true },
+        { id: 'm3', name: 'Нет-3', port: 'COM6', online: false, operator: 'Нет SIM-карты', netType: 'Нет', simState: 'SIM отсутствует', signalPct: 0, signalDbm: -113, csq: 0, balance: '—', pollNote: 'Нет SIM (опрос 60с)', imei: 'UNKNOWN_COM6', imsi: '—', simNum: '—', cardlock: '—', rxKbps: 0, txKbps: 0, checked: true }
+      ],
+      netMode: 'Авто 2G/3G CS+PS',
+      usbComp: 'Модем+SD (256)',
+      ras: { apn: 'internet.mts.ru', dial: '*99#', user: '', pass: '', showPass: false, connected: false },
+
+      multiMode: 'parallel',
+      multiScenario: 'Проверка номера + Баланс + SMS',
+      multiRunning: false,
+
+      smsFolder: 'inbox',
+      smsSearch: '',
+      smsModemFilter: 'all',
+      smsAutoUpload: true,
+      smsDraftTo: '',
+      smsDraftText: '',
+      smsMessages: [
+        { id: 's1', folder: 'inbox', sender: '06.МТС Сервис (111)', badge: 'SIM •5459', port: 'COM22', date: '2026-12-25 19:08', text: 'Ваш номер телефона 79894258592', unread: true, selected: false }
+      ],
+
+      ussdMode: 'Авто CS+PS',
+      ussdDcs: 'DCS 15',
+      ussdInput: '*100#',
+      ussdPause: 3,
+      ussdRepeats: 1,
+      ussdLog: [
+        { ts: '19:10:01', cmd: '*100#', dcs: 'DCS 15', resp: 'Баланс: 18,19р' },
+        { ts: '19:09:09', cmd: '*111*0887#', dcs: 'DCS 15', resp: 'Запрос отправлен, по факту регистрации Вы получите SMS' },
+        { ts: '15:09:05', cmd: '*100#', dcs: 'DCS 15', resp: 'Баланс: 18,71р' }
+      ],
+      ussdPresets: [
+        { id: 'u1', code: '*100#', title: 'Баланс', dcs: 'DCS 15', checked: true },
+        { id: 'u2', code: '*111*0887#', title: 'Мой номер (МТС)', dcs: 'DCS 15', checked: true },
+        { id: 'u3', code: '*102#', title: 'Остатки пакетов', dcs: 'DCS 15', checked: true }
+      ],
+
+      callNumber: '+78633092360',
+      callActive: false,
+      callSec: 0,
+      callTimer: null,
+      callStatus: 'Ожидание (AT+CHUP)',
+      micOn: true, spkOn: true, spkVol: 160, micVol: 120,
+      wavName: 'phrase_1',
+      wavFiles: [{ name: 'phrase_1.wav', meta: '8 кГц · 16-бит моно · 5.0 с' }],
+      callHistory: [
+        { number: '+79154093115', label: '', type: 'Пропущенный', dur: '00:00', modem: 'МТС-1 (COM22)', date: '2026-12-23 17:07:15', inContacts: false },
+        { number: '+78002500890', label: '(02.МТС)', type: 'Пропущенный', dur: '00:00', modem: 'МТС-1 (COM22)', date: '2026-12-23 16:38:27', inContacts: true },
+        { number: '88002500520', label: '', type: 'Исходящий', dur: '05:20', modem: 'МТС-1 (COM22)', date: '2026-12-23 16:31:14', inContacts: false },
+        { number: '+78633092360', label: '(хофф)', type: 'Исходящий', dur: '00:12', modem: 'МТС-1 (COM22)', date: '2026-12-25 19:09:57', inContacts: true }
+      ],
+
+      scenarioName: 'Проверка номера + Баланс + SMS',
+      scenarioOp: '',
+      scenarioAutoStart: false,
+      scenarioContinueOnErr: true,
+      scenarioStepType: 'Произв. USSD',
+      scenarioSteps: [
+        { id: 'st1', type: 'Номер USSD', params: '*111*0887#' },
+        { id: 'st2', type: 'Баланс', params: '*100#' },
+        { id: 'st3', type: 'Пауза (с)', params: '2 сек' },
+        { id: 'st4', type: 'Баланс', params: '*100#' }
+      ],
+      excelPreset: 'Полный',
+      excelPresets: ['Полный', 'Краткий', 'Только баланс'],
+      excelCols: [
+        { key: 'timestamp', title: 'Дата / время', enabled: true },
+        { key: 'modem_label', title: 'Модем', enabled: true },
+        { key: 'imei', title: 'IMEI', enabled: true },
+        { key: 'imsi', title: 'IMSI', enabled: true },
+        { key: 'own_number', title: 'Свой номер', enabled: true },
+        { key: 'balance_start', title: 'Баланс до', enabled: true },
+        { key: 'balance_end', title: 'Баланс после', enabled: true },
+        { key: 'balance_diff', title: 'Разница', enabled: true },
+        { key: 'balance_status', title: 'Статус сверки', enabled: true }
+      ],
+      scenarioRuns: [
+        { ts: '2026-12-01 11:51:20', modem: 'МТС-1 (COM22)', num: '—', bal: '0.00 ₽ → 0.00 ₽', status: 'СОВПАЛ' },
+        { ts: '2026-11-28 19:23:37', modem: 'МТС-1 (COM22)', num: '—', bal: '1.00 ₽ → 1.00 ₽', status: 'СОВПАЛ' },
+        { ts: '2026-11-28 19:21:22', modem: 'МТС-1 (COM22)', num: '—', bal: '1.00 ₽ → 1.00 ₽', status: 'СОВПАЛ' }
+      ],
+
+      contactFilter: 'all',
+      contactTarget: 'sqlite',
+      contactSearch: '',
+      contacts: [
+        { id: 'c1', name: '01.Служба спасения', phone: '112', source: 'SIM', slot: 'SIM #1' },
+        { id: 'c2', name: '02.МТС', phone: '88002500890', source: 'SIM', slot: 'SIM #2' },
+        { id: 'c3', name: '03.Мои расходы', phone: '*152#', source: 'SIM', slot: 'SIM #3' },
+        { id: 'c4', name: '04.Баланс', phone: '*100#', source: 'SIM', slot: 'SIM #4' },
+        { id: 'c5', name: '05.Мой номер', phone: '0887', source: 'SIM', slot: 'SIM #5' },
+        { id: 'c6', name: '06.МТС Сервис', phone: '*111#', source: 'SIM', slot: 'SIM #6' },
+        { id: 'c7', name: '07.Услуги МТС', phone: '0590', source: 'SIM', slot: 'SIM #7' },
+        { id: 'c8', name: '08.Выручай', phone: '0880', source: 'SIM', slot: 'SIM #8' },
+        { id: 'c9', name: '09.Копия контактов', phone: '*111*4002#', source: 'SIM', slot: 'SIM #9' },
+        { id: 'c10', name: 'хофф', phone: '+78633092360', source: 'SQLite', slot: 'SQLite' },
+        { id: 'c11', name: 'Основной', phone: '+79894258592', source: 'SQLite', slot: 'SQLite' }
+      ],
+
+      atInput: 'ATI',
+      atOutput: [
+        '[19:10:02] > ATI',
+        'Manufacturer: huawei',
+        'Model: E173',
+        'Revision: 11.126.85.00.209',
+        'IMEI: UNKNOWN_COM4',
+        'OK'
+      ],
+
+      resMonEnabled: true,
+      logFilter: 'ALL',
+      eventLogs: [
+        { ts: '19:10:01', tag: 'RX', modem: 'МТС-1 (COM22)', text: 'USSD *100# → Баланс: 18,19р' },
+        { ts: '19:10:01', tag: 'DIAG', modem: 'МТС-1 (COM22)', text: 'USSD *100# raw: TX AT+CUSD=1,"AA180C3602",15 | RX OK | +CUSD: 0,"0411...",72' },
+        { ts: '19:09:59', tag: 'TX', modem: 'МТС-1 (COM22)', text: 'USSD *100# (DCS 15)' },
+        { ts: '19:09:57', tag: 'RX', modem: 'МТС-1 (COM22)', text: '^CEND:1,13,29,16' },
+        { ts: '19:09:57', tag: 'TX', modem: 'МТС-1 (COM22)', text: 'AT+CHUP' },
+        { ts: '19:09:45', tag: 'URC', modem: 'МТС-1 (COM22)', text: '^CONN: собеседник ответил (call_id=1), AT^DDSETEX=2 + CLVL=5' },
+        { ts: '19:09:41', tag: 'TX', modem: 'МТС-1 (COM22)', text: 'ATD+78633092360;' },
+        { ts: '19:09:13', tag: 'INFO', modem: 'SMS', text: 'Выгружено с модемов: прочитано 1, новых +1, очищено слотов: 1' },
+        { ts: '19:08:50', tag: 'ERR', modem: 'Нет-1 (COM4)', text: '+CME ERROR: 10 (SIM not inserted)' }
+      ],
+
+      webdavProvider: 'Яндекс Диск',
+      webdavUrl: 'https://webdav.yandex.ru',
+      webdavFolder: '/HuaweiE173Studio',
+      webdavUser: '', webdavPass: '', webdavShowPass: false,
+      webdavSyncDb: true, webdavAutoSync: false, webdavStatus: 'не настроен',
+
+      settings: {
+        autoConnect: true, smsSound: true, smsPopup: true, smsAutoDb: true, smsDeleteAfterDb: true, callPopup: false,
+        baud: '115200', manualPort: '', autoPin: false, smsVol: 80, ringVol: 85,
+        intActive: 5, intIdle: 15, intTray: 30, intNoSim: 60,
+        trayOnClose: true, secretMode: 'Windows DPAPI', autostart: 'Выкл',
+        autoBackup: false, backupWebdav: false, backupPeriod: 24, allowGithubCheck: false
+      },
+
+      constructorPreset: 'Пресет 15:19',
+      constructorLayout: 'grid2x2', // 'grid2x2' | 'strip4x1' | 'cols2'
+      constructorPresets: {
+        'Оператор': ['modem', 'sms', 'calls'],
+        'Автоматизация': ['ussd', 'modem'],
+        'ussd-sms': ['ussd', 'sms'],
+        'основа': ['modem', 'ussd', 'sms'],
+        'Пресет 22:56': ['ussd', 'sms', 'modem'],
+        'Пресет 15:19': ['ussd', 'sms', 'calls', 'modem']
+      },
+      constructorModules: ['ussd', 'sms', 'calls', 'modem'],
+      constructorMinimized: {},
+      constructorPopover: false
+    };
+
+    // =========================================================================
+    // 2. HELPERS & SVG GAUGES
+    // =========================================================================
+    const esc = s => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    const nowTs = () => new Date().toTimeString().slice(0, 8);
+    const activeModem = () => state.modems.find(m => m.id === state.activeModemId) || state.modems[0];
+
+    function pushLog(tag, modem, text) {
+      state.eventLogs.unshift({ ts: nowTs(), tag, modem, text });
+      if (state.eventLogs.length > 200) state.eventLogs.pop();
+    }
+
+    function showToast(msg, variant = '') {
+      const box = document.getElementById('toast-box');
+      const el = document.createElement('div');
+      el.className = 'toast ' + variant;
+      el.textContent = msg;
+      box.appendChild(el);
+      setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 200); }, 2500);
+    }
+
+    function captureF9() {
+      const fn = `UserData/Logs/screenshots/screen_${new Date().toISOString().replace(/[:.]/g,'-').slice(0,19)}.png`;
+      pushLog('INFO', 'Monitor', `F9 скриншот сохранён: ${fn}`);
+      showToast(`F9 Скриншот сохранён: ${fn}`, 'emerald');
+      if (state.activeTab === 'debug') renderMain();
+    }
+    window.addEventListener('keydown', e => { if (e.key === 'F9') { e.preventDefault(); captureF9(); } });
+
+    function svgRadialGauge(pct, online) {
+      const r = 18, c = 2 * Math.PI * r, off = c - (pct / 100) * c;
+      return `<svg width="46" height="46" viewBox="0 0 46 46" style="flex-shrink:0;">
+        <circle cx="23" cy="23" r="${r}" fill="none" stroke="var(--border-card)" stroke-width="4" />
+        <circle cx="23" cy="23" r="${r}" fill="none" stroke="${online?'#10b981':'#334155'}" stroke-width="4"
+          stroke-dasharray="${c.toFixed(1)}" stroke-dashoffset="${off.toFixed(1)}" stroke-linecap="round" transform="rotate(-90 23 23)" />
+        <text x="23" y="26.5" text-anchor="middle" fill="var(--text-primary)" font-size="10.5" font-weight="700" font-family="var(--font-mono)">${pct}%</text>
+      </svg>`;
+    }
+
+    function svgSparkline(online, color) {
+      const pts = online ? '0,16 12,13 24,15 36,7 48,11 60,5 72,10 84,6 96,12 108,4 120,9' : '0,16 120,16';
+      return `<svg viewBox="0 0 120 18" style="width:100%;height:18px;display:block;">
+        <polyline fill="none" stroke="${online?color:'#283648'}" stroke-width="1.6" stroke-linejoin="round" points="${pts}" />
+      </svg>`;
+    }
+
+    // =========================================================================
+    // 3. VIEWPORT, DEMO MODE, THEME, DRAWER
+    // =========================================================================
+    function setDemoMode(mode) {
+      state.demoMode = mode;
+      document.getElementById('demo-nosim').classList.toggle('btn-active', mode === 'nosim');
+      document.getElementById('demo-active').classList.toggle('btn-active', mode === 'active');
+      const m1 = state.modems[0];
+      if (mode === 'active') {
+        Object.assign(m1, {
+          name: 'МТС-1', port: 'COM22', online: true, operator: 'MTS RUS (25001)', netType: '3G HSPA',
+          simState: 'Зарегистрирован', signalPct: 76, signalDbm: -67, csq: 23, balance: '18,19 ₽',
+          pollNote: 'Активный (5с)', imei: '359147041289451', imsi: '250019804125459',
+          simNum: '+79894258592', cardlock: '2,10,0 (Unlocked)', rxKbps: 240, txKbps: 18
+        });
+        pushLog('INFO', 'МТС-1 (COM22)', 'Онлайн: MTS RUS 3G HSPA · -67 dBm (CSQ 23)');
+        showToast('COM22: МТС 3G -67 dBm (Онлайн)', 'emerald');
+      } else {
+        Object.assign(m1, {
+          name: 'Нет-1', port: 'COM4', online: false, operator: 'Нет SIM-карты', netType: 'Нет',
+          simState: 'SIM отсутствует', signalPct: 0, signalDbm: -113, csq: 0, balance: '—',
+          pollNote: 'Нет SIM (опрос 60с)', imei: 'UNKNOWN_COM4', imsi: '—',
+          simNum: '—', cardlock: '—', rxKbps: 0, txKbps: 0
+        });
+        pushLog('WARN', 'Нет-1 (COM4)', 'SIM отсутствует (опрос 60с)');
+        showToast('COM4: Нет SIM (Скриншоты)', 'amber');
+      }
+      renderAll();
+    }
+
+    function setViewport(vp) {
+      state.viewport = vp;
+      ['desktop','android','mini'].forEach(v => document.getElementById('vp-'+v).classList.toggle('btn-active', v === vp));
+      const shell = document.getElementById('app-shell');
+      if (vp === 'desktop') {
+        shell.classList.remove('mobile-frame', 'is-mobile');
+        shell.style.width = '100%'; shell.style.height = '100%';
+      } else {
+        shell.classList.add('mobile-frame', 'is-mobile');
+        shell.style.width = vp === 'android' ? '390px' : '360px';
+        shell.style.height = vp === 'android' ? '844px' : '740px';
+      }
+      closeDrawer(); applyLayoutPrefs(); renderMain();
+    }
+
+    function setTheme(t) {
+      state.theme = t;
+      const isLight = t === 'light' || (t === 'system' && window.matchMedia('(prefers-color-scheme: light)').matches);
+      document.documentElement.classList.toggle('light', isLight);
+      document.documentElement.classList.toggle('dark', !isLight);
+      document.getElementById('hdr-theme-btn').textContent = isLight ? '☾ Тёмная' : '☀ Светлая';
+      document.getElementById('sim-theme-btn').textContent = isLight ? 'Светлая' : 'Тёмная (Argus)';
+      if (state.activeTab === 'settings') renderMain();
+    }
+    function toggleTheme() { setTheme(document.documentElement.classList.contains('light') ? 'dark' : 'light'); }
+
+    function toggleNav() {
+      if (state.viewport !== 'desktop') { state.drawerOpen ? closeDrawer() : openDrawer(); }
+      else { state.sidebarMode = state.sidebarMode === 'full' ? 'icons' : 'full'; applyLayoutPrefs(); }
+    }
+    function openDrawer() {
+      state.drawerOpen = true;
+      document.getElementById('app-sidebar').classList.add('drawer-open');
+      document.getElementById('drawer-backdrop').classList.add('open');
+    }
+    function closeDrawer() {
+      state.drawerOpen = false;
+      document.getElementById('app-sidebar').classList.remove('drawer-open');
+      document.getElementById('drawer-backdrop').classList.remove('open');
+      applyLayoutPrefs();
+    }
+    function applyLayoutPrefs() {
+      const sb = document.getElementById('app-sidebar');
+      sb.classList.remove('sidebar-icons', 'sidebar-hidden');
+      if (state.viewport === 'desktop') {
+        if (state.sidebarMode !== 'full') sb.classList.add('sidebar-' + state.sidebarMode);
+        document.getElementById('app-statusbar').style.display = 'flex';
+      } else {
+        if (!state.drawerOpen) sb.classList.add('sidebar-hidden');
+        document.getElementById('mobile-bottom-bar').style.display = state.mobileBottomBar ? 'grid' : 'none';
+        document.getElementById('app-statusbar').style.display = state.mobileStatusBarPos === 'hidden' ? 'none' : 'flex';
+      }
+    }
+
+    // =========================================================================
+    // 4. NAVIGATION (11 Items + Pinned Конструктор)
+    // =========================================================================
+    const NAV = [
+      { id: 'modem', label: 'Модем и сеть', icon: '<path d="M2 20h.01M7 20v-4M12 20v-8M17 20V8M22 4v16"/>' },
+      { id: 'multimodem', label: 'Мультимодем', icon: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/>' },
+      { id: 'sms', label: 'SMS', badge: true, icon: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>' },
+      { id: 'ussd', label: 'USSD', icon: '<line x1="4" y1="9" x2="20" y2="9"/><line x1="4" y1="15" x2="20" y2="15"/><line x1="10" y1="3" x2="8" y2="21"/><line x1="16" y1="3" x2="14" y2="21"/>' },
+      { id: 'calls', label: 'Звонки', icon: '<path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/>' },
+      { id: 'scenarios', label: 'Сценарии и Excel', icon: '<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>' },
+      { id: 'contacts', label: 'Контакты', icon: '<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>' },
+      { id: 'at', label: 'АТ-терминал', icon: '<polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/>' },
+      { id: 'debug', label: 'Отладка', icon: '<polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>' },
+      { id: 'webdav', label: 'WebDAV', icon: '<path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/>' },
+      { id: 'settings', label: 'Настройки', icon: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>' }
+    ];
+
+    function renderChrome() {
+      const m = activeModem();
+      const unread = state.smsMessages.filter(x => x.folder === 'inbox' && x.unread).length;
+      document.getElementById('sidebar-nav').innerHTML = NAV.map(n => `
+        <div onclick="switchTab('${n.id}')" class="nav-item ${state.activeTab===n.id?'active':''}" title="${n.label}">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;">${n.icon}</svg>
+          <span class="nav-label truncate">${n.label}</span>
+          ${n.badge && unread > 0 ? `<span class="nav-badge mono">${unread}</span>` : ''}
+        </div>
+      `).join('');
+
+      document.getElementById('hdr-telemetry').innerHTML = `
+        <span class="tel-chip">CPU <b style="color:var(--text-primary)">0.6%</b></span>
+        <span class="tel-chip">RAM <b style="color:var(--text-primary)">146 МБ</b></span>
+        <span class="tel-chip"><span class="led ${m.online?'led-emerald':'led-rose'}"></span> <b style="color:var(--text-primary)">${m.port}</b></span>
+        <span class="tel-chip" style="color:${m.online?'var(--emerald-bright)':'var(--text-muted)'}">${m.signalDbm} dBm</span>
+        <span class="tel-chip" style="color:var(--cyan-bright)">${m.netType}</span>
+      `;
+
+      document.getElementById('sb-led').className = 'led ' + (m.online ? 'led-emerald' : 'led-rose');
+      document.getElementById('sb-text').textContent = `${m.name} (${m.port}) · ${m.operator} · ${m.simState} · ${m.signalPct}% · Модемов: ${state.modems.length} · Сценарий: ${state.multiRunning?'Выполнение':'Ожидание'} · WebDAV: ${state.webdavStatus}`;
+      const mb = document.getElementById('m-sms-badge');
+      mb.textContent = unread; mb.style.display = unread > 0 ? 'inline-block' : 'none';
+      document.querySelectorAll('.mnav-btn').forEach(b => b.classList.toggle('active', b.dataset.m === state.activeTab));
+    }
+
+    function switchTab(tab) { state.activeTab = tab; if (state.viewport !== 'desktop') closeDrawer(); renderAll(); }
+    function renderAll() { renderChrome(); renderMain(); }
+
+    // =========================================================================
+    // 5. ALL 12 SCREENS (STRICT TABULAR SYMMETRY)
+    // =========================================================================
+    function renderMain() {
+      const main = document.getElementById('main-content');
+      main.scrollTop = 0;
+      const views = {
+        modem: viewModem, multimodem: viewMultimodem, sms: viewSms, ussd: viewUssd,
+        calls: viewCalls, scenarios: viewScenarios, contacts: viewContacts, at: viewAt,
+        debug: viewDebug, webdav: viewWebdav, settings: viewSettings, constructor: viewConstructor
+      };
+      main.innerHTML = (views[state.activeTab] || viewModem)();
+    }
+
+    // 1. МОДЕМ И СЕТЬ
+    function viewModem() {
+      const m = activeModem();
+      const modes = ['Авто 2G/3G CS+PS', 'Приоритет 3G', 'Только 3G', 'Только 2G GSM'];
+      const comps = ['Модем (0)', 'Модем+SD (256)', 'Заводской (255)'];
+      return `
+        <div class="grid grid-4">
+          <div class="card"><div class="card-body" style="justify-content:space-between;gap:4px;">
+            <div class="row-between"><span class="card-sub">Модем / Порт</span><span class="led ${m.online?'led-emerald':'led-rose'}"></span></div>
+            <div class="mono" style="font-size:15px;font-weight:700;">${esc(m.name)} (${m.port})</div>
+            <div style="font-size:11px;color:var(--emerald-bright);">Huawei E173 · USB Hotplug</div>
+          </div></div>
+
+          <div class="card"><div class="card-body" style="justify-content:space-between;gap:4px;">
+            <span class="card-sub">Оператор и сеть</span>
+            <div style="font-size:15px;font-weight:700;" class="truncate">${m.operator}</div>
+            <div style="font-size:11px;color:${m.online?'var(--cyan-bright)':'var(--rose-bright)'};">${m.simState} · ${m.netType}</div>
+          </div></div>
+
+          <div class="card"><div class="card-body" style="gap:4px;">
+            <div class="row-between">
+              <div>
+                <div class="card-sub">Сигнал (AT+CSQ)</div>
+                <div class="mono" style="font-size:14px;font-weight:700;">${m.signalDbm} dBm <span class="card-sub">CSQ ${m.csq}</span></div>
+              </div>
+              ${svgRadialGauge(m.signalPct, m.online)}
+            </div>
+            <div class="row mono" style="font-size:10px;color:var(--text-muted);gap:6px;">
+              <span style="color:var(--cyan-bright);">Rx ${m.rxKbps}k</span>
+              <div class="flex-1">${svgSparkline(m.online, '#22d3ee')}</div>
+              <span style="color:var(--emerald-bright);">Tx ${m.txKbps}k</span>
+            </div>
+          </div></div>
+
+          <div class="card"><div class="card-body" style="justify-content:space-between;gap:4px;">
+            <span class="card-sub">Баланс / SIM</span>
+            <div class="mono" style="font-size:15px;font-weight:700;color:${m.online?'var(--emerald-bright)':'var(--text-primary)'};">${m.balance}</div>
+            <div style="font-size:11px;color:var(--amber);">${m.pollNote}</div>
+          </div></div>
+        </div>
+
+        <div class="grid grid-2">
+          <div class="card">
+            <div class="card-hdr"><span class="card-title">Режим сети (AT^SYSCFG)</span><span class="pill pill-cyan mono">${m.netType}</span></div>
+            <div class="card-body" style="justify-content:space-between;">
+              <div class="grid grid-2" style="gap:8px;">
+                ${modes.map(md => `<button onclick="setNetMode('${md}')" class="btn ${state.netMode===md?'btn-active':''}" style="padding:9px 8px;">${md}</button>`).join('')}
+              </div>
+              <table class="prop-table compact" style="border-top:1px solid var(--border-hairline);">
+                <tr><td class="p-label">Команда</td><td class="p-ctrl mono" style="color:var(--cyan-bright);">AT^SYSCFG=2,2,3FFFFFFF,1,2</td></tr>
+                <tr><td class="p-label">Статус радиомодуля</td><td class="p-ctrl mono" style="color:${m.online?'var(--emerald-bright)':'var(--text-muted)'};">${m.online?'Активен · '+m.operator:'Ожидание SIM'}</td></tr>
+              </table>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-hdr"><span class="card-title">Мобильный интернет (Windows RAS)</span><span class="card-sub mono">UserData/rasphone.pbk</span></div>
+            <div class="card-body flush">
+              <table class="prop-table compact">
+                <tr><td class="p-label">APN</td><td class="p-ctrl"><div class="ctrl-box"><input class="input mono" value="${esc(state.ras.apn)}" oninput="state.ras.apn=this.value" /></div></td></tr>
+                <tr><td class="p-label">Номер дозвона</td><td class="p-ctrl"><div class="ctrl-box"><input class="input mono" value="${esc(state.ras.dial)}" oninput="state.ras.dial=this.value" /></div></td></tr>
+                <tr><td class="p-label">Логин RAS (опц.)</td><td class="p-ctrl"><div class="ctrl-box"><input class="input" value="${esc(state.ras.user)}" oninput="state.ras.user=this.value" placeholder="Пусто" /></div></td></tr>
+                <tr><td class="p-label">Пароль RAS (опц.)</td><td class="p-ctrl"><div class="ctrl-box"><input type="${state.ras.showPass?'text':'password'}" class="input" value="${esc(state.ras.pass)}" oninput="state.ras.pass=this.value" placeholder="••••••" /><button onclick="state.ras.showPass=!state.ras.showPass;renderMain()" class="btn btn-xs">Пок.</button></div></td></tr>
+                <tr><td class="p-label">Статус соединения</td><td class="p-ctrl"><div class="ctrl-box"><span class="mono" style="margin-right:auto;color:${state.ras.connected?'var(--emerald-bright)':'var(--text-muted)'};">• ${state.ras.connected?'Подключено':'Отключено'}</span><button onclick="toggleRas()" class="btn ${state.ras.connected?'btn-danger':'btn-primary'}">${state.ras.connected?'Отключить RAS':'Подключить RAS'}</button></div></td></tr>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-hdr">
+            <div><span class="card-title">Аппаратная диагностика, USB-композиция и сервис</span> <span class="card-sub mono" style="margin-left:8px;">PC UI: ${m.port} · Voice: ${m.online?'COM23':'—'} · RAS: ${m.online?'COM21':'—'}</span></div>
+            <button onclick="pushLog('INFO','COM_SCAN','Опрос COM4, COM5, COM6');showToast('Поиск COM завершён','emerald')" class="btn btn-xs">Поиск COM</button>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table mono">
+              <thead><tr><th>Номер SIM</th><th>IMEI</th><th>IMSI</th><th>Прошивка</th><th>AT^CARDLOCK?</th></tr></thead>
+              <tbody><tr><td>${m.simNum}</td><td>${m.imei}</td><td>${m.imsi}</td><td>Huawei E173</td><td>${m.cardlock}</td></tr></tbody>
+            </table>
+          </div>
+          <table class="prop-table" style="border-top:1px solid var(--border-card);">
+            <tr>
+              <td class="p-label">USB-композиция (AT^U2DIAG)<span class="p-hint">Режим составного USB-устройства модема</span></td>
+              <td class="p-ctrl"><div class="seg-group">${comps.map(c=>`<button onclick="state.usbComp='${c}';pushLog('TX','${m.port}','AT^U2DIAG (${c})');showToast('USB: ${c}');renderMain()" class="seg-btn ${state.usbComp===c?'active':''}">${c}</button>`).join('')}</div></td>
+            </tr>
+            <tr>
+              <td class="p-label">Разблокировка NCK-кодом<span class="p-hint">8-значный код снятия блокировки оператора</span></td>
+              <td class="p-ctrl"><div class="ctrl-box"><input id="nck-in" class="input mono" maxlength="8" placeholder="8 цифр NCK" /><button onclick="const v=document.getElementById('nck-in').value;if(!v)return showToast('Введите NCK','amber');pushLog('TX','${m.port}','AT^CARDLOCK='+v);showToast('NCK отправлен')" class="btn">NCK</button></div></td>
+            </tr>
+            <tr>
+              <td class="p-label">Перезагрузка и USB-сервис</td>
+              <td class="p-ctrl"><div class="seg-group">
+                <button onclick="pushLog('TX','${m.port}','AT+CFUN=0/1');showToast('CFUN 0/1 выполнен','amber')" class="seg-btn">CFUN 0/1</button>
+                <button onclick="pushLog('TX','${m.port}','AT^RESET');showToast('Перезагрузка модема','amber')" class="seg-btn">Перезагрузка</button>
+                <button onclick="pushLog('WARN','USB','Сброс USB (Админ)');showToast('Сброс USB (Админ)','amber')" class="seg-btn">Сброс USB</button>
+              </div></td>
+            </tr>
+          </table>
+        </div>
+      `;
+    }
+    function setNetMode(md){state.netMode=md;pushLog('TX',activeModem().port,'AT^SYSCFG ('+md+')');showToast('Режим сети: '+md,'emerald');renderMain();}
+    function toggleRas(){state.ras.connected=!state.ras.connected;pushLog('INFO','RAS',state.ras.connected?'Подключено':'Отключено');showToast(state.ras.connected?'RAS подключён':'RAS отключён',state.ras.connected?'emerald':'');renderMain();}
+
+    // 2. МУЛЬТИМОДЕМ
+    function viewMultimodem() {
+      return `
+        <div class="card">
+          <div class="card-hdr">
+            <span class="card-title">Центр управления модемами (Multi-Modem)</span>
+            <div class="row wrap">
+              <div class="seg-group" style="width:210px;">
+                <button onclick="state.multiMode='parallel';renderMain()" class="seg-btn ${state.multiMode==='parallel'?'active':''}">Параллельно</button>
+                <button onclick="state.multiMode='sequential';renderMain()" class="seg-btn ${state.multiMode==='sequential'?'active':''}">По очереди</button>
+              </div>
+              <select class="select" onchange="state.multiScenario=this.value">
+                <option ${state.multiScenario==='Проверка номера + Баланс + SMS'?'selected':''}>Проверка номера + Баланс + SMS</option>
+                <option ${state.multiScenario==='Голосовой тест IVR + DTMF + Баланс'?'selected':''}>Голосовой тест IVR + DTMF + Баланс</option>
+              </select>
+              <button onclick="runMulti()" class="btn btn-primary">▶ ${state.multiRunning?'Выполнение...':'Запустить'}</button>
+            </div>
+          </div>
+          <div class="card-body flush">
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead><tr><th style="width:36px;">✓</th><th>Модем / Порт</th><th>Статус</th><th>Оператор / Сеть</th><th>Сигнал</th><th>Режим опроса</th><th class="act">Действие</th></tr></thead>
+                <tbody>
+                  ${state.modems.map(m => {
+                    const act = m.id === state.activeModemId;
+                    return `<tr class="${act?'row-active':''}" onclick="state.activeModemId='${m.id}';renderAll()" style="cursor:pointer;">
+                      <td onclick="event.stopPropagation()"><input type="checkbox" ${m.checked?'checked':''} onchange="toggleMm('${m.id}')" style="accent-color:var(--cyan);" /></td>
+                      <td class="mono" style="font-weight:600;">${esc(m.name)} (${m.port}) ${act?'<span class="pill pill-cyan" style="margin-left:4px;">Активный</span>':''}</td>
+                      <td><span class="pill ${m.online?'pill-emerald':'pill-rose'}">${m.online?'ОНЛАЙН':'НЕТ SIM'}</span></td>
+                      <td>${m.operator} <span class="card-sub">· ${m.netType}</span></td>
+                      <td class="mono">${m.signalPct}% (${m.signalDbm} dBm)</td>
+                      <td class="mono card-sub">${m.pollNote}</td>
+                      <td class="act" onclick="event.stopPropagation()"><button onclick="state.activeModemId='${m.id}';switchTab('modem')" class="btn btn-xs">Открыть</button></td>
+                    </tr>`;
+                  }).join('')}
+                </tbody>
+              </table>
+            </div>
+            <table class="prop-table" style="border-top:1px solid var(--border-card);">
+              <tr>
+                <td class="p-label">Переименовать активный модем (${esc(activeModem().name)} / ${activeModem().port})</td>
+                <td class="p-ctrl"><div class="ctrl-box"><input id="mm-ren" class="input" placeholder="Новое имя (напр. МТС-1)" /><button onclick="renameModem()" class="btn">Переименовать</button></div></td>
+              </tr>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+    function toggleMm(id){const m=state.modems.find(x=>x.id===id);if(m)m.checked=!m.checked;}
+    function renameModem(){const v=(document.getElementById('mm-ren')?.value||'').trim();if(!v)return showToast('Введите имя','amber');activeModem().name=v;renderAll();showToast('Переименовано: '+v,'emerald');}
+    function runMulti(){const n=state.modems.filter(m=>m.checked).length;if(!n)return showToast('Отметьте модемы','amber');state.multiRunning=true;renderAll();pushLog('INFO','MultiModem',`Запуск «${state.multiScenario}» (${state.multiMode}) на ${n} модемах`);setTimeout(()=>{state.multiRunning=false;showToast('Массовый прогон завершён','emerald');renderAll();},1100);}
+
+    // 3. SMS
+    function viewSms() {
+      const list = state.smsMessages.filter(x => x.folder === state.smsFolder && (state.smsModemFilter==='all'||x.port===state.smsModemFilter) && (!state.smsSearch || x.sender.toLowerCase().includes(state.smsSearch.toLowerCase()) || x.text.toLowerCase().includes(state.smsSearch.toLowerCase())));
+      const len = state.smsDraftText.length;
+      return `
+        <div class="card"><div class="card-hdr">
+          <div class="mono" style="color:var(--cyan-bright);font-size:11.5px;">На SIM: 0 из 5 · В модеме: 0 из 23 · В базе (SQLite): ${state.smsMessages.length}</div>
+          <div class="row"><button onclick="pushLog('TX','SMS','AT+CPMS?');showToast('Проверка SIM выполнена')" class="btn btn-xs">Проверить SIM</button><button onclick="showToast('Синхронизация SIM+Модем выполнена','emerald')" class="btn btn-xs">Синхр. SIM+Модем</button></div>
+        </div></div>
+
+        <div class="grid grid-sms" style="align-items:start;">
+          <div class="card">
+            <div class="card-hdr">
+              <div class="seg-group" style="width:270px;">
+                ${[['inbox','Входящие'],['sent','Отправленные'],['trash','Корзина']].map(([k,l])=>`<button onclick="state.smsFolder='${k}';renderMain()" class="seg-btn ${state.smsFolder===k?'active':''}">${l}</button>`).join('')}
+              </div>
+              <div class="row">
+                <button onclick="state.smsMessages.filter(x=>x.folder===state.smsFolder).forEach(x=>x.selected=true);renderMain()" class="btn btn-xs">Выбрать все</button>
+                <button onclick="state.smsMessages=state.smsMessages.filter(x=>!(x.folder===state.smsFolder&&x.selected));renderAll();showToast('Удалено')" class="btn btn-xs btn-solid-danger">Удалить выбранные</button>
+              </div>
+            </div>
+            <div class="card-body" style="padding:8px 10px;border-bottom:1px solid var(--border-hairline);">
+              <div class="row wrap">
+                <input class="input flex-1" value="${esc(state.smsSearch)}" oninput="state.smsSearch=this.value;renderMain()" placeholder="Живой поиск по отправителю или тексту..." />
+                <select class="select" onchange="state.smsModemFilter=this.value;renderMain()">
+                  <option value="all" ${state.smsModemFilter==='all'?'selected':''}>Все модемы</option>
+                  <option value="COM4" ${state.smsModemFilter==='COM4'?'selected':''}>COM4</option>
+                  <option value="COM22" ${state.smsModemFilter==='COM22'?'selected':''}>COM22</option>
+                </select>
+                <button onclick="renderMain()" class="btn btn-xs">Найти</button>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead><tr><th style="width:32px;">✓</th><th>Отправитель</th><th>Текст</th><th>Источник / Дата</th><th class="act">Действия</th></tr></thead>
+                <tbody>
+                  ${list.length ? list.map(s=>`
+                    <tr>
+                      <td><input type="checkbox" ${s.selected?'checked':''} onchange="sSel('${s.id}')" style="accent-color:var(--cyan);" /></td>
+                      <td style="font-weight:${s.unread?600:400};white-space:nowrap;">${s.unread?'<span style="color:var(--cyan-bright);">• </span>':''}${esc(s.sender)}</td>
+                      <td>${esc(s.text)}</td>
+                      <td class="mono" style="font-size:11px;white-space:nowrap;"><span class="pill pill-cyan">${s.badge}</span><div class="card-sub">${s.date}</div></td>
+                      <td class="act"><div class="row" style="justify-content:flex-end;">
+                        <button onclick="state.smsDraftTo='${esc(s.sender.replace(/.*\((.*)\)/,'$1'))}';renderMain()" class="btn btn-xs">Ответить</button>
+                        ${s.unread?`<button onclick="sRead('${s.id}')" class="btn btn-xs">Прочитано</button>`:''}
+                        ${s.folder!=='trash'?`<button onclick="sTrash('${s.id}')" class="btn btn-xs">В корзину</button>`:''}
+                      </div></td>
+                    </tr>
+                  `).join('') : `<tr><td colspan="5" style="text-align:center;padding:24px;color:var(--text-muted);">Сообщений нет</td></tr>`}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="col">
+            <div class="card">
+              <div class="card-hdr"><span class="card-title">Отправить SMS (UCS-2 +CDS)</span><span class="card-sub mono" id="sms-cnt">${len} симв. · ${len?Math.ceil(len/70):0} ч.</span></div>
+              <div class="card-body flush">
+                <table class="prop-table compact">
+                  <tr><td class="p-label">Получатель</td><td class="p-ctrl"><div class="ctrl-box"><input class="input mono" value="${esc(state.smsDraftTo)}" oninput="state.smsDraftTo=this.value" placeholder="+7..." /><button onclick="state.smsDraftTo='+79894258592';renderMain()" class="btn btn-xs">Вст.</button></div></td></tr>
+                  <tr><td class="p-label">Текст SMS</td><td class="p-ctrl"><textarea rows="3" class="textarea" style="width:100%;" oninput="state.smsDraftText=this.value;document.getElementById('sms-cnt').textContent=this.value.length+' симв. · '+(this.value.length?Math.ceil(this.value.length/70):0)+' ч.'" placeholder=">70 симв. режется на UDH...">${esc(state.smsDraftText)}</textarea></td></tr>
+                  <tr><td class="p-label"><span class="card-sub">Выгружено в SQLite: +1 (очищено: 1)</span></td><td class="p-ctrl"><button onclick="sendSms()" class="btn btn-primary" style="width:100%;">Отправить SMS</button></td></tr>
+                </table>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-hdr"><span class="card-title">Память SIM и диагностика</span><button onclick="pushLog('TX','SMS','AT+CNMI?;+CPMS?');showToast('CNMI/CPMS запрошен')" class="btn btn-xs mono">CNMI/CPMS</button></div>
+              <div class="card-body flush">
+                <table class="prop-table compact">
+                  <tr><td class="p-label">+CNMI</td><td class="p-ctrl mono">2,1,0,2,0</td></tr>
+                  <tr><td class="p-label">+CPMS</td><td class="p-ctrl mono">"ME",0,23,"ME",0,23,"ME",0,23</td></tr>
+                  <tr><td class="p-label">Отчёты +CDS</td><td class="p-ctrl mono" style="color:var(--cyan-bright);">ожидание</td></tr>
+                  <tr><td class="p-label">+CMTI / tombstones</td><td class="p-ctrl mono">68 · 75</td></tr>
+                  <tr><td class="p-label">Автовыгрузка в SQLite</td><td class="p-ctrl"><div onclick="state.smsAutoUpload=!state.smsAutoUpload;renderMain()" class="switch ${state.smsAutoUpload?'on':''}"></div></td></tr>
+                  <tr><td colspan="2" style="padding:8px 12px;"><div class="grid grid-2" style="gap:8px;"><button onclick="showToast('Загружено с SIM')" class="btn">Загрузить с SIM</button><button onclick="showToast('Память SIM очищена','amber')" class="btn btn-solid-danger">Очистить SIM</button></div></td></tr>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+    function sSel(id){const s=state.smsMessages.find(x=>x.id===id);if(s)s.selected=!s.selected;}
+    function sRead(id){const s=state.smsMessages.find(x=>x.id===id);if(s)s.unread=false;renderAll();}
+    function sTrash(id){const s=state.smsMessages.find(x=>x.id===id);if(s){s.folder='trash';s.unread=false;}renderAll();showToast('В корзине');}
+    function sendSms(){if(!state.smsDraftTo.trim()||!state.smsDraftText.trim())return showToast('Введите номер и текст','amber');state.smsMessages.unshift({id:'s'+Date.now(),folder:'sent',sender:state.smsDraftTo.trim(),badge:activeModem().port,port:activeModem().port,date:'2026-12-26 '+nowTs().slice(0,5),text:state.smsDraftText.trim(),unread:false,selected:false});pushLog('TX',activeModem().port,'AT+CMGS="'+state.smsDraftTo.trim()+'"');state.smsDraftText='';showToast('SMS отправлено','emerald');renderAll();}
+
+    // 4. USSD
+    function viewUssd() {
+      return `
+        <div class="card">
+          <div class="card-hdr">
+            <span class="card-title">USSD-запросы (DCS 15 GSM-7 / DCS 72 UCS-2)</span>
+            <div class="row wrap">
+              <div class="seg-group" style="width:190px;">
+                <button onclick="state.ussdMode='Авто CS+PS';renderMain()" class="seg-btn ${state.ussdMode==='Авто CS+PS'?'active':''}">Авто CS+PS</button>
+                <button onclick="state.ussdMode='Только 2G';renderMain()" class="seg-btn ${state.ussdMode==='Только 2G'?'active':''}">Только 2G</button>
+              </div>
+              <div class="seg-group" style="width:200px;">
+                ${['DCS 15','DCS 72','CUSD=2'].map(d=>`<button onclick="state.ussdDcs='${d}';renderMain()" class="seg-btn ${state.ussdDcs===d?'active':''}">${d}</button>`).join('')}
+              </div>
+              <button onclick="state.ussdLog=[];renderMain()" class="btn btn-xs">Очистить</button>
+            </div>
+          </div>
+          <div class="card-body" style="padding:8px 12px;border-bottom:1px solid var(--border-hairline);">
+            <div class="row">
+              <input class="input mono flex-1" value="${esc(state.ussdInput)}" oninput="state.ussdInput=this.value" onkeydown="if(event.key==='Enter')sendUssd(this.value)" placeholder="*100#" />
+              <button onclick="sendUssd(state.ussdInput)" class="btn btn-primary">Отправить</button>
+            </div>
+          </div>
+          <div class="table-wrap" style="max-height:190px;overflow-y:auto;">
+            <table class="data-table mono">
+              <thead><tr><th style="width:86px;">Время</th><th style="width:120px;">Команда</th><th style="width:76px;">DCS</th><th>Ответ сети</th></tr></thead>
+              <tbody>
+                ${state.ussdLog.length ? state.ussdLog.map(r=>`<tr><td class="card-sub">${r.ts}</td><td style="color:var(--cyan-bright);">${esc(r.cmd)}</td><td class="card-sub">${r.dcs}</td><td style="color:var(--emerald-bright);">${esc(r.resp)}</td></tr>`).join('') : `<tr><td colspan="4" style="text-align:center;padding:16px;color:var(--text-muted);">Лог USSD пуст</td></tr>`}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-hdr">
+            <span class="card-title">Сохранённые USSD и пакетный запуск</span>
+            <div class="row wrap">
+              <label class="row card-sub">Пауза (с): <input type="number" class="input mono" style="width:52px;padding:3px 6px;" value="${state.ussdPause}" onchange="state.ussdPause=this.value" /></label>
+              <label class="row card-sub">Повторы: <input type="number" class="input mono" style="width:52px;padding:3px 6px;" value="${state.ussdRepeats}" onchange="state.ussdRepeats=this.value" /></label>
+              <button onclick="runUssdBatch()" class="btn btn-xs btn-primary">▶ Пакетный запуск</button>
+            </div>
+          </div>
+          <div class="card-body" style="padding:8px 12px;border-bottom:1px solid var(--border-hairline);">
+            <div class="row wrap">
+              <input id="u-title" class="input flex-1" placeholder="Название" />
+              <input id="u-code" class="input mono" style="width:160px;" placeholder="Код (*100#)" />
+              <button onclick="addUssd()" class="btn">+ Добавить</button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead><tr><th style="width:36px;">✓</th><th style="width:130px;">Код</th><th>Название</th><th style="width:80px;">DCS</th><th class="act">Действия</th></tr></thead>
+              <tbody>
+                ${state.ussdPresets.map(p=>`
+                  <tr>
+                    <td><input type="checkbox" ${p.checked?'checked':''} onchange="uChk('${p.id}')" style="accent-color:var(--cyan);" /></td>
+                    <td class="mono" style="color:var(--cyan-bright);font-weight:600;">${esc(p.code)}</td>
+                    <td>${esc(p.title)}</td>
+                    <td class="mono card-sub">${p.dcs}</td>
+                    <td class="act"><div class="row" style="justify-content:flex-end;">
+                      <button onclick="sendUssd('${esc(p.code)}')" class="btn btn-xs btn-primary">▶</button>
+                      <button onclick="state.ussdPresets=state.ussdPresets.filter(x=>x.id!=='${p.id}');renderMain()" class="btn btn-xs btn-solid-danger">×</button>
+                    </div></td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+    function sendUssd(code){const c=(code||'').trim();if(!c)return;const map={'*100#':'Баланс: 18,19р','*111*0887#':'Запрос отправлен, по факту регистрации Вы получите SMS','*102#':'Остатки: 450 мин, 12.4 ГБ, 180 SMS'};const resp=map[c]||`Ответ сети (${c}): OK`;state.ussdLog.unshift({ts:nowTs(),cmd:c,dcs:state.ussdDcs,resp});pushLog('RX',activeModem().port,`USSD ${c} → ${resp}`);showToast(`USSD ${c}: ${resp}`,'emerald');renderMain();}
+    function uChk(id){const p=state.ussdPresets.find(x=>x.id===id);if(p)p.checked=!p.checked;}
+    function addUssd(){const t=(document.getElementById('u-title')?.value||'').trim(),c=(document.getElementById('u-code')?.value||'').trim();if(!t||!c)return showToast('Заполните поля','amber');state.ussdPresets.push({id:'u'+Date.now(),code:c,title:t,dcs:state.ussdDcs,checked:true});renderMain();}
+    function runUssdBatch(){const l=state.ussdPresets.filter(x=>x.checked);if(!l.length)return showToast('Нет отмеченных','amber');l.forEach((p,i)=>setTimeout(()=>sendUssd(p.code),(i+1)*350));}
+
+    // 5. ЗВОНКИ
+    function viewCalls() {
+      const fmt = s => `${String(Math.floor(s/60)).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`;
+      return `
+        <div class="grid grid-calls" style="align-items:start;">
+          <div class="card">
+            <div class="card-hdr">
+              <span class="card-title">Голосовой вызов и аудиомост (8 кГц PCM)</span>
+              <div class="row"><button onclick="showToast('AT^CVOICE? → 0')" class="btn btn-xs mono">^CVOICE?</button><button onclick="showToast('AT^CVOICE=0 OK')" class="btn btn-xs mono">AT^CVOICE=0</button></div>
+            </div>
+            <div class="card-body flush">
+              <table class="prop-table compact">
+                <tr><td class="p-label">Линия / CVOICE</td><td class="p-ctrl mono" style="color:var(--cyan-bright);">${state.callActive?'Активный '+fmt(state.callSec):state.callStatus} · ${activeModem().online?'0':'—'}</td></tr>
+                <tr><td class="p-label">Номер абонента</td><td class="p-ctrl"><div class="ctrl-box"><input class="input mono" value="${esc(state.callNumber)}" oninput="state.callNumber=this.value" /><button onclick="state.callNumber='+78633092360';renderMain()" class="btn btn-xs">Вст.</button><button onclick="state.callNumber='';renderMain()" class="btn btn-xs">×</button><button onclick="toggleCall()" class="btn btn-xs ${state.callActive?'btn-solid-danger':'btn-primary'}">${state.callActive?'Сброс':'Позвонить'}</button></div></td></tr>
+              </table>
+              <div style="padding:10px 12px;border-top:1px solid var(--border-hairline);border-bottom:1px solid var(--border-hairline);">
+                <div class="grid grid-3" style="gap:6px;">
+                  ${['1','2','3','4','5','6','7','8','9','*','0','#'].map(k=>`<button onclick="pressDtmf('${k}')" class="btn mono" style="padding:8px;font-size:14px;">${k}</button>`).join('')}
+                </div>
+              </div>
+              <table class="prop-table compact">
+                <tr><td class="p-label">Микрофон / Динамик</td><td class="p-ctrl"><div class="seg-group"><button onclick="state.micOn=!state.micOn;renderMain()" class="seg-btn ${state.micOn?'active':''}">Микр. ${state.micOn?'вкл':'выкл'}</button><button onclick="state.spkOn=!state.spkOn;renderMain()" class="seg-btn ${state.spkOn?'active':''}">Дин. ${state.spkOn?'вкл':'выкл'}</button></div></td></tr>
+                <tr><td class="p-label">Громк. дин. / Микр.</td><td class="p-ctrl"><div class="ctrl-box mono" style="font-size:11px;"><span>${state.spkVol}%</span><input type="range" min="0" max="200" value="${state.spkVol}" oninput="state.spkVol=this.value;renderMain()" style="width:62px;accent-color:var(--cyan);" /><span>${state.micVol}%</span><input type="range" min="0" max="200" value="${state.micVol}" oninput="state.micVol=this.value;renderMain()" style="width:62px;accent-color:var(--cyan);" /></div></td></tr>
+                <tr><td class="p-label">Поток PCM (TX / RX)</td><td class="p-ctrl mono card-sub">TX: 246720 B · RX: 197120 B</td></tr>
+                <tr><td class="p-label">Устройства аудио</td><td class="p-ctrl"><div class="ctrl-box"><select class="select"><option>По умолчанию</option></select><button onclick="showToast('Аудиоустройства обновлены')" class="btn btn-xs">Обн.</button></div></td></tr>
+              </table>
+            </div>
+          </div>
+
+          <div class="col">
+            <div class="card">
+              <div class="card-hdr"><span class="card-title">История звонков (SQLite)</span><span class="pill pill-cyan mono">COM22</span></div>
+              <div class="table-wrap">
+                <table class="data-table">
+                  <thead><tr><th>Номер / Контакт</th><th>Статус / Длит.</th><th>Модем</th><th>Дата</th><th class="act">Действия</th></tr></thead>
+                  <tbody>
+                    ${state.callHistory.map(c=>`
+                      <tr>
+                        <td class="mono" style="font-weight:600;">${c.number} <span class="card-sub">${c.label}</span></td>
+                        <td class="mono" style="color:${c.type==='Пропущенный'?'var(--rose-bright)':'var(--text-secondary)'};">${c.type} · ${c.dur}</td>
+                        <td class="mono card-sub">${c.modem}</td>
+                        <td class="mono card-sub" style="font-size:11px;">${c.date}</td>
+                        <td class="act"><div class="row" style="justify-content:flex-end;">
+                          <button onclick="state.callNumber='${c.number}';toggleCall()" class="btn btn-xs btn-primary">📞</button>
+                          ${!c.inContacts?`<button onclick="quickAddCnt('${c.number}')" class="btn btn-xs">+Конт.</button>`:''}
+                        </div></td>
+                      </tr>
+                    `).join('')}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-hdr">
+                <span class="card-title">Библиотека WAV-фраз (UserData/Sounds/)</span>
+                <div class="row wrap">
+                  <input class="input mono" style="width:96px;padding:3px 6px;" value="${esc(state.wavName)}" oninput="state.wavName=this.value" />
+                  <button onclick="const f=(state.wavName.trim()||'phrase')+'.wav';state.wavFiles.push({name:f,meta:'8 кГц · 16-бит моно · 5.0 с'});showToast('Записано: '+f,'emerald');renderMain()" class="btn btn-xs btn-primary">● Записать 5с</button>
+                  <button onclick="showToast('Импорт .wav')" class="btn btn-xs">Импорт .wav</button>
+                  <button onclick="showToast('Обновлено')" class="btn btn-xs">Обновить</button>
+                </div>
+              </div>
+              <div class="table-wrap">
+                <table class="data-table">
+                  <thead><tr><th>Файл</th><th>Параметры</th><th class="act">Действия</th></tr></thead>
+                  <tbody>
+                    ${state.wavFiles.map((f,i)=>`
+                      <tr>
+                        <td class="mono" style="font-weight:600;">${esc(f.name)}</td>
+                        <td class="mono card-sub">${f.meta}</td>
+                        <td class="act"><div class="row" style="justify-content:flex-end;">
+                          <button onclick="showToast('Прослушивание ${esc(f.name)}')" class="btn btn-xs">Прослушать</button>
+                          <button onclick="pushLog('INFO','Voice','В линию: ${esc(f.name)}');showToast('В линию: ${esc(f.name)}','emerald')" class="btn btn-xs btn-primary">▶ В линию</button>
+                          <button onclick="state.wavFiles.splice(${i},1);renderMain()" class="btn btn-xs btn-solid-danger">×</button>
+                        </div></td>
+                      </tr>
+                    `).join('')}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+    function toggleCall(){if(state.callActive){clearInterval(state.callTimer);state.callActive=false;state.callStatus='Ожидание (AT+CHUP)';pushLog('TX',activeModem().port,'AT+CHUP');}else{state.callActive=true;state.callSec=0;pushLog('TX',activeModem().port,'ATD'+state.callNumber+';');state.callTimer=setInterval(()=>{state.callSec++;if(state.activeTab==='calls')renderMain();},1000);}renderMain();}
+    function pressDtmf(k){if(state.callActive){pushLog('TX',activeModem().port,'AT+VTS="'+k+'"');showToast('DTMF: '+k);}else{state.callNumber+=k;renderMain();}}
+    function quickAddCnt(num){state.contacts.unshift({id:'c'+Date.now(),name:'Контакт '+num.slice(-4),phone:num,source:'SQLite',slot:'SQLite'});const h=state.callHistory.find(x=>x.number===num);if(h)h.inContacts=true;showToast('Добавлен в SQLite','emerald');renderMain();}
+
+    // 6. СЦЕНАРИИ И EXCEL
+    function viewScenarios() {
+      const types = ['Номер USSD','Произв. USSD','Баланс','Отпр. SMS','Пауза (с)','Звонок+WAV/DTMF','DTMF'];
+      return `
+        <div class="card">
+          <div class="card-hdr">
+            <span class="card-title">Параметры сценария</span>
+            <div class="row"><button onclick="showToast('Шапка сохранена','emerald')" class="btn btn-xs">Сохранить шапку</button><button onclick="runScenarioSim()" class="btn btn-xs btn-primary">▶ Запустить</button></div>
+          </div>
+          <div class="card-body flush">
+            <table class="prop-table">
+              <tr><td class="p-label">Название сценария</td><td class="p-ctrl"><div class="ctrl-box"><input class="input" value="${esc(state.scenarioName)}" oninput="state.scenarioName=this.value" /></div></td></tr>
+              <tr><td class="p-label">Оператор автозапуска</td><td class="p-ctrl"><div class="ctrl-box"><input class="input" value="${esc(state.scenarioOp)}" oninput="state.scenarioOp=this.value" placeholder="МТС / пусто = любой" /></div></td></tr>
+              <tr><td class="p-label">Автозапуск при регистрации SIM<span class="p-hint">1 раз за сессию IMEI+IMSI</span></td><td class="p-ctrl"><div onclick="state.scenarioAutoStart=!state.scenarioAutoStart;renderMain()" class="switch ${state.scenarioAutoStart?'on':''}"></div></td></tr>
+              <tr><td class="p-label">Продолжать при ошибке шага</td><td class="p-ctrl"><div onclick="state.scenarioContinueOnErr=!state.scenarioContinueOnErr;renderMain()" class="switch ${state.scenarioContinueOnErr?'on':''}"></div></td></tr>
+              <tr><td class="p-label">Файл экспорта Excel</td><td class="p-ctrl mono" style="color:var(--cyan-bright);">UserData/Excel/scenario_results.xlsx</td></tr>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-hdr"><span class="card-title">Шаги сценария (7 типов)</span></div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead><tr><th style="width:42px;">#</th><th style="width:150px;">Тип</th><th>Параметры</th><th class="act">Управление</th></tr></thead>
+              <tbody>
+                ${state.scenarioSteps.map((st,i)=>`
+                  <tr>
+                    <td class="mono card-sub">${i+1}</td>
+                    <td><span class="pill pill-cyan">${st.type}</span></td>
+                    <td class="mono">${esc(st.params)}</td>
+                    <td class="act"><div class="row" style="justify-content:flex-end;">
+                      <button onclick="showToast('Редактирование шага #${i+1}')" class="btn btn-xs">Ред.</button>
+                      <button onclick="moveStep(${i},-1)" class="btn btn-xs">↑</button>
+                      <button onclick="moveStep(${i},1)" class="btn btn-xs">↓</button>
+                      <button onclick="state.scenarioSteps.splice(${i},1);renderMain()" class="btn btn-xs btn-solid-danger">×</button>
+                    </div></td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+          <div class="card-body" style="border-top:1px solid var(--border-card);gap:8px;">
+            <div class="seg-group" style="overflow-x:auto;">${types.map(t=>`<button onclick="state.scenarioStepType='${t}';renderMain()" class="seg-btn ${state.scenarioStepType===t?'active':''}">${t}</button>`).join('')}</div>
+            <div class="grid grid-4" style="gap:8px;">
+              <input id="sp1" class="input mono" value="*100#" placeholder="Параметр 1" />
+              <input class="input" placeholder="Параметр 2 (DCS/текст)" />
+              <input class="input" placeholder="Параметр 3 (порог/DTMF)" />
+              <button onclick="state.scenarioSteps.push({id:'st'+Date.now(),type:state.scenarioStepType,params:document.getElementById('sp1').value||'*100#'});renderMain()" class="btn btn-primary">+ Добавить шаг</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-hdr">
+            <span class="card-title">Конструктор колонок Excel (пресеты, порядок, заголовки)</span>
+            <div class="row wrap">
+              <div class="seg-group">${state.excelPresets.map(p=>`<button onclick="state.excelPreset='${p}';renderMain()" class="seg-btn ${state.excelPreset===p?'active':''}">${p}</button>`).join('')}</div>
+              <input id="ex-new" class="input" style="width:120px;padding:3px 7px;" placeholder="Новый пресет..." />
+              <button onclick="const v=document.getElementById('ex-new').value.trim();if(v){state.excelPresets.push(v);state.excelPreset=v;renderMain();}" class="btn btn-xs">+ Пресет</button>
+              <button onclick="showToast('Пресеты сброшены')" class="btn btn-xs">Сброс</button>
+              <button onclick="showToast('Excel пересобран: scenario_results.xlsx','emerald')" class="btn btn-xs btn-primary">Пересобрать Excel</button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead><tr><th style="width:52px;">Вкл</th><th style="width:150px;">Поле БД</th><th>Заголовок колонки Excel</th><th style="width:64px;text-align:center;">Сохр.</th><th style="width:84px;text-align:right;">Порядок</th></tr></thead>
+              <tbody>
+                ${state.excelCols.map((c,i)=>`
+                  <tr>
+                    <td><input type="checkbox" ${c.enabled?'checked':''} onchange="state.excelCols[${i}].enabled=!state.excelCols[${i}].enabled" style="accent-color:var(--cyan);" /></td>
+                    <td class="mono" style="color:var(--cyan-bright);">${c.key}</td>
+                    <td><input class="input" style="width:100%;" value="${esc(c.title)}" onchange="state.excelCols[${i}].title=this.value" /></td>
+                    <td style="text-align:center;"><button onclick="showToast('Заголовок ${c.key} сохранён','emerald')" class="btn btn-xs">Ок</button></td>
+                    <td class="act"><div class="row" style="justify-content:flex-end;gap:4px;"><button onclick="moveEx(${i},-1)" class="btn btn-xs">↑</button><button onclick="moveEx(${i},1)" class="btn btn-xs">↓</button></div></td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-hdr"><span class="card-title">История прогонов и сверка баланса (SQLite → Excel)</span></div>
+          <div class="table-wrap">
+            <table class="data-table mono">
+              <thead><tr><th>Дата / время</th><th>Модем</th><th>Номер</th><th>Сверка баланса</th><th class="act">Статус</th></tr></thead>
+              <tbody>
+                ${state.scenarioRuns.map(r=>`<tr><td class="card-sub">${r.ts}</td><td>${r.modem}</td><td class="card-sub">${r.num}</td><td>${r.bal}</td><td class="act"><span class="pill pill-emerald">${r.status}</span></td></tr>`).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+    function moveStep(i,d){const j=i+d;if(j<0||j>=state.scenarioSteps.length)return;[state.scenarioSteps[i],state.scenarioSteps[j]]=[state.scenarioSteps[j],state.scenarioSteps[i]];renderMain();}
+    function moveEx(i,d){const j=i+d;if(j<0||j>=state.excelCols.length)return;[state.excelCols[i],state.excelCols[j]]=[state.excelCols[j],state.excelCols[i]];renderMain();}
+    function runScenarioSim(){state.scenarioRuns.unshift({ts:'2026-12-26 '+nowTs(),modem:`${activeModem().name} (${activeModem().port})`,num:activeModem().simNum,bal:'18.19 ₽ → 18.19 ₽',status:'СОВПАЛ'});pushLog('INFO','Scenario',`Выполнен «${state.scenarioName}» → Excel`);showToast('Сценарий выполнен и записан в Excel','emerald');renderMain();}
+
+    // 7. КОНТАКТЫ
+    function viewContacts() {
+      const list = state.contacts.filter(c => (state.contactFilter==='all'||(state.contactFilter==='sim'&&c.source==='SIM')||(state.contactFilter==='sqlite'&&c.source==='SQLite')) && (!state.contactSearch || c.name.toLowerCase().includes(state.contactSearch.toLowerCase()) || c.phone.toLowerCase().includes(state.contactSearch.toLowerCase())));
+      return `
+        <div class="card">
+          <div class="card-hdr">
+            <span class="mono" style="color:var(--cyan-bright);font-size:11.5px;">SIM-кэш: 17 · Локально (SQLite): ${state.contacts.filter(x=>x.source==='SQLite').length}</span>
+            <div class="seg-group" style="width:260px;">
+              ${[['all','Все'],['sim','Только SIM'],['sqlite','Только SQLite']].map(([k,l])=>`<button onclick="state.contactFilter='${k}';renderMain()" class="seg-btn ${state.contactFilter===k?'active':''}">${l}</button>`).join('')}
+            </div>
+          </div>
+          <div class="card-body" style="gap:8px;border-bottom:1px solid var(--border-card);">
+            <div class="row wrap">
+              <input id="c-name" class="input flex-1" placeholder="Имя контакта" />
+              <input id="c-phone" class="input mono flex-1" placeholder="+79180000000" />
+              <button onclick="document.getElementById('c-phone').value='+79180000000'" class="btn btn-xs">Вст.</button>
+              <button onclick="state.contactTarget=state.contactTarget==='sqlite'?'sim':'sqlite';renderMain()" class="btn btn-xs">${state.contactTarget==='sqlite'?'В SQLite':'На SIM'}</button>
+              <button onclick="addCnt()" class="btn btn-xs btn-primary">+ Добавить</button>
+            </div>
+            <input class="input" value="${esc(state.contactSearch)}" oninput="state.contactSearch=this.value;renderMain()" placeholder="Поиск контактов по имени или номеру..." />
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead><tr><th style="width:96px;">Источник</th><th>Имя контакта</th><th>Номер / Код</th><th class="act">Действия</th></tr></thead>
+              <tbody>
+                ${list.map(c=>`
+                  <tr>
+                    <td><span class="pill ${c.source==='SIM'?'pill-cyan':'pill-emerald'} mono">${c.slot}</span></td>
+                    <td style="font-weight:500;">${esc(c.name)}</td>
+                    <td class="mono" style="color:var(--text-secondary);">${esc(c.phone)}</td>
+                    <td class="act"><div class="row" style="justify-content:flex-end;">
+                      <button onclick="state.callNumber='${esc(c.phone)}';switchTab('calls')" class="btn btn-xs">📞</button>
+                      <button onclick="state.smsDraftTo='${esc(c.phone)}';switchTab('sms')" class="btn btn-xs">SMS</button>
+                      <button onclick="state.contacts=state.contacts.filter(x=>x.id!=='${c.id}');renderMain();showToast('Удалено')" class="btn btn-xs btn-danger">Удалить (SIM+БД)</button>
+                    </div></td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+    function addCnt(){const n=(document.getElementById('c-name')?.value||'').trim(),p=(document.getElementById('c-phone')?.value||'').trim();if(!n||!p)return showToast('Введите имя и номер','amber');state.contacts.unshift({id:'c'+Date.now(),name:n,phone:p,source:state.contactTarget==='sqlite'?'SQLite':'SIM',slot:state.contactTarget==='sqlite'?'SQLite':'SIM #18'});showToast('Контакт добавлен','emerald');renderMain();}
+
+    // 8. АТ-ТЕРМИНАЛ
+    function viewAt() {
+      const cmds = ['ATI','AT+CPIN?','AT+CSQ','AT+CREG?','AT+COPS?','AT^SYSINFO','AT^CARDLOCK?'];
+      return `
+        <div class="card flex-1" style="min-height:420px;">
+          <div class="card-hdr">
+            <div class="row wrap">${cmds.map(c=>`<button onclick="runAt('${c}')" class="btn btn-xs mono">${c}</button>`).join('')}</div>
+            <button onclick="state.atOutput=[];renderMain()" class="btn btn-xs">Очистить</button>
+          </div>
+          <div class="card-body" style="padding:8px 12px;border-bottom:1px solid var(--border-hairline);flex:0;">
+            <div class="row">
+              <input class="input mono flex-1" value="${esc(state.atInput)}" oninput="state.atInput=this.value" onkeydown="if(event.key==='Enter')runAt(this.value)" />
+              <button onclick="runAt(state.atInput)" class="btn btn-primary">Отправить</button>
+            </div>
+          </div>
+          <div class="well mono flex-1" style="margin:10px 12px;padding:10px;overflow-y:auto;white-space:pre-wrap;color:var(--emerald-bright);font-size:12px;line-height:1.55;">${esc(state.atOutput.join('\n'))}</div>
+        </div>
+      `;
+    }
+    function runAt(cmd){const c=(cmd||'').trim().toUpperCase();if(!c)return;state.atInput=c;const m=activeModem();const map={'ATI':['Manufacturer: huawei','Model: E173','Revision: 11.126.85.00.209','IMEI: '+m.imei,'OK'],'AT+CPIN?':m.online?['+CPIN: READY','OK']:['+CME ERROR: 10 (SIM not inserted)'],'AT+CSQ':[m.online?'+CSQ: 23,99':'+CSQ: 99,99','OK'],'AT+CREG?':[m.online?'+CREG: 0,1':'+CREG: 0,0','OK'],'AT+COPS?':[m.online?'+COPS: 0,0,"MTS RUS",2':'+COPS: 0','OK'],'AT^SYSINFO':[m.online?'^SYSINFO:2,3,0,5,1,,4':'^SYSINFO:0,0,0,0,255,,0','OK'],'AT^CARDLOCK?':['^CARDLOCK: 2,10,0','OK']};const out=map[c]||['OK'];state.atOutput.push(`[${nowTs()}] > ${c}`,...out,'');pushLog('TX',m.port,c);pushLog('RX',m.port,out[0]);renderMain();}
+
+    // 9. ОТЛАДКА (РЕАЛЬНЫЙ МОНИТОР)
+    function viewDebug() {
+      const filters = ['ALL','TX','RX','URC','INFO','WARN','ERR','DIAG'];
+      const logs = state.eventLogs.filter(l => state.logFilter === 'ALL' || l.tag === state.logFilter);
+      const colMap = { TX:'var(--cyan-bright)', RX:'var(--emerald-bright)', URC:'var(--purple)', INFO:'#60a5fa', WARN:'var(--amber)', ERR:'var(--rose-bright)', DIAG:'var(--text-muted)' };
+      return `
+        <div class="card">
+          <div class="card-hdr">
+            <span class="card-title">Отладка и Реальный монитор</span>
+            <div class="row wrap">
+              <button onclick="pushLog('DIAG','AT','Полная AT-диагностика выполнена');showToast('AT-диагностика завершена','emerald');renderMain()" class="btn btn-xs btn-primary">▶ Полная AT-диагностика</button>
+              <button onclick="showToast('Сводная диагностика собрана')" class="btn btn-xs">Собрать сводную</button>
+              <button onclick="showToast('Логи сессии скопированы','emerald')" class="btn btn-xs">Копировать сессию</button>
+              <button onclick="captureF9()" class="btn btn-xs">F9 Скриншот</button>
+              <button onclick="showToast('Отчёт скопирован')" class="btn btn-xs">Копировать отчёт</button>
+              <button onclick="showToast('Экспорт дампа (.txt) выполнен','emerald')" class="btn btn-xs">Экспорт дампа (.txt)</button>
+            </div>
+          </div>
+          <div class="card-body" style="padding:8px 12px;">
+            <div class="well mono" style="padding:7px 10px;border-color:var(--amber-border);background:var(--amber-bg);color:var(--amber);font-size:11.5px;">
+              Обнаружен crash.log (9648 байт): ...\UserData\crash.log — приложите его при диагностике.
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-hdr">
+            <span class="card-title">Монитор ресурсов Windows (CPU / RAM / Handles)</span>
+            <div onclick="state.resMonEnabled=!state.resMonEnabled;renderMain()" class="switch ${state.resMonEnabled?'on':''}"></div>
+          </div>
+          ${state.resMonEnabled ? `<div class="card-body"><div class="grid grid-3">
+            <div class="well" style="padding:9px 10px;"><div class="card-sub">CPU (GetProcessTimes)</div><div class="mono" style="font-size:16px;font-weight:700;margin:2px 0;">0.6%</div><div class="mono" style="font-size:10.5px;color:var(--emerald-bright);">User: 0.5% · Kernel: 0.1% · Пик: 3.2%</div></div>
+            <div class="well" style="padding:9px 10px;"><div class="card-sub">RAM (Working Set / Пик)</div><div class="mono" style="font-size:16px;font-weight:700;margin:2px 0;">146.0 МБ</div><div class="mono" style="font-size:10.5px;color:var(--cyan-bright);">Private: 279.2 МБ · Пик: 274.8 МБ</div></div>
+            <div class="well" style="padding:9px 10px;"><div class="card-sub">Win32 Handles</div><div class="mono" style="font-size:16px;font-weight:700;margin:2px 0;">512</div><div class="mono" style="font-size:10.5px;color:var(--amber);">GDI: 35 · USER: 39</div></div>
+          </div></div>` : ''}
+        </div>
+
+        <div class="card">
+          <div class="card-hdr"><span class="card-title">Профиль подсистем и анализатор узких мест</span></div>
+          <div class="table-wrap">
+            <table class="data-table mono">
+              <thead><tr><th>Подсистема</th><th class="num">Вызовы</th><th class="num">Среднее</th><th class="num">Макс.</th><th class="num">Доля</th><th class="num">Ошибки</th></tr></thead>
+              <tbody>
+                <tr><td>COM_SCAN</td><td class="num">203</td><td class="num">2876.0 мс</td><td class="num" style="color:var(--amber);">38410.2 мс</td><td class="num">4%</td><td class="num">0</td></tr>
+                <tr><td>AT</td><td class="num">50</td><td class="num">65.0 мс</td><td class="num">280.5 мс</td><td class="num">0%</td><td class="num">0</td></tr>
+                <tr><td>TELEMETRY</td><td class="num">16761</td><td class="num">955.5 мс</td><td class="num" style="color:var(--amber);">30158.5 мс</td><td class="num" style="color:var(--amber);">96%</td><td class="num">0</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-hdr">
+            <div class="row wrap"><span class="card-title">Единый журнал событий (Текущая сессия · 200 записей)</span><span class="pill pill-rose mono">ERR (16)</span><span class="pill pill-amber mono">WARN (0)</span></div>
+            <div class="row"><button onclick="renderMain()" class="btn btn-xs">Обновить</button><button onclick="state.eventLogs=[];renderMain()" class="btn btn-xs btn-solid-danger">Очистить</button></div>
+          </div>
+          <div class="card-body" style="padding:7px 12px;border-bottom:1px solid var(--border-hairline);">
+            <div class="row wrap">${filters.map(f=>`<button onclick="state.logFilter='${f}';renderMain()" class="btn btn-xs mono ${state.logFilter===f?'btn-active':''}">${f}</button>`).join('')}</div>
+          </div>
+          <div class="table-wrap" style="max-height:240px;overflow-y:auto;">
+            <table class="data-table mono" style="font-size:11.5px;">
+              <thead><tr><th style="width:78px;">Время</th><th style="width:62px;">Тег</th><th style="width:130px;">Модем</th><th>Событие</th></tr></thead>
+              <tbody>
+                ${logs.map(l=>`<tr><td class="card-sub">${l.ts}</td><td style="font-weight:700;color:${colMap[l.tag]||'#fff'};">${l.tag}</td><td class="card-sub">${esc(l.modem)}</td><td>${esc(l.text)}</td></tr>`).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+
+    // 10. WEBDAV
+    function viewWebdav() {
+      const provs = [['Яндекс Диск','https://webdav.yandex.ru'],['Облако Mail.ru','https://webdav.cloud.mail.ru'],['Произвольный',state.webdavUrl]];
+      return `
+        <div class="card">
+          <div class="card-hdr">
+            <div class="seg-group" style="width:310px;">
+              ${provs.map(([n,u])=>`<button onclick="state.webdavProvider='${n}';if('${n}'!=='Произвольный')state.webdavUrl='${u}';renderMain()" class="seg-btn ${state.webdavProvider===n?'active':''}">${n}</button>`).join('')}
+            </div>
+            <span class="pill ${state.webdavStatus==='не настроен'?'pill-amber':'pill-emerald'} mono">WebDAV: ${state.webdavStatus}</span>
+          </div>
+          <div class="card-body flush">
+            <table class="prop-table">
+              <tr><td class="p-label">URL сервера WebDAV</td><td class="p-ctrl"><div class="ctrl-box"><input class="input mono" value="${esc(state.webdavUrl)}" oninput="state.webdavUrl=this.value" /></div></td></tr>
+              <tr><td class="p-label">Удалённая папка</td><td class="p-ctrl"><div class="ctrl-box"><input class="input mono" value="${esc(state.webdavFolder)}" oninput="state.webdavFolder=this.value" /></div></td></tr>
+              <tr><td class="p-label">Логин</td><td class="p-ctrl"><div class="ctrl-box"><input class="input" value="${esc(state.webdavUser)}" oninput="state.webdavUser=this.value" placeholder="Логин учётной записи" /></div></td></tr>
+              <tr><td class="p-label">Пароль приложения</td><td class="p-ctrl"><div class="ctrl-box"><input type="${state.webdavShowPass?'text':'password'}" class="input" value="${esc(state.webdavPass)}" oninput="state.webdavPass=this.value" placeholder="••••••••" /><button onclick="state.webdavShowPass=!state.webdavShowPass;renderMain()" class="btn btn-xs">Пок.</button></div></td></tr>
+              <tr><td class="p-label">Включать БД SQLite (modem_data.db) в синхронизацию</td><td class="p-ctrl"><div onclick="state.webdavSyncDb=!state.webdavSyncDb;renderMain()" class="switch ${state.webdavSyncDb?'on':''}"></div></td></tr>
+              <tr><td class="p-label">Автосинхронизация при сохранении результатов сценариев</td><td class="p-ctrl"><div onclick="state.webdavAutoSync=!state.webdavAutoSync;renderMain()" class="switch ${state.webdavAutoSync?'on':''}"></div></td></tr>
+            </table>
+          </div>
+          <div class="card-hdr" style="border-top:1px solid var(--border-card);border-bottom:none;">
+            <div class="grid" style="grid-template-columns:repeat(5,minmax(0,1fr));width:100%;gap:8px;">
+              <button onclick="state.webdavStatus='настроен';renderAll();showToast('Сохранено','emerald')" class="btn">Сохранить</button>
+              <button onclick="showToast('Соединение WebDAV: OK','emerald')" class="btn">Проверить</button>
+              <button onclick="showToast('Выгружено в WebDAV')" class="btn">↑ Выгрузить</button>
+              <button onclick="showToast('Загружено из WebDAV')" class="btn">↓ Загрузить</button>
+              <button onclick="state.webdavStatus='синхронизирован';renderAll();showToast('Умная синхронизация завершена','emerald')" class="btn btn-primary">Умная синхронизация</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // 11. НАСТРОЙКИ (MAXIMAL TABULAR SYMMETRY — FIXED 320px CONTROL COLUMN)
+    function viewSettings() {
+      const s = state.settings;
+      const swRow = (lbl, hint, k) => `<tr><td class="p-label">${lbl}${hint?`<span class="p-hint">${hint}</span>`:''}</td><td class="p-ctrl"><div onclick="state.settings.${k}=!state.settings.${k};renderMain()" class="switch ${s[k]?'on':''}"></div></td></tr>`;
+      return `
+        <div class="card">
+          <div class="card-hdr">
+            <span class="card-title">1. Общие настройки (тема, язык, COM-порт, оповещения)</span>
+            <button onclick="showToast('Сохранено в UserData/settings.json','emerald')" class="btn btn-xs btn-primary">Сохранить все настройки</button>
+          </div>
+          <div class="card-body flush">
+            <table class="prop-table">
+              <tr><td class="p-label">Тема оформления</td><td class="p-ctrl"><div class="seg-group">${[['system','Система'],['light','Светлая'],['dark','Тёмная']].map(([k,l])=>`<button onclick="setTheme('${k}')" class="seg-btn ${state.theme===k?'active':''}">${l}</button>`).join('')}</div></td></tr>
+              <tr><td class="p-label">Язык интерфейса</td><td class="p-ctrl"><div class="seg-group"><button onclick="state.lang='ru';renderMain()" class="seg-btn ${state.lang==='ru'?'active':''}">Русский</button><button onclick="state.lang='en';renderMain()" class="seg-btn ${state.lang==='en'?'active':''}">English</button></div></td></tr>
+              <tr><td class="p-label">Уровень логирования</td><td class="p-ctrl"><div class="seg-group mono">${['ERROR','WARN','INFO','DEBUG'].map(l=>`<button onclick="state.logLevel='${l}';renderMain()" class="seg-btn ${state.logLevel===l?'active':''}">${l}</button>`).join('')}</div></td></tr>
+              ${swRow('Автоподключение COM-портов Huawei', 'При запуске и по событиям USB Hotplug', 'autoConnect')}
+              ${swRow('Звуковой сигнал при входящем SMS', '', 'smsSound')}
+              ${swRow('Всплывающее окно поверх всех окон при новом SMS (+CMTI)', '', 'smsPopup')}
+              ${swRow('Автоматически выгружать SMS в SQLite при подключении', '', 'smsAutoDb')}
+              ${swRow('Удалять SMS из памяти модема после сохранения в SQLite', '', 'smsDeleteAfterDb')}
+              ${swRow('Рингтон и всплывающее окно при входящем звонке (+CLIP)', '', 'callPopup')}
+              <tr><td class="p-label">Скорость COM-порта (бод)</td><td class="p-ctrl"><div class="ctrl-box"><input class="input mono" value="${s.baud}" onchange="state.settings.baud=this.value" /></div></td></tr>
+              <tr><td class="p-label">Ручной COM-порт (опционально)</td><td class="p-ctrl"><div class="ctrl-box"><input class="input mono" value="${esc(s.manualPort)}" onchange="state.settings.manualPort=this.value" placeholder="Например COM3" /></div></td></tr>
+              ${swRow('Авторазблокировка SIM PIN-кодом', '1 попытка за сессию для защиты от PUK', 'autoPin')}
+              <tr><td class="p-label">PIN-код SIM (4–8 цифр)</td><td class="p-ctrl"><div class="ctrl-box"><input type="password" class="input mono" placeholder="Пусто = сброс" /><button onclick="showToast('PIN сохранён в SecretStore','emerald')" class="btn btn-primary">Сохранить PIN</button></div></td></tr>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-hdr"><span class="card-title">2. Звуки оповещений (UserData/Sounds/)</span></div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead><tr><th>Событие</th><th>Источник звука</th><th style="width:120px;">Громкость</th><th class="act">Проверка</th></tr></thead>
+              <tbody>
+                <tr><td>Входящее SMS</td><td><select class="select" style="width:100%;"><option>Системный звук Windows</option><option>phrase_1.wav</option></select></td><td class="mono">${s.smsVol}%</td><td class="act"><button onclick="showToast('Тест звука SMS')" class="btn btn-xs">▶ Тест</button></td></tr>
+                <tr><td>Входящий звонок (Рингтон)</td><td><select class="select" style="width:100%;"><option>Системный звук Windows</option><option>phrase_1.wav</option></select></td><td class="mono">${s.ringVol}%</td><td class="act"><button onclick="showToast('Тест рингтона')" class="btn btn-xs">▶ Тест</button></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-hdr"><span class="card-title">3. Интервалы энергосбережения и опроса модема (сек)</span></div>
+          <div class="table-wrap">
+            <table class="data-table mono">
+              <thead><tr><th>Активный</th><th>Простой</th><th>В трее</th><th>Без SIM</th></tr></thead>
+              <tbody><tr>
+                <td><input type="number" class="input mono" style="width:100%;" value="${s.intActive}" /></td>
+                <td><input type="number" class="input mono" style="width:100%;" value="${s.intIdle}" /></td>
+                <td><input type="number" class="input mono" style="width:100%;" value="${s.intTray}" /></td>
+                <td><input type="number" class="input mono" style="width:100%;" value="${s.intNoSim}" /></td>
+              </tr></tbody>
+            </table>
+          </div>
+          <table class="prop-table" style="border-top:1px solid var(--border-card);">
+            <tr><td class="p-label">Тестирование всплывающих окон</td><td class="p-ctrl"><div class="seg-group"><button onclick="spawnSmsPopup()" class="seg-btn">Тест SMS-попапа</button><button onclick="spawnCallPopup()" class="seg-btn">Тест звонка</button></div></td></tr>
+            <tr><td class="p-label">Путь данных (Portable)</td><td class="p-ctrl mono card-sub">UserData/ (ревизия настроек v23)</td></tr>
+          </table>
+        </div>
+
+        <div class="card">
+          <div class="card-hdr"><span class="card-title">4. Интерфейс и мобильный UI</span></div>
+          <div class="card-body flush">
+            <table class="prop-table">
+              <tr><td class="p-label">Панель меню на ПК</td><td class="p-ctrl"><div class="seg-group">${[['full','Полная'],['icons','Значки'],['hidden','Скрыта']].map(([k,l])=>`<button onclick="state.sidebarMode='${k}';applyLayoutPrefs();renderMain()" class="seg-btn ${state.sidebarMode===k?'active':''}">${l}</button>`).join('')}</div></td></tr>
+              <tr><td class="p-label">Нижняя панель быстрого доступа (&lt;768px)</td><td class="p-ctrl"><div onclick="state.mobileBottomBar=!state.mobileBottomBar;applyLayoutPrefs();renderMain()" class="switch ${state.mobileBottomBar?'on':''}"></div></td></tr>
+              <tr><td class="p-label">Статус-бар (мобильный режим)</td><td class="p-ctrl"><div class="seg-group">${[['bottom','Снизу'],['top','Сверху'],['hidden','Скрыть']].map(([k,l])=>`<button onclick="state.mobileStatusBarPos='${k}';applyLayoutPrefs();renderMain()" class="seg-btn ${state.mobileStatusBarPos===k?'active':''}">${l}</button>`).join('')}</div></td></tr>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-hdr"><span class="card-title">5. Только Windows (трей, SecretStore, автозапуск)</span></div>
+          <div class="card-body flush">
+            <table class="prop-table">
+              ${swRow('Сворачивать в системный трей при закрытии [X]', '', 'trayOnClose')}
+              <tr><td class="p-label">Шифрование паролей (RAS / WebDAV)</td><td class="p-ctrl"><div class="seg-group">${['Windows DPAPI','Мастер-пароль (Argon2)'].map(m=>`<button onclick="state.settings.secretMode='${m}';renderMain()" class="seg-btn ${s.secretMode===m?'active':''}">${m}</button>`).join('')}</div></td></tr>
+              <tr><td class="p-label">Мастер-пароль (для переноса между ПК)</td><td class="p-ctrl"><div class="ctrl-box"><input type="password" class="input" placeholder="Мастер-пароль" /><button onclick="showToast('SecretStore обновлён','emerald')" class="btn btn-primary">Применить</button></div></td></tr>
+              <tr><td class="p-label">Автозапуск Windows (--minimized)</td><td class="p-ctrl"><div class="seg-group">${['Выкл','Реестр (HKCU)','Ярлык (Startup)'].map(a=>`<button onclick="state.settings.autostart='${a}';renderMain()" class="seg-btn ${s.autostart===a?'active':''}">${a}</button>`).join('')}</div></td></tr>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-hdr"><span class="card-title">6. Резервные копии и обновления</span></div>
+          <div class="card-body flush">
+            <table class="prop-table">
+              ${swRow('Автобэкап по расписанию', 'settings.json + VACUUM INTO БД + Excel в UserData/Backups/', 'autoBackup')}
+              ${swRow('Автоматически выгружать резервные копии в WebDAV', '', 'backupWebdav')}
+              <tr><td class="p-label">Период бэкапа (часов)</td><td class="p-ctrl"><div class="ctrl-box"><input type="number" class="input mono" style="width:74px;" value="${s.backupPeriod}" /><button onclick="showToast('Расписание сохранено')" class="btn">Сохранить</button><button onclick="showToast('Бэкап создан в UserData/Backups/','emerald')" class="btn btn-primary">Бэкап сейчас</button></div></td></tr>
+              ${swRow('Разрешить ручную проверку релизов GitHub', 'Никогда не скачивает .exe автоматически', 'allowGithubCheck')}
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-hdr"><span class="card-title">7. О программе и CHANGELOG.md</span><span class="pill pill-cyan mono">v1.5.0</span></div>
+          <div class="card-body flush">
+            <table class="prop-table">
+              <tr><td class="p-label">Сборка</td><td class="p-ctrl mono">Huawei E173 Studio v1.5.0 · Rust + Tauri v2 · Portable x86_64</td></tr>
+              <tr><td class="p-label">Лицензия</td><td class="p-ctrl mono">MIT License</td></tr>
+            </table>
+            <div class="well mono" style="margin:10px 12px;padding:10px;font-size:11px;color:var(--text-secondary);line-height:1.55;">
+              <div style="color:var(--cyan-bright);font-weight:600;">## [1.5.0] - 2026-11-28</div>
+              <div>• SecretStore (Windows DPAPI / Argon2id + ChaCha20Poly1305)</div>
+              <div>• Автозапуск Windows (--minimized), системная тема, мобильная шторка</div>
+              <div>• Умный WebDAV-синк с VACUUM INTO и защитой от конфликтов</div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function spawnSmsPopup() {
+      const box = document.getElementById('popup-box');
+      const id = 'p' + Date.now();
+      const el = document.createElement('div');
+      el.id = id; el.className = 'card'; el.style.borderColor = 'var(--cyan-bright)';
+      el.innerHTML = `<div class="card-hdr"><span class="card-title" style="color:var(--cyan-bright);">Новое SMS (+CMTI)</span><button onclick="document.getElementById('${id}').remove()" class="btn btn-xs">×</button></div>
+        <div class="card-body" style="gap:4px;"><div style="font-weight:600;">06.МТС Сервис (111)</div><div class="card-sub">Ваш номер телефона 79894258592</div></div>`;
+      box.appendChild(el);
+      pushLog('URC', activeModem().port, '+CMTI: "ME",1 · 06.МТС Сервис (111)');
+    }
+    function spawnCallPopup() {
+      const box = document.getElementById('popup-box');
+      const id = 'p' + Date.now();
+      const el = document.createElement('div');
+      el.id = id; el.className = 'card'; el.style.borderColor = 'var(--emerald-bright)';
+      el.innerHTML = `<div class="card-hdr"><span class="card-title" style="color:var(--emerald-bright);">Входящий звонок (+CLIP)</span><button onclick="document.getElementById('${id}').remove()" class="btn btn-xs">×</button></div>
+        <div class="card-body" style="gap:8px;"><div class="mono" style="font-weight:700;font-size:14px;">+78633092360 (хофф)</div>
+        <div class="grid grid-2" style="gap:6px;"><button onclick="document.getElementById('${id}').remove();showToast('Звонок принят (ATA)','emerald')" class="btn btn-xs btn-primary">Ответить</button><button onclick="document.getElementById('${id}').remove();showToast('Сброшено (AT+CHUP)')" class="btn btn-xs btn-solid-danger">Сбросить</button></div></div>`;
+      box.appendChild(el);
+      pushLog('URC', activeModem().port, '+CLIP: "+78633092360",145');
+    }
+
+    // 12. КОНСТРУКТОР (SYMMETRIC GRID WORKSPACE)
+    function viewConstructor() {
+      const meta = { ussd:'USSD', sms:'SMS', calls:'Звонки', modem:'Модем и сеть' };
+      const gridCls = state.constructorLayout === 'strip4x1' ? 'grid-4' : 'grid-2';
+      return `
+        <div class="card">
+          <div class="card-hdr">
+            <div class="row wrap">
+              <span class="card-sub">Пресеты:</span>
+              <div class="seg-group">${Object.keys(state.constructorPresets).map(p=>`<button onclick="state.constructorPreset='${p}';state.constructorModules=[...state.constructorPresets['${p}']];renderMain()" class="seg-btn ${state.constructorPreset===p?'active':''}">${p}</button>`).join('')}</div>
+            </div>
+            <div class="row wrap">
+              <div class="seg-group">
+                <button onclick="state.constructorLayout='grid2x2';renderMain()" class="seg-btn ${state.constructorLayout==='grid2x2'?'active':''}">Сетка 2×2</button>
+                <button onclick="state.constructorLayout='strip4x1';renderMain()" class="seg-btn ${state.constructorLayout==='strip4x1'?'active':''}">Полоса 4×1</button>
+                <button onclick="state.constructorLayout='cols2';renderMain()" class="seg-btn ${state.constructorLayout==='cols2'?'active':''}">2 колонки</button>
+              </div>
+              <input id="cp-in" class="input" style="width:110px;padding:3px 7px;" placeholder="Имя пресета..." />
+              <button onclick="const v=document.getElementById('cp-in').value.trim();if(v){state.constructorPresets[v]=[...state.constructorModules];state.constructorPreset=v;renderMain();showToast('Сохранено','emerald');}" class="btn btn-xs btn-primary">Сохранить</button>
+              <button onclick="state.constructorPopover=!state.constructorPopover;renderMain()" class="btn btn-xs">⚙ Модули</button>
+              <button onclick="state.constructorMinimized={};state.constructorLayout='grid2x2';renderMain();showToast('Авто-сетка применена')" class="btn btn-xs">⊞ Авто-сетка</button>
+            </div>
+          </div>
+          ${state.constructorPopover ? `<div class="card-body" style="padding:8px 12px;border-top:1px solid var(--border-hairline);"><div class="row wrap" style="gap:14px;">${Object.entries(meta).map(([k,l])=>`<label class="row" style="cursor:pointer;"><input type="checkbox" ${state.constructorModules.includes(k)?'checked':''} onchange="toggleCMod('${k}')" style="accent-color:var(--cyan);" /><span>${l}</span></label>`).join('')}</div></div>` : ''}
+        </div>
+
+        <div class="grid ${gridCls}" style="align-items:stretch;">
+          ${state.constructorModules.map(k => `
+            <div class="card">
+              <div class="card-hdr">
+                <span class="card-title">⋮ ${meta[k]}</span>
+                <div class="row" style="gap:4px;">
+                  <button onclick="state.constructorMinimized['${k}']=!state.constructorMinimized['${k}'];renderMain()" class="btn btn-xs">−</button>
+                  <button onclick="toggleCMod('${k}')" class="btn btn-xs">×</button>
+                </div>
+              </div>
+              ${state.constructorMinimized[k] ? '' : `<div class="card-body flush">${widgetPane(k)}</div>`}
+            </div>
+          `).join('')}
+        </div>
+      `;
+    }
+    function toggleCMod(k){state.constructorModules=state.constructorModules.includes(k)?state.constructorModules.filter(x=>x!==k):[...state.constructorModules,k];renderMain();}
+    function widgetPane(k) {
+      if (k==='ussd') return `<table class="prop-table narrow">
+        <tr><td class="p-label">Запрос</td><td class="p-ctrl"><div class="ctrl-box"><input class="input mono" value="${esc(state.ussdInput)}" oninput="state.ussdInput=this.value" /><button onclick="sendUssd(state.ussdInput)" class="btn btn-xs btn-primary">Отпр.</button></div></td></tr>
+        ${state.ussdLog.slice(0,2).map(r=>`<tr><td class="p-label mono card-sub">[${r.ts}] ${esc(r.cmd)}</td><td class="p-ctrl mono" style="color:var(--emerald-bright);">${esc(r.resp)}</td></tr>`).join('')}
+      </table>`;
+      if (k==='sms') return `<table class="prop-table narrow">
+        <tr><td class="p-label">Память</td><td class="p-ctrl mono" style="color:var(--cyan-bright);">SIM: 0/5 · БД: ${state.smsMessages.length}</td></tr>
+        <tr><td class="p-label">${esc(state.smsMessages[0]?.sender||'Нет SMS')}</td><td class="p-ctrl card-sub truncate">${esc(state.smsMessages[0]?.text||'—')}</td></tr>
+        <tr><td class="p-label">Быстрое действие</td><td class="p-ctrl"><button onclick="switchTab('sms')" class="btn btn-xs">Открыть SMS</button></td></tr>
+      </table>`;
+      if (k==='calls') return `<table class="prop-table narrow">
+        <tr><td class="p-label">Линия</td><td class="p-ctrl mono" style="color:var(--cyan-bright);">${state.callActive?'Активный':'Ожидание'}</td></tr>
+        <tr><td class="p-label">Номер</td><td class="p-ctrl"><div class="ctrl-box"><input class="input mono" value="${esc(state.callNumber)}" oninput="state.callNumber=this.value" /><button onclick="toggleCall()" class="btn btn-xs btn-primary">${state.callActive?'Стоп':'Звон.'}</button></div></td></tr>
+        <tr><td class="p-label">Последний</td><td class="p-ctrl mono card-sub">${state.callHistory[0]?.number||'—'}</td></tr>
+      </table>`;
+      const m = activeModem();
+      return `<table class="prop-table narrow">
+        <tr><td class="p-label">Порт / Модем</td><td class="p-ctrl mono" style="font-weight:600;">${esc(m.name)} (${m.port})</td></tr>
+        <tr><td class="p-label">Оператор / Сеть</td><td class="p-ctrl">${m.operator} · ${m.netType}</td></tr>
+        <tr><td class="p-label">Сигнал / Баланс</td><td class="p-ctrl mono" style="color:${m.online?'var(--emerald-bright)':'var(--text-muted)'};">${m.signalDbm} dBm · ${m.balance}</td></tr>
+      </table>`;
+    }
+
+    window.onload = () => { setTheme('dark'); applyLayoutPrefs(); renderAll(); };
+  </script>
+</body>
+</html>

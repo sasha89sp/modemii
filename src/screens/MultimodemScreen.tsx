@@ -1,0 +1,152 @@
+import { useState } from 'react';
+import type { ModemDto } from '../types/models';
+
+interface MultimodemScreenProps {
+  modems: ModemDto[];
+  activeModemId: string;
+  multiMode: 'parallel' | 'sequential';
+  multiScenario: string;
+  multiRunning: boolean;
+  onSetMode: (mode: 'parallel' | 'sequential') => void;
+  onSetScenario: (scenario: string) => void;
+  onToggleChecked: (id: string) => void;
+  onSelectActive: (id: string, openModem?: boolean) => void;
+  onRenameActive: (name: string) => void;
+  onRunBatch: () => void;
+}
+
+export function MultimodemScreen({
+  modems,
+  activeModemId,
+  multiMode,
+  multiScenario,
+  multiRunning,
+  onSetMode,
+  onSetScenario,
+  onToggleChecked,
+  onSelectActive,
+  onRenameActive,
+  onRunBatch,
+}: MultimodemScreenProps) {
+  const [newName, setNewName] = useState('');
+  const active = modems.find((m) => m.id === activeModemId) ?? modems[0];
+
+  return (
+    <div className="card">
+      <div className="card-hdr">
+        <span className="card-title">Центр управления модемами (Multi-Modem)</span>
+        <div className="row wrap">
+          <div className="seg-group" style={{ width: 'min(210px, 100%)' }}>
+            <button className={`seg-btn ${multiMode === 'parallel' ? 'active' : ''}`} onClick={() => onSetMode('parallel')}>
+              Параллельно
+            </button>
+            <button className={`seg-btn ${multiMode === 'sequential' ? 'active' : ''}`} onClick={() => onSetMode('sequential')}>
+              По очереди
+            </button>
+          </div>
+          <select className="select" value={multiScenario} onChange={(e) => onSetScenario(e.target.value)}>
+            <option>Проверка номера + Баланс + SMS</option>
+            <option>Голосовой тест IVR + DTMF + Баланс</option>
+          </select>
+          <button className="btn btn-primary" disabled={multiRunning} onClick={onRunBatch}>
+            ▶ {multiRunning ? 'Выполнение...' : 'Запустить'}
+          </button>
+        </div>
+      </div>
+
+      <div className="card-body flush">
+        <div className="table-wrap">
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th style={{ width: 36 }}>✓</th>
+                <th>Модем / Порт</th>
+                <th>Статус</th>
+                <th>Оператор / Сеть</th>
+                <th>Сигнал</th>
+                <th>Режим опроса</th>
+                <th className="act">Действие</th>
+              </tr>
+            </thead>
+            <tbody>
+              {modems.map((m) => {
+                const isAct = m.id === activeModemId;
+                return (
+                  <tr
+                    key={m.id}
+                    className={isAct ? 'row-active' : ''}
+                    style={{ cursor: 'pointer' }}
+                    onClick={() => onSelectActive(m.id, false)}
+                  >
+                    <td onClick={(e) => e.stopPropagation()}>
+                      <input
+                        type="checkbox"
+                        checked={m.checked}
+                        onChange={() => onToggleChecked(m.id)}
+                        style={{ accentColor: 'var(--cyan)' }}
+                      />
+                    </td>
+                    <td className="mono" style={{ fontWeight: 600 }}>
+                      {m.name} ({m.activePort})
+                      {isAct && (
+                        <span className="pill pill-cyan" style={{ marginLeft: 6 }}>
+                          Активный
+                        </span>
+                      )}
+                    </td>
+                    <td>
+                      <span className={`pill ${m.online ? 'pill-emerald' : 'pill-rose'}`}>
+                        {m.online ? 'ОНЛАЙН' : 'НЕТ SIM'}
+                      </span>
+                    </td>
+                    <td>
+                      {m.operator} <span className="card-sub">· {m.netType}</span>
+                    </td>
+                    <td className="mono">
+                      {m.signalPct}% ({m.signalDbm} dBm)
+                    </td>
+                    <td className="mono card-sub">{m.pollNote}</td>
+                    <td className="act" onClick={(e) => e.stopPropagation()}>
+                      <button className="btn btn-xs" onClick={() => onSelectActive(m.id, true)}>
+                        Открыть
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+
+        <table className="prop-table" style={{ borderTop: '1px solid var(--border-card)' }}>
+          <tbody>
+            <tr>
+              <td className="p-label">
+                Переименовать активный модем ({active?.name} / {active?.activePort})
+              </td>
+              <td className="p-ctrl">
+                <div className="ctrl-box">
+                  <input
+                    className="input"
+                    value={newName}
+                    onChange={(e) => setNewName(e.target.value)}
+                    placeholder="Новое имя (напр. МТС-1)"
+                  />
+                  <button
+                    className="btn"
+                    onClick={() => {
+                      onRenameActive(newName);
+                      setNewName('');
+                    }}
+                  >
+                    Переименовать
+                  </button>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}

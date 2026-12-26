@@ -1,0 +1,291 @@
+import { useMemo, useState } from 'react';
+import type { SmsCountersDto, SmsMessageDto } from '../types/models';
+import { sanitizePhoneNumber } from '../utils/sanitize';
+
+interface SmsScreenProps {
+  messages: SmsMessageDto[];
+  counters: SmsCountersDto;
+  autoOffload: boolean;
+  draftTo: string;
+  draftText: string;
+  onChangeDraftTo: (val: string) => void;
+  onChangeDraftText: (val: string) => void;
+  onToggleAutoOffload: () => void;
+  onCheckSim: () => void;
+  onSyncAll: () => void;
+  onClearSim: () => void;
+  onToggleSelect: (id: string) => void;
+  onSelectAll: (folder: string) => void;
+  onDeleteSelected: (folder: string) => void;
+  onMarkRead: (id: string) => void;
+  onMoveTrash: (id: string) => void;
+  onSendSms: () => void;
+}
+
+export function SmsScreen({
+  messages,
+  counters,
+  autoOffload,
+  draftTo,
+  draftText,
+  onChangeDraftTo,
+  onChangeDraftText,
+  onToggleAutoOffload,
+  onCheckSim,
+  onSyncAll,
+  onClearSim,
+  onToggleSelect,
+  onSelectAll,
+  onDeleteSelected,
+  onMarkRead,
+  onMoveTrash,
+  onSendSms,
+}: SmsScreenProps) {
+  const [folder, setFolder] = useState<'inbox' | 'sent' | 'trash'>('inbox');
+  const [search, setSearch] = useState('');
+  const [modemFilter, setModemFilter] = useState('all');
+
+  const sourcePorts = useMemo(() => {
+    const set = new Set<string>(['COM4', 'COM22']);
+    messages.forEach((m) => {
+      if (m.sourcePort) set.add(m.sourcePort);
+    });
+    return Array.from(set);
+  }, [messages]);
+
+  const filtered = useMemo(
+    () =>
+      messages.filter((m) => {
+        if (m.folder !== folder) return false;
+        if (modemFilter !== 'all' && m.sourcePort !== modemFilter) return false;
+        const q = search.trim().toLowerCase();
+        if (!q) return true;
+        return m.sender.toLowerCase().includes(q) || m.text.toLowerCase().includes(q);
+      }),
+    [messages, folder, modemFilter, search],
+  );
+
+  const len = draftText.length;
+  const parts = len === 0 ? 0 : len <= 70 ? 1 : Math.ceil(len / 67);
+  const simPct = counters.simTotal > 0 ? Math.round((counters.simUsed / counters.simTotal) * 100) : 0;
+
+  return (
+    <>
+      <div className="card">
+        <div className="card-hdr">
+          <div className="mono" style={{ color: simPct >= 80 ? 'var(--amber)' : 'var(--cyan-bright)', fontSize: 11.5 }}>
+            На SIM: {counters.simUsed} из {counters.simTotal} · В модеме: {counters.modemUsed} из {counters.modemTotal} · В базе (SQLite): {counters.dbTotal}
+          </div>
+          <div className="row wrap">
+            <button className="btn btn-xs" onClick={onCheckSim}>Проверить SIM</button>
+            <button className="btn btn-xs" onClick={onSyncAll}>Синхр. SIM+Модем</button>
+          </div>
+        </div>
+      </div>
+
+      <div className="argus-grid grid-sms" style={{ alignItems: 'start' }}>
+        <div className="card">
+          <div className="card-hdr">
+            <div className="seg-group" style={{ width: 'min(270px, 100%)' }}>
+              {([['inbox', 'Входящие'], ['sent', 'Отправленные'], ['trash', 'Корзина']] as const).map(([k, l]) => (
+                <button key={k} className={`seg-btn ${folder === k ? 'active' : ''}`} onClick={() => setFolder(k)}>
+                  {l}
+                </button>
+              ))}
+            </div>
+            <div className="row wrap">
+              <button className="btn btn-xs" onClick={() => onSelectAll(folder)}>Выбрать все</button>
+              <button className="btn btn-xs btn-solid-danger" onClick={() => onDeleteSelected(folder)}>
+                Удалить выбранные
+              </button>
+            </div>
+          </div>
+
+          <div className="card-body" style={{ padding: '8px 10px', borderBottom: '1px solid var(--border-hairline)' }}>
+            <div className="row wrap">
+              <input
+                className="input"
+                style={{ flex: 1, minWidth: 140 }}
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Живой поиск по отправителю или тексту..."
+              />
+              <select className="select" value={modemFilter} onChange={(e) => setModemFilter(e.target.value)}>
+                <option value="all">Все модемы</option>
+                {sourcePorts.map((p) => (
+                  <option key={p} value={p}>{p}</option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="table-wrap" style={{ maxHeight: 420, overflowY: 'auto' }}>
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th style={{ width: 32 }}>✓</th>
+                  <th>Отправитель</th>
+                  <th>Текст</th>
+                  <th>Источник / Дата</th>
+                  <th className="act">Действия</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filtered.length ? (
+                  filtered.map((s) => (
+                    <tr key={s.id}>
+                      <td>
+                        <input
+                          type="checkbox"
+                          checked={s.selected}
+                          onChange={() => onToggleSelect(s.id)}
+                          style={{ accentColor: 'var(--cyan)' }}
+                        />
+                      </td>
+                      <td style={{ fontWeight: s.unread ? 600 : 400, whiteSpace: 'nowrap' }}>
+                        {s.unread && <span style={{ color: 'var(--cyan-bright)' }}>• </span>}
+                        {s.sender}
+                      </td>
+                      <td style={{ overflowWrap: 'anywhere' }}>{s.text}</td>
+                      <td className="mono" style={{ fontSize: 11, whiteSpace: 'nowrap' }}>
+                        <span className="pill pill-cyan">{s.cachedLabel}</span>
+                        <div className="card-sub" style={{ marginTop: 2 }}>{s.sourcePort} · {s.date}</div>
+                      </td>
+                      <td className="act">
+                        <div className="row" style={{ justifyContent: 'flex-end' }}>
+                          <button
+                            className="btn btn-xs"
+                            onClick={() => onChangeDraftTo(sanitizePhoneNumber(s.sender.replace(/.*\((.*)\)/, '$1')))}
+                          >
+                            Ответить
+                          </button>
+                          {s.unread && (
+                            <button className="btn btn-xs" onClick={() => onMarkRead(s.id)}>
+                              Прочитано
+                            </button>
+                          )}
+                          {s.folder !== 'trash' && (
+                            <button className="btn btn-xs" onClick={() => onMoveTrash(s.id)}>
+                              В корзину
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))
+                ) : (
+                  <tr>
+                    <td colSpan={5} style={{ textAlign: 'center', padding: 24, color: 'var(--text-muted)' }}>
+                      Сообщений нет
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div className="col-stack">
+          <div className="card">
+            <div className="card-hdr">
+              <span className="card-title">Отправить SMS (UCS-2 +CDS)</span>
+              <span className="card-sub mono">{len} симв. · {parts} ч.</span>
+            </div>
+            <div className="card-body flush">
+              <table className="prop-table compact">
+                <tbody>
+                  <tr>
+                    <td className="p-label">Получатель</td>
+                    <td className="p-ctrl">
+                      <div className="ctrl-box">
+                        <input
+                          className="input mono"
+                          value={draftTo}
+                          onChange={(e) => onChangeDraftTo(e.target.value)}
+                          placeholder="+7..."
+                        />
+                        <button className="btn btn-xs" onClick={() => onChangeDraftTo('+79894258592')}>
+                          Вст.
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td className="p-label">Текст SMS</td>
+                    <td className="p-ctrl">
+                      <textarea
+                        rows={3}
+                        className="textarea"
+                        style={{ width: '100%' }}
+                        value={draftText}
+                        onChange={(e) => onChangeDraftText(e.target.value)}
+                        placeholder=">70 симв. режется на UDH (67 симв./ч.)"
+                      />
+                    </td>
+                  </tr>
+                  <tr>
+                    <td className="p-label">
+                      <span className="card-sub">{counters.lastOffloadSummary}</span>
+                    </td>
+                    <td className="p-ctrl">
+                      <button className="btn btn-primary" style={{ width: '100%' }} onClick={onSendSms}>
+                        Отправить SMS
+                      </button>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div className="card">
+            <div className="card-hdr">
+              <span className="card-title">Память SIM и диагностика</span>
+              <button className="btn btn-xs mono" onClick={onCheckSim}>CNMI/CPMS</button>
+            </div>
+            <div className="card-body flush">
+              <table className="prop-table compact">
+                <tbody>
+                  <tr>
+                    <td className="p-label">+CNMI</td>
+                    <td className="p-ctrl mono">{counters.cnmi}</td>
+                  </tr>
+                  <tr>
+                    <td className="p-label">+CPMS</td>
+                    <td className="p-ctrl mono" style={{ fontSize: 11 }}>{counters.cpms}</td>
+                  </tr>
+                  <tr>
+                    <td className="p-label">Отчёты +CDS</td>
+                    <td className="p-ctrl mono" style={{ color: 'var(--cyan-bright)' }}>{counters.cdsStatus}</td>
+                  </tr>
+                  <tr>
+                    <td className="p-label">+CMTI / tombstones</td>
+                    <td className="p-ctrl mono">{counters.cmtiCount} · {counters.tombstonesCount}</td>
+                  </tr>
+                  <tr>
+                    <td className="p-label">Автовыгрузка в SQLite</td>
+                    <td className="p-ctrl">
+                      <button
+                        className={`switch ${autoOffload ? 'on' : ''}`}
+                        onClick={onToggleAutoOffload}
+                        aria-label="Автовыгрузка в SQLite"
+                      />
+                    </td>
+                  </tr>
+                  <tr>
+                    <td colSpan={2} style={{ padding: '8px 12px' }}>
+                      <div className="argus-grid grid-2" style={{ gap: 8 }}>
+                        <button className="btn" onClick={onSyncAll}>Загрузить с SIM</button>
+                        <button className="btn btn-solid-danger" onClick={onClearSim}>Очистить SIM</button>
+                      </div>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}

@@ -101,3 +101,30 @@
 | `ui/builder_window.slint` | Компоненты `BuilderCell` и свободное перетаскиваемое мини-окно `BuilderMiniWindow` (перемещение мышью с шагом 16px, ресайз за правый/нижний край и угол, сворачивание, закрытие, фокус z-order, внутренняя прокрутка) |
 | `ui/workspace_builder.slint` | Свободный Конструктор рабочего пространства: компактная 1-строчная панель управления, выдвижная шторка `⚙ Модули` без фантомных отступов, кнопка `⊞ Авто-сетка`, полотно мини-окон на ПК и 1-колоночный стек на `< 768px` |
 | `ui/modules/*.slint` | 11 самодостаточных адаптивных модулей с `@tr(...)`, поддержкой `compact-override` от мини-окон/открепления и `FluentTheme.compact-layout`, ограниченной прокруткой списков (звонки/SMS/контакты), кнопками вставки номера, громкостью разговора и сгруппированными Настройками; каждый файл `<= 500` строк |
+
+## Слой Tauri v2 Backend (`src-tauri/` — v1.5.2, Этап 2)
+| Файл | Назначение |
+| --- | --- |
+| `src-tauri/Cargo.toml` / `build.rs` | Манифест Tauri v2 крейта (`1.5.2`), `huawei_e173_studio = { path = "..", default-features = false }` и `tauri_build::build()` |
+| `src-tauri/tauri.conf.json` / `tauri.android.conf.json` | Конфигурации Windows Portable и Android (`1.5.2`, строгая CSP) |
+| `src-tauri/capabilities/default.json` | Разрешения окна Tauri v2 |
+| `src-tauri/src/main.rs` / `lib.rs` | Тонкая обёртка, регистрация всех 47 `#[tauri::command]` и `wal_checkpoint(TRUNCATE)` при `RunEvent::Exit` |
+| `src-tauri/src/dto.rs` | Serde DTO (`APP_VERSION = "1.5.2"`) с разделением `active_port` / `source_port` и полем `read_only_warning` |
+| `src-tauri/src/core_bridge/` (`mod.rs`, `scanner.rs`, `settings.rs`) | Мост типов `src/core/` ↔ Tauri DTO, PnP/COM-сканирование с однократным авто-PIN, маппинг настроек/Конструктора/WebDAV/WAV/Profiler |
+| `src-tauri/src/activity.rs` | Единая наблюдаемость: `activity-ring.jsonl` (10k), `sanitize_log_text`, постраничная история (500/батч), F9 скриншоты и экспорт `.txt` |
+| `src-tauri/src/state.rs` | Реальный runtime (`PortableStorage`, `Database`, `EventBus`, `ModemManager`, `Profiler`, `VoiceService`, ленивый `tokio`, `sms_hashes`, `attempted_pin_imeis`) |
+| `src-tauri/src/commands/*.rs` | 7 модулей IPC-команд (`modem`, `sms_ussd`, `calls`, `scenarios_excel`, `contacts_at`, `debug_webdav`, `settings_backup`), подключённых к чистому Rust-ядру |
+| `.github/workflows/build-tauri.yml` | Выделенный CI Windows x64 Portable для Tauri v2 (`npm run lint/build`, `cargo test --no-default-features`, `cargo check`/`test`/`tauri build`) |
+
+## Слой React + TypeScript Frontend (`src/` — Argus Monitor Obsidian, v1.5.2)
+| Файл | Назначение |
+| --- | --- |
+| `src/styles/tokens.css` / `src/index.css` | Цветовые токены Dark/Light/System, `.prop-table`, `.data-table`, адаптив `<768px` (`390px`/`360px`) |
+| `src/types/models.ts` | TypeScript DTO, зеркалящие `src-tauri/src/dto.rs` (`APP_VERSION_FALLBACK = '1.5.2'`, `readOnlyWarning?`) |
+| `src/utils/sanitize.ts` | Клиентский санитизатор секретов (`sanitizeClientLogText`) и номеров телефонов |
+| `src/api/activityLogger.ts` | Единый клиентский логгер действий с замером `durationMs` и экспортом `.txt` |
+| `src/api/tauriBridge.ts` | Двойной типизированный IPC-мост (Tauri `invoke` + интерактивный браузерный режим) |
+| `src/components/AppShell.tsx` / `Icons.tsx` / `SvgGauges.tsx` / `ToastStack.tsx` / `PopupStack.tsx` | Оболочка (48px шапка, 11 плоских пунктов меню + закреплённый Конструктор, мобильная шторка и нижняя панель), SVG-индикаторы, тосты и попапы |
+| `src/screens/*.tsx` | Все 12 экранов (`Modem`, `Multimodem`, `Sms`, `Ussd`, `Calls`, `Scenarios`, `Contacts`, `AtTerminal`, `Debug`, `WebDav`, `Settings`, `Constructor`) |
+| `src/App.tsx` | Корневой контроллер состояния, баннер `readOnlyWarning`, горячая клавиша `F9`, тема, живая синхронизация IPC и наблюдаемости |
+

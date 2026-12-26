@@ -1,0 +1,441 @@
+use crate::core_bridge::sms_record_to_dto;
+use crate::dto::{ApiResult, SmsCountersDto, SmsMessageDto, UssdLogDto, UssdPresetDto};
+use crate::state::{save_settings_checked, AppState};
+use chrono::Local;
+use huawei_e173_studio::core::pdu::hash_pdu;
+use huawei_e173_studio::core::serial_session::SerialSession;
+use huawei_e173_studio::core::storage::SavedUssdEntry;
+use std::time::Instant;
+use tauri::State;
+
+fn active_modem_info(state: &AppState) -> Result<(String, u32, String, String, bool), String> {
+    let g = state.inner.lock().map_err(|_| "State lock poisoned".to_string())?;
+    let active = g.modems.iter().find(|m| m.id == g.active_modem_id);
+    let port = active
+        .map(|m| m.active_port.clone())
+        .filter(|p| !p.is_empty())
+        .or_else(|| {
+            (!g.settings.preferred_at_port.trim().is_empty())
+                .then(|| g.settings.preferred_at_port.trim().to_string())
+        })
+        .unwrap_or_default();
+    let imei = active.map(|m| m.imei.clone()).unwrap_or_default();
+    let label = active
+        .map(|m| format!("{} ({})", m.name, m.active_port))
+        .unwrap_or_else(|| "SQLite".into());
+    Ok((
+        port,
+        g.settings.baud_rate.max(9600),
+        imei,
+        label,
+        g.settings.delete_sms_from_modem,
+    ))
+}
+
+#[tauri::command]
+pub fn sms_check_sim(state: State<'_, AppState>) -> Result<ApiResult<SmsCountersDto>, String> {
+    let t0 = Instant::now();
+    let (port, baud, _, _, _) = active_modem_info(&state)?;
+    let (cnmi, cpms, sm_opt, me_opt) = if !port.is_empty() {
+        let mut s = SerialSession::open(&port, baud).map_err(|e| format!("{e}"))?;
+        let (cnmi, cpms) = s.query_sms_diagnostics();
+        let (sm, me) = s.query_sms_storage_usage();
+        (cnmi, cpms, sm, me)
+    } else {
+        ("—".into(), "—".into(), None, None)
+    };
+    let elapsed = t0.elapsed().as_millis() as u64;
+    let mut g = state.inner.lock().map_err(|_| "State lock poisoned".to_string())?;
+    if cnmi != "—" {
+        g.sms_counters.cnmi = cnmi;
+    }
+    if cpms != "—" {
+        g.sms_counters.cpms = cpms;
+    }
+    if let Some((u, t)) = sm_opt {
+        g.sms_counters.sim_used = u;
+        g.sms_counters.sim_total = t;
+    }
+    if let Some((u, t)) = me_opt {
+        g.sms_counters.modem_used = u;
+        g.sms_counters.modem_total = t;
+    }
+    g.sms_counters.db_total = AppState::load_all_sms_dtos(&g).len() as u32;
+    g.sms_counters.tombstones_count = g.db.tombstone_count().max(0) as u32;
+    g.activity
+        .record("TX", "SMS", &port, "", "AT+CNMI? / AT+CPMS?", Some(elapsed), None);
+    Ok(ApiResult::ok(
+        g.sms_counters.clone(),
+        "Проверка памяти SIM/модема выполнена",
+        elapsed,
+    ))
+}
+
+#[tauri::command]
+pub fn sms_sync_all(state: State<'_, AppState>) -> Result<ApiResult<SmsCountersDto>, String> {
+    let t0 = Instant::now();
+    let (port, baud, imei, _, delete_after_db) = active_modem_info(&state)?;
+    if port.is_empty() {
+        let g = state.inner.lock().map_err(|_| "State lock poisoned".to_string())?;
+        return Ok(ApiResult::ok(
+            g.sms_counters.clone(),
+            "Нет активного COM-порта — показана история SQLite",
+            t0.elapsed().as_millis() as u64,
+        ));
+    }
+
+    let db = {
+        let g = state.inner.lock().map_err(|_| "State lock poisoned".to_string())?;
+        g.db.clone()
+    };
+
+    let mut s = SerialSession::open(&port, baud).map_err(|e| format!("{e}"))?;
+    let bundle = s
+        .sync_sms_all_storages_with_raw()
+        .map_err(|e| format!("{e}"))?;
+    let mut added = 0u32;
+    let mut cleared = 0u32;
+    for (_storage, _indices, part) in &bundle.decoded {
+        if let Ok(true) = db.insert_sms_if_new(
+            &imei,
+            "inbox",
+            &part.sender,
+            &part.body,
+            &part.timestamp,
+            true,
+            &part.pdu_hash,
+        ) {
+            added += 1;
+        }
+    }
+    if delete_after_db && !bundle.raw_slots.is_empty() {
+        for storage in ["SM", "ME"] {
+            if let Ok(n) = s.clear_sms_storage(storage) {
+                cleared += n as u32;
+            }
+        }
+    }
+    let (sm, me) = s.query_sms_storage_usage();
+    let elapsed = t0.elapsed();
+
+    let mut g = state.inner.lock().map_err(|_| "State lock poisoned".to_string())?;
+    g.profiler.record("SMS_SYNC", elapsed, false);
+    for folder in ["inbox", "sent", "trash"] {
+        if let Ok(rows) = g.db.list_sms(folder) {
+            for r in rows {
+                g.sms_hashes.insert(r.id.to_string(), r.pdu_hash);
+            }
+        }
+    }
+    if let Some((u, t)) = sm {
+        g.sms_counters.sim_used = u;
+        g.sms_counters.sim_total = t;
+    }
+    if let Some((u, t)) = me {
+        g.sms_counters.modem_used = u;
+        g.sms_counters.modem_total = t;
+    }
+    g.sms_counters.db_total = AppState::load_all_sms_dtos(&g).len() as u32;
+    g.sms_counters.tombstones_count = g.db.tombstone_count().max(0) as u32;
+    let summary = format!(
+        "Выгружено в SQLite: +{added} (всего прочитано {}, очищено слотов: {cleared})",
+        bundle.decoded.len()
+    );
+    g.sms_counters.last_offload_summary = summary.clone();
+    g.activity.record(
+        "INFO",
+        "SMS",
+        &port,
+        &port,
+        &summary,
+        Some(elapsed.as_millis() as u64),
+        None,
+    );
+    Ok(ApiResult::ok(
+        g.sms_counters.clone(),
+        summary,
+        elapsed.as_millis() as u64,
+    ))
+}
+
+#[tauri::command]
+pub fn sms_send(
+    state: State<'_, AppState>,
+    to: String,
+    text: String,
+) -> Result<ApiResult<SmsMessageDto>, String> {
+    let t0 = Instant::now();
+    let recipient = to.trim();
+    let body = text.trim();
+    if recipient.is_empty() || body.is_empty() {
+        return Err("Введите номер получателя и текст SMS".into());
+    }
+    let (port, baud, imei, label, _) = active_modem_info(&state)?;
+    if port.is_empty() {
+        return Err("Нет активного COM-порта для отправки SMS".into());
+    }
+    let mut s = SerialSession::open(&port, baud).map_err(|e| format!("{e}"))?;
+    s.send_sms_ucs2(recipient, body, true)
+        .map_err(|e| format!("{e}"))?;
+    let ts = Local::now().format("%Y-%m-%d %H:%M").to_string();
+    let pdu_hash = hash_pdu(&format!("SENT|{recipient}|{ts}|{body}"));
+
+    let mut g = state.inner.lock().map_err(|_| "State lock poisoned".to_string())?;
+    let _ = g
+        .db
+        .insert_sms_if_new(&imei, "sent", recipient, body, &ts, false, &pdu_hash);
+    let dto = g
+        .db
+        .list_sms("sent")
+        .ok()
+        .and_then(|rows| rows.first().cloned())
+        .map(|r| {
+            g.sms_hashes.insert(r.id.to_string(), r.pdu_hash.clone());
+            sms_record_to_dto(&r, &g.settings.modem_labels, &g.source_port_by_imei)
+        })
+        .unwrap_or_else(|| {
+            let utf16_len = body.encode_utf16().count();
+            let parts = if utf16_len <= 70 {
+                1
+            } else {
+                ((utf16_len + 66) / 67).min(255) as u8
+            };
+            SmsMessageDto {
+                id: format!("s_{}", Local::now().timestamp_millis()),
+                folder: "sent".into(),
+                sender: recipient.to_string(),
+                cached_label: label,
+                source_port: port.clone(),
+                date: ts,
+                text: body.to_string(),
+                unread: false,
+                selected: false,
+                parts_count: parts,
+            }
+        });
+    g.sms_counters.db_total = AppState::load_all_sms_dtos(&g).len() as u32;
+    let elapsed = t0.elapsed().as_millis() as u64;
+    g.activity.record(
+        "TX",
+        "SMS",
+        &port,
+        &port,
+        &format!("AT+CMGS=\"{recipient}\" ({} ч., UCS-2 +CDS)", dto.parts_count),
+        Some(elapsed),
+        None,
+    );
+    Ok(ApiResult::ok(
+        dto.clone(),
+        format!("SMS отправлено ({} ч.)", dto.parts_count),
+        elapsed,
+    ))
+}
+
+#[tauri::command]
+pub fn sms_mark_read(state: State<'_, AppState>, id: String) -> Result<ApiResult<bool>, String> {
+    let t0 = Instant::now();
+    let g = state.inner.lock().map_err(|_| "State lock poisoned".to_string())?;
+    if let Ok(num_id) = id.parse::<i64>() {
+        let _ = g.db.mark_sms_read(num_id);
+    }
+    Ok(ApiResult::ok(
+        true,
+        "Отмечено прочитанным",
+        t0.elapsed().as_millis() as u64,
+    ))
+}
+
+#[tauri::command]
+pub fn sms_move_trash(state: State<'_, AppState>, id: String) -> Result<ApiResult<bool>, String> {
+    let t0 = Instant::now();
+    let g = state.inner.lock().map_err(|_| "State lock poisoned".to_string())?;
+    if let Ok(num_id) = id.parse::<i64>() {
+        let _ = g.db.move_sms_folder(num_id, "trash");
+        let _ = g.db.mark_sms_read(num_id);
+    }
+    Ok(ApiResult::ok(
+        true,
+        "Перемещено в корзину",
+        t0.elapsed().as_millis() as u64,
+    ))
+}
+
+#[tauri::command]
+pub fn sms_delete_selected(
+    state: State<'_, AppState>,
+    folder: String,
+    ids: Vec<String>,
+) -> Result<ApiResult<usize>, String> {
+    let t0 = Instant::now();
+    let mut g = state.inner.lock().map_err(|_| "State lock poisoned".to_string())?;
+    let mut removed = 0usize;
+    for id in &ids {
+        if let Ok(num_id) = id.parse::<i64>() {
+            if folder == "trash" {
+                let hash = g.sms_hashes.remove(id).unwrap_or_default();
+                if g.db.permanently_delete_sms(num_id, &hash).is_ok() {
+                    removed += 1;
+                }
+            } else if g.db.move_sms_folder(num_id, "trash").is_ok() {
+                removed += 1;
+            }
+        }
+    }
+    g.sms_counters.db_total = AppState::load_all_sms_dtos(&g).len() as u32;
+    g.sms_counters.tombstones_count = g.db.tombstone_count().max(0) as u32;
+    let elapsed = t0.elapsed().as_millis() as u64;
+    g.activity.record(
+        "INFO",
+        "SMS",
+        "",
+        "",
+        &format!("Удалено SMS из {folder}: {removed} (tombstones={})", g.sms_counters.tombstones_count),
+        Some(elapsed),
+        None,
+    );
+    Ok(ApiResult::ok(removed, format!("Удалено: {removed}"), elapsed))
+}
+
+#[tauri::command]
+pub fn sms_clear_sim(state: State<'_, AppState>) -> Result<ApiResult<SmsCountersDto>, String> {
+    let t0 = Instant::now();
+    let (port, baud, _, _, _) = active_modem_info(&state)?;
+    if port.is_empty() {
+        return Err("Нет активного COM-порта".into());
+    }
+    let mut s = SerialSession::open(&port, baud).map_err(|e| format!("{e}"))?;
+    let deleted = s.clear_sms_storage("SM").map_err(|e| format!("{e}"))?;
+    let (sm, me) = s.query_sms_storage_usage();
+    let elapsed = t0.elapsed().as_millis() as u64;
+    let mut g = state.inner.lock().map_err(|_| "State lock poisoned".to_string())?;
+    if let Some((u, t)) = sm {
+        g.sms_counters.sim_used = u;
+        g.sms_counters.sim_total = t;
+    } else {
+        g.sms_counters.sim_used = 0;
+    }
+    if let Some((u, t)) = me {
+        g.sms_counters.modem_used = u;
+        g.sms_counters.modem_total = t;
+    }
+    g.activity.record(
+        "WARN",
+        "SMS",
+        &port,
+        "",
+        &format!("AT+CMGD=1,4 очистка SIM: удалено {deleted}"),
+        Some(elapsed),
+        None,
+    );
+    Ok(ApiResult::ok(
+        g.sms_counters.clone(),
+        format!("Память SIM очищена (удалено {deleted})"),
+        elapsed,
+    ))
+}
+
+#[tauri::command]
+pub fn ussd_send(
+    state: State<'_, AppState>,
+    cmd: String,
+    dcs: String,
+) -> Result<ApiResult<UssdLogDto>, String> {
+    let t0 = Instant::now();
+    let code = cmd.trim();
+    if code.is_empty() {
+        return Err("Введите USSD-код".into());
+    }
+    let (port, baud, _, _, _) = active_modem_info(&state)?;
+    if port.is_empty() {
+        return Err("Нет активного COM-порта для отправки USSD".into());
+    }
+    let dcs_num: u8 = if dcs.contains("72") { 72 } else { 15 };
+    let mut s = SerialSession::open(&port, baud).map_err(|e| format!("{e}"))?;
+    let (resp, _trace) = s.send_ussd(code, dcs_num).map_err(|e| format!("{e}"))?;
+    let entry = UssdLogDto {
+        ts: Local::now().format("%H:%M:%S").to_string(),
+        cmd: code.to_string(),
+        dcs: format!("DCS {dcs_num}"),
+        resp: resp.clone(),
+        source_port: port.clone(),
+    };
+    let elapsed = t0.elapsed();
+    let mut g = state.inner.lock().map_err(|_| "State lock poisoned".to_string())?;
+    g.profiler.record("USSD", elapsed, false);
+    g.ussd_log.insert(0, entry.clone());
+    if g.ussd_log.len() > 220 {
+        g.ussd_log.truncate(220);
+    }
+    g.activity.record(
+        "RX",
+        "USSD",
+        &port,
+        &port,
+        &format!("USSD {code} (DCS {dcs_num}) -> {resp}"),
+        Some(elapsed.as_millis() as u64),
+        None,
+    );
+    Ok(ApiResult::ok(
+        entry,
+        format!("USSD {code}: {resp}"),
+        elapsed.as_millis() as u64,
+    ))
+}
+
+#[tauri::command]
+pub fn ussd_save_preset(
+    state: State<'_, AppState>,
+    title: String,
+    code: String,
+    dcs: String,
+) -> Result<ApiResult<UssdPresetDto>, String> {
+    let t0 = Instant::now();
+    if title.trim().is_empty() || code.trim().is_empty() {
+        return Err("Заполните название и USSD-код".into());
+    }
+    let dcs_num: u8 = if dcs.contains("72") { 72 } else { 15 };
+    let mut g = state.inner.lock().map_err(|_| "State lock poisoned".to_string())?;
+    g.settings.saved_ussd.push(SavedUssdEntry {
+        name: title.trim().to_string(),
+        code: code.trim().to_string(),
+        dcs: dcs_num,
+        enabled: true,
+    });
+    g.settings.settings_revision = g.settings.settings_revision.saturating_add(1);
+    let _ = save_settings_checked(&g.storage, &g.settings);
+    let preset = UssdPresetDto {
+        id: format!("u{}", g.settings.saved_ussd.len()),
+        code: code.trim().to_string(),
+        title: title.trim().to_string(),
+        dcs: format!("DCS {dcs_num}"),
+        checked: true,
+    };
+    Ok(ApiResult::ok(
+        preset,
+        "USSD-пресет сохранён в settings.json",
+        t0.elapsed().as_millis() as u64,
+    ))
+}
+
+#[tauri::command]
+pub fn ussd_delete_preset(
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<ApiResult<bool>, String> {
+    let t0 = Instant::now();
+    let mut g = state.inner.lock().map_err(|_| "State lock poisoned".to_string())?;
+    if let Some(idx_str) = id.strip_prefix('u') {
+        if let Ok(idx1) = idx_str.parse::<usize>() {
+            if idx1 >= 1 && idx1 <= g.settings.saved_ussd.len() {
+                g.settings.saved_ussd.remove(idx1 - 1);
+                g.settings.settings_revision = g.settings.settings_revision.saturating_add(1);
+                let _ = save_settings_checked(&g.storage, &g.settings);
+            }
+        }
+    }
+    Ok(ApiResult::ok(
+        true,
+        "USSD-пресет удалён",
+        t0.elapsed().as_millis() as u64,
+    ))
+}

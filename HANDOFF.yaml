@@ -1,18 +1,20 @@
 project: Huawei E173 Studio
-version: "1.5.0"
-license: "MIT + Slint Royalty-Free (Made with Slint)"
+version: "1.5.2"
+license: "MIT (Slint rollback branch v1.5.0 frozen)"
 stack:
-  desktop_native: "Rust + Slint ~1.8 fluent (Windows x64 portable .exe, lib.rs ready for future ports)"
+  desktop_native: "Rust + Tauri v2 (src-tauri/) + huawei_e173_studio headless core + React + TypeScript + Vite (src/); frozen Slint ~1.8 rollback branch preserved"
 build_targets:
-  primary: x86_64-pc-windows-msvc (+crt-static)
-  planned: x86_64-unknown-linux-gnu, aarch64-linux-android, aarch64-apple-darwin
+  primary: x86_64-pc-windows-msvc (Tauri v2 Portable UserData/)
+  mobile: aarch64-linux-android (Tauri v2 from 360px)
+  planned: x86_64-unknown-linux-gnu, aarch64-apple-darwin
 
-current_task: "Реализован пакет ключевых улучшений v1.5.0 (декабрь 2026): автовыгрузка SMS в SQLite при подключении модема и +CMTI со всех готовых SIM (`SM`+`ME`), приоритет хранения в модеме `AT+CPMS=\"ME\"`, очистка декодированных и битых слотов SIM по умолчанию (схема v9), предупреждение при заполнении SIM >=80%, учёт входящих и пропущенных звонков (+CLIP / AT+CHUP / ^CEND: / таймер CLCC), бейдж и фильтр по активному модему в SMS и Звонках, кликабельный переключатель активного модема в шапке, кнопка «Ответить» на карточке SMS, многочастные исходящие UCS-2 SMS (>70 симв., UDH), автоопределение своего номера SIM (`AT+CNUM` + кэш IMSI) и одноразовая за сессию авторазблокировка SIM PIN (`AT+CPIN=`)."
-last_green_commit: "1c317c3 (GitHub Actions Success)"
+current_task: "Завершён Этап 2 перевода на Rust + Tauri v2 (v1.5.2): к src-tauri/ подключено чистое headless-ядро huawei_e173_studio (default-features = false) через модульный мост src-tauri/src/core_bridge/ (mod.rs, scanner.rs, settings.rs). Все 7 модулей IPC-команд переведены на реальные операции (SQLite, PortableStorage, SecretStore, SerialSession, PDU, VoiceService, Excel, WebDAV, Updater, Profiler), добавлен баннер readOnlyWarning и выделенный CI workflow .github/workflows/build-tauri.yml. Ветка отката Slint v1.5.0 не удалена и остаётся замороженной."
+last_green_commit: "1c317c3 (GitHub Actions Success — Slint v1.5.0)"
 
 known_issues:
+  - "В текущем Linux-контейнере отсутствует rustc/cargo: cargo check / test / build для src-tauri/ необходимо запустить на Windows GitHub Actions CI (.github/workflows/build-tauri.yml)"
   - "Неподписанный .exe вызывает предупреждение Windows SmartScreen (сверка по SHA256SUMS.txt описана в README.md и BUGS.md)"
-  - "В Slint нет нативного Mica/Acrylic (см. BUGS.md UI-006)"
+  - "Нативный захват экрана F9 в Tauri пока сохраняет служебную запись с защитой от чёрных кадров WebView2"
 
 modules:
   crate_lib_and_thin_main: implemented
@@ -48,5 +50,8 @@ modules:
   strict_500_line_limit_and_zero_unwrap_codebase: implemented
   github_releases_manual_update_check: implemented
 
-next_step: "Запушить изменения в GitHub и дождаться зелёной сборки Windows CI (cargo test --lib --no-default-features и cargo build --release), после чего протестировать автовыгрузку SMS с SIM при подключении, учёт пропущенных звонков, многочастные UCS-2 SMS и переключение активного модема."
-entry_point: "src/lib.rs::run()"
+  tauri_v2_scaffold_and_12_screens: implemented
+  tauri_unified_observability_and_sanitizer: implemented
+
+next_step: "Дождаться подтверждения пользователя на Этап 2: подключить переиспользуемое ядро src/core/* (SQLite, serialport, PDU, аудиомост, Excel, WebDAV, SecretStore) к IPC-командам src-tauri/src/commands/* и проверить сборку cargo check/build на Windows CI."
+entry_point: "src-tauri/src/lib.rs::run() + src/main.tsx (rollback: src/lib.rs::run())"

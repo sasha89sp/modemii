@@ -1,0 +1,207 @@
+import type { ReactNode } from 'react';
+import type { ModemDto, NavTabId, ResourceMetricsDto, SidebarMode, StatusBarPos } from '../types/models';
+import { NavIcon } from './Icons';
+
+interface NavEntry {
+  id: NavTabId;
+  label: string;
+  badge?: boolean;
+}
+
+const NAV_ITEMS: NavEntry[] = [
+  { id: 'modem', label: 'Модем и сеть' },
+  { id: 'multimodem', label: 'Мультимодем' },
+  { id: 'sms', label: 'SMS', badge: true },
+  { id: 'ussd', label: 'USSD' },
+  { id: 'calls', label: 'Звонки' },
+  { id: 'scenarios', label: 'Сценарии и Excel' },
+  { id: 'contacts', label: 'Контакты' },
+  { id: 'at', label: 'АТ-терминал' },
+  { id: 'debug', label: 'Отладка' },
+  { id: 'webdav', label: 'WebDAV' },
+  { id: 'settings', label: 'Настройки' },
+];
+
+interface AppShellProps {
+  version: string;
+  activeTab: NavTabId;
+  activeModem: ModemDto;
+  modemsCount: number;
+  unreadSms: number;
+  multiRunning: boolean;
+  webdavStatus: string;
+  resources: ResourceMetricsDto;
+  isLight: boolean;
+  sidebarMode: SidebarMode;
+  drawerOpen: boolean;
+  mobileBottomBar: boolean;
+  mobileStatusBarPos: StatusBarPos;
+  onToggleMenu: () => void;
+  onCloseDrawer: () => void;
+  onOpenDrawer: () => void;
+  onSelectTab: (tab: NavTabId) => void;
+  onToggleTheme: () => void;
+  children: ReactNode;
+}
+
+export function AppShell({
+  version,
+  activeTab,
+  activeModem,
+  modemsCount,
+  unreadSms,
+  multiRunning,
+  webdavStatus,
+  resources,
+  isLight,
+  sidebarMode,
+  drawerOpen,
+  mobileBottomBar,
+  mobileStatusBarPos,
+  onToggleMenu,
+  onCloseDrawer,
+  onOpenDrawer,
+  onSelectTab,
+  onToggleTheme,
+  children,
+}: AppShellProps) {
+  const sbClasses = ['app-sidebar'];
+  if (sidebarMode === 'icons') sbClasses.push('sidebar-icons');
+  if (sidebarMode === 'hidden') sbClasses.push('sidebar-hidden');
+  if (drawerOpen) sbClasses.push('drawer-open');
+
+  const statusBarEl = mobileStatusBarPos !== 'hidden' && (
+    <footer className="app-statusbar mono">
+      <div className="row" style={{ minWidth: 0, overflow: 'hidden' }}>
+        <span className={`led ${activeModem.online ? 'led-emerald' : 'led-rose'}`} />
+        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+          {activeModem.name} ({activeModem.activePort}) · {activeModem.operator} · {activeModem.simState} ·{' '}
+          {activeModem.signalPct}% · Модемов: {modemsCount} · Сценарий: {multiRunning ? 'Выполнение' : 'Ожидание'} · WebDAV: {webdavStatus}
+        </span>
+      </div>
+      <div className="desktop-only" style={{ color: 'var(--text-muted)', flexShrink: 0 }}>
+        Portable (UserData/) · v{version}
+      </div>
+    </footer>
+  );
+
+  return (
+    <div className="app-shell">
+      <header className="app-header">
+        <div className="row" style={{ minWidth: 0 }}>
+          <button className="btn btn-xs" onClick={onToggleMenu} title="Меню" style={{ padding: '5px 7px' }}>
+            <NavIcon id="menu" />
+          </button>
+          <span className="brand-icon">H</span>
+          <span style={{ fontWeight: 700, fontSize: 13, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            Huawei E173 Studio{' '}
+            <span className="mono" style={{ fontWeight: 500, color: 'var(--text-muted)', fontSize: 11 }}>
+              v{version}
+            </span>
+          </span>
+          <button
+            className="pill pill-emerald"
+            style={{ cursor: 'pointer' }}
+            onClick={() => onSelectTab('multimodem')}
+          >
+            Модемов: {modemsCount}
+          </button>
+        </div>
+
+        <div className="telemetry-strip desktop-only mono">
+          <span className="tel-chip">CPU <b style={{ color: 'var(--text-primary)' }}>{resources.cpuTotalPct.toFixed(1)}%</b></span>
+          <span className="tel-chip">RAM <b style={{ color: 'var(--text-primary)' }}>{Math.round(resources.ramMb)} МБ</b></span>
+          <span className="tel-chip">
+            <span className={`led ${activeModem.online ? 'led-emerald' : 'led-rose'}`} />
+            <b style={{ color: 'var(--text-primary)' }}>{activeModem.activePort}</b>
+          </span>
+          <span className="tel-chip" style={{ color: activeModem.online ? 'var(--emerald-bright)' : 'var(--text-muted)' }}>
+            {activeModem.signalDbm} dBm
+          </span>
+          <span className="tel-chip" style={{ color: 'var(--cyan-bright)' }}>{activeModem.netType}</span>
+        </div>
+
+        <div className="row" style={{ flexShrink: 0 }}>
+          <button className="btn btn-xs" onClick={onToggleTheme}>
+            {isLight ? 'Тёмная' : 'Светлая'}
+          </button>
+        </div>
+      </header>
+
+      {mobileStatusBarPos === 'top' && statusBarEl}
+
+      <div className="app-body">
+        {drawerOpen && <div className="drawer-backdrop" onClick={onCloseDrawer} />}
+
+        <aside className={sbClasses.join(' ')}>
+          <nav className="sidebar-nav" aria-label="Навигация">
+            {NAV_ITEMS.map((item) => (
+              <button
+                key={item.id}
+                className={`nav-item ${activeTab === item.id ? 'active' : ''}`}
+                title={item.label}
+                onClick={() => onSelectTab(item.id)}
+              >
+                <NavIcon id={item.id} />
+                <span className="nav-label" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  {item.label}
+                </span>
+                {item.badge && unreadSms > 0 && <span className="nav-badge mono">{unreadSms}</span>}
+              </button>
+            ))}
+          </nav>
+          <div className="sidebar-footer">
+            <button
+              className={`nav-item nav-item-pinned ${activeTab === 'constructor' ? 'active' : ''}`}
+              title="Конструктор"
+              onClick={() => onSelectTab('constructor')}
+            >
+              <NavIcon id="constructor" />
+              <span className="nav-label" style={{ fontWeight: 600 }}>Конструктор</span>
+            </button>
+          </div>
+        </aside>
+
+        <main className="main-content">{children}</main>
+      </div>
+
+      <nav className={`mobile-bottom-bar ${mobileBottomBar ? 'enabled' : ''}`} aria-label="Быстрая навигация">
+        {([
+          ['modem', 'Модем'],
+          ['sms', 'SMS'],
+          ['ussd', 'USSD'],
+          ['debug', 'Логи'],
+        ] as Array<[NavTabId, string]>).map(([id, label]) => (
+          <button key={id} className={`mnav-btn ${activeTab === id ? 'active' : ''}`} onClick={() => onSelectTab(id)}>
+            <NavIcon id={id} size={16} />
+            <span>{label}</span>
+            {id === 'sms' && unreadSms > 0 && (
+              <span
+                className="mono"
+                style={{
+                  position: 'absolute',
+                  top: 2,
+                  right: 12,
+                  background: 'var(--cyan)',
+                  color: '#041017',
+                  fontSize: 9,
+                  fontWeight: 700,
+                  padding: '0 4px',
+                  borderRadius: 99,
+                }}
+              >
+                {unreadSms}
+              </span>
+            )}
+          </button>
+        ))}
+        <button className="mnav-btn" onClick={onOpenDrawer}>
+          <NavIcon id="menu" size={16} />
+          <span>Ещё</span>
+        </button>
+      </nav>
+
+      {mobileStatusBarPos === 'bottom' && statusBarEl}
+    </div>
+  );
+}

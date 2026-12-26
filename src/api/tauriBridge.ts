@@ -1,0 +1,626 @@
+import {
+  APP_VERSION_FALLBACK,
+  type ActivityPageDto,
+  type ApiResult,
+  type AppSettingsDto,
+  type BootstrapSnapshotDto,
+  type CallHistoryDto,
+  type ConstructorStateDto,
+  type ContactDto,
+  type ExcelColumnDto,
+  type ExportBundleResultDto,
+  type LogTag,
+  type ModemDto,
+  type RasConfigDto,
+  type ScenarioRunDto,
+  type ScenarioStepDto,
+  type ScreenshotResultDto,
+  type SmsCountersDto,
+  type SmsMessageDto,
+  type UpdateCheckResultDto,
+  type UssdLogDto,
+  type UssdPresetDto,
+  type WavFileDto,
+  type WebDavConfigDto,
+} from '../types/models';
+import { activityLogger, nowTimeStr } from './activityLogger';
+
+interface TauriInternals {
+  invoke?: <T>(cmd: string, args?: Record<string, unknown>) => Promise<T>;
+}
+
+function getTauriInvoke(): TauriInternals['invoke'] | null {
+  const win = window as unknown as { __TAURI_INTERNALS__?: TauriInternals };
+  return typeof win.__TAURI_INTERNALS__?.invoke === 'function'
+    ? win.__TAURI_INTERNALS__.invoke
+    : null;
+}
+
+export function isTauriRuntime(): boolean {
+  return getTauriInvoke() !== null;
+}
+
+async function invokeOrFallback<T>(
+  cmd: string,
+  args: Record<string, unknown>,
+  fallback: () => ApiResult<T>,
+): Promise<ApiResult<T>> {
+  const inv = getTauriInvoke();
+  if (inv) {
+    return inv<ApiResult<T>>(cmd, args);
+  }
+  return fallback();
+}
+
+const DEFAULT_CHANGELOG = `## [1.5.2] — 2026-12-26 (Этап 2 миграции Rust + Tauri v2: подключение ядра)
+- Подключено чистое headless-ядро huawei_e173_studio (default-features = false): SQLite, PortableStorage (UserData/settings.json), SecretStore (DPAPI / Argon2id + ChaCha20Poly1305), SerialSession, PDU, VoiceService, Excel, WebDAV, Updater и Profiler.
+- Все 7 модулей src-tauri/src/commands/*.rs переведены на реальные операции без заморозки или поломки ветки отката Slint v1.5.0.
+- Добавлен выделенный CI workflow .github/workflows/build-tauri.yml для Windows x64 Portable и баннер режима «только чтение».
+
+## [1.5.1] — 2026-12-26 (Этап 1 миграции Rust + Tauri v2)
+- Новый каркас src-tauri/ (Windows Portable + tauri.android.conf.json) при полной заморозке Slint-ветки отката.
+- Единая дизайн-система Argus Monitor Obsidian (.prop-table, .data-table, Dark/Light/System) для всех 12 экранов.
+- Единая наблюдаемость («Реальный монитор»): activity-ring.jsonl, санитизация PIN/NCK/паролей/токенов, F9 скриншоты, дамп .txt, постраничная история (500/батч).
+- Строгое разделение active_port и source_port/cached_label для сохранения доступа к SQLite-истории без SIM.
+
+## [1.5.0] — 2026-11-28 (Slint релиз)
+- Автовыгрузка SMS в SQLite, учёт входящих и пропущенных звонков (+CLIP), многочастные UCS-2 SMS (>70 симв. UDH).
+- SecretStore (Windows DPAPI / Argon2id + ChaCha20Poly1305), автозапуск Windows (--minimized), умный WebDAV с VACUUM INTO.`;
+
+export function createInitialPreviewSnapshot(): BootstrapSnapshotDto {
+  return {
+    version: APP_VERSION_FALLBACK,
+    sessionId: activityLogger.getSessionId(),
+    platform: 'web-preview',
+    changelogMd: DEFAULT_CHANGELOG,
+    activeModemId: 'm1',
+    modems: [
+      {
+        id: 'm1', name: 'Нет-1', activePort: 'COM4', voicePort: '—', rasPort: '—',
+        online: false, operator: 'Нет SIM-карты', netType: 'Нет', simState: 'SIM отсутствует',
+        signalPct: 0, signalDbm: -113, csq: 0, balance: '—', pollNote: 'Нет SIM (опрос 60с)',
+        imei: 'UNKNOWN_COM4', imsi: '—', simNum: '—', firmware: 'Huawei E173', cardlock: '—',
+        rxKbps: 0, txKbps: 0, checked: true, progressPct: 0, progressNote: 'Ожидание',
+      },
+      {
+        id: 'm2', name: 'Нет-2', activePort: 'COM5', voicePort: '—', rasPort: '—',
+        online: false, operator: 'Нет SIM-карты', netType: 'Нет', simState: 'SIM отсутствует',
+        signalPct: 0, signalDbm: -113, csq: 0, balance: '—', pollNote: 'Нет SIM (опрос 60с)',
+        imei: 'UNKNOWN_COM5', imsi: '—', simNum: '—', firmware: 'Huawei E173', cardlock: '—',
+        rxKbps: 0, txKbps: 0, checked: true, progressPct: 0, progressNote: 'Ожидание',
+      },
+      {
+        id: 'm3', name: 'Нет-3', activePort: 'COM6', voicePort: '—', rasPort: '—',
+        online: false, operator: 'Нет SIM-карты', netType: 'Нет', simState: 'SIM отсутствует',
+        signalPct: 0, signalDbm: -113, csq: 0, balance: '—', pollNote: 'Нет SIM (опрос 60с)',
+        imei: 'UNKNOWN_COM6', imsi: '—', simNum: '—', firmware: 'Huawei E173', cardlock: '—',
+        rxKbps: 0, txKbps: 0, checked: true, progressPct: 0, progressNote: 'Ожидание',
+      },
+    ],
+    netMode: 'Авто 2G/3G CS+PS',
+    usbComp: 'Модем+SD (256)',
+    ras: { apn: 'internet.mts.ru', dial: '*99#', user: '', pass: '', connected: false },
+    smsMessages: [
+      {
+        id: 's1', folder: 'inbox', sender: '06.МТС Сервис (111)', cachedLabel: 'МТС-1 •5459',
+        sourcePort: 'COM22', date: '2026-12-25 19:08', text: 'Ваш номер телефона 79894258592',
+        unread: true, selected: false, partsCount: 1,
+      },
+    ],
+    smsCounters: {
+      simUsed: 0, simTotal: 5, modemUsed: 0, modemTotal: 23, dbTotal: 1,
+      cnmi: '2,1,0,2,0', cpms: '"ME",0,23,"ME",0,23,"ME",0,23',
+      cdsStatus: 'ожидание', cmtiCount: 68, tombstonesCount: 75,
+      lastOffloadSummary: 'Выгружено в SQLite: +1 (очищено: 1)',
+    },
+    ussdMode: 'Авто CS+PS',
+    ussdDcs: 'DCS 15',
+    ussdLog: [
+      { ts: '19:10:01', cmd: '*100#', dcs: 'DCS 15', resp: 'Баланс: 18,19р', sourcePort: 'COM22' },
+      { ts: '19:09:09', cmd: '*111*0887#', dcs: 'DCS 15', resp: 'Запрос отправлен, по факту регистрации Вы получите SMS', sourcePort: 'COM22' },
+      { ts: '15:09:05', cmd: '*100#', dcs: 'DCS 15', resp: 'Баланс: 18,71р', sourcePort: 'COM22' },
+    ],
+    ussdPresets: [
+      { id: 'u1', code: '*100#', title: 'Баланс', dcs: 'DCS 15', checked: true },
+      { id: 'u2', code: '*111*0887#', title: 'Мой номер (МТС)', dcs: 'DCS 15', checked: true },
+      { id: 'u3', code: '*102#', title: 'Остатки пакетов', dcs: 'DCS 15', checked: true },
+    ],
+    callHistory: [
+      { id: 'ch1', number: '+79154093115', label: '', callType: 'Пропущенный', dur: '00:00', cachedLabel: 'МТС-1 (COM22)', sourcePort: 'COM22', date: '2026-12-23 17:07:15', inContacts: false },
+      { id: 'ch2', number: '+78002500890', label: '(02.МТС)', callType: 'Пропущенный', dur: '00:00', cachedLabel: 'МТС-1 (COM22)', sourcePort: 'COM22', date: '2026-12-23 16:38:27', inContacts: true },
+      { id: 'ch3', number: '88002500520', label: '', callType: 'Исходящий', dur: '05:20', cachedLabel: 'МТС-1 (COM22)', sourcePort: 'COM22', date: '2026-12-23 16:31:14', inContacts: false },
+      { id: 'ch4', number: '+78633092360', label: '(хофф)', callType: 'Исходящий', dur: '00:12', cachedLabel: 'МТС-1 (COM22)', sourcePort: 'COM22', date: '2026-12-25 19:09:57', inContacts: true },
+    ],
+    wavFiles: [{ name: 'phrase_1.wav', meta: '8 кГц · 16-бит моно · 5.0 с', durationSec: 5.0, sizeBytes: 80044 }],
+    scenarioName: 'Проверка номера + Баланс + SMS',
+    scenarioOp: '',
+    scenarioAutoStart: false,
+    scenarioContinueOnErr: true,
+    scenarioSteps: [
+      { id: 'st1', stepType: 'Номер USSD', param1: '*111*0887#', param2: 'DCS 15', param3: '' },
+      { id: 'st2', stepType: 'Баланс', param1: '*100#', param2: 'DCS 15', param3: '' },
+      { id: 'st3', stepType: 'Пауза (с)', param1: '2', param2: '', param3: '' },
+      { id: 'st4', stepType: 'Баланс', param1: '*100#', param2: 'DCS 15', param3: '' },
+    ],
+    excelPreset: 'Полный',
+    excelPresets: ['Полный', 'Краткий', 'Только баланс'],
+    excelCols: [
+      { key: 'timestamp', title: 'Дата / время', enabled: true },
+      { key: 'modem_label', title: 'Модем', enabled: true },
+      { key: 'imei', title: 'IMEI', enabled: true },
+      { key: 'imsi', title: 'IMSI', enabled: true },
+      { key: 'own_number', title: 'Свой номер', enabled: true },
+      { key: 'balance_start', title: 'Баланс до', enabled: true },
+      { key: 'balance_end', title: 'Баланс после', enabled: true },
+      { key: 'balance_diff', title: 'Разница', enabled: true },
+      { key: 'balance_status', title: 'Статус сверки', enabled: true },
+    ],
+    scenarioRuns: [
+      { ts: '2026-12-01 11:51:20', cachedLabel: 'МТС-1 (COM22)', sourcePort: 'COM22', num: '—', balStart: '0.00 ₽', balEnd: '0.00 ₽', status: 'СОВПАЛ' },
+      { ts: '2026-11-28 19:23:37', cachedLabel: 'МТС-1 (COM22)', sourcePort: 'COM22', num: '—', balStart: '1.00 ₽', balEnd: '1.00 ₽', status: 'СОВПАЛ' },
+      { ts: '2026-11-28 19:21:22', cachedLabel: 'МТС-1 (COM22)', sourcePort: 'COM22', num: '—', balStart: '1.00 ₽', balEnd: '1.00 ₽', status: 'СОВПАЛ' },
+    ],
+    contacts: [
+      { id: 'c1', name: '01.Служба спасения', phone: '112', source: 'SIM', slot: 'SIM #1' },
+      { id: 'c2', name: '02.МТС', phone: '88002500890', source: 'SIM', slot: 'SIM #2' },
+      { id: 'c3', name: '03.Мои расходы', phone: '*152#', source: 'SIM', slot: 'SIM #3' },
+      { id: 'c4', name: '04.Баланс', phone: '*100#', source: 'SIM', slot: 'SIM #4' },
+      { id: 'c5', name: '05.Мой номер', phone: '0887', source: 'SIM', slot: 'SIM #5' },
+      { id: 'c6', name: '06.МТС Сервис', phone: '*111#', source: 'SIM', slot: 'SIM #6' },
+      { id: 'c7', name: '07.Услуги МТС', phone: '0590', source: 'SIM', slot: 'SIM #7' },
+      { id: 'c8', name: '08.Выручай', phone: '0880', source: 'SIM', slot: 'SIM #8' },
+      { id: 'c9', name: '09.Копия контактов', phone: '*111*4002#', source: 'SIM', slot: 'SIM #9' },
+      { id: 'c10', name: 'хофф', phone: '+78633092360', source: 'SQLite', slot: 'SQLite' },
+      { id: 'c11', name: 'Основной', phone: '+79894258592', source: 'SQLite', slot: 'SQLite' },
+    ],
+    webdav: {
+      provider: 'Яндекс Диск', url: 'https://webdav.yandex.ru', folder: '/HuaweiE173Studio',
+      user: '', pass: '', syncDb: true, autoSync: false, status: 'не настроен',
+    },
+    settings: {
+      theme: 'dark', lang: 'ru', logLevel: 'INFO', autoConnect: true,
+      smsSound: true, smsPopup: true, smsAutoDb: true, smsDeleteAfterDb: true, callPopup: false,
+      baud: '115200', manualPort: '', autoPin: false, hasSavedPin: false,
+      smsSoundFile: 'Системный звук Windows', ringSoundFile: 'Системный звук Windows',
+      smsVol: 80, ringVol: 85, intActive: 5, intIdle: 15, intTray: 30, intNoSim: 60,
+      sidebarMode: 'full', mobileBottomBar: true, mobileStatusBarPos: 'bottom',
+      trayOnClose: true, secretMode: 'Windows DPAPI', autostart: 'Выкл',
+      autoBackup: false, backupWebdav: false, backupPeriodHours: 24, allowGithubCheck: false,
+      dataDir: 'UserData/', settingsRevision: 23,
+    },
+    constructorState: {
+      activePreset: 'Пресет 15:19',
+      layout: 'grid2x2',
+      presets: {
+        'Оператор': ['modem', 'sms', 'calls'],
+        'Автоматизация': ['ussd', 'modem'],
+        'ussd-sms': ['ussd', 'sms'],
+        'основа': ['modem', 'ussd', 'sms'],
+        'Пресет 22:56': ['ussd', 'sms', 'modem'],
+        'Пресет 15:19': ['ussd', 'sms', 'calls', 'modem'],
+      },
+      modules: ['ussd', 'sms', 'calls', 'modem'],
+      minimized: {},
+    },
+    crashLog: { exists: true, path: 'UserData\\crash.log', sizeBytes: 9648 },
+    resources: {
+      cpuTotalPct: 0.6, cpuUserPct: 0.5, cpuKernelPct: 0.1, cpuPeakPct: 3.2,
+      ramMb: 146.0, ramPrivateMb: 279.2, ramPeakMb: 274.8,
+      handles: 512, gdiHandles: 35, userHandles: 39,
+    },
+    subsystems: [
+      { name: 'COM_SCAN', calls: 203, avgMs: 2876.0, maxMs: 38410.2, sharePct: 4, errors: 0, isBottleneck: true },
+      { name: 'AT', calls: 50, avgMs: 65.0, maxMs: 280.5, sharePct: 0, errors: 0, isBottleneck: false },
+      { name: 'TELEMETRY', calls: 16761, avgMs: 955.5, maxMs: 30158.5, sharePct: 96, errors: 0, isBottleneck: true },
+    ],
+  };
+}
+
+function initForwarder() {
+  if (!isTauriRuntime()) return;
+  activityLogger.attachTauriForwarder(async (ev) => {
+    const inv = getTauriInvoke();
+    if (!inv) return;
+    await inv('activity_record', {
+      tag: ev.tag,
+      source: ev.source,
+      activePort: ev.activePort,
+      sourcePort: ev.sourcePort,
+      message: ev.message,
+      durationMs: ev.durationMs,
+      errorCode: ev.errorCode,
+    });
+  });
+}
+
+initForwarder();
+
+export const tauriBridge = {
+  appBootstrap: () =>
+    invokeOrFallback<BootstrapSnapshotDto>('app_bootstrap', {}, () => ({
+      ok: true,
+      data: createInitialPreviewSnapshot(),
+      message: 'Снимок загружен',
+      durationMs: 2,
+    })),
+
+  modemScanPorts: (current: ModemDto[]) =>
+    invokeOrFallback<ModemDto[]>('modem_scan_ports', {}, () => ({
+      ok: true,
+      data: current,
+      message: `Поиск COM завершён: ${current.map((m) => m.activePort).join(', ')}`,
+      durationMs: 18,
+    })),
+
+  modemSetActive: (modemId: string) =>
+    invokeOrFallback<string>('modem_set_active', { modemId }, () => ({
+      ok: true, data: modemId, message: 'Активный модем изменён', durationMs: 1,
+    })),
+
+  modemSetNetMode: (mode: string) =>
+    invokeOrFallback<string>('modem_set_net_mode', { mode }, () => ({
+      ok: true, data: mode, message: `Режим сети: ${mode}`, durationMs: 12,
+    })),
+
+  modemSetUsbComp: (comp: string) =>
+    invokeOrFallback<string>('modem_set_usb_comp', { comp }, () => ({
+      ok: true, data: comp, message: `USB-композиция: ${comp}`, durationMs: 14,
+    })),
+
+  modemSendNck: (nck: string) =>
+    invokeOrFallback<string>('modem_send_nck', { nck }, () => {
+      if (!/^\d{8}$/.test(nck.trim())) {
+        throw new Error('NCK-код должен содержать ровно 8 цифр');
+      }
+      return { ok: true, data: 'OK', message: 'NCK-код отправлен (маскирован в логах)', durationMs: 24 };
+    }),
+
+  modemPowerAction: (action: 'cfun' | 'reset' | 'usb_reset') =>
+    invokeOrFallback<string>('modem_power_action', { action }, () => ({
+      ok: true,
+      data: action,
+      message: action === 'cfun' ? 'AT+CFUN=0/1 выполнен' : action === 'reset' ? 'Перезагрузка модема (AT^RESET)' : 'Запрошен сброс USB (Админ)',
+      durationMs: 35,
+    })),
+
+  modemToggleRas: (config: RasConfigDto) =>
+    invokeOrFallback<RasConfigDto>('modem_toggle_ras', { config }, () => {
+      const next = { ...config, connected: !config.connected };
+      return { ok: true, data: next, message: next.connected ? 'RAS подключён' : 'RAS отключён', durationMs: 40 };
+    }),
+
+  multimodemRename: (modemId: string, name: string, current: ModemDto[]) =>
+    invokeOrFallback<ModemDto[]>('multimodem_rename', { modemId, name }, () => ({
+      ok: true,
+      data: current.map((m) => (m.id === modemId ? { ...m, name: name.trim() } : m)),
+      message: `Переименовано: ${name.trim()}`,
+      durationMs: 4,
+    })),
+
+  multimodemRunBatch: (modemIds: string[], mode: string, scenario: string) =>
+    invokeOrFallback<string>('multimodem_run_batch', { modemIds, mode, scenario }, () => ({
+      ok: true, data: 'OK', message: `Запуск «${scenario}» (${mode}) на ${modemIds.length} модемах`, durationMs: 25,
+    })),
+
+  smsCheckSim: (current: SmsCountersDto) =>
+    invokeOrFallback<SmsCountersDto>('sms_check_sim', {}, () => ({
+      ok: true, data: current, message: 'Проверка SIM выполнена', durationMs: 16,
+    })),
+
+  smsSyncAll: (current: SmsCountersDto) =>
+    invokeOrFallback<SmsCountersDto>('sms_sync_all', {}, () => ({
+      ok: true,
+      data: { ...current, lastOffloadSummary: 'Синхронизация SIM+Модем завершена (+0 новых)' },
+      message: 'Синхронизация SIM+Модем выполнена',
+      durationMs: 32,
+    })),
+
+  smsSend: (to: string, text: string, activeModem: ModemDto) =>
+    invokeOrFallback<SmsMessageDto>('sms_send', { to, text }, () => {
+      const parts = text.length <= 70 ? 1 : Math.ceil(text.length / 67);
+      const msg: SmsMessageDto = {
+        id: `s_${Date.now()}`,
+        folder: 'sent',
+        sender: to.trim(),
+        cachedLabel: `${activeModem.name} (${activeModem.activePort})`,
+        sourcePort: activeModem.activePort,
+        date: `2026-12-26 ${nowTimeStr().slice(0, 5)}`,
+        text: text.trim(),
+        unread: false,
+        selected: false,
+        partsCount: parts,
+      };
+      return { ok: true, data: msg, message: `SMS отправлено (${parts} ч.)`, durationMs: 45 };
+    }),
+
+  smsMarkRead: (id: string) =>
+    invokeOrFallback<boolean>('sms_mark_read', { id }, () => ({
+      ok: true, data: true, message: 'Отмечено прочитанным', durationMs: 2,
+    })),
+
+  smsMoveTrash: (id: string) =>
+    invokeOrFallback<boolean>('sms_move_trash', { id }, () => ({
+      ok: true, data: true, message: 'Перемещено в корзину', durationMs: 2,
+    })),
+
+  smsDeleteSelected: (folder: string, ids: string[]) =>
+    invokeOrFallback<number>('sms_delete_selected', { folder, ids }, () => ({
+      ok: true, data: ids.length, message: `Удалено: ${ids.length}`, durationMs: 5,
+    })),
+
+  smsClearSim: (current: SmsCountersDto) =>
+    invokeOrFallback<SmsCountersDto>('sms_clear_sim', {}, () => ({
+      ok: true, data: { ...current, simUsed: 0 }, message: 'Память SIM очищена', durationMs: 22,
+    })),
+
+  ussdSend: (cmd: string, dcs: string, activePort: string) =>
+    invokeOrFallback<UssdLogDto>('ussd_send', { cmd, dcs }, () => {
+      const map: Record<string, string> = {
+        '*100#': 'Баланс: 18,19р',
+        '*111*0887#': 'Запрос отправлен, по факту регистрации Вы получите SMS',
+        '*102#': 'Остатки: 450 мин, 12.4 ГБ, 180 SMS',
+      };
+      return {
+        ok: true,
+        data: { ts: nowTimeStr(), cmd, dcs, resp: map[cmd] ?? `Ответ сети (${cmd}): OK`, sourcePort: activePort },
+        message: `USSD ${cmd}: ${map[cmd] ?? 'OK'}`,
+        durationMs: 110,
+      };
+    }),
+
+  ussdSavePreset: (title: string, code: string, dcs: string) =>
+    invokeOrFallback<UssdPresetDto>('ussd_save_preset', { title, code, dcs }, () => ({
+      ok: true,
+      data: { id: `u_${Date.now()}`, title, code, dcs, checked: true },
+      message: 'USSD-пресет добавлен',
+      durationMs: 3,
+    })),
+
+  ussdDeletePreset: (id: string) =>
+    invokeOrFallback<boolean>('ussd_delete_preset', { id }, () => ({
+      ok: true, data: true, message: 'USSD-пресет удалён', durationMs: 2,
+    })),
+
+  callDial: (number: string, activeModem: ModemDto) =>
+    invokeOrFallback<CallHistoryDto>('call_dial', { number }, () => ({
+      ok: true,
+      data: {
+        id: `ch_${Date.now()}`,
+        number,
+        label: '',
+        callType: 'Исходящий',
+        dur: '00:00',
+        cachedLabel: `${activeModem.name} (${activeModem.activePort})`,
+        sourcePort: activeModem.activePort,
+        date: `2026-12-26 ${nowTimeStr()}`,
+        inContacts: false,
+      },
+      message: `Вызов: ${number}`,
+      durationMs: 20,
+    })),
+
+  callHangup: () =>
+    invokeOrFallback<string>('call_hangup', {}, () => ({
+      ok: true, data: 'OK', message: 'Вызов завершён (AT+CHUP)', durationMs: 8,
+    })),
+
+  callDtmf: (tone: string) =>
+    invokeOrFallback<string>('call_dtmf', { tone }, () => ({
+      ok: true, data: tone, message: `DTMF: ${tone}`, durationMs: 6,
+    })),
+
+  callCheckCvoice: () =>
+    invokeOrFallback<string>('call_check_cvoice', {}, () => ({
+      ok: true, data: '^CVOICE: 0', message: 'AT^CVOICE? → 0', durationMs: 9,
+    })),
+
+  callWavRecord: (name: string) =>
+    invokeOrFallback<WavFileDto>('call_wav_record', { name }, () => {
+      const clean = (name.trim().replace(/\.wav$/i, '') || 'phrase') + '.wav';
+      return {
+        ok: true,
+        data: { name: clean, meta: '8 кГц · 16-бит моно · 5.0 с', durationSec: 5, sizeBytes: 80044 },
+        message: `Записано: ${clean}`,
+        durationMs: 50,
+      };
+    }),
+
+  callWavDelete: (name: string) =>
+    invokeOrFallback<boolean>('call_wav_delete', { name }, () => ({
+      ok: true, data: true, message: `Удалено: ${name}`, durationMs: 4,
+    })),
+
+  scenarioSaveHeader: (name: string, opFilter: string, autoStart: boolean, continueOnErr: boolean) =>
+    invokeOrFallback<boolean>('scenario_save_header', { name, opFilter, autoStart, continueOnErr }, () => ({
+      ok: true, data: true, message: 'Шапка сценария сохранена', durationMs: 4,
+    })),
+
+  scenarioSaveSteps: (steps: ScenarioStepDto[]) =>
+    invokeOrFallback<ScenarioStepDto[]>('scenario_save_steps', { steps }, () => ({
+      ok: true, data: steps, message: 'Шаги сценария обновлены', durationMs: 4,
+    })),
+
+  scenarioRun: (activeModem: ModemDto) =>
+    invokeOrFallback<ScenarioRunDto>('scenario_run', {}, () => ({
+      ok: true,
+      data: {
+        ts: `2026-12-26 ${nowTimeStr()}`,
+        cachedLabel: `${activeModem.name} (${activeModem.activePort})`,
+        sourcePort: activeModem.activePort,
+        num: activeModem.simNum,
+        balStart: '18.19 ₽',
+        balEnd: '18.19 ₽',
+        status: 'СОВПАЛ',
+      },
+      message: 'Сценарий выполнен и записан в Excel',
+      durationMs: 65,
+    })),
+
+  excelSaveColumns: (preset: string, presets: string[], cols: ExcelColumnDto[]) =>
+    invokeOrFallback<boolean>('excel_save_columns', { preset, presets, cols }, () => ({
+      ok: true, data: true, message: 'Колонки Excel сохранены', durationMs: 4,
+    })),
+
+  excelRebuild: () =>
+    invokeOrFallback<string>('excel_rebuild', {}, () => ({
+      ok: true,
+      data: 'UserData/Excel/scenario_results.xlsx',
+      message: 'Excel пересобран: scenario_results.xlsx',
+      durationMs: 30,
+    })),
+
+  contactsAdd: (name: string, phone: string, target: 'sqlite' | 'sim', simCount: number) =>
+    invokeOrFallback<ContactDto>('contacts_add', { name, phone, target }, () => ({
+      ok: true,
+      data: {
+        id: `c_${Date.now()}`,
+        name: name.trim(),
+        phone: phone.trim(),
+        source: target === 'sim' ? 'SIM' : 'SQLite',
+        slot: target === 'sim' ? `SIM #${simCount + 1}` : 'SQLite',
+      },
+      message: 'Контакт добавлен',
+      durationMs: 6,
+    })),
+
+  contactsDelete: (id: string) =>
+    invokeOrFallback<boolean>('contacts_delete', { id }, () => ({
+      ok: true, data: true, message: 'Контакт удалён (SIM+БД)', durationMs: 6,
+    })),
+
+  atSendCommand: (command: string, activeModem: ModemDto) =>
+    invokeOrFallback<string[]>('at_send_command', { command }, () => {
+      const c = command.trim().toUpperCase();
+      const map: Record<string, string[]> = {
+        ATI: ['Manufacturer: huawei', 'Model: E173', 'Revision: 11.126.85.00.209', `IMEI: ${activeModem.imei}`, 'OK'],
+        'AT+CPIN?': activeModem.online ? ['+CPIN: READY', 'OK'] : ['+CME ERROR: 10 (SIM not inserted)'],
+        'AT+CSQ': [activeModem.online ? '+CSQ: 23,99' : '+CSQ: 99,99', 'OK'],
+        'AT+CREG?': [activeModem.online ? '+CREG: 0,1' : '+CREG: 0,0', 'OK'],
+        'AT+COPS?': [activeModem.online ? '+COPS: 0,0,"MTS RUS",2' : '+COPS: 0', 'OK'],
+        'AT^SYSINFO': [activeModem.online ? '^SYSINFO:2,3,0,5,1,,4' : '^SYSINFO:0,0,0,0,255,,0', 'OK'],
+        'AT^CARDLOCK?': ['^CARDLOCK: 2,10,0', 'OK'],
+      };
+      return { ok: true, data: map[c] ?? ['OK'], message: `Выполнена ${c}`, durationMs: 14 };
+    }),
+
+  activityQuery: (scope: 'session' | 'history', tagFilter: LogTag, offset = 0, limit = 500) =>
+    invokeOrFallback<ActivityPageDto>('activity_query', { scope, tagFilter, offset, limit }, () => ({
+      ok: true,
+      data: activityLogger.query(scope, tagFilter, offset, limit),
+      message: 'Журнал получен',
+      durationMs: 2,
+    })),
+
+  activityClearSession: () =>
+    invokeOrFallback<boolean>('activity_clear_session', {}, () => {
+      activityLogger.clearSession();
+      return { ok: true, data: true, message: 'Журнал текущей сессии очищен', durationMs: 2 };
+    }),
+
+  debugRunFullDiag: (port: string) =>
+    invokeOrFallback<string>('debug_run_full_diag', {}, () => ({
+      ok: true,
+      data: `Полная AT-диагностика (15 команд) на ${port}: завершена`,
+      message: 'AT-диагностика завершена',
+      durationMs: 140,
+    })),
+
+  debugCaptureScreenshot: (note = '') =>
+    invokeOrFallback<ScreenshotResultDto>('debug_capture_screenshot', { note }, () => {
+      const fn = `UserData/Logs/screenshots/screen_${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}.png`;
+      return {
+        ok: true,
+        data: { saved: true, path: fn, note: note || 'Зарегистрирован запрос скриншота F9' },
+        message: `F9 Скриншот сохранён: ${fn}`,
+        durationMs: 10,
+      };
+    }),
+
+  debugExportUnifiedBundle: (scope: 'session' | 'history', version: string, extraHeader: string) =>
+    invokeOrFallback<ExportBundleResultDto>('debug_export_unified_bundle', { scope, extraHeader }, () => {
+      const content = activityLogger.formatTextBundle(scope, version, extraHeader);
+      const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+      const fn = `unified_dump_${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}.txt`;
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = fn;
+      a.click();
+      URL.revokeObjectURL(url);
+      return {
+        ok: true,
+        data: { path: `UserData/Logs/${fn}`, entriesWritten: content.split('\n').length, sizeBytes: content.length },
+        message: `Экспорт дампа (.txt) выполнен: ${fn}`,
+        durationMs: 12,
+      };
+    }),
+
+  webdavSaveConfig: (config: WebDavConfigDto) =>
+    invokeOrFallback<WebDavConfigDto>('webdav_save_config', { config }, () => ({
+      ok: true,
+      data: { ...config, status: config.url.trim() && config.user.trim() ? 'настроен' : 'не настроен' },
+      message: 'Настройки WebDAV сохранены',
+      durationMs: 6,
+    })),
+
+  webdavAction: (action: 'check' | 'upload' | 'download' | 'sync', current: WebDavConfigDto) =>
+    invokeOrFallback<WebDavConfigDto>('webdav_action', { action }, () => ({
+      ok: true,
+      data: action === 'sync' ? { ...current, status: 'синхронизирован' } : current,
+      message:
+        action === 'check'
+          ? 'Соединение WebDAV: OK'
+          : action === 'upload'
+            ? 'Выгружено в WebDAV'
+            : action === 'download'
+              ? 'Загружено из WebDAV'
+              : 'Умная синхронизация завершена',
+      durationMs: 42,
+    })),
+
+  settingsSave: (settings: AppSettingsDto) =>
+    invokeOrFallback<AppSettingsDto>('settings_save', { settings }, () => ({
+      ok: true,
+      data: { ...settings, settingsRevision: settings.settingsRevision + 1 },
+      message: 'Сохранено в UserData/settings.tauri.json',
+      durationMs: 8,
+    })),
+
+  settingsSavePin: (pin: string) =>
+    invokeOrFallback<boolean>('settings_save_pin', { pin }, () => {
+      const t = pin.trim();
+      if (t && !/^\d{4,8}$/.test(t)) {
+        throw new Error('PIN должен содержать 4–8 цифр (либо пусто для сброса)');
+      }
+      return {
+        ok: true,
+        data: Boolean(t),
+        message: t ? 'PIN сохранён в SecretStore' : 'PIN очищен',
+        durationMs: 5,
+      };
+    }),
+
+  backupCreateNow: () =>
+    invokeOrFallback<string>('backup_create_now', {}, () => ({
+      ok: true, data: 'UserData/Backups/', message: 'Бэкап создан в UserData/Backups/', durationMs: 28,
+    })),
+
+  updaterCheckReleases: () =>
+    invokeOrFallback<UpdateCheckResultDto>('updater_check_releases', {}, () => ({
+      ok: true,
+      data: {
+        currentVersion: APP_VERSION_FALLBACK,
+        latestVersion: APP_VERSION_FALLBACK,
+        updateAvailable: false,
+        releaseUrl: 'https://github.com/modemii/modemii/releases',
+        message: `Установлена актуальная версия v${APP_VERSION_FALLBACK} (автоскачивание отключено)`,
+      },
+      message: 'Проверка обновлений завершена',
+      durationMs: 36,
+    })),
+
+  constructorSaveState: (constructorState: ConstructorStateDto) =>
+    invokeOrFallback<boolean>('constructor_save_state', { constructorState }, () => ({
+      ok: true, data: true, message: 'Конструктор сохранён', durationMs: 2,
+    })),
+};
