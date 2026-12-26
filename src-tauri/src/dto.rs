@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
-pub const APP_VERSION: &str = "1.5.8";
+pub const APP_VERSION: &str = "1.5.9";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -179,6 +179,14 @@ pub struct ContactDto {
     pub phone: String,
     pub source: String,
     pub slot: String,
+    #[serde(default)]
+    pub work_phone: String,
+    #[serde(default)]
+    pub home_phone: String,
+    #[serde(default)]
+    pub email: String,
+    #[serde(default)]
+    pub notes: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

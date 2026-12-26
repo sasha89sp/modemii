@@ -423,6 +423,35 @@ export const tauriBridge = {
       ok: true, data: true, message: 'Перемещено в корзину', durationMs: 2,
     })),
 
+  smsSaveDraft: (to: string, text: string) =>
+    invokeOrFallback<SmsMessageDto>('sms_save_draft', { to, text }, () => ({
+      ok: true,
+      data: {
+        id: `draft_${Date.now()}`,
+        folder: 'drafts',
+        sender: to.trim() || 'Без адресата',
+        cachedLabel: 'Черновик',
+        sourcePort: '',
+        date: `2026-12-27 ${nowTimeStr()}`,
+        text: text.trim(),
+        unread: false,
+        selected: false,
+        partsCount: 1,
+      },
+      message: 'Черновик SMS сохранён',
+      durationMs: 4,
+    })),
+
+  callDelete: (id: string) =>
+    invokeOrFallback<boolean>('call_delete', { id }, () => ({
+      ok: true, data: true, message: 'Запись удалена', durationMs: 3,
+    })),
+
+  callClearAll: () =>
+    invokeOrFallback<number>('call_clear_all', {}, () => ({
+      ok: true, data: 0, message: 'Журнал звонков очищен', durationMs: 5,
+    })),
+
   smsDeleteSelected: (folder: string, ids: string[]) =>
     invokeOrFallback<number>('sms_delete_selected', { folder, ids }, () => ({
       ok: true, data: ids.length, message: `Удалено: ${ids.length}`, durationMs: 5,
@@ -448,10 +477,10 @@ export const tauriBridge = {
       };
     }),
 
-  ussdSavePreset: (title: string, code: string, dcs: string) =>
-    invokeOrFallback<UssdPresetDto>('ussd_save_preset', { title, code, dcs }, () => ({
+  ussdSavePreset: (title: string, code: string, dcs: string, checked = true) =>
+    invokeOrFallback<UssdPresetDto>('ussd_save_preset', { title, code, dcs, checked }, () => ({
       ok: true,
-      data: { id: `u_${Date.now()}`, title, code, dcs, checked: true },
+      data: { id: `u_${Date.now()}`, title, code, dcs, checked },
       message: 'USSD-пресет добавлен',
       durationMs: 3,
     })),
@@ -549,19 +578,76 @@ export const tauriBridge = {
       durationMs: 30,
     })),
 
-  contactsAdd: (name: string, phone: string, target: 'sqlite' | 'sim', simCount: number) =>
-    invokeOrFallback<ContactDto>('contacts_add', { name, phone, target }, () => ({
-      ok: true,
-      data: {
-        id: `c_${Date.now()}`,
-        name: name.trim(),
-        phone: phone.trim(),
-        source: target === 'sim' ? 'SIM' : 'SQLite',
-        slot: target === 'sim' ? `SIM #${simCount + 1}` : 'SQLite',
+  contactsAdd: (
+    name: string,
+    phone: string,
+    target: 'sqlite' | 'sim',
+    simCount: number,
+    extra?: { workPhone?: string; homePhone?: string; email?: string; notes?: string },
+  ) =>
+    invokeOrFallback<ContactDto>(
+      'contacts_add',
+      {
+        name,
+        phone,
+        target,
+        workPhone: extra?.workPhone ?? null,
+        homePhone: extra?.homePhone ?? null,
+        email: extra?.email ?? null,
+        notes: extra?.notes ?? null,
       },
-      message: 'Контакт добавлен',
-      durationMs: 6,
-    })),
+      () => ({
+        ok: true,
+        data: {
+          id: `c_${Date.now()}`,
+          name: name.trim(),
+          phone: phone.trim(),
+          source: target === 'sim' ? 'SIM' : 'SQLite',
+          slot: target === 'sim' ? `SIM #${simCount + 1}` : 'SQLite',
+          workPhone: extra?.workPhone ?? '',
+          homePhone: extra?.homePhone ?? '',
+          email: extra?.email ?? '',
+          notes: extra?.notes ?? '',
+        },
+        message: 'Контакт добавлен',
+        durationMs: 6,
+      }),
+    ),
+
+  contactsUpdate: (
+    id: string,
+    name: string,
+    phone: string,
+    extra?: { workPhone?: string; homePhone?: string; email?: string; notes?: string },
+  ) =>
+    invokeOrFallback<ContactDto>(
+      'contacts_update',
+      {
+        id,
+        name,
+        phone,
+        workPhone: extra?.workPhone ?? null,
+        homePhone: extra?.homePhone ?? null,
+        email: extra?.email ?? null,
+        notes: extra?.notes ?? null,
+      },
+      () => ({
+        ok: true,
+        data: {
+          id,
+          name: name.trim(),
+          phone: phone.trim(),
+          source: 'SQLite',
+          slot: 'SQLite',
+          workPhone: extra?.workPhone ?? '',
+          homePhone: extra?.homePhone ?? '',
+          email: extra?.email ?? '',
+          notes: extra?.notes ?? '',
+        },
+        message: 'Контакт обновлён',
+        durationMs: 5,
+      }),
+    ),
 
   contactsDelete: (id: string) =>
     invokeOrFallback<boolean>('contacts_delete', { id }, () => ({

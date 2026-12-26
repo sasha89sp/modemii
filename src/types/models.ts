@@ -1,4 +1,4 @@
-export const APP_VERSION_FALLBACK = '1.5.8';
+export const APP_VERSION_FALLBACK = '1.5.9';
 
 export type NavTabId =
   | 'modem'
@@ -92,7 +92,7 @@ export interface RasConfigDto {
 
 export interface SmsMessageDto {
   id: string;
-  folder: 'inbox' | 'sent' | 'trash' | string;
+  folder: 'inbox' | 'sent' | 'drafts' | 'trash' | string;
   sender: string;
   cachedLabel: string;
   sourcePort: string;
@@ -190,6 +190,10 @@ export interface ContactDto {
   phone: string;
   source: 'SIM' | 'SQLite' | string;
   slot: string;
+  workPhone?: string;
+  homePhone?: string;
+  email?: string;
+  notes?: string;
 }
 
 export interface ActivityEventDto {

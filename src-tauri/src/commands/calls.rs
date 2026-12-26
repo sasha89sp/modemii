@@ -225,3 +225,26 @@ pub fn call_wav_delete(
         t0.elapsed().as_millis() as u64,
     ))
 }
+
+#[tauri::command]
+pub fn call_delete(state: State<'_, AppState>, id: String) -> Result<ApiResult<bool>, String> {
+    let t0 = Instant::now();
+    let num_id = id.parse::<i64>().map_err(|_| "Некорректный ID звонка".to_string())?;
+    let mut g = state.inner.lock().map_err(|_| "State lock poisoned".to_string())?;
+    g.db.delete_call(num_id).map_err(|e| format!("{e}"))?;
+    let elapsed = t0.elapsed().as_millis() as u64;
+    g.activity
+        .record("INFO", "Voice", "", "", &format!("Удалена запись звонка #{num_id}"), Some(elapsed), None);
+    Ok(ApiResult::ok(true, "Запись удалена", elapsed))
+}
+
+#[tauri::command]
+pub fn call_clear_all(state: State<'_, AppState>) -> Result<ApiResult<usize>, String> {
+    let t0 = Instant::now();
+    let mut g = state.inner.lock().map_err(|_| "State lock poisoned".to_string())?;
+    let removed = g.db.clear_all_calls().map_err(|e| format!("{e}"))?;
+    let elapsed = t0.elapsed().as_millis() as u64;
+    g.activity
+        .record("WARN", "Voice", "", "", &format!("Журнал звонков очищен: {removed} записей"), Some(elapsed), None);
+    Ok(ApiResult::ok(removed, format!("Удалено записей: {removed}"), elapsed))
+}

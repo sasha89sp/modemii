@@ -2,7 +2,7 @@ use anyhow::{anyhow, Result};
 use rusqlite::{Connection, OpenFlags};
 use std::path::Path;
 
-pub const CURRENT_DB_VERSION: i32 = 2;
+pub const CURRENT_DB_VERSION: i32 = 3;
 
 /// Opens SQLite in writable WAL mode with transactional `PRAGMA user_version` migrations,
 /// or safely in `mode=ro&immutable=1` read-only mode when data directory is unwritable or newer.
@@ -129,6 +129,21 @@ pub fn open_and_migrate_connection(
         tx.commit()?;
     }
 
+    if user_version < 3 {
+        let tx = conn.transaction()?;
+        for col in ["work_phone", "home_phone", "email", "notes"] {
+            let sql = format!("ALTER TABLE contacts ADD COLUMN {col} TEXT NOT NULL DEFAULT ''");
+            let _ = tx.execute(&sql, []);
+        }
+        tx.execute_batch(
+            "
+            INSERT OR IGNORE INTO schema_meta(version, applied_at) VALUES (3, datetime('now'));
+            PRAGMA user_version = 3;
+            ",
+        )?;
+        tx.commit()?;
+    }
+
     Ok((conn, false, None))
 }
 
@@ -155,7 +170,7 @@ fn init_in_memory_schema(conn: Connection) -> Result<(Connection, bool, Option<S
         CREATE TABLE IF NOT EXISTS sms_messages (id INTEGER PRIMARY KEY, modem_imei TEXT, folder TEXT, sender TEXT, body TEXT, timestamp TEXT, unread INTEGER, status_report TEXT, pdu_hash TEXT);
         CREATE TABLE IF NOT EXISTS sms_tombstones (pdu_hash TEXT PRIMARY KEY, deleted_at TEXT);
         CREATE TABLE IF NOT EXISTS call_history (id INTEGER PRIMARY KEY, modem_imei TEXT, modem_label TEXT, number TEXT, contact_name TEXT, direction TEXT, duration_sec INTEGER, timestamp TEXT);
-        CREATE TABLE IF NOT EXISTS contacts (id INTEGER PRIMARY KEY, name TEXT, number TEXT, storage TEXT, sim_index INTEGER);
+        CREATE TABLE IF NOT EXISTS contacts (id INTEGER PRIMARY KEY, name TEXT, number TEXT, storage TEXT, sim_index INTEGER, work_phone TEXT DEFAULT '', home_phone TEXT DEFAULT '', email TEXT DEFAULT '', notes TEXT DEFAULT '');
         CREATE TABLE IF NOT EXISTS scenario_runs (id INTEGER PRIMARY KEY, timestamp TEXT, modem_label TEXT, imei TEXT, imsi TEXT, scenario_name TEXT, own_number TEXT, balance_start REAL, balance_end REAL, balance_diff REAL, balance_status TEXT);
         CREATE TABLE IF NOT EXISTS operation_log (id INTEGER PRIMARY KEY, timestamp TEXT, modem_label TEXT, action TEXT, result TEXT);
         CREATE TABLE IF NOT EXISTS system_log (id INTEGER PRIMARY KEY, timestamp TEXT, level TEXT, modem_label TEXT, message TEXT);

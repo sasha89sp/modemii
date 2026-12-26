@@ -332,11 +332,7 @@ impl Default for AppSettings {
             scheduled_backup_interval_hours: 24,
             scheduled_backup_upload_webdav: true,
             last_scheduled_backup_epoch: 0,
-            saved_ussd: vec![
-                SavedUssdEntry { name: "Баланс".into(), code: "*100#".into(), dcs: 15, enabled: true },
-                SavedUssdEntry { name: "Мой номер (МТС)".into(), code: "*111*0887#".into(), dcs: 15, enabled: true },
-                SavedUssdEntry { name: "Остатки пакетов".into(), code: "*102#".into(), dcs: 15, enabled: true },
-            ],
+            saved_ussd: default_ussd_catalog(),
             excel_columns: default_columns(),
             excel_presets: default_excel_presets(),
             builder_presets: vec![
@@ -381,6 +377,52 @@ impl Default for AppSettings {
             extra: HashMap::new(),
         }
     }
+}
+
+pub fn default_ussd_catalog() -> Vec<SavedUssdEntry> {
+    let e = |name: &str, code: &str, enabled: bool| SavedUssdEntry {
+        name: name.into(),
+        code: code.into(),
+        dcs: 15,
+        enabled,
+    };
+    vec![
+        // Безопасные проверки (включены по умолчанию)
+        e("Баланс МТС / МегаФон", "*100#", true),
+        e("Проверка номера (МТС)", "*111*0887#", true),
+        e("Остатки пакетов", "*102#", true),
+        // Общие / МТС (выключены по умолчанию — услуги/тарифы/блокировки)
+        e("МТС: Номер проверка (краткая)", "*887#", false),
+        e("МТС: Лёгкий платёж", "*115#", false),
+        e("МТС: Б Spotify", "*123#", false),
+        e("МТС: Вам звонили (откл.)", "*111*38#", false),
+        e("МТС: Тариф", "*111*59#", false),
+        e("МТС: Обещанный платёж", "*111*123#", false),
+        e("МТС: Запрет контента (откл.)", "*985#", false),
+        e("МТС: Запрет контента (подкл.)", "*984#", false),
+        e("МТС: Гудок (откл.)", "*111*29#", false),
+        e("МТС: Супер МТС", "*111*8888*1#", false),
+        e("МТС: Посекундный", "*111*881#", false),
+        e("МТС: На полном доверии", "*111*32#", false),
+        e("МТС: Интернет-помощник", "*111*23#", false),
+        e("МТС: Добровольная блокировка", "*111*157#", false),
+        e("МТС: Антивирус (2р)", "*111*1118*1#", false),
+        e("МТС: Везде как дома (5,2+5,2)", "*111*528#", false),
+        e("МТС: Все сети (4,2+4,2)", "*345#", false),
+        e("МТС: АнтиАОН (17р)", "*111*46#", false),
+        e("МТС: Твоя страна", "*111*182*1#", false),
+        e("МТС: Ред Энерджи", "*111*727*1#", false),
+        e("МТС: Music (169р)", "*111*959#", false),
+        e("МТС: Всё супер (откл.)", "*111*249#", false),
+        e("МТС: Премиум", "*111*3751#", false),
+        e("МТС: Ультра", "*777#", false),
+        // МегаФон
+        e("МегаФон: Переходи на ноль", "*926*9*9*2*1*1*1#", false),
+        e("МегаФон: Переходи на ноль 2", "*105*3*2*9*9*2*1*1*1#", false),
+        e("МегаФон: Переходи на ноль (кор.)", "*105*0048#", false),
+        e("МегаФон: Пароль", "*105*00#", false),
+        e("МегаФон: Проверка номера", "*205#", false),
+    ]
 }
 
 fn default_device_id() -> String {

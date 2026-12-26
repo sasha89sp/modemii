@@ -217,6 +217,10 @@ pub fn contact_record_to_dto(rec: &ContactRecord) -> ContactDto {
         phone: rec.number.clone(),
         source: rec.storage.clone(),
         slot,
+        work_phone: rec.work_phone.clone(),
+        home_phone: rec.home_phone.clone(),
+        email: rec.email.clone(),
+        notes: rec.notes.clone(),
     }
 }
 

@@ -27,7 +27,7 @@ pub fn build_debug_telemetry(
         AutostartMode::StartupShortcut => "Ярлык Startup".to_string(),
     };
 
-    let db_sms_count = ["inbox", "sent", "trash"]
+    let db_sms_count = ["inbox", "sent", "drafts", "trash"]
         .iter()
         .map(|f| g.db.list_sms(f).map(|v| v.len()).unwrap_or(0))
         .sum();

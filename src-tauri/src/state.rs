@@ -144,7 +144,7 @@ impl AppState {
         let mut activity = ActivityMonitor::new(storage.root_dir());
         let ro_warning = storage.warning_banner();
         let tombstones = db.tombstone_count().max(0) as u32;
-        let db_sms_count: u32 = ["inbox", "sent", "trash"]
+        let db_sms_count: u32 = ["inbox", "sent", "drafts", "trash"]
             .iter()
             .map(|f| db.list_sms(f).map(|v| v.len()).unwrap_or(0))
             .sum::<usize>() as u32;
@@ -185,7 +185,7 @@ impl AppState {
         }
 
         let mut sms_hashes = HashMap::new();
-        for folder in ["inbox", "sent", "trash"] {
+        for folder in ["inbox", "sent", "drafts", "trash"] {
             if let Ok(rows) = db.list_sms(folder) {
                 for r in rows {
                     sms_hashes.insert(r.id.to_string(), r.pdu_hash);
@@ -300,7 +300,7 @@ impl AppState {
 
     pub fn load_all_sms_dtos(g: &AppInnerState) -> Vec<SmsMessageDto> {
         let mut all = Vec::new();
-        for folder in ["inbox", "sent", "trash"] {
+        for folder in ["inbox", "sent", "drafts", "trash"] {
             if let Ok(rows) = g.db.list_sms(folder) {
                 for rec in &rows {
                     all.push(sms_record_to_dto(

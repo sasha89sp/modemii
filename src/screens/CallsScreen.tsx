@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import type { CallHistoryDto, ModemDto, WavFileDto } from '../types/models';
 import { sanitizePhoneNumber } from '../utils/sanitize';
 
@@ -12,6 +12,9 @@ interface CallsScreenProps {
   onChangeNumber: (val: string) => void;
   onToggleCall: () => void;
   onDialNumber: (num: string) => void;
+  onSmsNumber: (num: string) => void;
+  onDeleteCall: (id: string) => void;
+  onClearCalls: () => void;
   onDtmf: (tone: string) => void;
   onCheckCvoice: () => void;
   onQuickAddContact: (num: string) => void;
@@ -32,6 +35,9 @@ export function CallsScreen({
   onChangeNumber,
   onToggleCall,
   onDialNumber,
+  onSmsNumber,
+  onDeleteCall,
+  onClearCalls,
   onDtmf,
   onCheckCvoice,
   onQuickAddContact,
@@ -44,7 +50,39 @@ export function CallsScreen({
   const [spkVol, setSpkVol] = useState(160);
   const [micVol, setMicVol] = useState(120);
   const [wavName, setWavName] = useState('phrase_1');
+  const [histFilter, setHistFilter] = useState<'all' | 'in' | 'missed' | 'out'>('all');
+  const [histSearch, setHistSearch] = useState('');
+  const [confirmClear, setConfirmClear] = useState(false);
   const numInputRef = useRef<HTMLInputElement | null>(null);
+
+  const histCounts = useMemo(() => {
+    let incoming = 0;
+    let missed = 0;
+    let outgoing = 0;
+    callHistory.forEach((c) => {
+      if (c.callType === 'Пропущенный') missed += 1;
+      else if (c.callType === 'Входящий') incoming += 1;
+      else outgoing += 1;
+    });
+    return { all: callHistory.length, in: incoming, missed, out: outgoing };
+  }, [callHistory]);
+
+  const filteredCalls = useMemo(
+    () =>
+      callHistory.filter((c) => {
+        if (histFilter === 'missed' && c.callType !== 'Пропущенный') return false;
+        if (histFilter === 'in' && c.callType !== 'Входящий') return false;
+        if (histFilter === 'out' && c.callType !== 'Исходящий') return false;
+        const q = histSearch.trim().toLowerCase();
+        if (!q) return true;
+        return (
+          c.number.toLowerCase().includes(q) ||
+          (c.label ?? '').toLowerCase().includes(q) ||
+          (c.cachedLabel ?? '').toLowerCase().includes(q)
+        );
+      }),
+    [callHistory, histFilter, histSearch],
+  );
 
   const fmt = (s: number) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
 
@@ -194,8 +232,8 @@ export function CallsScreen({
                 </td>
               </tr>
               <tr>
-                <td className="p-label">Поток PCM (TX / RX)</td>
-                <td className="p-ctrl mono card-sub">TX: 246720 B · RX: 197120 B</td>
+                <td className="p-label">Статус аудиомоста</td>
+                <td className="p-ctrl mono card-sub">{callActive ? 'PCM 8 кГц активен' : 'Ожидание'}</td>
               </tr>
               <tr>
                 <td className="p-label">Устройства аудио</td>
@@ -218,8 +256,52 @@ export function CallsScreen({
       <div className="col-stack">
         <div className="card">
           <div className="card-hdr">
-            <span className="card-title">История звонков (SQLite)</span>
-            <span className="pill pill-cyan mono">{activeModem.activePort}</span>
+            <span className="card-title">Журнал звонков (SQLite · {histCounts.all})</span>
+            <div className="row wrap">
+              <span className="pill pill-cyan mono">{activeModem.activePort}</span>
+              {confirmClear ? (
+                <>
+                  <button
+                    className="btn btn-xs btn-solid-danger"
+                    onClick={() => {
+                      setConfirmClear(false);
+                      onClearCalls();
+                    }}
+                  >
+                    Да, очистить
+                  </button>
+                  <button className="btn btn-xs" onClick={() => setConfirmClear(false)}>Отмена</button>
+                </>
+              ) : (
+                <button
+                  className="btn btn-xs btn-danger"
+                  onClick={() => setConfirmClear(true)}
+                  disabled={callHistory.length === 0}
+                >
+                  Очистить
+                </button>
+              )}
+            </div>
+          </div>
+          <div className="card-body" style={{ padding: '8px 10px', gap: 6, borderBottom: '1px solid var(--border-hairline)' }}>
+            <div className="seg-group" style={{ width: 'min(420px, 100%)' }}>
+              {([
+                ['all', `Все (${histCounts.all})`],
+                ['in', `Принятые (${histCounts.in})`],
+                ['missed', `Пропущ. (${histCounts.missed})`],
+                ['out', `Исходящ. (${histCounts.out})`],
+              ] as const).map(([k, l]) => (
+                <button key={k} className={`seg-btn ${histFilter === k ? 'active' : ''}`} onClick={() => setHistFilter(k)}>
+                  {l}
+                </button>
+              ))}
+            </div>
+            <input
+              className="input"
+              value={histSearch}
+              onChange={(e) => setHistSearch(e.target.value)}
+              placeholder="Поиск по номеру, контакту или модему..."
+            />
           </div>
           <div className="table-wrap" style={{ maxHeight: 310, overflowY: 'auto' }}>
             <table className="data-table">
@@ -228,11 +310,11 @@ export function CallsScreen({
                   <th>Номер / Контакт</th>
                   <th>Статус / Длит.</th>
                   <th>Модем / Дата</th>
-                  <th className="act" style={{ width: 120 }}>Действия</th>
+                  <th className="act" style={{ width: 176 }}>Действия</th>
                 </tr>
               </thead>
               <tbody>
-                {callHistory.map((c) => (
+                {filteredCalls.map((c) => (
                   <tr key={c.id}>
                     <td className="mono" style={{ fontWeight: 600, overflowWrap: 'break-word' }}>
                       {c.number} {c.label && <span className="card-sub">{c.label}</span>}
@@ -249,11 +331,17 @@ export function CallsScreen({
                         <button className="btn btn-xs btn-primary" onClick={() => onDialNumber(c.number)}>
                           Вызов
                         </button>
+                        <button className="btn btn-xs" onClick={() => onSmsNumber(c.number)}>
+                          SMS
+                        </button>
                         {!c.inContacts && (
                           <button className="btn btn-xs" onClick={() => onQuickAddContact(c.number)}>
                             +Конт.
                           </button>
                         )}
+                        <button className="btn btn-xs btn-solid-danger" onClick={() => onDeleteCall(c.id)} title="Удалить запись">
+                          ×
+                        </button>
                       </div>
                     </td>
                   </tr>

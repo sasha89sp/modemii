@@ -677,6 +677,20 @@ export default function App() {
               }));
               notify('Перемещено в корзину');
             }}
+            onSaveDraft={async () => {
+              if (!smsDraftText.trim()) return notify('Введите текст черновика', 'amber');
+              const res = await tauriBridge.smsSaveDraft(smsDraftTo, smsDraftText);
+              setSnap((prev) => {
+                const next = [res.data, ...prev.smsMessages];
+                return { ...prev, smsMessages: next, smsCounters: { ...prev.smsCounters, dbTotal: next.length } };
+              });
+              setSmsDraftText('');
+              notify(res.message, 'emerald');
+            }}
+            onCallSender={(phone) => {
+              setCallNumber(phone);
+              setActiveTab('calls');
+            }}
             onSendSms={async () => {
               if (!smsDraftTo.trim() || !smsDraftText.trim()) return notify('Введите номер и текст SMS', 'amber');
               const res = await activityLogger.track(
@@ -711,9 +725,9 @@ export default function App() {
                 ussdPresets: prev.ussdPresets.map((p) => (p.id === id ? { ...p, checked: !p.checked } : p)),
               }))
             }
-            onAddPreset={async (title, code) => {
+            onAddPreset={async (title, code, checked = true) => {
               if (!title.trim() || !code.trim()) return notify('Заполните название и код', 'amber');
-              const res = await tauriBridge.ussdSavePreset(title, code, snap.ussdDcs);
+              const res = await tauriBridge.ussdSavePreset(title, code, snap.ussdDcs, checked);
               setSnap((prev) => ({ ...prev, ussdPresets: [...prev.ussdPresets, res.data] }));
               notify(res.message, 'emerald');
             }}
@@ -748,6 +762,20 @@ export default function App() {
             onChangeNumber={setCallNumber}
             onToggleCall={() => void handleToggleCall()}
             onDialNumber={(num) => void handleToggleCall(num)}
+            onSmsNumber={(num) => {
+              setSmsDraftTo(num);
+              setActiveTab('sms');
+            }}
+            onDeleteCall={async (id) => {
+              await tauriBridge.callDelete(id);
+              setSnap((prev) => ({ ...prev, callHistory: prev.callHistory.filter((h) => h.id !== id) }));
+              notify('Запись удалена');
+            }}
+            onClearCalls={async () => {
+              const res = await tauriBridge.callClearAll();
+              setSnap((prev) => ({ ...prev, callHistory: [] }));
+              notify(res.message, 'amber');
+            }}
             onDtmf={async (tone) => {
               if (callActive) {
                 const res = await activityLogger.track('Voice', `AT+VTS="${tone}"`, () => tauriBridge.callDtmf(tone), { tag: 'TX' });
@@ -896,13 +924,24 @@ export default function App() {
         return (
           <ContactsScreen
             contacts={snap.contacts}
-            onAdd={async (name, phone, target) => {
+            onAdd={async (name, phone, target, extra) => {
               if (!name.trim() || !phone.trim()) return notify('Введите имя и номер', 'amber');
               const simCount = snap.contacts.filter((c) => c.source === 'SIM').length;
               const res = await activityLogger.track('Contacts', `Добавлен контакт ${name} (${target})`, () =>
-                tauriBridge.contactsAdd(name, phone, target, simCount),
+                tauriBridge.contactsAdd(name, phone, target, simCount, extra),
               );
               setSnap((prev) => ({ ...prev, contacts: [res.data, ...prev.contacts] }));
+              notify(res.message, 'emerald');
+            }}
+            onUpdate={async (id, name, phone, extra) => {
+              if (!name.trim() || !phone.trim()) return notify('Введите имя и номер', 'amber');
+              const res = await activityLogger.track('Contacts', `Обновлён контакт ${name}`, () =>
+                tauriBridge.contactsUpdate(id, name, phone, extra),
+              );
+              setSnap((prev) => ({
+                ...prev,
+                contacts: prev.contacts.map((c) => (c.id === id ? res.data : c)),
+              }));
               notify(res.message, 'emerald');
             }}
             onDelete={async (id) => {
@@ -918,6 +957,7 @@ export default function App() {
               setSmsDraftTo(phone);
               setActiveTab('sms');
             }}
+            onNotify={notify}
           />
         );
       case 'at':

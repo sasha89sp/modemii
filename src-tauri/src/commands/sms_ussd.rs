@@ -360,6 +360,52 @@ pub fn sms_move_trash(
 }
 
 #[tauri::command]
+pub fn sms_save_draft(
+    state: State<'_, AppState>,
+    to: String,
+    text: String,
+) -> Result<ApiResult<SmsMessageDto>, String> {
+    let t0 = Instant::now();
+    let body = text.trim().to_string();
+    if body.is_empty() {
+        return Err("Введите текст черновика SMS".into());
+    }
+    let sender = if to.trim().is_empty() {
+        "Без адресата".to_string()
+    } else {
+        to.trim().to_string()
+    };
+    let mut g = state.inner.lock().map_err(|_| "State lock poisoned".to_string())?;
+    let imei = g
+        .modems
+        .iter()
+        .find(|m| m.id == g.active_modem_id)
+        .map(|m| m.imei.clone())
+        .unwrap_or_default();
+    let id = g
+        .db
+        .insert_draft_sms(&imei, &sender, &body)
+        .map_err(|e| format!("{e}"))?;
+    let dto = SmsMessageDto {
+        id: id.to_string(),
+        folder: "drafts".into(),
+        sender,
+        cached_label: "Черновик".into(),
+        source_port: String::new(),
+        date: Local::now().format("%Y-%m-%d %H:%M:%S").to_string(),
+        text: body,
+        unread: false,
+        selected: false,
+        parts_count: 1,
+    };
+    g.sms_counters.db_total = AppState::load_all_sms_dtos(&g).len() as u32;
+    let elapsed = t0.elapsed().as_millis() as u64;
+    g.activity
+        .record("INFO", "SMS", "", "", "Черновик SMS сохранён в SQLite", Some(elapsed), None);
+    Ok(ApiResult::ok(dto, "Черновик SMS сохранён", elapsed))
+}
+
+#[tauri::command]
 pub fn sms_delete_selected(
     app: AppHandle,
     state: State<'_, AppState>,
@@ -372,7 +418,11 @@ pub fn sms_delete_selected(
         let mut removed = 0usize;
         for id in &ids {
             if let Ok(num_id) = id.parse::<i64>() {
-                if folder == "trash" {
+                if folder == "drafts" {
+                    if g.db.delete_draft_sms(num_id).is_ok() {
+                        removed += 1;
+                    }
+                } else if folder == "trash" {
                     let hash = g.sms_hashes.remove(id).unwrap_or_default();
                     if g.db.permanently_delete_sms(num_id, &hash).is_ok() {
                         removed += 1;
@@ -525,18 +575,20 @@ pub fn ussd_save_preset(
     title: String,
     code: String,
     dcs: String,
+    checked: Option<bool>,
 ) -> Result<ApiResult<UssdPresetDto>, String> {
     let t0 = Instant::now();
     if title.trim().is_empty() || code.trim().is_empty() {
         return Err("Заполните название и USSD-код".into());
     }
+    let is_checked = checked.unwrap_or(true);
     let dcs_num: u8 = if dcs.contains("72") { 72 } else { 15 };
     let mut g = state.inner.lock().map_err(|_| "State lock poisoned".to_string())?;
     g.settings.saved_ussd.push(SavedUssdEntry {
         name: title.trim().to_string(),
         code: code.trim().to_string(),
         dcs: dcs_num,
-        enabled: true,
+        enabled: is_checked,
     });
     g.settings.settings_revision = g.settings.settings_revision.saturating_add(1);
     let _ = save_settings_checked(&g.storage, &g.settings);
@@ -545,7 +597,7 @@ pub fn ussd_save_preset(
         code: code.trim().to_string(),
         title: title.trim().to_string(),
         dcs: format!("DCS {dcs_num}"),
-        checked: true,
+        checked: is_checked,
     };
     Ok(ApiResult::ok(
         preset,

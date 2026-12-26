@@ -36,6 +36,10 @@ pub struct ContactRecord {
     pub number: String,
     pub storage: String,
     pub sim_index: Option<u32>,
+    pub work_phone: String,
+    pub home_phone: String,
+    pub email: String,
+    pub notes: String,
 }
 
 #[derive(Debug, Clone)]
@@ -158,6 +162,29 @@ impl Database {
         Ok(())
     }
 
+    pub fn insert_draft_sms(
+        &self,
+        modem_imei: &str,
+        sender: &str,
+        body: &str,
+    ) -> Result<i64> {
+        let conn = self.lock_conn();
+        let ts = Local::now().format("%Y-%m-%d %H:%M:%S").to_string();
+        let draft_key = format!("draft_{}", Local::now().timestamp_millis());
+        conn.execute(
+            "INSERT INTO sms_messages(modem_imei, folder, sender, body, timestamp, unread, pdu_hash)
+             VALUES (?1, 'drafts', ?2, ?3, ?4, 0, ?5)",
+            params![modem_imei, sender, body, ts, draft_key],
+        )?;
+        Ok(conn.last_insert_rowid())
+    }
+
+    pub fn delete_draft_sms(&self, id: i64) -> Result<()> {
+        let conn = self.lock_conn();
+        conn.execute("DELETE FROM sms_messages WHERE id = ?1 AND folder = 'drafts'", params![id])?;
+        Ok(())
+    }
+
     pub fn mark_sms_read(&self, id: i64) -> Result<()> {
         let conn = self.lock_conn();
         conn.execute("UPDATE sms_messages SET unread = 0 WHERE id = ?1", params![id])?;
@@ -248,7 +275,7 @@ impl Database {
         let conn = self.lock_conn();
         let mut stmt = conn.prepare(
             "SELECT id, COALESCE(modem_imei, ''), modem_label, number, COALESCE(contact_name, ''), direction, duration_sec, timestamp
-             FROM call_history ORDER BY id DESC LIMIT 150",
+             FROM call_history ORDER BY id DESC LIMIT 1000",
         )?;
         let mapped = stmt.query_map([], |r| {
             Ok(CallHistoryRecord {
@@ -263,6 +290,18 @@ impl Database {
             })
         })?;
         Ok(mapped.filter_map(Result::ok).collect())
+    }
+
+    pub fn delete_call(&self, id: i64) -> Result<()> {
+        let conn = self.lock_conn();
+        conn.execute("DELETE FROM call_history WHERE id = ?1", params![id])?;
+        Ok(())
+    }
+
+    pub fn clear_all_calls(&self) -> Result<usize> {
+        let conn = self.lock_conn();
+        let n = conn.execute("DELETE FROM call_history", [])?;
+        Ok(n)
     }
 
     // ---- Contacts ----
@@ -311,7 +350,7 @@ impl Database {
     pub fn get_contact(&self, id: i64) -> Option<ContactRecord> {
         let conn = self.conn.lock().ok()?;
         conn.query_row(
-            "SELECT id, name, number, storage, sim_index FROM contacts WHERE id = ?1",
+            "SELECT id, name, number, storage, sim_index, COALESCE(work_phone,''), COALESCE(home_phone,''), COALESCE(email,''), COALESCE(notes,'') FROM contacts WHERE id = ?1",
             params![id],
             |r| {
                 let idx: Option<i64> = r.get(4)?;
@@ -321,16 +360,40 @@ impl Database {
                     number: r.get(2)?,
                     storage: r.get(3)?,
                     sim_index: idx.and_then(|v| if v > 0 { Some(v as u32) } else { None }),
+                    work_phone: r.get(5)?,
+                    home_phone: r.get(6)?,
+                    email: r.get(7)?,
+                    notes: r.get(8)?,
                 })
             },
         )
         .ok()
     }
 
+    #[allow(clippy::too_many_arguments)]
+    pub fn update_contact_extended(
+        &self,
+        id: i64,
+        name: &str,
+        number: &str,
+        work_phone: &str,
+        home_phone: &str,
+        email: &str,
+        notes: &str,
+    ) -> Result<()> {
+        let conn = self.lock_conn();
+        conn.execute(
+            "UPDATE contacts SET name = ?1, number = ?2, work_phone = ?3, home_phone = ?4, email = ?5, notes = ?6 WHERE id = ?7",
+            params![name, number, work_phone, home_phone, email, notes, id],
+        )?;
+        Ok(())
+    }
+
     pub fn list_contacts(&self) -> Result<Vec<ContactRecord>> {
         let conn = self.lock_conn();
-        let mut stmt =
-            conn.prepare("SELECT id, name, number, storage, sim_index FROM contacts ORDER BY name ASC")?;
+        let mut stmt = conn.prepare(
+            "SELECT id, name, number, storage, sim_index, COALESCE(work_phone,''), COALESCE(home_phone,''), COALESCE(email,''), COALESCE(notes,'') FROM contacts ORDER BY name ASC",
+        )?;
         let rows = stmt
             .query_map([], |r| {
                 let idx: Option<i64> = r.get(4)?;
@@ -340,6 +403,10 @@ impl Database {
                     number: r.get(2)?,
                     storage: r.get(3)?,
                     sim_index: idx.and_then(|v| if v > 0 { Some(v as u32) } else { None }),
+                    work_phone: r.get(5)?,
+                    home_phone: r.get(6)?,
+                    email: r.get(7)?,
+                    notes: r.get(8)?,
                 })
             })?
             .filter_map(Result::ok)

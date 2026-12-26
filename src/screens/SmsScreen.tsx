@@ -19,6 +19,8 @@ interface SmsScreenProps {
   onDeleteSelected: (folder: string) => void;
   onMarkRead: (id: string) => void;
   onMoveTrash: (id: string) => void;
+  onSaveDraft: () => void;
+  onCallSender: (phone: string) => void;
   onSendSms: () => void;
 }
 
@@ -39,11 +41,24 @@ export function SmsScreen({
   onDeleteSelected,
   onMarkRead,
   onMoveTrash,
+  onSaveDraft,
+  onCallSender,
   onSendSms,
 }: SmsScreenProps) {
-  const [folder, setFolder] = useState<'inbox' | 'sent' | 'trash'>('inbox');
+  const [folder, setFolder] = useState<'inbox' | 'sent' | 'drafts' | 'trash'>('inbox');
   const [search, setSearch] = useState('');
   const [modemFilter, setModemFilter] = useState('all');
+
+  const folderCounts = useMemo(() => {
+    const counts = { inbox: 0, sent: 0, drafts: 0, trash: 0 };
+    messages.forEach((m) => {
+      if (m.folder === 'inbox') counts.inbox += 1;
+      else if (m.folder === 'sent') counts.sent += 1;
+      else if (m.folder === 'drafts') counts.drafts += 1;
+      else if (m.folder === 'trash') counts.trash += 1;
+    });
+    return counts;
+  }, [messages]);
 
   const sourcePorts = useMemo(() => {
     const set = new Set<string>(['COM4', 'COM22']);
@@ -86,8 +101,13 @@ export function SmsScreen({
       <div className="argus-grid grid-sms" style={{ alignItems: 'start' }}>
         <div className="card">
           <div className="card-hdr">
-            <div className="seg-group" style={{ width: 'min(270px, 100%)' }}>
-              {([['inbox', 'Входящие'], ['sent', 'Отправленные'], ['trash', 'Корзина']] as const).map(([k, l]) => (
+            <div className="seg-group" style={{ width: 'min(420px, 100%)' }}>
+              {([
+                ['inbox', `Входящие (${folderCounts.inbox})`],
+                ['sent', `Отправленные (${folderCounts.sent})`],
+                ['drafts', `Черновики (${folderCounts.drafts})`],
+                ['trash', `Корзина (${folderCounts.trash})`],
+              ] as const).map(([k, l]) => (
                 <button key={k} className={`seg-btn ${folder === k ? 'active' : ''}`} onClick={() => setFolder(k)}>
                   {l}
                 </button>
@@ -159,18 +179,46 @@ export function SmsScreen({
                       </td>
                       <td className="act" style={{ verticalAlign: 'top', whiteSpace: 'normal' }}>
                         <div className="row wrap" style={{ justifyContent: 'flex-end', gap: 4 }}>
-                          <button
-                            className="btn btn-xs"
-                            onClick={() => onChangeDraftTo(sanitizePhoneNumber(s.sender.replace(/.*\((.*)\)/, '$1')))}
-                          >
-                            Ответить
-                          </button>
+                          {s.folder === 'drafts' ? (
+                            <button
+                              className="btn btn-xs btn-primary"
+                              onClick={() => {
+                                onChangeDraftTo(s.sender === 'Без адресата' ? '' : s.sender);
+                                onChangeDraftText(s.text);
+                              }}
+                            >
+                              Ред.
+                            </button>
+                          ) : (
+                            <>
+                              <button
+                                className="btn btn-xs"
+                                onClick={() => onChangeDraftTo(sanitizePhoneNumber(s.sender.replace(/.*\((.*)\)/, '$1')))}
+                              >
+                                Ответить
+                              </button>
+                              <button
+                                className="btn btn-xs"
+                                onClick={() => onChangeDraftText(s.text)}
+                                title="Переслать текст сообщения"
+                              >
+                                Переслать
+                              </button>
+                              <button
+                                className="btn btn-xs"
+                                onClick={() => onCallSender(sanitizePhoneNumber(s.sender.replace(/.*\((.*)\)/, '$1')))}
+                                title="Позвонить отправителю"
+                              >
+                                Позвонить
+                              </button>
+                            </>
+                          )}
                           {s.unread && (
                             <button className="btn btn-xs" onClick={() => onMarkRead(s.id)}>
                               Прочитано
                             </button>
                           )}
-                          {s.folder !== 'trash' && (
+                          {s.folder !== 'trash' && s.folder !== 'drafts' && (
                             <button className="btn btn-xs" onClick={() => onMoveTrash(s.id)}>
                               В корзину
                             </button>
@@ -210,7 +258,19 @@ export function SmsScreen({
                           onChange={(e) => onChangeDraftTo(e.target.value)}
                           placeholder="+7..."
                         />
-                        <button className="btn btn-xs" onClick={() => onChangeDraftTo('+79894258592')}>
+                        <button
+                          className="btn btn-xs"
+                          onClick={async () => {
+                            try {
+                              const clip = await navigator.clipboard.readText();
+                              const cleaned = sanitizePhoneNumber(clip);
+                              if (cleaned) onChangeDraftTo(cleaned);
+                            } catch {
+                              // ignore clipboard permission errors
+                            }
+                          }}
+                          title="Вставить номер из буфера обмена"
+                        >
                           Вст.
                         </button>
                       </div>
@@ -234,9 +294,14 @@ export function SmsScreen({
                       <span className="card-sub">{counters.lastOffloadSummary}</span>
                     </td>
                     <td className="p-ctrl">
-                      <button className="btn btn-primary" style={{ width: '100%' }} onClick={onSendSms}>
-                        Отправить SMS
-                      </button>
+                      <div className="argus-grid grid-2" style={{ gap: 6 }}>
+                        <button className="btn" onClick={onSaveDraft} title="Сохранить в папку Черновики">
+                          В черновики
+                        </button>
+                        <button className="btn btn-primary" onClick={onSendSms}>
+                          Отправить SMS
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 </tbody>

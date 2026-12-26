@@ -1,5 +1,5 @@
 project: Huawei E173 Studio
-version: "1.5.8"
+version: "1.5.9"
 versioning_rule: "На любой пуш с правками обязательно увеличивать версию на +0.01 синхронно во всех манифестах (src-tauri/Cargo.toml, tauri.conf.json, tauri.android.conf.json, dto.rs, models.ts, CHANGELOG.md, HANDOFF.yaml)."
 license: "MIT (Slint rollback branch v1.5.0 frozen)"
 stack:
@@ -9,7 +9,7 @@ build_targets:
   mobile: aarch64-linux-android (Tauri v2 from 360px)
   planned: x86_64-unknown-linux-gnu, aarch64-apple-darwin
 
-current_task: "В v1.5.8 завершена полная портативность (WEBVIEW2_USER_DATA_FOLDER -> UserData/WebView2/, исключён из ZIP-бэкапа), добавлен тихий прогрев --wait-pid (650 мс без лишнего SHOW при перезапуске после обновления), реализованы реальные звуковые уведомления Windows (src-tauri/src/sound.rs + test_alert_sound + кнопки ▶ Тест), а показ desktop-уведомлений и звука перенесён прямо в Rust-воркер для SMS (scan_and_sms и urc_cmti) и звонков (+CLIP)."
+current_task: "В v1.5.9 внедрены все 4 блока со скриншотов: (1) SMS — папка Черновики со счётчиками на вкладках, «Переслать», «Позвонить отправителю» и вставка из буфера обмена; (2) Контакты — редактирование, расширенные поля SQLite (миграция БД v3: work_phone, home_phone, email, notes), импорт/экспорт CSV и вставка из буфера; (3) Журнал звонков — фильтры Все/Принятые/Пропущ./Исходящ. со счётчиками, поиск, SMS, удаление/очистка с подтверждением, лимит 1000 и удаление хардкода PCM; (4) каталог из 31 USSD-команды МТС/МегаФон (по умолчанию со снятой галочкой, фильтр по оператору, кнопка загрузки каталога)."
 last_green_commit: "1c317c3 (GitHub Actions Success — Slint v1.5.0)"
 
 known_issues:
@@ -58,5 +58,5 @@ modules:
   tauri_debug_passport_and_port_diagnostics: implemented
   task_presets_table_calls_ussd_sms_contacts: implemented
 
-next_step: "Прогнать GitHub Actions CI для v1.5.8 и проверить на Windows: создание UserData/WebView2/, автоперезапуск после обновления, звук на SMS/звонки/кнопки ▶ Тест и desktop-уведомления в трее."
+next_step: "Прогнать GitHub Actions CI для v1.5.9 и протестировать на Windows: черновики SMS, расширенные контакты + CSV, фильтры/удаление звонков и каталог USSD МТС/МегаФон."
 entry_point: "src-tauri/src/lib.rs::run() + src/main.tsx"

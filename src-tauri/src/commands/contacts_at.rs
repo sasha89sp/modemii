@@ -25,15 +25,24 @@ fn active_serial_info_inner(inner: &Arc<Mutex<AppInnerState>>) -> Result<(String
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn contacts_add(
     state: State<'_, AppState>,
     name: String,
     phone: String,
     target: String,
+    work_phone: Option<String>,
+    home_phone: Option<String>,
+    email: Option<String>,
+    notes: Option<String>,
 ) -> Result<ApiResult<ContactDto>, String> {
     let t0 = Instant::now();
     let n = name.trim().to_string();
     let p = phone.trim().to_string();
+    let wp = work_phone.unwrap_or_default().trim().to_string();
+    let hp = home_phone.unwrap_or_default().trim().to_string();
+    let em = email.unwrap_or_default().trim().to_string();
+    let nt = notes.unwrap_or_default().trim().to_string();
     if n.is_empty() || p.is_empty() {
         return Err("Введите имя и номер контакта".into());
     }
@@ -54,14 +63,22 @@ pub async fn contacts_add(
         let mut g = inner.lock().map_err(|_| "State lock poisoned".to_string())?;
         g.db.upsert_contact_full(&n, &p, storage, None)
             .map_err(|e| format!("{e}"))?;
-        let item = g
+        let existing_id = g
             .db
             .list_contacts()
             .ok()
             .and_then(|list| {
                 list.into_iter()
                     .find(|c| c.number == p && c.storage.eq_ignore_ascii_case(storage))
-            })
+                    .map(|c| c.id)
+            });
+        if let Some(cid) = existing_id {
+            if !wp.is_empty() || !hp.is_empty() || !em.is_empty() || !nt.is_empty() {
+                let _ = g.db.update_contact_extended(cid, &n, &p, &wp, &hp, &em, &nt);
+            }
+        }
+        let item = existing_id
+            .and_then(|cid| g.db.get_contact(cid))
             .map(|r| contact_record_to_dto(&r))
             .unwrap_or_else(|| ContactDto {
                 id: format!("c_{}", Local::now().timestamp_millis()),
@@ -69,6 +86,10 @@ pub async fn contacts_add(
                 phone: p.clone(),
                 source: storage.into(),
                 slot: storage.into(),
+                work_phone: wp,
+                home_phone: hp,
+                email: em,
+                notes: nt,
             });
         let elapsed = t0.elapsed().as_millis() as u64;
         g.activity.record(
@@ -84,6 +105,43 @@ pub async fn contacts_add(
     })
     .await
     .map_err(|e| format!("Ошибка потока: {e}"))?
+}
+
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+pub fn contacts_update(
+    state: State<'_, AppState>,
+    id: String,
+    name: String,
+    phone: String,
+    work_phone: Option<String>,
+    home_phone: Option<String>,
+    email: Option<String>,
+    notes: Option<String>,
+) -> Result<ApiResult<ContactDto>, String> {
+    let t0 = Instant::now();
+    let num_id = id.parse::<i64>().map_err(|_| "Некорректный ID контакта".to_string())?;
+    let n = name.trim().to_string();
+    let p = phone.trim().to_string();
+    let wp = work_phone.unwrap_or_default().trim().to_string();
+    let hp = home_phone.unwrap_or_default().trim().to_string();
+    let em = email.unwrap_or_default().trim().to_string();
+    let nt = notes.unwrap_or_default().trim().to_string();
+    if n.is_empty() || p.is_empty() {
+        return Err("Введите имя и основной номер контакта".into());
+    }
+    let mut g = state.inner.lock().map_err(|_| "State lock poisoned".to_string())?;
+    g.db.update_contact_extended(num_id, &n, &p, &wp, &hp, &em, &nt)
+        .map_err(|e| format!("{e}"))?;
+    let rec = g
+        .db
+        .get_contact(num_id)
+        .ok_or_else(|| "Контакт не найден после обновления".to_string())?;
+    let dto = contact_record_to_dto(&rec);
+    let elapsed = t0.elapsed().as_millis() as u64;
+    g.activity
+        .record("INFO", "Contacts", "", "", &format!("Обновлён контакт {n} (#{num_id})"), Some(elapsed), None);
+    Ok(ApiResult::ok(dto, "Контакт обновлён", elapsed))
 }
 
 #[tauri::command]
