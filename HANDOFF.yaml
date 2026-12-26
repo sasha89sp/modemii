@@ -1,5 +1,5 @@
 project: Huawei E173 Studio
-version: "1.5.4"
+version: "1.5.5"
 license: "MIT (Slint rollback branch v1.5.0 frozen)"
 stack:
   desktop_native: "Rust + Tauri v2 (src-tauri/) + huawei_e173_studio headless core + React + TypeScript + Vite (src/); frozen Slint ~1.8 rollback branch preserved"
@@ -8,7 +8,7 @@ build_targets:
   mobile: aarch64-linux-android (Tauri v2 from 360px)
   planned: x86_64-unknown-linux-gnu, aarch64-apple-darwin
 
-current_task: "Исправлены проблемы после Windows-теста v1.5.3 (быстрый запуск без блокировок и Google Fonts/PowerShell, 1 .exe в ZIP, фоновый USB Hotplug/URC/автовыгрузка SMS, системный трей и [X] в трей, Single Instance + автозапуск, расширенная Отладка с паспортом среды и таблицей портов), добавлен модуль «Пресеты задач» (Звонки, USSD, SMS, Контакты) и устранены ошибки компиляции CI-007 (serialport, UrcEvent, заимствование g.modems)."
+current_task: "В v1.5.5 убраны кнопки перестановки ↑/↓ в «Сценариях и Excel» (заменены на перетаскивание Pointer Events за ручку ⋮⋮ / строку для ПК и Android) и переделана безопасная автовыгрузка SMS при подключении модема/SIM и +CMTI: (сессионный ключ (imei, imsi), сброс при отключении/смене SIM, проверка read_only и ошибок SQLite до удаления, точечное удаление прочитанных слотов и сохранение переключателя на экране SMS)."
 last_green_commit: "1c317c3 (GitHub Actions Success — Slint v1.5.0)"
 
 known_issues:
@@ -57,5 +57,5 @@ modules:
   tauri_debug_passport_and_port_diagnostics: implemented
   task_presets_table_calls_ussd_sms_contacts: implemented
 
-next_step: "Проверить TypeScript/Vite сборку и прогнать .github/workflows/build.yml для тестирования Windows Portable v1.5.4."
+next_step: "Прогнать .github/workflows/build.yml / ci-check.yml и протестировать Windows Portable v1.5.5 (drag-and-drop в Сценариях/Excel и переподключение модема / смену SIM с автовыгрузкой SMS)."
 entry_point: "src-tauri/src/lib.rs::run() + src/main.tsx"

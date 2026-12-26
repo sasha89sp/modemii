@@ -1,4 +1,4 @@
-use crate::core_bridge::sms_record_to_dto;
+use crate::core_bridge::{delete_sms_raw_slots, sms_record_to_dto};
 use crate::dto::{
     ApiResult, SmsCountersDto, SmsMessageDto, SmsSyncResultDto, UssdLogDto, UssdPresetDto,
 };
@@ -116,9 +116,15 @@ pub async fn sms_sync_all(
             ));
         }
 
-        let db = {
+        let (db, imsi, read_only) = {
             let g = inner.lock().map_err(|_| "State lock poisoned".to_string())?;
-            g.db.clone()
+            let imsi = g
+                .modems
+                .iter()
+                .find(|m| m.id == g.active_modem_id)
+                .map(|m| m.imsi.clone())
+                .unwrap_or_default();
+            (g.db.clone(), imsi, g.storage.is_read_only())
         };
 
         let mut s = SerialSession::open(&port, baud).map_err(|e| format!("{e}"))?;
@@ -129,8 +135,13 @@ pub async fn sms_sync_all(
         let read_count = bundle.decoded.len() as u32;
         let mut added = 0u32;
         let mut cleared = 0u32;
+        if read_only {
+            return Err(
+                "БД в режиме «только чтение» — сохранение и очистка SMS с модема отменены".into(),
+            );
+        }
         for (_storage, _indices, part) in &bundle.decoded {
-            if let Ok(true) = db.insert_sms_if_new(
+            match db.insert_sms_if_new(
                 &imei,
                 "inbox",
                 &part.sender,
@@ -139,15 +150,18 @@ pub async fn sms_sync_all(
                 true,
                 &part.pdu_hash,
             ) {
-                added += 1;
+                Ok(true) => added += 1,
+                Ok(false) => {}
+                Err(e) => {
+                    return Err(format!(
+                        "Ошибка записи SMS в SQLite (очистка памяти модема отменена): {e}"
+                    ));
+                }
             }
         }
         if delete_after_db && !bundle.raw_slots.is_empty() {
-            for storage in ["SM", "ME"] {
-                if let Ok(n) = s.clear_sms_storage(storage) {
-                    cleared += n as u32;
-                }
-            }
+            let (n, _del_err) = delete_sms_raw_slots(&mut s, &bundle.raw_slots);
+            cleared = n;
         }
         let (sm, me) = s.query_sms_storage_usage();
         let elapsed = t0.elapsed();
@@ -155,7 +169,7 @@ pub async fn sms_sync_all(
         let mut g = inner.lock().map_err(|_| "State lock poisoned".to_string())?;
         g.profiler.record("SMS_SYNC", elapsed, false);
         if !imei.is_empty() {
-            g.auto_offloaded_imeis.insert(imei.clone());
+            g.auto_offloaded_sessions.insert((imei.clone(), imsi));
         }
         if cnmi != "—" {
             g.sms_counters.cnmi = cnmi;

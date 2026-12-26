@@ -182,8 +182,10 @@ pub async fn modem_scan_ports(
             master_pw,
             labels,
             prev_attempted,
+            auto_offloaded,
             auto_sync_sms,
             delete_after_db,
+            read_only,
             db,
             profiler,
         ) = {
@@ -196,8 +198,10 @@ pub async fn modem_scan_ports(
                 g.master_password.clone(),
                 g.settings.modem_labels.clone(),
                 g.attempted_pin_imeis.clone(),
+                g.auto_offloaded_sessions.clone(),
                 g.settings.auto_sync_sms_on_attach,
                 g.settings.delete_sms_from_modem,
+                g.storage.is_read_only(),
                 g.db.clone(),
                 g.profiler.clone(),
             )
@@ -219,15 +223,25 @@ pub async fn modem_scan_ports(
             scan_out.scan_errors > 0 && scan_out.snapshots.is_empty(),
         );
 
+        let present_sessions: std::collections::HashSet<(String, String)> = scan_out
+            .snapshots
+            .iter()
+            .filter(|s| s.sim_ready)
+            .map(|s| (s.imei.clone(), s.imsi.clone()))
+            .collect();
+
         let mut offloads = Vec::new();
         if auto_sync_sms {
             for snap in &scan_out.snapshots {
-                if snap.sim_ready {
+                let key = (snap.imei.clone(), snap.imsi.clone());
+                if snap.sim_ready && !auto_offloaded.contains(&key) {
                     offloads.push(offload_sms_from_port(
                         &snap.port_at,
                         baud,
                         &snap.imei,
+                        &snap.imsi,
                         delete_after_db,
+                        read_only,
                         &db,
                     ));
                 }
@@ -260,9 +274,11 @@ pub async fn modem_scan_ports(
         g.last_scan_at = Local::now().format("%H:%M:%S").to_string();
         g.last_scan_ms = elapsed.as_millis() as u64;
 
+        g.auto_offloaded_sessions
+            .retain(|k| present_sessions.contains(k));
+
         let mut sms_offloaded = false;
         for st_off in offloads {
-            g.auto_offloaded_imeis.insert(st_off.imei.clone());
             if let Some(ref cnmi) = st_off.cnmi {
                 g.sms_counters.cnmi = cnmi.clone();
             }
@@ -289,6 +305,8 @@ pub async fn modem_scan_ports(
                     Some("SMS_OFFLOAD_ERR".into()),
                 );
             } else {
+                g.auto_offloaded_sessions
+                    .insert((st_off.imei.clone(), st_off.imsi.clone()));
                 let summary = format!(
                     "Выгрузка SMS при поиске: прочитано {}, новых +{}, очищено {}",
                     st_off.read_count, st_off.added_count, st_off.cleared_count

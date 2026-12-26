@@ -137,6 +137,7 @@ fn run_scan_and_sync(app: &AppHandle<Wry>, st: &AppState, forced: bool) -> bool 
         auto_offloaded,
         auto_sync_sms,
         delete_after_db,
+        read_only,
         db,
         profiler,
     ) = {
@@ -151,9 +152,10 @@ fn run_scan_and_sync(app: &AppHandle<Wry>, st: &AppState, forced: bool) -> bool 
             g.master_password.clone(),
             g.settings.modem_labels.clone(),
             g.attempted_pin_imeis.clone(),
-            g.auto_offloaded_imeis.clone(),
+            g.auto_offloaded_sessions.clone(),
             g.settings.auto_sync_sms_on_attach,
             g.settings.delete_sms_from_modem,
+            g.storage.is_read_only(),
             g.db.clone(),
             g.profiler.clone(),
         )
@@ -175,15 +177,25 @@ fn run_scan_and_sync(app: &AppHandle<Wry>, st: &AppState, forced: bool) -> bool 
         scan_out.scan_errors > 0 && scan_out.snapshots.is_empty(),
     );
 
+    let present_sessions: std::collections::HashSet<(String, String)> = scan_out
+        .snapshots
+        .iter()
+        .filter(|s| s.sim_ready)
+        .map(|s| (s.imei.clone(), s.imsi.clone()))
+        .collect();
+
     let mut offloads = Vec::new();
     if auto_sync_sms {
         for snap in &scan_out.snapshots {
-            if snap.sim_ready && !auto_offloaded.contains(&snap.imei) {
+            let key = (snap.imei.clone(), snap.imsi.clone());
+            if snap.sim_ready && !auto_offloaded.contains(&key) {
                 let stats = offload_sms_from_port(
                     &snap.port_at,
                     baud,
                     &snap.imei,
+                    &snap.imsi,
                     delete_after_db,
+                    read_only,
                     &db,
                 );
                 offloads.push(stats);
@@ -233,10 +245,15 @@ fn run_scan_and_sync(app: &AppHandle<Wry>, st: &AppState, forced: bool) -> bool 
         g.last_scan_at = Local::now().format("%H:%M:%S").to_string();
         g.last_scan_ms = elapsed.as_millis() as u64;
 
+        g.auto_offloaded_sessions
+            .retain(|k| present_sessions.contains(k));
+
         let mut total_sms_added = 0u32;
+        let mut total_sms_cleared = 0u32;
+        let any_offload_done = !offloads.is_empty();
         for st_off in offloads {
-            g.auto_offloaded_imeis.insert(st_off.imei.clone());
             total_sms_added += st_off.added_count;
+            total_sms_cleared += st_off.cleared_count;
             if let Some(ref cnmi) = st_off.cnmi {
                 g.sms_counters.cnmi = cnmi.clone();
             }
@@ -257,11 +274,13 @@ fn run_scan_and_sync(app: &AppHandle<Wry>, st: &AppState, forced: bool) -> bool 
                     "SMS_AutoOffload",
                     &st_off.port,
                     &st_off.port,
-                    &format!("Ошибка автовыгрузки SMS: {err}"),
+                    &format!("Ошибка автовыгрузки SMS (повторим при следующем опросе): {err}"),
                     None,
                     Some("SMS_OFFLOAD_ERR".into()),
                 );
             } else {
+                g.auto_offloaded_sessions
+                    .insert((st_off.imei.clone(), st_off.imsi.clone()));
                 let summary = format!(
                     "Автовыгрузка SMS: прочитано {}, новых +{}, очищено {}",
                     st_off.read_count, st_off.added_count, st_off.cleared_count
@@ -334,10 +353,10 @@ fn run_scan_and_sync(app: &AppHandle<Wry>, st: &AppState, forced: bool) -> bool 
             );
         }
 
-        if forced || modems_changed || total_sms_added > 0 {
+        if forced || modems_changed || total_sms_added > 0 || total_sms_cleared > 0 || any_offload_done {
             Some(AppState::build_state_sync_event(
                 &g,
-                if total_sms_added > 0 {
+                if total_sms_added > 0 || total_sms_cleared > 0 {
                     "scan_and_sms"
                 } else {
                     "scan"
@@ -360,7 +379,7 @@ fn poll_active_modem_urcs(app: &AppHandle<Wry>, st: &AppState) {
     let Ok(_com_guard) = st.com_mutex.try_lock() else {
         return;
     };
-    let (port, baud, imei, auto_sync, delete_after_db, voice_active_on_same_port, db) = {
+    let (port, baud, imei, imsi, auto_sync, delete_after_db, read_only, voice_active_on_same_port, db) = {
         let Ok(g) = st.inner.lock() else {
             return;
         };
@@ -378,8 +397,10 @@ fn poll_active_modem_urcs(app: &AppHandle<Wry>, st: &AppState) {
             active.active_port.clone(),
             g.settings.baud_rate.max(9600),
             active.imei.clone(),
+            active.imsi.clone(),
             g.settings.auto_sync_sms_on_attach,
             g.settings.delete_sms_from_modem,
+            g.storage.is_read_only(),
             same_voice,
             g.db.clone(),
         )
@@ -444,7 +465,7 @@ fn poll_active_modem_urcs(app: &AppHandle<Wry>, st: &AppState) {
     }
 
     if need_sms_offload && auto_sync {
-        let stats = offload_sms_from_port(&port, baud, &imei, delete_after_db, &db);
+        let stats = offload_sms_from_port(&port, baud, &imei, &imsi, delete_after_db, read_only, &db);
         if let Ok(mut g) = st.inner.lock() {
             if let Some((u, t)) = stats.sim_used {
                 g.sms_counters.sim_used = u;
@@ -454,10 +475,22 @@ fn poll_active_modem_urcs(app: &AppHandle<Wry>, st: &AppState) {
                 g.sms_counters.modem_used = u;
                 g.sms_counters.modem_total = t;
             }
-            g.sms_counters.last_offload_summary = format!(
-                "URC +CMTI -> SQLite: +{} (очищено {})",
-                stats.added_count, stats.cleared_count
-            );
+            if let Some(ref err) = stats.error {
+                g.activity.record(
+                    "WARN",
+                    "SMS_AutoOffload",
+                    &port,
+                    &port,
+                    &format!("URC +CMTI ошибка выгрузки: {err}"),
+                    None,
+                    Some("SMS_OFFLOAD_ERR".into()),
+                );
+            } else {
+                g.sms_counters.last_offload_summary = format!(
+                    "URC +CMTI -> SQLite: +{} (очищено {})",
+                    stats.added_count, stats.cleared_count
+                );
+            }
             for folder in ["inbox", "sent", "trash"] {
                 if let Ok(rows) = g.db.list_sms(folder) {
                     for r in rows {

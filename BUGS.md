@@ -129,6 +129,10 @@
 - **Проблема:** При сборке Windows CI (`tauri v2.13.1`) компилятор `rustc` выдал 10 ошибок: (1) `E0433` в `src-tauri/src/core_bridge/scanner.rs` — прямой вызов `serialport::available_ports()` и `SerialPortType` без зависимости `serialport` в `src-tauri/Cargo.toml`; (2) `E0599`/`E0164` в `src-tauri/src/worker.rs` — устаревшие имена вариантов `UrcEvent::NewSms`, `UrcEvent::IncomingCall` и кортежный паттерн `UrcEvent::UssdResponse(text)` вместо фактических вариантов `IncomingSms`, `CallerId` и `UssdResponse { status, text, dcs }` из `src/core/events.rs`; (3) `E0502` в `src-tauri/src/worker.rs:321-328` — чтение `g.modems` внутри мутабельного вызова `g.activity.record(...)`.
 - **Решение (исправлено):** Добавлен `serialport = "4.6"` в `src-tauri/Cargo.toml` (синхронно с корневым `Cargo.toml`), в `src-tauri/src/worker.rs` обновлены паттерны `UrcEvent` и вынесены `modem_count` / `scan_level` до вызова `g.activity.record(...)`. Аудит `src-tauri/src/` подтвердил отсутствие других отсутствующих внешних крейтов и аналогичных конфликтов `E0502`.
 
+### RUNTIME-002: Риск потери SMS при сбое SQLite и пропуск автовыгрузки при повторном подключении/смене SIM (исправлено в v1.5.5)
+- **Проблема:** (1) `offload_sms_from_port` (`scanner.rs`) и `sms_sync_all` (`commands/sms_ussd.rs`) игнорировали ошибки `db.insert_sms_if_new(...)` и режим `read_only`, после чего вызывали массовое `AT+CMGD=1,4` (риск удаления несохранённых и свежих SMS, пришедших между чтением и очисткой); (2) `auto_offloaded_imeis` хранил только `imei` без `imsi`, не очищался при отключении модема и помечал модем как «выгруженный» даже при ошибке; (3) переключатель `onToggleAutoOffload` в `src/App.tsx` обновлял только React state без вызова `settingsSave`.
+- **Решение (исправлено):** Введён `auto_offloaded_sessions: HashSet<(String, String)>` (`(imei, imsi)`) с `retain(...)` по активным сессиям и вставкой только при `error.is_none()`; добавлена проверка `read_only` и каждого результата `insert_sms_if_new`; очистка переведена на `delete_sms_raw_slots` (удаление строго прочитанных слотов с возвратом на `ME`); `onToggleAutoOffload` сохраняется через `tauriBridge.settingsSave(...)`.
+
 
 
 

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import type { ExcelColumnDto, ScenarioRunDto, ScenarioStepDto } from '../types/models';
 
 interface ScenariosScreenProps {
@@ -20,6 +20,83 @@ interface ScenariosScreenProps {
 }
 
 const STEP_TYPES = ['Номер USSD', 'Произв. USSD', 'Баланс', 'Отпр. SMS', 'Пауза (с)', 'Звонок+WAV/DTMF', 'DTMF'];
+
+function usePointerReorder<T>(listKey: string, items: T[], onReorder: (next: T[]) => void) {
+  const [dragState, setDragState] = useState<{ from: number; over: number } | null>(null);
+  const stateRef = useRef<{ from: number; over: number } | null>(null);
+  const itemsRef = useRef(items);
+  const onReorderRef = useRef(onReorder);
+  itemsRef.current = items;
+  onReorderRef.current = onReorder;
+
+  const findTargetIndex = useCallback((clientY: number, fallback: number) => {
+    const rows = Array.from(document.querySelectorAll<HTMLElement>(`tr[data-drag-list="${listKey}"]`));
+    if (rows.length === 0) return fallback;
+    for (let i = 0; i < rows.length; i += 1) {
+      const rect = rows[i].getBoundingClientRect();
+      if (clientY < rect.top + rect.height / 2) {
+        return i;
+      }
+    }
+    return rows.length - 1;
+  }, [listKey]);
+
+  const startDrag = useCallback((from: number, e: React.PointerEvent, fromHandle: boolean) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (!fromHandle) {
+      const target = e.target as HTMLElement | null;
+      if (target?.closest('input, button, select, textarea, label, a')) return;
+    }
+    e.preventDefault();
+    const init = { from, over: from };
+    stateRef.current = init;
+    setDragState(init);
+
+    const onMove = (ev: PointerEvent) => {
+      const cur = stateRef.current;
+      if (!cur) return;
+      const over = findTargetIndex(ev.clientY, cur.over);
+      if (over !== cur.over) {
+        const next = { from: cur.from, over };
+        stateRef.current = next;
+        setDragState(next);
+      }
+    };
+
+    const cleanup = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+    };
+
+    const onUp = () => {
+      cleanup();
+      const cur = stateRef.current;
+      stateRef.current = null;
+      setDragState(null);
+      if (!cur || cur.from === cur.over) return;
+      const copy = [...itemsRef.current];
+      const [moved] = copy.splice(cur.from, 1);
+      copy.splice(cur.over, 0, moved);
+      onReorderRef.current(copy);
+    };
+
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+  }, [findTargetIndex]);
+
+  const rowClass = (idx: number) => {
+    if (!dragState) return '';
+    if (dragState.from === idx) return 'drag-row is-dragging';
+    if (dragState.over === idx) {
+      return dragState.from < dragState.over ? 'drag-row drag-over-below' : 'drag-row drag-over-above';
+    }
+    return 'drag-row';
+  };
+
+  return { startDrag, rowClass };
+}
 
 export function ScenariosScreen({
   name,
@@ -44,21 +121,10 @@ export function ScenariosScreen({
   const [p3, setP3] = useState('');
   const [newPreset, setNewPreset] = useState('');
 
-  const moveStep = (i: number, delta: number) => {
-    const j = i + delta;
-    if (j < 0 || j >= steps.length) return;
-    const copy = [...steps];
-    [copy[i], copy[j]] = [copy[j], copy[i]];
-    onSaveSteps(copy);
-  };
-
-  const moveCol = (i: number, delta: number) => {
-    const j = i + delta;
-    if (j < 0 || j >= excelCols.length) return;
-    const copy = [...excelCols];
-    [copy[i], copy[j]] = [copy[j], copy[i]];
-    onSaveExcel(excelPreset, excelPresets, copy);
-  };
+  const stepDrag = usePointerReorder('scenario-steps', steps, onSaveSteps);
+  const colDrag = usePointerReorder('excel-cols', excelCols, (next) =>
+    onSaveExcel(excelPreset, excelPresets, next),
+  );
 
   return (
     <>
@@ -133,12 +199,14 @@ export function ScenariosScreen({
       <div className="card">
         <div className="card-hdr">
           <span className="card-title">Шаги сценария (7 типов)</span>
+          <span className="card-sub">Перетащите строку за ⋮⋮ для смены порядка</span>
         </div>
         <div className="table-wrap">
           <table className="data-table">
             <thead>
               <tr>
-                <th style={{ width: 42 }}>#</th>
+                <th style={{ width: 32 }} />
+                <th style={{ width: 36 }}>#</th>
                 <th style={{ width: 150 }}>Тип</th>
                 <th>Параметры</th>
                 <th className="act">Управление</th>
@@ -146,7 +214,24 @@ export function ScenariosScreen({
             </thead>
             <tbody>
               {steps.map((st, i) => (
-                <tr key={st.id}>
+                <tr
+                  key={st.id}
+                  data-drag-list="scenario-steps"
+                  className={stepDrag.rowClass(i)}
+                  onPointerDown={(e) => stepDrag.startDrag(i, e, false)}
+                >
+                  <td className="drag-handle-cell">
+                    <span
+                      className="drag-handle"
+                      title="Перетащите, чтобы изменить порядок"
+                      onPointerDown={(e) => {
+                        e.stopPropagation();
+                        stepDrag.startDrag(i, e, true);
+                      }}
+                    >
+                      ⋮⋮
+                    </span>
+                  </td>
                   <td className="mono card-sub">{i + 1}</td>
                   <td><span className="pill pill-cyan">{st.stepType}</span></td>
                   <td className="mono">
@@ -166,8 +251,6 @@ export function ScenariosScreen({
                       >
                         Ред.
                       </button>
-                      <button className="btn btn-xs" onClick={() => moveStep(i, -1)}>↑</button>
-                      <button className="btn btn-xs" onClick={() => moveStep(i, 1)}>↓</button>
                       <button className="btn btn-xs btn-solid-danger" onClick={() => onSaveSteps(steps.filter((x) => x.id !== st.id))}>
                         ×
                       </button>
@@ -206,7 +289,7 @@ export function ScenariosScreen({
 
       <div className="card">
         <div className="card-hdr">
-          <span className="card-title">Конструктор колонок Excel (пресеты, порядок, заголовки)</span>
+          <span className="card-title">Конструктор колонок Excel (пресеты, перетаскивание, заголовки)</span>
           <div className="row wrap">
             <div className="seg-group">
               {excelPresets.map((p) => (
@@ -252,16 +335,33 @@ export function ScenariosScreen({
           <table className="data-table">
             <thead>
               <tr>
+                <th style={{ width: 32 }} />
                 <th style={{ width: 52 }}>Вкл</th>
                 <th style={{ width: 150 }}>Поле БД</th>
                 <th>Заголовок колонки Excel</th>
                 <th style={{ width: 64, textAlign: 'center' }}>Сохр.</th>
-                <th style={{ width: 84, textAlign: 'right' }}>Порядок</th>
               </tr>
             </thead>
             <tbody>
               {excelCols.map((c, i) => (
-                <tr key={c.key}>
+                <tr
+                  key={c.key}
+                  data-drag-list="excel-cols"
+                  className={colDrag.rowClass(i)}
+                  onPointerDown={(e) => colDrag.startDrag(i, e, false)}
+                >
+                  <td className="drag-handle-cell">
+                    <span
+                      className="drag-handle"
+                      title="Перетащите, чтобы изменить порядок"
+                      onPointerDown={(e) => {
+                        e.stopPropagation();
+                        colDrag.startDrag(i, e, true);
+                      }}
+                    >
+                      ⋮⋮
+                    </span>
+                  </td>
                   <td>
                     <input
                       type="checkbox"
@@ -289,12 +389,6 @@ export function ScenariosScreen({
                     <button className="btn btn-xs" onClick={() => onNotify(`Заголовок ${c.key} сохранён`, 'emerald')}>
                       Ок
                     </button>
-                  </td>
-                  <td className="act">
-                    <div className="row" style={{ justifyContent: 'flex-end', gap: 4 }}>
-                      <button className="btn btn-xs" onClick={() => moveCol(i, -1)}>↑</button>
-                      <button className="btn btn-xs" onClick={() => moveCol(i, 1)}>↓</button>
-                    </div>
                   </td>
                 </tr>
               ))}

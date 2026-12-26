@@ -566,12 +566,27 @@ export default function App() {
             draftText={smsDraftText}
             onChangeDraftTo={setSmsDraftTo}
             onChangeDraftText={setSmsDraftText}
-            onToggleAutoOffload={() =>
-              setSnap((prev) => ({
-                ...prev,
-                settings: { ...prev.settings, smsAutoDb: !prev.settings.smsAutoDb },
-              }))
-            }
+            onToggleAutoOffload={async () => {
+              const nextSettings = {
+                ...snap.settings,
+                smsAutoDb: !snap.settings.smsAutoDb,
+              };
+              setSnap((prev) => ({ ...prev, settings: nextSettings }));
+              try {
+                const res = await activityLogger.track('Settings', 'Автовыгрузка SMS', () =>
+                  tauriBridge.settingsSave(nextSettings),
+                );
+                setSnap((prev) => ({ ...prev, settings: res.data }));
+                notify(
+                  nextSettings.smsAutoDb
+                    ? 'Автовыгрузка SMS при подключении и +CMTI включена'
+                    : 'Автовыгрузка SMS отключена',
+                  'emerald',
+                );
+              } catch (err) {
+                notify(err instanceof Error ? err.message : 'Ошибка сохранения настройки', 'amber');
+              }
+            }}
             onCheckSim={async () => {
               const res = await activityLogger.track('SMS', 'AT+CPMS?', () => tauriBridge.smsCheckSim(snap.smsCounters), { tag: 'TX' });
               setSnap((prev) => ({ ...prev, smsCounters: res.data }));

@@ -1,5 +1,16 @@
 # CHANGELOG.md — История версий Huawei E173 Studio
 
+## [1.5.5] — 2026-12-26 (Drag-and-drop вместо стрелочек и безопасная автовыгрузка SMS при подключении / +CMTI)
+### Исправлено и улучшено
+- **Перетаскивание вместо кнопок `↑`/`↓` (`src/screens/ScenariosScreen.tsx`, `src/index.css`):** из таблиц **«Шаги сценария»** и **«Конструктор колонок Excel»** убраны кнопки со стрелочками и колонка «Порядок»; добавлен лёгкий хук `usePointerReorder` на Pointer Events (плавно работает мышью в WebView2 и пальцем на Android) с ручкой `⋮⋮`, перетаскиванием за строку (кроме инпутов/чекбоксов/кнопок), визуальной подсветкой места вставки и автосохранением в `settings.json`.
+- **Безопасная автовыгрузка и очистка SMS (`RUNTIME-002`, `src-tauri/src/core_bridge/scanner.rs`, `worker.rs`, `commands/modem.rs`, `commands/sms_ussd.rs`, `state.rs`):**
+  - ключ сессии заменён с `imei` на `(imei, imsi)` (`auto_offloaded_sessions`) с автоматической очисткой отсутствующих сессий при отключении модема или смене SIM;
+  - модем не помечается как выгруженный при ошибке чтения/БД (повторная попытка при следующем опросе);
+  - перед удалением проверяются `read_only` и результат каждой записи `db.insert_sms_if_new(...)` (при сбое SQLite очистка памяти модема полностью отменяется);
+  - слепое `AT+CMGD=1,4` заменено на точечное удаление только прочитанных слотов `delete_sms_raw_slots` (с возвратом активной памяти на `ME`);
+  - в `worker.rs` пушится `asrx://state-sync` и когда новые SMS — дубли, но слоты очищены (`total_sms_cleared > 0` / `any_offload_done`);
+  - переключатель `onToggleAutoOffload` на экране **SMS** (`src/App.tsx`) теперь сохраняется через `tauriBridge.settingsSave(...)`.
+
 ## [1.5.4] — 2026-12-26 (Быстрый старт, Трей и Hotplug, Автовыгрузка SMS, Отладка и Пресеты задач)
 ### Исправлено и улучшено
 - **Быстрый запуск без подвисаний (`WIN-002`):** удалены внешние запросы Google Fonts из `index.html` и CSP, убран медленный запуск `powershell.exe` при проверке ярлыка автозапуска (`src/platform/windows/autostart.rs`), а все блокирующие COM/USB/RAS/WebDAV/Excel/Updater команды в `src-tauri/src/commands/` переведены на `async fn` + `tauri::async_runtime::spawn_blocking` под общим `com_mutex`.

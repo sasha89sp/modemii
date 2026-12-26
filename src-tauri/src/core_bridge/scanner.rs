@@ -17,6 +17,7 @@ pub struct ScanOutput {
 pub struct AutoOffloadStats {
     pub port: String,
     pub imei: String,
+    pub imsi: String,
     pub read_count: u32,
     pub added_count: u32,
     pub cleared_count: u32,
@@ -241,16 +242,67 @@ pub fn scan_huawei_ports(
     }
 }
 
+/// Deletes only the exact SMS slot indices that were read into memory,
+/// avoiding blind `AT+CMGD=1,4` wipes of messages arriving mid-sync.
+pub fn delete_sms_raw_slots(
+    sess: &mut SerialSession,
+    raw_slots: &[(String, u32)],
+) -> (u32, Option<String>) {
+    let mut groups: Vec<(String, Vec<u32>)> = Vec::new();
+    for (storage, idx) in raw_slots {
+        if let Some((_, indices)) = groups.iter_mut().find(|(s, _)| s == storage) {
+            if !indices.contains(idx) {
+                indices.push(*idx);
+            }
+        } else {
+            groups.push((storage.clone(), vec![*idx]));
+        }
+    }
+
+    let mut cleared = 0u32;
+    let mut errs = Vec::new();
+    let mut used_named_storage = false;
+
+    for (storage, indices) in groups {
+        if !storage.is_empty() {
+            used_named_storage = true;
+            if let Err(e) = sess.select_sms_storage(&storage) {
+                errs.push(format!("CPMS {storage}: {e}"));
+                continue;
+            }
+        }
+        for idx in indices {
+            match sess.delete_sms_index(idx) {
+                Ok(resp) if !resp.contains("ERROR") && !resp.contains("+CMS ERROR") => {
+                    cleared += 1;
+                }
+                Ok(resp) => errs.push(format!("CMGD {storage}#{idx}: {}", resp.trim())),
+                Err(e) => errs.push(format!("CMGD {storage}#{idx}: {e}")),
+            }
+        }
+    }
+
+    if used_named_storage {
+        let _ = sess.select_sms_storage("ME");
+    }
+
+    let err_opt = (!errs.is_empty()).then(|| errs.join("; "));
+    (cleared, err_opt)
+}
+
 pub fn offload_sms_from_port(
     port: &str,
     baud: u32,
     imei: &str,
+    imsi: &str,
     delete_after_db: bool,
+    read_only: bool,
     db: &Database,
 ) -> AutoOffloadStats {
     let mut stats = AutoOffloadStats {
         port: port.to_string(),
         imei: imei.to_string(),
+        imsi: imsi.to_string(),
         read_count: 0,
         added_count: 0,
         cleared_count: 0,
@@ -277,11 +329,22 @@ pub fn offload_sms_from_port(
         stats.cpms = Some(cpms);
     }
 
+    if read_only {
+        let (sm, me) = sess.query_sms_storage_usage();
+        stats.sim_used = sm;
+        stats.me_used = me;
+        stats.error = Some(
+            "БД в режиме «только чтение» — автовыгрузка и очистка SMS отменены для сохранности".into(),
+        );
+        return stats;
+    }
+
     match sess.sync_sms_all_storages_with_raw() {
         Ok(bundle) => {
             stats.read_count = bundle.decoded.len() as u32;
+            let mut db_failed: Option<String> = None;
             for (_storage, _indices, part) in &bundle.decoded {
-                if let Ok(true) = db.insert_sms_if_new(
+                match db.insert_sms_if_new(
                     imei,
                     "inbox",
                     &part.sender,
@@ -290,14 +353,21 @@ pub fn offload_sms_from_port(
                     true,
                     &part.pdu_hash,
                 ) {
-                    stats.added_count += 1;
+                    Ok(true) => stats.added_count += 1,
+                    Ok(false) => {}
+                    Err(e) => {
+                        db_failed = Some(format!("Ошибка записи SMS в SQLite (очистка отменена): {e}"));
+                        break;
+                    }
                 }
             }
-            if delete_after_db && !bundle.raw_slots.is_empty() {
-                for storage in ["SM", "ME"] {
-                    if let Ok(n) = sess.clear_sms_storage(storage) {
-                        stats.cleared_count += n as u32;
-                    }
+            if let Some(err) = db_failed {
+                stats.error = Some(err);
+            } else if delete_after_db && !bundle.raw_slots.is_empty() {
+                let (cleared, del_err) = delete_sms_raw_slots(&mut sess, &bundle.raw_slots);
+                stats.cleared_count = cleared;
+                if let Some(e) = del_err {
+                    stats.error = Some(e);
                 }
             }
         }
