@@ -51,6 +51,8 @@ const TAG_COLOR: Record<string, string> = {
   DIAG: 'var(--text-muted)',
 };
 
+const fmt1 = (n: number | undefined | null) => (Number.isFinite(n) ? Number(n).toFixed(1) : '0.0');
+
 export function DebugScreen({
   version,
   crashLog,
@@ -96,10 +98,6 @@ export function DebugScreen({
     }
   };
 
-  const handleCopySession = () => {
-    onCopyFullSession();
-  };
-
   const handleCopyScreenshot = () => {
     const note = `Метка скриншота сессии ${page.sessionId} (v${version}).`;
     setLastShotNote(note);
@@ -120,7 +118,7 @@ export function DebugScreen({
     const report = [
       `Huawei E173 Studio v${version} — Сводный отчёт диагностики`,
       `Session: ${page.sessionId}`,
-      `CPU: ${resources.cpuTotalPct}% (peak ${resources.cpuPeakPct}%) · RAM: ${resources.ramMb} МБ (peak ${resources.ramPeakMb} МБ) · Handles: ${resources.handles}`,
+      `CPU: ${fmt1(resources.cpuTotalPct)}% (peak ${fmt1(resources.cpuPeakPct)}%) · RAM: ${fmt1(resources.ramMb)} МБ (peak ${fmt1(resources.ramPeakMb)} МБ) · Handles: ${resources.handles}`,
       ...envLines,
       `Ошибок: ${page.errorCount} · Предупреждений: ${page.warnCount} · Всего записей: ${page.totalCount}`,
     ].join('\n');
@@ -143,21 +141,46 @@ export function DebugScreen({
             </button>
           </div>
           <div className="row wrap">
+            <button
+              className="btn btn-xs btn-primary"
+              onClick={onCopyFullSession}
+              title="Полное копирование всей сессии из Rust-бэкенда: паспорт, настройки, модемы, порты, метки F8, crash.log и все события"
+            >
+              Копировать всю сессию
+            </button>
+            <button className="btn btn-xs" onClick={onExportBundle}>Экспорт дампа (.txt)</button>
+            <button
+              className="btn btn-xs btn-solid-danger"
+              onClick={onRestartApp}
+              title="Полный перезапуск процесса с сохранением БД"
+            >
+              ↻ Перезапуск
+            </button>
+          </div>
+        </div>
+        <div
+          className="card-body"
+          style={{ padding: '7px 12px', gap: 6, borderBottom: crashLog.exists ? '1px solid var(--border-hairline)' : undefined }}
+        >
+          <div className="row wrap" style={{ gap: 6 }}>
             <button className="btn btn-xs btn-primary" onClick={onRunFullDiag}>▶ Полная AT-диагностика</button>
             <button className="btn btn-xs" onClick={onScanPorts}>Поиск COM сейчас</button>
             <button className="btn btn-xs" onClick={handleCopyReport}>Собрать сводную</button>
-            <button className="btn btn-xs btn-primary" onClick={handleCopySession} title="Полное копирование всей сессии из Rust-бэкенда: паспорт, настройки, модемы, порты, метки F8, crash.log и все события">
-              Копировать всю сессию
-            </button>
-            <button className="btn btn-xs" onClick={onMarkF8} title="Горячая клавиша F8 — фиксирует точное время, текущую вкладку и скриншот">
+            <button
+              className="btn btn-xs"
+              onClick={onMarkF8}
+              title="Горячая клавиша F8 — фиксирует точное время, текущую вкладку и скриншот"
+            >
               F8 Метка/Скрин
             </button>
-            <button className="btn btn-xs" onClick={handleCopyScreenshot} title="Регистрирует метку F9 и копирует метаданные (захват пикселей WebView2 ограничен)">Метка скрина</button>
-            <button className="btn btn-xs" onClick={onCaptureF9}>F9 Скриншот</button>
-            <button className="btn btn-xs" onClick={onExportBundle}>Экспорт дампа (.txt)</button>
-            <button className="btn btn-xs btn-solid-danger" onClick={onRestartApp} title="Полный перезапуск процесса с сохранением БД">
-              ↻ Перезапуск
+            <button
+              className="btn btn-xs"
+              onClick={handleCopyScreenshot}
+              title="Регистрирует метку F9 и копирует метаданные (захват пикселей WebView2 ограничен)"
+            >
+              Метка скрина
             </button>
+            <button className="btn btn-xs" onClick={onCaptureF9}>F9 Скриншот</button>
           </div>
         </div>
         {crashLog.exists && (
@@ -177,212 +200,6 @@ export function DebugScreen({
             </div>
           </div>
         )}
-      </div>
-
-      {env && (
-        <div className="card">
-          <div className="card-hdr">
-            <span className="card-title">Паспорт среды, БД, автозапуска и трея</span>
-            <span className="mono card-sub">
-              v{env.version} · {env.os}/{env.arch} · Последний скан: {env.lastScanAt} ({env.lastScanMs} мс)
-            </span>
-          </div>
-          <div className="card-body" style={{ padding: 0 }}>
-            <table className="prop-table mono" style={{ fontSize: 11.5 }}>
-              <tbody>
-                <tr>
-                  <td>Папка UserData/</td>
-                  <td>
-                    {env.dataDir}{' '}
-                    <span className={`pill ${env.readOnly ? 'pill-rose' : 'pill-emerald'}`}>
-                      {env.readOnly ? 'ТОЛЬКО ЧТЕНИЕ' : 'Запись OK'}
-                    </span>
-                    {env.readOnlyReason && <span className="card-sub" style={{ marginLeft: 8 }}>{env.readOnlyReason}</span>}
-                  </td>
-                </tr>
-                <tr>
-                  <td>Аргументы запуска</td>
-                  <td>
-                    [{env.launchArgs}] · старт в трее (--minimized): <b>{env.startedMinimized ? 'да' : 'нет'}</b> · сейчас в трее:{' '}
-                    <b>{env.minimizedToTray ? 'да' : 'нет'}</b>
-                  </td>
-                </tr>
-                <tr>
-                  <td>Фоновые подсистемы</td>
-                  <td>
-                    <span className={`pill ${env.trayReady ? 'pill-emerald' : 'pill-rose'}`} style={{ marginRight: 6 }}>
-                      Трей: {env.trayReady ? 'OK' : 'НЕТ'}
-                    </span>
-                    <span className={`pill ${env.workerRunning ? 'pill-emerald' : 'pill-rose'}`} style={{ marginRight: 6 }}>
-                      Воркер COM/URC: {env.workerRunning ? 'АКТИВЕН' : 'СТОП'}
-                    </span>
-                    <span className={`pill ${env.hotplugActive ? 'pill-emerald' : 'pill-amber'}`}>
-                      USB Hotplug: {env.hotplugActive ? 'WM_DEVICECHANGE' : 'Опрос'}
-                    </span>
-                  </td>
-                </tr>
-                <tr>
-                  <td>Автозапуск Windows</td>
-                  <td>
-                    <b>{env.autostartMode}</b>
-                    {env.autostartNeedsRepair && (
-                      <span className="pill pill-amber" style={{ marginLeft: 6 }}>ТРЕБУЕТ РЕМОНТА ПУТИ</span>
-                    )}
-                    <div className="card-sub" style={{ marginTop: 2 }}>{env.autostartDetail}</div>
-                  </td>
-                </tr>
-                <tr>
-                  <td>Счётчики SQLite WAL</td>
-                  <td>
-                    SMS: <b>{env.dbSmsCount}</b> · Звонки: <b>{env.dbCallsCount}</b> · Контакты: <b>{env.dbContactsCount}</b> ·
-                    Прогоны: <b>{env.dbRunsCount}</b> · Tombstones: <b>{env.dbTombstonesCount}</b>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
-
-      <div className="card">
-        <div className="card-hdr">
-          <span className="card-title">Трассировка COM-портов и USB PnP ({portDiagnostics.length})</span>
-          <button className="btn btn-xs" onClick={onScanPorts}>Пересканировать порты</button>
-        </div>
-        <div className="table-wrap" style={{ maxHeight: 220, overflowY: 'auto' }}>
-          <table className="data-table mono" style={{ fontSize: 11.5 }}>
-            <thead>
-              <tr>
-                <th style={{ width: 72 }}>Порт</th>
-                <th style={{ width: 92 }}>Источник</th>
-                <th style={{ width: 130 }}>Роль / USB</th>
-                <th style={{ width: 92 }}>VID:PID</th>
-                <th style={{ width: 68 }} className="num">Open</th>
-                <th style={{ width: 68 }} className="num">AT</th>
-                <th style={{ width: 120 }}>Статус</th>
-                <th>Описание / Ошибка</th>
-              </tr>
-            </thead>
-            <tbody>
-              {portDiagnostics.length ? (
-                portDiagnostics.map((d) => (
-                  <tr key={`${d.port}_${d.source}`}>
-                    <td style={{ fontWeight: 700, color: 'var(--cyan-bright)' }}>{d.port}</td>
-                    <td className="card-sub">{d.source}</td>
-                    <td className="card-sub">{d.role}</td>
-                    <td className="card-sub">{d.vidPid}</td>
-                    <td className="num card-sub">{d.openMs}мс</td>
-                    <td className="num card-sub">{d.probeMs}мс</td>
-                    <td
-                      style={{
-                        fontWeight: 600,
-                        color: d.status.startsWith('OK')
-                          ? 'var(--emerald-bright)'
-                          : d.status.includes('Ошибка') || d.status.includes('Нет ответа')
-                            ? 'var(--rose-bright)'
-                            : 'var(--amber)',
-                      }}
-                    >
-                      {d.status}
-                    </td>
-                    <td style={{ overflowWrap: 'anywhere' }}>{d.detail || d.description}</td>
-                  </tr>
-                ))
-              ) : (
-                <tr>
-                  <td colSpan={8} style={{ textAlign: 'center', padding: 14, color: 'var(--text-muted)' }}>
-                    Нажмите «Поиск COM сейчас», чтобы увидеть пошаговую трассировку всех COM-портов системы
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      <div className="card">
-        <div className="card-hdr">
-          <span className="card-title">Монитор ресурсов Windows (CPU / RAM / Handles)</span>
-          <button
-            className={`switch ${resMonEnabled ? 'on' : ''}`}
-            onClick={() => {
-              const next = !resMonEnabled;
-              setResMonEnabled(next);
-              if (!next && livePolling) onToggleLivePolling();
-              if (next && !livePolling) onToggleLivePolling();
-            }}
-            aria-label="Монитор ресурсов Windows"
-          />
-        </div>
-        {resMonEnabled && (
-          <div className="card-body">
-            <div className="argus-grid grid-3">
-              <div className="well" style={{ padding: '9px 10px' }}>
-                <div className="card-sub">CPU (GetProcessTimes)</div>
-                <div className="mono" style={{ fontSize: 16, fontWeight: 700, margin: '2px 0' }}>
-                  {resources.cpuTotalPct.toFixed(1)}%
-                </div>
-                <div className="mono" style={{ fontSize: 10.5, color: 'var(--emerald-bright)' }}>
-                  User: {resources.cpuUserPct}% · Kernel: {resources.cpuKernelPct}% · Пик: {resources.cpuPeakPct}%
-                </div>
-              </div>
-              <div className="well" style={{ padding: '9px 10px' }}>
-                <div className="card-sub">RAM (Working Set / Пик)</div>
-                <div className="mono" style={{ fontSize: 16, fontWeight: 700, margin: '2px 0' }}>
-                  {resources.ramMb.toFixed(1)} МБ
-                </div>
-                <div className="mono" style={{ fontSize: 10.5, color: 'var(--cyan-bright)' }}>
-                  Private: {resources.ramPrivateMb} МБ · Пик: {resources.ramPeakMb} МБ
-                </div>
-              </div>
-              <div className="well" style={{ padding: '9px 10px' }}>
-                <div className="card-sub">Win32 Handles</div>
-                <div className="mono" style={{ fontSize: 16, fontWeight: 700, margin: '2px 0' }}>
-                  {resources.handles}
-                </div>
-                <div className="mono" style={{ fontSize: 10.5, color: 'var(--amber)' }}>
-                  GDI: {resources.gdiHandles} · USER: {resources.userHandles}
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
-      </div>
-
-      <div className="card">
-        <div className="card-hdr">
-          <span className="card-title">Профиль подсистем и анализатор узких мест (&gt;100 мс)</span>
-        </div>
-        <div className="table-wrap">
-          <table className="data-table mono">
-            <thead>
-              <tr>
-                <th>Подсистема</th>
-                <th className="num">Вызовы</th>
-                <th className="num">Среднее</th>
-                <th className="num">Макс.</th>
-                <th className="num">Доля</th>
-                <th className="num">Ошибки</th>
-              </tr>
-            </thead>
-            <tbody>
-              {subsystems.map((sub) => (
-                <tr key={sub.name}>
-                  <td>{sub.name}</td>
-                  <td className="num">{sub.calls}</td>
-                  <td className="num">{sub.avgMs.toFixed(1)} мс</td>
-                  <td className="num" style={{ color: sub.isBottleneck ? 'var(--amber)' : undefined }}>
-                    {sub.maxMs.toFixed(1)} мс
-                  </td>
-                  <td className="num" style={{ color: sub.sharePct >= 50 ? 'var(--amber)' : undefined }}>
-                    {sub.sharePct}%
-                  </td>
-                  <td className="num">{sub.errors}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
       </div>
 
       <div className="card">
@@ -426,15 +243,15 @@ export function DebugScreen({
           </div>
         </div>
 
-        <div className="table-wrap" style={{ maxHeight: 320, overflowY: 'auto' }}>
+        <div className="table-wrap" style={{ maxHeight: 380, overflowY: 'auto' }}>
           <table className="data-table mono" style={{ fontSize: 11.5 }}>
             <thead>
               <tr>
                 <th style={{ width: 78 }}>Время</th>
                 <th style={{ width: 62 }}>Тег</th>
-                <th style={{ width: 130 }}>Источник</th>
-                <th style={{ width: 84 }}>Порт</th>
-                <th style={{ width: 70 }} className="num">мс</th>
+                <th style={{ width: 132 }}>Источник</th>
+                <th style={{ width: 82 }}>Порт</th>
+                <th style={{ width: 66 }} className="num">мс</th>
                 <th>Событие (секреты маскированы)</th>
               </tr>
             </thead>
@@ -442,10 +259,10 @@ export function DebugScreen({
               {page.items.length ? (
                 page.items.map((l) => (
                   <tr key={l.seq}>
-                    <td className="card-sub">{l.ts}</td>
-                    <td style={{ fontWeight: 700, color: TAG_COLOR[l.tag] ?? 'var(--text-primary)' }}>{l.tag}</td>
-                    <td className="card-sub">{l.source}</td>
-                    <td className="card-sub">{l.activePort || l.sourcePort || '—'}</td>
+                    <td className="card-sub" style={{ whiteSpace: 'nowrap' }}>{l.ts}</td>
+                    <td style={{ fontWeight: 700, color: TAG_COLOR[l.tag] ?? 'var(--text-primary)', whiteSpace: 'nowrap' }}>{l.tag}</td>
+                    <td className="card-sub" style={{ whiteSpace: 'nowrap' }}>{l.source}</td>
+                    <td className="card-sub" style={{ whiteSpace: 'nowrap' }}>{l.activePort || l.sourcePort || '—'}</td>
                     <td className="num card-sub">{l.durationMs !== null ? l.durationMs : '—'}</td>
                     <td style={{ overflowWrap: 'anywhere' }}>
                       {l.errorCode && (
@@ -457,7 +274,7 @@ export function DebugScreen({
                 ))
               ) : (
                 <tr>
-                  <td colSpan={6} style={{ textAlign: 'center', padding: 18, color: 'var(--text-muted)' }}>
+                  <td colSpan={6} className="table-empty-cell">
                     Событий по текущему фильтру нет
                   </td>
                 </tr>
@@ -474,6 +291,228 @@ export function DebugScreen({
             </button>
           </div>
         )}
+      </div>
+
+      <div className="argus-grid grid-2" style={{ alignItems: 'start' }}>
+        {env && (
+          <div className="card">
+            <div className="card-hdr">
+              <span className="card-title">Паспорт среды, БД и трея</span>
+              <span className="mono card-sub">
+                v{env.version} · {env.os}/{env.arch} · скан {env.lastScanAt} ({env.lastScanMs} мс)
+              </span>
+            </div>
+            <div className="card-body flush">
+              <table className="prop-table kv mono" style={{ fontSize: 11.5 }}>
+                <tbody>
+                  <tr>
+                    <td className="p-label">Папка UserData/</td>
+                    <td className="p-ctrl">
+                      <span style={{ overflowWrap: 'anywhere' }}>{env.dataDir}</span>{' '}
+                      <span className={`pill ${env.readOnly ? 'pill-rose' : 'pill-emerald'}`} style={{ marginLeft: 6 }}>
+                        {env.readOnly ? 'ТОЛЬКО ЧТЕНИЕ' : 'Запись OK'}
+                      </span>
+                      {env.readOnlyReason && <div className="card-sub" style={{ marginTop: 2 }}>{env.readOnlyReason}</div>}
+                    </td>
+                  </tr>
+                  <tr>
+                    <td className="p-label">Аргументы запуска</td>
+                    <td className="p-ctrl" style={{ overflowWrap: 'anywhere' }}>
+                      [{env.launchArgs}] · --minimized: <b>{env.startedMinimized ? 'да' : 'нет'}</b> · в трее:{' '}
+                      <b>{env.minimizedToTray ? 'да' : 'нет'}</b>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td className="p-label">Фоновые подсистемы</td>
+                    <td className="p-ctrl">
+                      <div className="row wrap" style={{ justifyContent: 'flex-end', gap: 5 }}>
+                        <span className={`pill ${env.trayReady ? 'pill-emerald' : 'pill-rose'}`}>
+                          Трей: {env.trayReady ? 'OK' : 'НЕТ'}
+                        </span>
+                        <span className={`pill ${env.workerRunning ? 'pill-emerald' : 'pill-rose'}`}>
+                          Воркер: {env.workerRunning ? 'АКТИВЕН' : 'СТОП'}
+                        </span>
+                        <span className={`pill ${env.hotplugActive ? 'pill-emerald' : 'pill-amber'}`}>
+                          Hotplug: {env.hotplugActive ? 'WM_DEVICECHANGE' : 'Опрос'}
+                        </span>
+                      </div>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td className="p-label">Автозапуск Windows</td>
+                    <td className="p-ctrl">
+                      <div>
+                        <b>{env.autostartMode}</b>
+                        {env.autostartNeedsRepair && (
+                          <span className="pill pill-amber" style={{ marginLeft: 6 }}>ТРЕБУЕТ РЕМОНТА</span>
+                        )}
+                      </div>
+                      <div className="card-sub" style={{ marginTop: 2 }}>{env.autostartDetail}</div>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td className="p-label">Счётчики SQLite WAL</td>
+                    <td className="p-ctrl">
+                      SMS: <b>{env.dbSmsCount}</b> · Звонки: <b>{env.dbCallsCount}</b> · Контакты: <b>{env.dbContactsCount}</b> ·
+                      Прогоны: <b>{env.dbRunsCount}</b> · Tombstones: <b>{env.dbTombstonesCount}</b>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        <div className="col-stack" style={env ? undefined : { gridColumn: '1 / -1' }}>
+          <div className="card">
+            <div className="card-hdr">
+              <span className="card-title">Монитор ресурсов Windows (CPU / RAM / Handles)</span>
+              <button
+                className={`switch ${resMonEnabled ? 'on' : ''}`}
+                onClick={() => {
+                  const next = !resMonEnabled;
+                  setResMonEnabled(next);
+                  if (next !== livePolling) onToggleLivePolling();
+                }}
+                aria-label="Монитор ресурсов Windows"
+              />
+            </div>
+            {resMonEnabled && (
+              <div className="card-body">
+                <div className="argus-grid grid-3" style={{ gap: 8 }}>
+                  <div className="well" style={{ padding: '9px 10px' }}>
+                    <div className="card-sub">CPU (GetProcessTimes)</div>
+                    <div className="mono" style={{ fontSize: 16, fontWeight: 700, margin: '2px 0' }}>
+                      {fmt1(resources.cpuTotalPct)}%
+                    </div>
+                    <div className="mono" style={{ fontSize: 10.5, color: 'var(--emerald-bright)' }}>
+                      User: {fmt1(resources.cpuUserPct)}% · Kernel: {fmt1(resources.cpuKernelPct)}% · Пик: {fmt1(resources.cpuPeakPct)}%
+                    </div>
+                  </div>
+                  <div className="well" style={{ padding: '9px 10px' }}>
+                    <div className="card-sub">RAM (Working Set / Пик)</div>
+                    <div className="mono" style={{ fontSize: 16, fontWeight: 700, margin: '2px 0' }}>
+                      {fmt1(resources.ramMb)} МБ
+                    </div>
+                    <div className="mono" style={{ fontSize: 10.5, color: 'var(--cyan-bright)' }}>
+                      Private: {fmt1(resources.ramPrivateMb)} МБ · Пик: {fmt1(resources.ramPeakMb)} МБ
+                    </div>
+                  </div>
+                  <div className="well" style={{ padding: '9px 10px' }}>
+                    <div className="card-sub">Win32 Handles</div>
+                    <div className="mono" style={{ fontSize: 16, fontWeight: 700, margin: '2px 0' }}>
+                      {resources.handles}
+                    </div>
+                    <div className="mono" style={{ fontSize: 10.5, color: 'var(--amber)' }}>
+                      GDI: {resources.gdiHandles} · USER: {resources.userHandles}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div className="card">
+            <div className="card-hdr">
+              <span className="card-title">Профиль подсистем и узкие места (&gt;100 мс)</span>
+            </div>
+            <div className="table-wrap">
+              <table className="data-table mono">
+                <thead>
+                  <tr>
+                    <th>Подсистема</th>
+                    <th className="num">Вызовы</th>
+                    <th className="num">Среднее</th>
+                    <th className="num">Макс.</th>
+                    <th className="num">Доля</th>
+                    <th className="num">Ошибки</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {subsystems.length ? (
+                    subsystems.map((sub) => (
+                      <tr key={sub.name}>
+                        <td>{sub.name}</td>
+                        <td className="num">{sub.calls}</td>
+                        <td className="num">{fmt1(sub.avgMs)} мс</td>
+                        <td className="num" style={{ color: sub.isBottleneck ? 'var(--amber)' : undefined }}>
+                          {fmt1(sub.maxMs)} мс
+                        </td>
+                        <td className="num" style={{ color: sub.sharePct >= 50 ? 'var(--amber)' : undefined }}>
+                          {sub.sharePct}%
+                        </td>
+                        <td className="num">{sub.errors}</td>
+                      </tr>
+                    ))
+                  ) : (
+                    <tr>
+                      <td colSpan={6} className="table-empty-cell">
+                        Ожидание замеров подсистем (COM / AT / USSD / SMS)
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div className="card">
+        <div className="card-hdr">
+          <span className="card-title">Трассировка COM-портов и USB PnP ({portDiagnostics.length})</span>
+          <button className="btn btn-xs" onClick={onScanPorts}>Пересканировать порты</button>
+        </div>
+        <div className="table-wrap" style={{ maxHeight: 260, overflowY: 'auto' }}>
+          <table className="data-table mono" style={{ fontSize: 11.5 }}>
+            <thead>
+              <tr>
+                <th style={{ width: 76 }}>Порт</th>
+                <th style={{ width: 92 }}>Источник</th>
+                <th style={{ width: 170 }}>Роль / USB</th>
+                <th style={{ width: 96 }}>VID:PID</th>
+                <th style={{ width: 66 }} className="num">Open</th>
+                <th style={{ width: 66 }} className="num">AT</th>
+                <th style={{ width: 132 }}>Статус</th>
+                <th>Описание / Ошибка</th>
+              </tr>
+            </thead>
+            <tbody>
+              {portDiagnostics.length ? (
+                portDiagnostics.map((d, idx) => (
+                  <tr key={`${d.port}_${d.source}_${idx}`}>
+                    <td style={{ fontWeight: 700, color: 'var(--cyan-bright)', whiteSpace: 'nowrap' }}>{d.port}</td>
+                    <td className="card-sub" style={{ whiteSpace: 'nowrap' }}>{d.source}</td>
+                    <td className="card-sub" style={{ whiteSpace: 'nowrap' }}>{d.role}</td>
+                    <td className="card-sub" style={{ whiteSpace: 'nowrap' }}>{d.vidPid}</td>
+                    <td className="num card-sub">{d.openMs}мс</td>
+                    <td className="num card-sub">{d.probeMs}мс</td>
+                    <td
+                      style={{
+                        fontWeight: 600,
+                        whiteSpace: 'nowrap',
+                        color: d.status.startsWith('OK')
+                          ? 'var(--emerald-bright)'
+                          : d.status.includes('Ошибка') || d.status.includes('Нет ответа')
+                            ? 'var(--rose-bright)'
+                            : 'var(--amber)',
+                      }}
+                    >
+                      {d.status}
+                    </td>
+                    <td style={{ overflowWrap: 'anywhere' }}>{d.detail || d.description}</td>
+                  </tr>
+                ))
+              ) : (
+                <tr>
+                  <td colSpan={8} className="table-empty-cell">
+                    Нажмите «Поиск COM сейчас», чтобы увидеть пошаговую трассировку всех COM-портов системы
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
       </div>
     </>
   );
