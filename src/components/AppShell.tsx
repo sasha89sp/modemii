@@ -100,7 +100,7 @@ export function AppShell({
             </span>
           </span>
           <button
-            className="pill pill-emerald"
+            className={`pill ${modemsCount > 0 ? 'pill-emerald' : 'pill-amber'}`}
             style={{ cursor: 'pointer' }}
             onClick={() => onSelectTab('multimodem')}
           >
@@ -116,7 +116,7 @@ export function AppShell({
             <b style={{ color: 'var(--text-primary)' }}>{activeModem.activePort}</b>
           </span>
           <span className="tel-chip" style={{ color: activeModem.online ? 'var(--emerald-bright)' : 'var(--text-muted)' }}>
-            {activeModem.signalDbm} dBm
+            {activeModem.id === 'none' ? '—' : `${activeModem.signalDbm} dBm`}
           </span>
           <span className="tel-chip" style={{ color: 'var(--cyan-bright)' }}>{activeModem.netType}</span>
         </div>

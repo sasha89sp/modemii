@@ -69,51 +69,59 @@ export function MultimodemScreen({
               </tr>
             </thead>
             <tbody>
-              {modems.map((m) => {
-                const isAct = m.id === activeModemId;
-                return (
-                  <tr
-                    key={m.id}
-                    className={isAct ? 'row-active' : ''}
-                    style={{ cursor: 'pointer' }}
-                    onClick={() => onSelectActive(m.id, false)}
-                  >
-                    <td onClick={(e) => e.stopPropagation()}>
-                      <input
-                        type="checkbox"
-                        checked={m.checked}
-                        onChange={() => onToggleChecked(m.id)}
-                        style={{ accentColor: 'var(--cyan)' }}
-                      />
-                    </td>
-                    <td className="mono" style={{ fontWeight: 600 }}>
-                      {m.name} ({m.activePort})
-                      {isAct && (
-                        <span className="pill pill-cyan" style={{ marginLeft: 6 }}>
-                          Активный
+              {modems.length ? (
+                modems.map((m) => {
+                  const isAct = m.id === activeModemId;
+                  return (
+                    <tr
+                      key={m.id}
+                      className={isAct ? 'row-active' : ''}
+                      style={{ cursor: 'pointer' }}
+                      onClick={() => onSelectActive(m.id, false)}
+                    >
+                      <td onClick={(e) => e.stopPropagation()}>
+                        <input
+                          type="checkbox"
+                          checked={m.checked}
+                          onChange={() => onToggleChecked(m.id)}
+                          style={{ accentColor: 'var(--cyan)' }}
+                        />
+                      </td>
+                      <td className="mono" style={{ fontWeight: 600 }}>
+                        {m.name} ({m.activePort})
+                        {isAct && (
+                          <span className="pill pill-cyan" style={{ marginLeft: 6 }}>
+                            Активный
+                          </span>
+                        )}
+                      </td>
+                      <td>
+                        <span className={`pill ${m.online ? 'pill-emerald' : 'pill-rose'}`}>
+                          {m.online ? 'ОНЛАЙН' : 'НЕТ SIM'}
                         </span>
-                      )}
-                    </td>
-                    <td>
-                      <span className={`pill ${m.online ? 'pill-emerald' : 'pill-rose'}`}>
-                        {m.online ? 'ОНЛАЙН' : 'НЕТ SIM'}
-                      </span>
-                    </td>
-                    <td>
-                      {m.operator} <span className="card-sub">· {m.netType}</span>
-                    </td>
-                    <td className="mono">
-                      {m.signalPct}% ({m.signalDbm} dBm)
-                    </td>
-                    <td className="mono card-sub">{m.pollNote}</td>
-                    <td className="act" onClick={(e) => e.stopPropagation()}>
-                      <button className="btn btn-xs" onClick={() => onSelectActive(m.id, true)}>
-                        Открыть
-                      </button>
-                    </td>
-                  </tr>
-                );
-              })}
+                      </td>
+                      <td>
+                        {m.operator} <span className="card-sub">· {m.netType}</span>
+                      </td>
+                      <td className="mono">
+                        {m.signalPct}% ({m.signalDbm} dBm)
+                      </td>
+                      <td className="mono card-sub">{m.pollNote}</td>
+                      <td className="act" onClick={(e) => e.stopPropagation()}>
+                        <button className="btn btn-xs" onClick={() => onSelectActive(m.id, true)}>
+                          Открыть
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })
+              ) : (
+                <tr>
+                  <td colSpan={7} style={{ textAlign: 'center', padding: 22, color: 'var(--text-muted)' }}>
+                    USB-модемы не обнаружены. Подключите модем и нажмите «Поиск COM» на вкладке «Модем и сеть».
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
         </div>
@@ -122,18 +130,20 @@ export function MultimodemScreen({
           <tbody>
             <tr>
               <td className="p-label">
-                Переименовать активный модем ({active?.name} / {active?.activePort})
+                Переименовать активный модем ({active ? `${active.name} / ${active.activePort}` : 'нет'})
               </td>
               <td className="p-ctrl">
                 <div className="ctrl-box">
                   <input
                     className="input"
                     value={newName}
+                    disabled={!active}
                     onChange={(e) => setNewName(e.target.value)}
                     placeholder="Новое имя (напр. МТС-1)"
                   />
                   <button
                     className="btn"
+                    disabled={!active}
                     onClick={() => {
                       onRenameActive(newName);
                       setNewName('');

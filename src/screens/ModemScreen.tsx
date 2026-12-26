@@ -47,8 +47,8 @@ export function ModemScreen({
             <div className="mono" style={{ fontSize: 15, fontWeight: 700 }}>
               {modem.name} ({modem.activePort})
             </div>
-            <div style={{ fontSize: 11, color: 'var(--emerald-bright)' }}>
-              {modem.firmware} · USB Hotplug
+            <div style={{ fontSize: 11, color: modem.id === 'none' ? 'var(--text-muted)' : 'var(--emerald-bright)' }}>
+              {modem.id === 'none' ? 'USB-модем не найден' : `${modem.firmware} · USB Hotplug`}
             </div>
           </div>
         </div>

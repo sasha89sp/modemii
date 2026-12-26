@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { activityLogger, nowTimeStr } from './api/activityLogger';
-import { createInitialPreviewSnapshot, tauriBridge } from './api/tauriBridge';
+import { normalizeBootstrapSnapshot, resolveActiveModem } from './api/snapshot';
+import { createInitialPreviewSnapshot, isTauriRuntime, tauriBridge } from './api/tauriBridge';
 import { AppShell } from './components/AppShell';
 import { PopupStack } from './components/PopupStack';
 import { ToastStack } from './components/ToastStack';
@@ -98,18 +99,54 @@ export default function App() {
     setIsLight(light);
   }, []);
 
+  const bootstrappedRef = useRef(false);
+
   useEffect(() => {
+    if (bootstrappedRef.current) return;
+    bootstrappedRef.current = true;
+    let scanTimer: number | null = null;
+
     void (async () => {
       try {
         const res = await tauriBridge.appBootstrap();
-        setSnap(res.data);
-        activityLogger.setSessionId(res.data.sessionId);
-        applyTheme(res.data.settings.theme);
+        const normalized = normalizeBootstrapSnapshot(res?.data, createInitialPreviewSnapshot());
+        setSnap(normalized);
+        activityLogger.setSessionId(normalized.sessionId);
+        applyTheme(normalized.settings.theme);
         await refreshActivity('session', 'ALL', 500);
+
+        if (isTauriRuntime() && normalized.settings.autoConnect) {
+          scanTimer = window.setTimeout(() => {
+            void (async () => {
+              try {
+                const scanRes = await activityLogger.track(
+                  'COM_SCAN',
+                  'Автопоиск COM-портов при запуске',
+                  () => tauriBridge.modemScanPorts(normalized.modems),
+                );
+                const list = Array.isArray(scanRes?.data) ? scanRes.data : [];
+                setSnap((prev) => ({
+                  ...prev,
+                  modems: list,
+                  activeModemId:
+                    prev.activeModemId && list.some((m) => m.id === prev.activeModemId)
+                      ? prev.activeModemId
+                      : (list[0]?.id ?? ''),
+                }));
+              } catch {
+                // ignore auto-scan failure on startup so UI stays responsive
+              }
+            })();
+          }, 150);
+        }
       } catch (err) {
         notify(err instanceof Error ? err.message : 'Ошибка инициализации', 'rose');
       }
     })();
+
+    return () => {
+      if (scanTimer !== null) window.clearTimeout(scanTimer);
+    };
   }, [applyTheme, notify, refreshActivity]);
 
   useEffect(() => {
@@ -124,7 +161,7 @@ export default function App() {
   }, [refreshActivity]);
 
   const activeModem = useMemo(
-    () => snap.modems.find((m) => m.id === snap.activeModemId) ?? snap.modems[0],
+    () => resolveActiveModem(snap.modems, snap.activeModemId),
     [snap.modems, snap.activeModemId],
   );
 
@@ -321,9 +358,23 @@ export default function App() {
               notify(res.message, 'amber');
             }}
             onScanPorts={async () => {
-              const res = await activityLogger.track('COM_SCAN', 'Поиск COM-портов', () => tauriBridge.modemScanPorts(snap.modems));
-              setSnap((prev) => ({ ...prev, modems: res.data }));
-              notify(res.message, 'emerald');
+              try {
+                const res = await activityLogger.track('COM_SCAN', 'Поиск COM-портов', () =>
+                  tauriBridge.modemScanPorts(snap.modems),
+                );
+                const list = Array.isArray(res.data) ? res.data : [];
+                setSnap((prev) => ({
+                  ...prev,
+                  modems: list,
+                  activeModemId:
+                    prev.activeModemId && list.some((m) => m.id === prev.activeModemId)
+                      ? prev.activeModemId
+                      : (list[0]?.id ?? ''),
+                }));
+                notify(res.message, list.length ? 'emerald' : 'amber');
+              } catch (err) {
+                notify(err instanceof Error ? err.message : 'Ошибка поиска COM-портов', 'rose');
+              }
             }}
             onChangeRas={(next: RasConfigDto) => setSnap((prev) => ({ ...prev, ras: next }))}
             onToggleRas={async () => {
@@ -359,14 +410,21 @@ export default function App() {
               if (openModem) setActiveTab('modem');
             }}
             onRenameActive={async (name) => {
+              if (!snap.modems.length || activeModem.id === 'none') {
+                return notify('Сначала подключите модем', 'amber');
+              }
               if (!name.trim()) return notify('Введите имя модема', 'amber');
-              const res = await activityLogger.track(
-                'MultiModem',
-                `Переименование ${activeModem.activePort} -> ${name}`,
-                () => tauriBridge.multimodemRename(activeModem.id, name, snap.modems),
-              );
-              setSnap((prev) => ({ ...prev, modems: res.data }));
-              notify(res.message, 'emerald');
+              try {
+                const res = await activityLogger.track(
+                  'MultiModem',
+                  `Переименование ${activeModem.activePort} -> ${name}`,
+                  () => tauriBridge.multimodemRename(activeModem.id, name, snap.modems),
+                );
+                setSnap((prev) => ({ ...prev, modems: res.data }));
+                notify(res.message, 'emerald');
+              } catch (err) {
+                notify(err instanceof Error ? err.message : 'Ошибка переименования', 'rose');
+              }
             }}
             onRunBatch={async () => {
               const ids = snap.modems.filter((m) => m.checked).map((m) => m.id);

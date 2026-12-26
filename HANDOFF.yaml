@@ -8,7 +8,7 @@ build_targets:
   mobile: aarch64-linux-android (Tauri v2 from 360px)
   planned: x86_64-unknown-linux-gnu, aarch64-apple-darwin
 
-current_task: "Исправлена выгрузка Windows-артефактов в upload-artifact@v4 (CI-005): scripts/package-windows.ps1 и verify-binaries.ps1 переведены на абсолютные пути, резервный поиск .exe, строгий throw и единый плоский каталог dist-upload/, а build.yml загружает одиночные каталоги dist-upload/ / dist-linux/ / dist-macos/."
+current_task: "Исправлен тёмный пустой экран при старте Windows .exe (UI-010): устранено падение React на modems: [] (EMPTY_MODEM, normalizeBootstrapSnapshot, resolveActiveModem), добавлены ErrorBoundary, однократный bootstrap с автопоиском COM при autoConnect и безопасные пустые состояния экранов."
 last_green_commit: "1c317c3 (GitHub Actions Success — Slint v1.5.0)"
 
 known_issues:

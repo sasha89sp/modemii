@@ -1,0 +1,82 @@
+import {
+  APP_VERSION_FALLBACK,
+  EMPTY_MODEM,
+  type BootstrapSnapshotDto,
+  type ModemDto,
+} from '../types/models';
+
+export function resolveActiveModem(modems: ModemDto[], activeModemId: string): ModemDto {
+  if (!Array.isArray(modems) || modems.length === 0) {
+    return EMPTY_MODEM;
+  }
+  return modems.find((m) => m.id === activeModemId) ?? modems[0] ?? EMPTY_MODEM;
+}
+
+export function normalizeBootstrapSnapshot(
+  raw: Partial<BootstrapSnapshotDto> | null | undefined,
+  fallback: BootstrapSnapshotDto,
+): BootstrapSnapshotDto {
+  if (!raw || typeof raw !== 'object') {
+    return fallback;
+  }
+
+  const modems = Array.isArray(raw.modems) ? raw.modems : [];
+  const activeModemId =
+    typeof raw.activeModemId === 'string' && raw.activeModemId
+      ? raw.activeModemId
+      : (modems[0]?.id ?? '');
+
+  const rawSettings = raw.settings ?? fallback.settings;
+  const rawCtor = raw.constructorState ?? fallback.constructorState;
+  const rawPresets =
+    rawCtor?.presets && Object.keys(rawCtor.presets).length > 0
+      ? rawCtor.presets
+      : fallback.constructorState.presets;
+  const firstPresetKey = Object.keys(rawPresets)[0] ?? 'Оператор';
+  const activePreset =
+    rawCtor?.activePreset && rawPresets[rawCtor.activePreset]
+      ? rawCtor.activePreset
+      : firstPresetKey;
+
+  return {
+    ...fallback,
+    ...raw,
+    version: raw.version || fallback.version || APP_VERSION_FALLBACK,
+    sessionId: raw.sessionId || fallback.sessionId,
+    platform: raw.platform || fallback.platform,
+    changelogMd: raw.changelogMd ?? fallback.changelogMd,
+    activeModemId,
+    modems,
+    ras: { ...fallback.ras, ...(raw.ras ?? {}) },
+    smsMessages: Array.isArray(raw.smsMessages) ? raw.smsMessages : [],
+    smsCounters: { ...fallback.smsCounters, ...(raw.smsCounters ?? {}) },
+    ussdLog: Array.isArray(raw.ussdLog) ? raw.ussdLog : [],
+    ussdPresets: Array.isArray(raw.ussdPresets) ? raw.ussdPresets : [],
+    callHistory: Array.isArray(raw.callHistory) ? raw.callHistory : [],
+    wavFiles: Array.isArray(raw.wavFiles) ? raw.wavFiles : [],
+    scenarioSteps: Array.isArray(raw.scenarioSteps) ? raw.scenarioSteps : [],
+    excelPresets:
+      Array.isArray(raw.excelPresets) && raw.excelPresets.length > 0
+        ? raw.excelPresets
+        : fallback.excelPresets,
+    excelCols: Array.isArray(raw.excelCols) ? raw.excelCols : fallback.excelCols,
+    scenarioRuns: Array.isArray(raw.scenarioRuns) ? raw.scenarioRuns : [],
+    contacts: Array.isArray(raw.contacts) ? raw.contacts : [],
+    webdav: { ...fallback.webdav, ...(raw.webdav ?? {}) },
+    settings: { ...fallback.settings, ...rawSettings },
+    constructorState: {
+      activePreset,
+      layout: rawCtor?.layout || 'freeform',
+      presets: rawPresets,
+      modules: Array.isArray(rawCtor?.modules)
+        ? rawCtor.modules
+        : (rawPresets[activePreset] ?? ['modem', 'sms']),
+      minimized: rawCtor?.minimized ?? {},
+      windows: rawCtor?.windows ?? {},
+    },
+    crashLog: { ...fallback.crashLog, ...(raw.crashLog ?? {}) },
+    resources: { ...fallback.resources, ...(raw.resources ?? {}) },
+    subsystems: Array.isArray(raw.subsystems) ? raw.subsystems : [],
+    readOnlyWarning: raw.readOnlyWarning ?? null,
+  };
+}

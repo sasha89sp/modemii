@@ -81,9 +81,13 @@ export function ConstructorScreen({
     return () => mq.removeEventListener('change', update);
   }, []);
 
+  const modulesList = Array.isArray(state?.modules) ? state.modules : [];
+  const presetsMap = state?.presets ?? { Оператор: ['modem', 'sms'] };
+  const minimizedMap = state?.minimized ?? {};
+
   const resolvedRects = useMemo(() => {
     const map: Record<string, ConstructorWindowRectDto> = {};
-    state.modules.forEach((id, idx) => {
+    modulesList.forEach((id, idx) => {
       const saved = state.windows?.[id];
       const base = saved
         ? {
@@ -97,7 +101,7 @@ export function ConstructorScreen({
       map[id] = interaction && interaction.id === id ? interaction.cur : base;
     });
     return map;
-  }, [state.modules, state.windows, interaction]);
+  }, [modulesList, state.windows, interaction]);
 
   const maxZ = useMemo(
     () => Math.max(1, ...Object.values(resolvedRects).map((r) => r.z)),
@@ -189,16 +193,16 @@ export function ConstructorScreen({
   };
 
   const toggleModule = (k: ConstructorModuleId) => {
-    const exists = state.modules.includes(k);
+    const exists = modulesList.includes(k);
     const modules = exists
-      ? state.modules.filter((x) => x !== k)
-      : [...state.modules, k];
+      ? modulesList.filter((x) => x !== k)
+      : [...modulesList, k];
     const nextWindows = { ...resolvedRects };
     if (!exists && !nextWindows[k]) {
       nextWindows[k] = { ...defaultRect(modules.length - 1), z: maxZ + 1 };
     }
     const nextPresets = {
-      ...state.presets,
+      ...presetsMap,
       [state.activePreset]: modules,
     };
     onChangeState({ ...state, modules, presets: nextPresets, windows: nextWindows });
@@ -207,7 +211,7 @@ export function ConstructorScreen({
   const toggleMin = (k: string) => {
     onChangeState({
       ...state,
-      minimized: { ...state.minimized, [k]: !state.minimized[k] },
+      minimized: { ...minimizedMap, [k]: !minimizedMap[k] },
     });
   };
 
@@ -218,7 +222,7 @@ export function ConstructorScreen({
     const cellW = Math.max(320, Math.floor((availW - gap * (cols + 1)) / cols));
     const cellH = 400;
     const nextWindows: Record<string, ConstructorWindowRectDto> = {};
-    state.modules.forEach((id, idx) => {
+    modulesList.forEach((id, idx) => {
       const col = idx % cols;
       const row = Math.floor(idx / cols);
       nextWindows[id] = {
@@ -239,7 +243,7 @@ export function ConstructorScreen({
   };
 
   const selectPreset = (presetName: string) => {
-    const mods = state.presets[presetName] ?? ['modem', 'sms'];
+    const mods = presetsMap[presetName] ?? ['modem', 'sms'];
     const nextWindows: Record<string, ConstructorWindowRectDto> = {};
     mods.forEach((id, idx) => {
       nextWindows[id] = state.windows?.[id] ?? defaultRect(idx);
@@ -254,12 +258,12 @@ export function ConstructorScreen({
   };
 
   const deleteActivePreset = () => {
-    const keys = Object.keys(state.presets);
+    const keys = Object.keys(presetsMap);
     if (keys.length <= 1) {
       onNotify('Нельзя удалить последний пресет', 'amber');
       return;
     }
-    const rest = { ...state.presets };
+    const rest = { ...presetsMap };
     delete rest[state.activePreset];
     const nextActive = Object.keys(rest)[0];
     const nextMods = rest[nextActive] ?? ['modem', 'sms'];
@@ -274,14 +278,14 @@ export function ConstructorScreen({
 
   const canvasHeight = useMemo(() => {
     let bottom = 580;
-    state.modules.forEach((id) => {
+    modulesList.forEach((id) => {
       const r = resolvedRects[id];
       if (!r) return;
-      const h = state.minimized[id] ? 38 : r.h;
+      const h = minimizedMap[id] ? 38 : r.h;
       bottom = Math.max(bottom, r.y + h + 32);
     });
     return bottom;
-  }, [state.modules, state.minimized, resolvedRects]);
+  }, [modulesList, minimizedMap, resolvedRects]);
 
   return (
     <>
@@ -290,7 +294,7 @@ export function ConstructorScreen({
           <div className="row wrap">
             <span className="card-sub">Пресеты:</span>
             <div className="seg-group">
-              {Object.keys(state.presets).map((p) => (
+              {Object.keys(presetsMap).map((p) => (
                 <button
                   key={p}
                   className={`seg-btn ${state.activePreset === p ? 'active' : ''}`}
@@ -317,7 +321,7 @@ export function ConstructorScreen({
                 onChangeState({
                   ...state,
                   activePreset: v,
-                  presets: { ...state.presets, [v]: [...state.modules] },
+                  presets: { ...presetsMap, [v]: [...modulesList] },
                   windows: resolvedRects,
                 });
                 setNewPresetName('');
@@ -328,7 +332,7 @@ export function ConstructorScreen({
             </button>
             <button
               className="btn btn-xs btn-danger"
-              disabled={Object.keys(state.presets).length <= 1}
+              disabled={Object.keys(presetsMap).length <= 1}
               onClick={deleteActivePreset}
             >
               Удалить
@@ -337,7 +341,7 @@ export function ConstructorScreen({
               className={`btn btn-xs ${popover ? 'btn-active' : ''}`}
               onClick={() => setPopover((v) => !v)}
             >
-              ⚙ Модули ({state.modules.length})
+              ⚙ Модули ({modulesList.length})
             </button>
             <button className="btn btn-xs" onClick={autoTile}>
               ⊞ Авто-сетка
@@ -354,7 +358,7 @@ export function ConstructorScreen({
                 <label key={m.id} className="row" style={{ cursor: 'pointer' }}>
                   <input
                     type="checkbox"
-                    checked={state.modules.includes(m.id)}
+                    checked={modulesList.includes(m.id)}
                     onChange={() => toggleModule(m.id)}
                     style={{ accentColor: 'var(--cyan)' }}
                   />
@@ -368,7 +372,7 @@ export function ConstructorScreen({
 
       {isMobile ? (
         <div className="col-stack">
-          {state.modules.map((k) => (
+          {modulesList.map((k) => (
             <div key={k} className="card">
               <div className="card-hdr">
                 <span className="card-title">{MODULE_LABEL[k] ?? k}</span>
@@ -377,14 +381,14 @@ export function ConstructorScreen({
                     ↗
                   </button>
                   <button className="btn btn-xs" onClick={() => toggleMin(k)}>
-                    {state.minimized[k] ? '□' : '—'}
+                    {minimizedMap[k] ? '□' : '—'}
                   </button>
                   <button className="btn btn-xs" onClick={() => toggleModule(k as ConstructorModuleId)}>
                     ×
                   </button>
                 </div>
               </div>
-              {!state.minimized[k] && (
+              {!minimizedMap[k] && (
                 <div className="mini-win-body">{renderModule(k as ConstructorModuleId)}</div>
               )}
             </div>
@@ -392,9 +396,9 @@ export function ConstructorScreen({
         </div>
       ) : (
         <div ref={canvasRef} className="constructor-canvas" style={{ height: canvasHeight }}>
-          {state.modules.map((k, idx) => {
+          {modulesList.map((k, idx) => {
             const rect = resolvedRects[k] ?? defaultRect(idx);
-            const isMin = Boolean(state.minimized[k]);
+            const isMin = Boolean(minimizedMap[k]);
             const isActiveDrag = interaction?.id === k;
             return (
               <div

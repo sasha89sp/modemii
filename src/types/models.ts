@@ -53,6 +53,33 @@ export interface ModemDto {
   progressNote: string;
 }
 
+export const EMPTY_MODEM: ModemDto = {
+  id: 'none',
+  name: 'Нет модема',
+  activePort: '—',
+  voicePort: '—',
+  rasPort: '—',
+  online: false,
+  operator: 'Модем не подключён',
+  netType: '—',
+  simState: 'Нажмите «Поиск COM»',
+  signalPct: 0,
+  signalDbm: -113,
+  csq: 0,
+  balance: '—',
+  pollNote: 'Ожидание подключения USB-модема',
+  imei: '—',
+  imsi: '—',
+  simNum: '—',
+  firmware: '—',
+  cardlock: '—',
+  rxKbps: 0,
+  txKbps: 0,
+  checked: false,
+  progressPct: 0,
+  progressNote: 'Ожидание',
+};
+
 export interface RasConfigDto {
   apn: string;
   dial: string;

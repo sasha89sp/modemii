@@ -126,8 +126,9 @@
 | `src/types/models.ts` | TypeScript DTO, зеркалящие `src-tauri/src/dto.rs` (`APP_VERSION_FALLBACK = '1.5.3'`, контракты `AppUpdateCheckResult`, `UpdateProgressEvent`, `AboutBundlePayload`) |
 | `src/utils/sanitize.ts` | Клиентский санитизатор секретов (`sanitizeClientLogText`) и номеров телефонов |
 | `src/api/activityLogger.ts` | Единый клиентский логгер действий с замером `durationMs` и экспортом `.txt` |
+| `src/api/snapshot.ts` | Нормализация `BootstrapSnapshotDto` (`normalizeBootstrapSnapshot`) и безопасный `resolveActiveModem` с фолбэком `EMPTY_MODEM` |
 | `src/api/tauriBridge.ts` | Двойной типизированный IPC-мост (`invoke` + подписка на `asrx://update-progress` + интерактивный браузерный предпросмотр) |
-| `src/components/AppShell.tsx` / `Icons.tsx` / `SvgGauges.tsx` / `ToastStack.tsx` / `PopupStack.tsx` / `AboutUpdateCard.tsx` | Оболочка (48px шапка, 11 плоских пунктов меню + закреплённый Конструктор, мобильная шторка и нижняя панель), SVG-индикаторы, тосты, попапы и блок «О программе / Обновления» |
+| `src/components/AppShell.tsx` / `ErrorBoundary.tsx` / `Icons.tsx` / `SvgGauges.tsx` / `ToastStack.tsx` / `PopupStack.tsx` / `AboutUpdateCard.tsx` | Оболочка (48px шапка, 11 плоских пунктов меню + закреплённый Конструктор, мобильная шторка и нижняя панель), защитный экран восстановления `ErrorBoundary`, SVG-индикаторы, тосты, попапы и блок «О программе / Обновления» |
 | `src/screens/*.tsx` | Все 12 экранов (`Modem`, `Multimodem`, `Sms`, `Ussd`, `Calls`, `Scenarios`, `Contacts`, `AtTerminal`, `Debug`, `WebDav`, `Settings`, `Constructor`) |
-| `src/App.tsx` | Корневой контроллер состояния, `renderModuleScreen` для основных вкладок и мини-окон Конструктора, баннер `readOnlyWarning`, `F9`, тема, живая синхронизация IPC |
+| `src/App.tsx` | Корневой контроллер состояния, `renderModuleScreen` для основных вкладок и мини-окон Конструктора, баннер `readOnlyWarning`, `F9`, тема, живая синхронизация IPC и автопоиск COM при запуске |
 

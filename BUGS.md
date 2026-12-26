@@ -109,6 +109,10 @@
 - **Проблема:** При передаче многострочного списка путей с разными корнями в `actions/upload-artifact@v4` (`Multiple search paths detected`) в `build-windows` шаг падал с `No files were found`.
 - **Решение (исправлено):** В `scripts/package-windows.ps1` и `scripts/verify-binaries.ps1` пути привязаны к `(Get-Location).Path`, добавлен резервный поиск `.exe`, жёсткие исключения `throw` при отсутствии/повреждении файла и формирование единой плоской папки `dist-upload/`; в `build.yml` загрузка переведена на одиночные каталоги (`dist-upload/`, `dist-linux/`, `dist-macos/`).
 
+### UI-010: Тёмный пустой экран после запуска Windows `.exe` при 0 модемов (исправлено в v1.5.3)
+- **Проблема:** При старте Tauri-приложения `AppState::new()` (`src-tauri/src/state.rs`) инициализирует пустой список `modems: []` до явного вызова `modem_scan_ports`. После `app_bootstrap` в `src/App.tsx` выражение `snap.modems.find(...) ?? snap.modems[0]` возвращало `undefined`, обращение к `activeModem.activePort` в `useCallback`/`AppShell` выбрасывало `TypeError: Cannot read properties of undefined`, и без React `ErrorBoundary` всё дерево `#root` размонтировалось до голого фона `--bg-app` (`#080c11`). Дополнительно `useEffect` начальной загрузки зависел от `refreshActivity` и перезапускал `app_bootstrap` при смене фильтров журнала в Отладке.
+- **Решение (исправлено):** Добавлены канонический фолбэк `EMPTY_MODEM` (`src/types/models.ts`), нормализатор `normalizeBootstrapSnapshot` и `resolveActiveModem` (`src/api/snapshot.ts`), глобальный предохранитель `ErrorBoundary` (`src/components/ErrorBoundary.tsx` + `window.onerror`/`unhandledrejection` в `src/main.tsx`), однократный `bootstrappedRef` + отложенный автопоиск `modem_scan_ports` при старте (если `autoConnect`), синхронизация `activeModemId` при сканировании, а также пустое состояние и защита переименования в `MultimodemScreen.tsx`, `ModemScreen.tsx`, `AppShell.tsx` и `ConstructorScreen.tsx`.
+
 
 
 
