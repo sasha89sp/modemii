@@ -1,3 +1,4 @@
+use crate::com_guard::{acquire_com_lock, try_acquire_com_lock};
 use crate::core_bridge::{
     modem_snapshot_to_dto, offload_sms_from_port, scan_huawei_ports,
 };
@@ -115,12 +116,17 @@ pub fn spawn_background_worker(app: AppHandle<Wry>) {
 
 fn run_scan_and_sync(app: &AppHandle<Wry>, st: &AppState, forced: bool) -> bool {
     let _com_guard = if forced {
-        let Ok(g) = st.com_mutex.lock() else {
-            return false;
-        };
-        g
+        match acquire_com_lock(&st.com_mutex, &st.com_owner, "worker_scan_forced", Duration::from_secs(10)) {
+            Ok(g) => g,
+            Err(err) => {
+                if let Ok(mut g) = st.inner.lock() {
+                    g.activity.record("WARN", "COM_LOCK", "", "", &err, None, Some("COM_BUSY".into()));
+                }
+                return false;
+            }
+        }
     } else {
-        let Ok(g) = st.com_mutex.try_lock() else {
+        let Some(g) = try_acquire_com_lock(&st.com_mutex, &st.com_owner, "worker_scan") else {
             return false;
         };
         g
@@ -376,7 +382,7 @@ fn run_scan_and_sync(app: &AppHandle<Wry>, st: &AppState, forced: bool) -> bool 
 }
 
 fn poll_active_modem_urcs(app: &AppHandle<Wry>, st: &AppState) {
-    let Ok(_com_guard) = st.com_mutex.try_lock() else {
+    let Some(_com_guard) = try_acquire_com_lock(&st.com_mutex, &st.com_owner, "worker_urc") else {
         return;
     };
     let (port, baud, imei, imsi, auto_sync, delete_after_db, read_only, voice_active_on_same_port, db) = {

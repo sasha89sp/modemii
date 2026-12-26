@@ -63,7 +63,19 @@ export function normalizeBootstrapSnapshot(
     scenarioRuns: Array.isArray(raw.scenarioRuns) ? raw.scenarioRuns : [],
     contacts: Array.isArray(raw.contacts) ? raw.contacts : [],
     webdav: { ...fallback.webdav, ...(raw.webdav ?? {}) },
-    settings: { ...fallback.settings, ...rawSettings },
+    settings: {
+      ...fallback.settings,
+      ...rawSettings,
+      popupCorner: rawSettings.popupCorner || fallback.settings.popupCorner || 'bottom-right',
+      smsPopupTimeoutSec:
+        typeof rawSettings.smsPopupTimeoutSec === 'number' && rawSettings.smsPopupTimeoutSec >= 3
+          ? rawSettings.smsPopupTimeoutSec
+          : 10,
+      rememberLastBuilderPreset:
+        typeof rawSettings.rememberLastBuilderPreset === 'boolean'
+          ? rawSettings.rememberLastBuilderPreset
+          : true,
+    },
     constructorState: {
       activePreset,
       layout: rawCtor?.layout || 'freeform',

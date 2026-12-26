@@ -14,6 +14,7 @@ import {
   type ExportBundleResultDto,
   type LogTag,
   type ModemDto,
+  type PopupAlert,
   type RasConfigDto,
   type ScenarioRunDto,
   type ScenarioStepDto,
@@ -78,6 +79,16 @@ export function listenStateSync(handler: (ev: StateSyncEventDto) => void): Promi
 
 export function listenUrcCall(handler: (number: string) => void): Promise<() => void> {
   return listenTauriEvent<string>('asrx://urc-call', handler);
+}
+
+export function listenPopupSync(handler: (popups: PopupAlert[]) => void): Promise<() => void> {
+  return listenTauriEvent<PopupAlert[]>('asrx://popup-sync', handler);
+}
+
+export function listenPopupAction(
+  handler: (payload: { action: string; alert: PopupAlert }) => void,
+): Promise<() => void> {
+  return listenTauriEvent<{ action: string; alert: PopupAlert }>('asrx://popup-action', handler);
 }
 
 export function isTauriRuntime(): boolean {
@@ -241,7 +252,7 @@ export function createInitialPreviewSnapshot(): BootstrapSnapshotDto {
       smsSoundFile: 'Системный звук Windows', ringSoundFile: 'Системный звук Windows',
       smsVol: 80, ringVol: 85, intActive: 5, intIdle: 15, intTray: 30, intNoSim: 60,
       sidebarMode: 'full', mobileBottomBar: true, mobileStatusBarPos: 'bottom',
-      trayOnClose: true, secretMode: 'Windows DPAPI', autostart: 'Выкл',
+      trayOnClose: true, secretMode: 'Windows DPAPI', popupCorner: 'bottom-right', smsPopupTimeoutSec: 10, rememberLastBuilderPreset: true, autostart: 'Выкл',
       autoBackup: false, backupWebdav: false, backupPeriodHours: 24, allowGithubCheck: false,
       dataDir: 'UserData/', settingsRevision: 23,
     },
@@ -883,6 +894,32 @@ export const tauriBridge = {
   constructorSaveState: (constructorState: ConstructorStateDto) =>
     invokeOrFallback<boolean>('constructor_save_state', { constructorState }, () => ({
       ok: true, data: true, message: 'Конструктор сохранён', durationMs: 2,
+    })),
+
+  appRestart: () =>
+    invokeOrFallback<boolean>('app_restart', {}, () => {
+      window.location.reload();
+      return { ok: true, data: true, message: 'Перезапуск...', durationMs: 1 };
+    }),
+
+  popupPush: (alert: PopupAlert) =>
+    invokeOrFallback<PopupAlert[]>('popup_push', { alert }, () => ({
+      ok: true, data: [alert], message: 'OK', durationMs: 1,
+    })),
+
+  popupDismiss: (id: string) =>
+    invokeOrFallback<PopupAlert[]>('popup_dismiss', { id }, () => ({
+      ok: true, data: [], message: 'OK', durationMs: 1,
+    })),
+
+  popupGetAll: () =>
+    invokeOrFallback<PopupAlert[]>('popup_get_all', {}, () => ({
+      ok: true, data: [], message: 'OK', durationMs: 1,
+    })),
+
+  popupAction: (id: string, action: string) =>
+    invokeOrFallback<boolean>('popup_action', { id, action }, () => ({
+      ok: true, data: true, message: 'OK', durationMs: 1,
     })),
 
   taskPresetsSave: (presets: TaskPresetsStore) =>

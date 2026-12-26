@@ -1,13 +1,17 @@
 use crate::core_bridge::{
     app_settings_to_dto, apply_dto_to_app_settings, save_constructor_state_to_settings,
 };
-use crate::dto::{ApiResult, AppSettingsDto, ConstructorStateDto, UpdateCheckResultDto, APP_VERSION};
+use crate::dto::{
+    ApiResult, AppSettingsDto, ConstructorStateDto, PopupAlertDto, UpdateCheckResultDto,
+    APP_VERSION,
+};
+use crate::popups::sync_popup_overlay;
 use crate::state::{save_settings_checked, AppState};
 use huawei_e173_studio::core::secrets::{protect_secret, SecretMode};
 use huawei_e173_studio::core::updater::check_github_release;
 use huawei_e173_studio::platform::{apply_autostart_mode, inspect_autostart_status, AutostartMode};
 use std::time::Instant;
-use tauri::State;
+use tauri::{AppHandle, Emitter, Manager, State};
 
 #[tauri::command]
 pub async fn settings_save(
@@ -246,4 +250,129 @@ pub fn task_presets_save(
         "Пресеты задач сохранены в settings.json",
         elapsed,
     ))
+}
+
+pub fn trigger_app_restart(app: &AppHandle, state: &AppState) -> Result<(), String> {
+    let (exe_path, data_dir, has_custom_dir) = {
+        let mut g = state.inner.lock().map_err(|_| "State lock poisoned".to_string())?;
+        let exe = std::env::current_exe()
+            .map_err(|e| format!("Не удалось определить путь к exe: {e}"))?;
+        let _ = save_settings_checked(&g.storage, &g.settings);
+        g.activity.record(
+            "INFO",
+            "Runtime",
+            "",
+            "",
+            "Полный перезапуск приложения запрошен пользователем",
+            None,
+            None,
+        );
+        g.db.checkpoint_truncate();
+        (exe, g.storage.root_dir().to_path_buf(), g.has_custom_data_dir)
+    };
+
+    let mut cmd = std::process::Command::new(&exe_path);
+    cmd.arg("--wait-pid").arg(std::process::id().to_string());
+    if has_custom_dir {
+        cmd.arg("--data-dir").arg(&data_dir);
+    }
+    cmd.spawn()
+        .map_err(|e| format!("Не удалось запустить новый экземпляр: {e}"))?;
+
+    let handle = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(160));
+        handle.exit(0);
+    });
+    Ok(())
+}
+
+#[tauri::command]
+pub fn app_restart(app: AppHandle, state: State<'_, AppState>) -> Result<ApiResult<bool>, String> {
+    trigger_app_restart(&app, &state)?;
+    Ok(ApiResult::ok(true, "Перезапуск Huawei E173 Studio...", 1))
+}
+
+#[tauri::command]
+pub fn popup_push(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    alert: PopupAlertDto,
+) -> Result<ApiResult<Vec<PopupAlertDto>>, String> {
+    let (list, corner) = {
+        let mut g = state.inner.lock().map_err(|_| "State lock poisoned".to_string())?;
+        g.popups.retain(|p| p.id != alert.id);
+        g.popups.push(alert);
+        if g.popups.len() > 4 {
+            let overflow = g.popups.len() - 4;
+            g.popups.drain(0..overflow);
+        }
+        let corner = if g.settings.popup_corner.is_empty() {
+            "bottom-right".to_string()
+        } else {
+            g.settings.popup_corner.clone()
+        };
+        (g.popups.clone(), corner)
+    };
+    sync_popup_overlay(&app, &list, &corner);
+    Ok(ApiResult::ok(list, "Уведомление показано", 1))
+}
+
+#[tauri::command]
+pub fn popup_dismiss(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<ApiResult<Vec<PopupAlertDto>>, String> {
+    let (list, corner) = {
+        let mut g = state.inner.lock().map_err(|_| "State lock poisoned".to_string())?;
+        g.popups.retain(|p| p.id != id);
+        let corner = if g.settings.popup_corner.is_empty() {
+            "bottom-right".to_string()
+        } else {
+            g.settings.popup_corner.clone()
+        };
+        (g.popups.clone(), corner)
+    };
+    sync_popup_overlay(&app, &list, &corner);
+    Ok(ApiResult::ok(list, "Уведомление закрыто", 1))
+}
+
+#[tauri::command]
+pub fn popup_get_all(state: State<'_, AppState>) -> Result<ApiResult<Vec<PopupAlertDto>>, String> {
+    let g = state.inner.lock().map_err(|_| "State lock poisoned".to_string())?;
+    Ok(ApiResult::ok(g.popups.clone(), "OK", 0))
+}
+
+#[tauri::command]
+pub fn popup_action(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+    action: String,
+) -> Result<ApiResult<bool>, String> {
+    let (removed, remaining, corner) = {
+        let mut g = state.inner.lock().map_err(|_| "State lock poisoned".to_string())?;
+        let removed = g.popups.iter().find(|p| p.id == id).cloned();
+        g.popups.retain(|p| p.id != id);
+        let corner = if g.settings.popup_corner.is_empty() {
+            "bottom-right".to_string()
+        } else {
+            g.settings.popup_corner.clone()
+        };
+        (removed, g.popups.clone(), corner)
+    };
+    sync_popup_overlay(&app, &remaining, &corner);
+    if let Some(alert) = removed {
+        if action == "accept" || action == "open" {
+            if let Some(main_win) = app.get_webview_window("main") {
+                let _ = main_win.unminimize();
+                let _ = main_win.show();
+                let _ = main_win.set_focus();
+            }
+        }
+        let payload = serde_json::json!({ "action": action, "alert": alert });
+        let _ = app.emit_to("main", "asrx://popup-action", payload);
+    }
+    Ok(ApiResult::ok(true, "OK", 1))
 }

@@ -1,3 +1,4 @@
+use crate::com_guard::acquire_com_lock;
 use crate::core_bridge::{
     dto_to_modem_snapshot, modem_snapshot_to_dto, offload_sms_from_port, scan_huawei_ports,
 };
@@ -171,9 +172,10 @@ pub async fn modem_scan_ports(
     let t0 = Instant::now();
     let inner = state.inner.clone();
     let com_mutex = state.com_mutex.clone();
+    let com_owner = state.com_owner.clone();
 
     let (result, sync_payload_opt) = tauri::async_runtime::spawn_blocking(move || -> Result<_, String> {
-        let _com_guard = com_mutex.lock().map_err(|_| "COM lock poisoned".to_string())?;
+        let _com_guard = acquire_com_lock(&com_mutex, &com_owner, "modem_scan_ports", Duration::from_secs(12))?;
         let (
             baud,
             manual_port,
@@ -436,9 +438,10 @@ pub async fn modem_set_net_mode(
     let t0 = Instant::now();
     let inner = state.inner.clone();
     let com_mutex = state.com_mutex.clone();
+    let com_owner = state.com_owner.clone();
 
     tauri::async_runtime::spawn_blocking(move || {
-        let _com_guard = com_mutex.lock().map_err(|_| "COM lock poisoned".to_string())?;
+        let _com_guard = acquire_com_lock(&com_mutex, &com_owner, "modem_cmd", Duration::from_secs(10))?;
         let (port, baud, _) = active_port_and_baud_inner(&inner)?;
         let cmd = match mode.as_str() {
             "Только 2G (GSM)" => "AT^SYSCFG=13,1,3FFFFFFF,2,4",
@@ -480,9 +483,10 @@ pub async fn modem_set_usb_comp(
     let t0 = Instant::now();
     let inner = state.inner.clone();
     let com_mutex = state.com_mutex.clone();
+    let com_owner = state.com_owner.clone();
 
     tauri::async_runtime::spawn_blocking(move || {
-        let _com_guard = com_mutex.lock().map_err(|_| "COM lock poisoned".to_string())?;
+        let _com_guard = acquire_com_lock(&com_mutex, &com_owner, "modem_cmd", Duration::from_secs(10))?;
         let (port, baud, _) = active_port_and_baud_inner(&inner)?;
         let u2diag = if comp.contains("256") {
             "AT^U2DIAG=256"
@@ -534,9 +538,10 @@ pub async fn modem_send_nck(
     }
     let inner = state.inner.clone();
     let com_mutex = state.com_mutex.clone();
+    let com_owner = state.com_owner.clone();
 
     tauri::async_runtime::spawn_blocking(move || {
-        let _com_guard = com_mutex.lock().map_err(|_| "COM lock poisoned".to_string())?;
+        let _com_guard = acquire_com_lock(&com_mutex, &com_owner, "modem_cmd", Duration::from_secs(10))?;
         let (port, baud, _) = active_port_and_baud_inner(&inner)?;
         if port.is_empty() {
             return Err("Нет активного COM-порта".into());
@@ -575,9 +580,21 @@ pub async fn modem_power_action(
     let t0 = Instant::now();
     let inner = state.inner.clone();
     let com_mutex = state.com_mutex.clone();
+    let com_owner = state.com_owner.clone();
 
     tauri::async_runtime::spawn_blocking(move || {
-        let _com_guard = com_mutex.lock().map_err(|_| "COM lock poisoned".to_string())?;
+        // Hardware USB reset via pnputil MUST bypass com_mutex so it can recover a hung COM port.
+        if action == "usb_reset" {
+            let port = active_port_and_baud_inner(&inner).map(|(p, _, _)| p).unwrap_or_default();
+            let port_opt = (!port.is_empty()).then_some(port.as_str());
+            let out = restart_huawei_usb_device(port_opt).map_err(|e| format!("{e}"))?;
+            let elapsed = t0.elapsed().as_millis() as u64;
+            let mut g = inner.lock().map_err(|_| "State lock poisoned".to_string())?;
+            g.activity.record("WARN", "Modem", &port, "", &out, Some(elapsed), None);
+            return Ok(ApiResult::ok(action, out, elapsed));
+        }
+
+        let _com_guard = acquire_com_lock(&com_mutex, &com_owner, "modem_power_action", Duration::from_secs(10))?;
         let (port, baud, _) = active_port_and_baud_inner(&inner)?;
         let (tag, msg) = match action.as_str() {
             "cfun" => {
@@ -597,11 +614,6 @@ pub async fn modem_power_action(
                 let mut s = SerialSession::open(&port, baud).map_err(|e| format!("{e}"))?;
                 let _ = s.send_at("AT^RESET", Duration::from_secs(3));
                 ("TX", "Команда перезагрузки AT^RESET отправлена".to_string())
-            }
-            "usb_reset" => {
-                let port_opt = (!port.is_empty()).then_some(port.as_str());
-                let out = restart_huawei_usb_device(port_opt).map_err(|e| format!("{e}"))?;
-                ("WARN", out)
             }
             _ => return Err(format!("Неизвестное действие питания: {action}")),
         };
@@ -747,9 +759,10 @@ pub async fn multimodem_run_batch(
     }
     let inner = state.inner.clone();
     let com_mutex = state.com_mutex.clone();
+    let com_owner = state.com_owner.clone();
 
     tauri::async_runtime::spawn_blocking(move || {
-        let _com_guard = com_mutex.lock().map_err(|_| "COM lock poisoned".to_string())?;
+        let _com_guard = acquire_com_lock(&com_mutex, &com_owner, "modem_cmd", Duration::from_secs(10))?;
         let (snaps, sc_opt, baud, sounds_dir, excel_path, cols, voice, db) = {
             let g = inner.lock().map_err(|_| "State lock poisoned".to_string())?;
             let snaps = g

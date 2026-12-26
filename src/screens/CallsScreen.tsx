@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { CallHistoryDto, ModemDto, WavFileDto } from '../types/models';
 import { sanitizePhoneNumber } from '../utils/sanitize';
 
@@ -44,8 +44,33 @@ export function CallsScreen({
   const [spkVol, setSpkVol] = useState(160);
   const [micVol, setMicVol] = useState(120);
   const [wavName, setWavName] = useState('phrase_1');
+  const numInputRef = useRef<HTMLInputElement | null>(null);
 
   const fmt = (s: number) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+
+  const scrollNumToEnd = () => {
+    window.requestAnimationFrame(() => {
+      if (numInputRef.current) {
+        numInputRef.current.scrollLeft = numInputRef.current.scrollWidth;
+      }
+    });
+  };
+
+  const handlePaste = async () => {
+    try {
+      const clip = await navigator.clipboard.readText();
+      const cleaned = sanitizePhoneNumber(clip);
+      if (cleaned) {
+        onChangeNumber(cleaned);
+        scrollNumToEnd();
+        onNotify(`Вставлен номер: ${cleaned}`, 'emerald');
+      } else {
+        onNotify('Буфер обмена пуст или не содержит цифр', 'amber');
+      }
+    } catch {
+      onNotify('Нет доступа к буферу обмена', 'amber');
+    }
+  };
 
   return (
     <div className="argus-grid grid-calls" style={{ alignItems: 'start' }}>
@@ -69,38 +94,58 @@ export function CallsScreen({
                   {callActive ? `Активный ${fmt(callSec)}` : 'Ожидание (AT+CHUP)'} · {activeModem.online ? '0' : '—'}
                 </td>
               </tr>
-              <tr>
-                <td className="p-label">Номер абонента</td>
-                <td className="p-ctrl">
-                  <div className="ctrl-box">
-                    <input
-                      className="input mono"
-                      value={callNumber}
-                      onChange={(e) => onChangeNumber(sanitizePhoneNumber(e.target.value))}
-                      placeholder="+7..."
-                    />
-                    <button className="btn btn-xs" onClick={() => onChangeNumber('+78633092360')}>Вст.</button>
-                    <button className="btn btn-xs" onClick={() => onChangeNumber('')}>×</button>
-                    <button
-                      className={`btn btn-xs ${callActive ? 'btn-solid-danger' : 'btn-primary'}`}
-                      onClick={onToggleCall}
-                    >
-                      {callActive ? 'Сброс' : 'Позвонить'}
-                    </button>
-                  </div>
-                </td>
-              </tr>
             </tbody>
           </table>
+
+          <div style={{ padding: '10px 12px', borderTop: '1px solid var(--border-hairline)', display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <input
+              ref={numInputRef}
+              className="input mono"
+              style={{ width: '100%', fontSize: 16, fontWeight: 700, letterSpacing: '0.5px', padding: '8px 10px' }}
+              value={callNumber}
+              onChange={(e) => onChangeNumber(sanitizePhoneNumber(e.target.value))}
+              placeholder="+7..."
+              aria-label="Номер абонента"
+            />
+            <div className="row" style={{ gap: 6 }}>
+              <button className="btn btn-xs" onClick={() => void handlePaste()} title="Вставить номер из буфера обмена">
+                Вст.
+              </button>
+              <button
+                className="btn btn-xs"
+                onClick={() => {
+                  onChangeNumber(callNumber.slice(0, -1));
+                  scrollNumToEnd();
+                }}
+                title="Удалить последнюю цифру"
+              >
+                ⌫
+              </button>
+              <button className="btn btn-xs" onClick={() => onChangeNumber('')} title="Очистить номер">
+                ×
+              </button>
+              <button
+                className={`btn btn-xs ${callActive ? 'btn-solid-danger' : 'btn-primary'}`}
+                style={{ flex: 1 }}
+                onClick={onToggleCall}
+              >
+                {callActive ? 'Сброс' : 'Позвонить'}
+              </button>
+            </div>
+          </div>
 
           <div style={{ padding: '10px 12px', borderTop: '1px solid var(--border-hairline)', borderBottom: '1px solid var(--border-hairline)' }}>
             <div className="argus-grid grid-3" style={{ gap: 6 }}>
               {DTMF_KEYS.map((k) => (
                 <button
                   key={k}
+                  type="button"
                   className="btn mono"
-                  style={{ padding: 8, fontSize: 14 }}
-                  onClick={() => onDtmf(k)}
+                  style={{ padding: 10, fontSize: 15, fontWeight: 700 }}
+                  onClick={() => {
+                    onDtmf(k);
+                    scrollNumToEnd();
+                  }}
                 >
                   {k}
                 </button>

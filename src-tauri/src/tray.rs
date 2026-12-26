@@ -99,6 +99,13 @@ pub fn init_tray(app: &AppHandle<Wry>) -> tauri::Result<TrayHandle> {
         true,
         None::<&str>,
     )?;
+    let restart_item = MenuItem::with_id(
+        app,
+        "tray_restart",
+        "Перезапустить программу",
+        true,
+        None::<&str>,
+    )?;
     let sep2 = PredefinedMenuItem::separator(app)?;
     let quit_item = MenuItem::with_id(app, "tray_quit", "Выход", true, None::<&str>)?;
 
@@ -109,6 +116,7 @@ pub fn init_tray(app: &AppHandle<Wry>) -> tauri::Result<TrayHandle> {
             &sep1,
             &show_item,
             &scan_item,
+            &restart_item,
             &sep2,
             &quit_item,
         ],
@@ -140,6 +148,11 @@ pub fn init_tray(app: &AppHandle<Wry>) -> tauri::Result<TrayHandle> {
                             None,
                         );
                     }
+                }
+            }
+            "tray_restart" => {
+                if let Some(st) = app.try_state::<AppState>() {
+                    let _ = crate::commands::settings_backup::trigger_app_restart(app, &st);
                 }
             }
             "tray_quit" => {

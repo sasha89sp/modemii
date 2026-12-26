@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
-pub const APP_VERSION: &str = "1.5.6";
+pub const APP_VERSION: &str = "1.5.7";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -280,6 +280,12 @@ pub struct AppSettingsDto {
     pub mobile_status_bar_pos: String,
     pub tray_on_close: bool,
     pub secret_mode: String,
+    #[serde(default)]
+    pub popup_corner: String,
+    #[serde(default)]
+    pub sms_popup_timeout_sec: u32,
+    #[serde(default)]
+    pub remember_last_builder_preset: bool,
     pub autostart: String,
     pub auto_backup: bool,
     pub backup_webdav: bool,
@@ -394,6 +400,17 @@ pub struct DebugEnvironmentDto {
     pub db_tombstones_count: u32,
     pub last_scan_at: String,
     pub last_scan_ms: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PopupAlertDto {
+    pub id: String,
+    pub kind: String,
+    pub title: String,
+    pub subtitle: String,
+    pub phone: String,
+    pub body: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

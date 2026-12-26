@@ -1,0 +1,95 @@
+import { useEffect, useState } from 'react';
+import { listenPopupSync, tauriBridge } from '../api/tauriBridge';
+import type { PopupAlert } from '../types/models';
+
+export function PopupOverlayApp() {
+  const [popups, setPopups] = useState<PopupAlert[]>([]);
+
+  useEffect(() => {
+    document.documentElement.classList.add('popup-overlay-mode');
+    document.body.classList.add('popup-overlay-mode');
+    document.documentElement.classList.add('dark');
+
+    void tauriBridge.popupGetAll().then((res) => {
+      if (Array.isArray(res.data)) setPopups(res.data);
+    });
+
+    let unsub: (() => void) | null = null;
+    void listenPopupSync((list) => {
+      if (Array.isArray(list)) setPopups(list);
+    }).then((fn) => {
+      unsub = fn;
+    });
+
+    return () => {
+      document.documentElement.classList.remove('popup-overlay-mode');
+      document.body.classList.remove('popup-overlay-mode');
+      if (unsub) unsub();
+    };
+  }, []);
+
+  if (!popups.length) return null;
+
+  return (
+    <div className="popup-overlay-root">
+      {popups.map((p) => (
+        <div
+          key={p.id}
+          className="card popup-overlay-card"
+          style={{
+            borderColor: p.kind === 'sms' ? 'var(--cyan-bright)' : 'var(--emerald-bright)',
+          }}
+        >
+          <div className="card-hdr">
+            <span
+              className="card-title"
+              style={{ color: p.kind === 'sms' ? 'var(--cyan-bright)' : 'var(--emerald-bright)' }}
+            >
+              {p.title}
+            </span>
+            <button
+              className="btn btn-xs"
+              onClick={() => void tauriBridge.popupDismiss(p.id)}
+              aria-label="Закрыть"
+            >
+              ×
+            </button>
+          </div>
+          <div className="card-body" style={{ gap: 6 }}>
+            <div
+              className={p.kind === 'call' ? 'mono' : ''}
+              style={{ fontWeight: 700, fontSize: p.kind === 'call' ? 14 : 12.5 }}
+            >
+              {p.subtitle}
+            </div>
+            {p.body && <div className="card-sub">{p.body}</div>}
+            {p.kind === 'call' ? (
+              <div className="argus-grid grid-2" style={{ gap: 6, marginTop: 2 }}>
+                <button
+                  className="btn btn-xs btn-primary"
+                  onClick={() => void tauriBridge.popupAction(p.id, 'accept')}
+                >
+                  Ответить
+                </button>
+                <button
+                  className="btn btn-xs btn-solid-danger"
+                  onClick={() => void tauriBridge.popupAction(p.id, 'reject')}
+                >
+                  Сбросить
+                </button>
+              </div>
+            ) : (
+              <button
+                className="btn btn-xs"
+                style={{ alignSelf: 'flex-start' }}
+                onClick={() => void tauriBridge.popupAction(p.id, 'open')}
+              >
+                Открыть SMS
+              </button>
+            )}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}

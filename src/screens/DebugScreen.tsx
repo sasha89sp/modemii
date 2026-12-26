@@ -33,6 +33,7 @@ interface DebugScreenProps {
   onCopyFullSession: () => void;
   onCaptureF9: () => void;
   onExportBundle: () => void;
+  onRestartApp: () => void;
   onNotify: (msg: string, variant?: 'cyan' | 'emerald' | 'amber' | 'rose') => void;
 }
 
@@ -72,6 +73,7 @@ export function DebugScreen({
   onCopyFullSession,
   onCaptureF9,
   onExportBundle,
+  onRestartApp,
   onNotify,
 }: DebugScreenProps) {
   const [resMonEnabled, setResMonEnabled] = useState(true);
@@ -152,6 +154,9 @@ export function DebugScreen({
             <button className="btn btn-xs" onClick={handleCopyScreenshot}>Копировать скриншот</button>
             <button className="btn btn-xs" onClick={onCaptureF9}>F9 Скриншот</button>
             <button className="btn btn-xs" onClick={onExportBundle}>Экспорт дампа (.txt)</button>
+            <button className="btn btn-xs btn-solid-danger" onClick={onRestartApp} title="Полный перезапуск процесса с сохранением БД">
+              ↻ Перезапуск
+            </button>
           </div>
         </div>
         {crashLog.exists && (

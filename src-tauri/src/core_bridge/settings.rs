@@ -65,6 +65,17 @@ pub fn app_settings_to_dto(
         mobile_status_bar_pos: s.mobile_status_bar_pos.clone(),
         tray_on_close: s.minimize_to_tray,
         secret_mode,
+        popup_corner: if s.popup_corner.is_empty() {
+            "bottom-right".into()
+        } else {
+            s.popup_corner.clone()
+        },
+        sms_popup_timeout_sec: if s.sms_popup_timeout_sec == 0 {
+            10
+        } else {
+            s.sms_popup_timeout_sec
+        },
+        remember_last_builder_preset: s.remember_last_builder_preset,
         autostart,
         auto_backup: s.scheduled_backup_enabled,
         backup_webdav: s.scheduled_backup_upload_webdav,
@@ -122,6 +133,13 @@ pub fn apply_dto_to_app_settings(s: &mut AppSettings, dto: &AppSettingsDto) {
     } else {
         SecretMode::Dpapi.as_str().to_string()
     };
+    if !dto.popup_corner.trim().is_empty() {
+        s.popup_corner = dto.popup_corner.trim().to_string();
+    }
+    if dto.sms_popup_timeout_sec >= 3 {
+        s.sms_popup_timeout_sec = dto.sms_popup_timeout_sec.min(120);
+    }
+    s.remember_last_builder_preset = dto.remember_last_builder_preset;
     s.scheduled_backup_enabled = dto.auto_backup;
     s.scheduled_backup_upload_webdav = dto.backup_webdav;
     s.scheduled_backup_interval_hours = dto.backup_period_hours.max(1);
@@ -195,11 +213,17 @@ pub fn constructor_state_from_settings(s: &AppSettings) -> ConstructorStateDto {
         }
         presets.insert(bp.name.clone(), mods);
     }
-    let active_preset = s
-        .builder_presets
-        .first()
-        .map(|p| p.name.clone())
-        .unwrap_or_else(|| "Оператор".into());
+    let active_preset = if s.remember_last_builder_preset
+        && !s.last_builder_preset.trim().is_empty()
+        && presets.contains_key(&s.last_builder_preset)
+    {
+        s.last_builder_preset.clone()
+    } else {
+        s.builder_presets
+            .first()
+            .map(|p| p.name.clone())
+            .unwrap_or_else(|| "Оператор".into())
+    };
     let modules = presets
         .get(&active_preset)
         .cloned()
@@ -207,7 +231,12 @@ pub fn constructor_state_from_settings(s: &AppSettings) -> ConstructorStateDto {
 
     let mut minimized = HashMap::new();
     let mut windows = HashMap::new();
-    if let Some(active_bp) = s.builder_presets.first() {
+    if let Some(active_bp) = s
+        .builder_presets
+        .iter()
+        .find(|p| p.name == active_preset)
+        .or_else(|| s.builder_presets.first())
+    {
         for (idx, m) in active_bp.modules.iter().filter(|m| m.enabled).enumerate() {
             let ui_id = to_ui_mod_id(&m.id);
             if m.minimized {
@@ -267,6 +296,7 @@ pub fn save_constructor_state_to_settings(s: &mut AppSettings, state: &Construct
             modules: Vec::new(),
         });
     }
+    s.last_builder_preset = state.active_preset.clone();
     s.settings_revision = s.settings_revision.saturating_add(1);
     s.updated_at = chrono::Local::now().to_rfc3339();
 }

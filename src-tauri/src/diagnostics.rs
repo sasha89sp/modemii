@@ -168,10 +168,10 @@ pub fn build_full_session_report(
         s.auto_sync_sms_on_attach, s.delete_sms_from_modem, s.auto_unlock_sim_pin, !s.sim_pin_obf.is_empty()
     ));
     out.push_str(&format!(
-        "tray_on_close={} poll(active/idle/tray/nosim)={}/{}/{}/{}s sms_popup={} sms_sound={} call_ring={} theme={} sidebar={} log_level={} secret_mode={} profiler={} backup={}/{}h/webdav={} updates={}\n",
+        "tray_on_close={} poll(active/idle/tray/nosim)={}/{}/{}/{}s sms_popup={} popup_corner={} sms_timeout={}s sms_sound={} call_ring={} theme={} sidebar={} log_level={} secret_mode={} remember_preset={} last_preset='{}' profiler={} backup={}/{}h/webdav={} updates={}\n",
         s.minimize_to_tray, s.poll_active_sec, s.poll_idle_sec, s.poll_tray_sec, s.poll_no_sim_sec,
-        s.sms_popup_enabled, s.sms_sound_enabled, s.call_ringtone_enabled, s.theme_mode,
-        s.sidebar_mode, s.log_level, s.secret_mode, s.profiler_enabled,
+        s.sms_popup_enabled, s.popup_corner, s.sms_popup_timeout_sec, s.sms_sound_enabled, s.call_ringtone_enabled, s.theme_mode,
+        s.sidebar_mode, s.log_level, s.secret_mode, s.remember_last_builder_preset, s.last_builder_preset, s.profiler_enabled,
         s.scheduled_backup_enabled, s.scheduled_backup_interval_hours, s.scheduled_backup_upload_webdav,
         s.check_updates_enabled
     ));

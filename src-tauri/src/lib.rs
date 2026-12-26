@@ -1,8 +1,10 @@
 pub mod activity;
+pub mod com_guard;
 pub mod commands;
 pub mod core_bridge;
 pub mod diagnostics;
 pub mod dto;
+pub mod popups;
 pub mod state;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub mod tray;
@@ -34,16 +36,29 @@ pub fn run() {
         let pre_storage = PortableStorage::initialize_with_dir(custom_dir.clone())
             .or_else(|_| PortableStorage::initialize_with_dir(Some(PathBuf::from("UserData"))));
         if let Ok(st_pre) = pre_storage {
-            match acquire_single_instance(st_pre.root_dir(), st_pre.is_read_only(), || {
-                if let Some(app) = SHOW_APP_HANDLE.get() {
-                    tray::show_main_window(app);
+            let waiting_restart = std::env::args().any(|a| a == "--wait-pid");
+            let max_attempts = if waiting_restart { 20 } else { 1 };
+            let mut acquired = None;
+            for attempt in 0..max_attempts {
+                match acquire_single_instance(st_pre.root_dir(), st_pre.is_read_only(), || {
+                    if let Some(app) = SHOW_APP_HANDLE.get() {
+                        tray::show_main_window(app);
+                    }
+                }) {
+                    SingleInstanceOutcome::SecondaryNotified => {
+                        if attempt + 1 < max_attempts {
+                            std::thread::sleep(std::time::Duration::from_millis(300));
+                            continue;
+                        }
+                        return;
+                    }
+                    SingleInstanceOutcome::Primary(guard) => {
+                        acquired = Some(guard);
+                        break;
+                    }
                 }
-            }) {
-                SingleInstanceOutcome::SecondaryNotified => {
-                    return;
-                }
-                SingleInstanceOutcome::Primary(guard) => Some(guard),
             }
+            acquired
         } else {
             None
         }
@@ -106,7 +121,7 @@ pub fn run() {
         .on_window_event(|#[allow(unused_variables)] window, event| {
             if let tauri::WindowEvent::CloseRequested { #[allow(unused_variables)] api, .. } = event {
                 #[cfg(not(any(target_os = "android", target_os = "ios")))]
-                {
+                if window.label() == "main" {
                     let app_handle = window.app_handle();
                     if let Some(st) = app_handle.try_state::<AppState>() {
                         let hide_to_tray = st
@@ -188,6 +203,11 @@ pub fn run() {
             commands::settings_backup::updater_check_releases,
             commands::settings_backup::constructor_save_state,
             commands::settings_backup::task_presets_save,
+            commands::settings_backup::app_restart,
+            commands::settings_backup::popup_push,
+            commands::settings_backup::popup_dismiss,
+            commands::settings_backup::popup_get_all,
+            commands::settings_backup::popup_action,
             commands::updater::check_app_update,
             commands::updater::download_and_install_app_update,
             commands::updater::open_updates_folder,

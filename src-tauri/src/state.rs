@@ -1,4 +1,5 @@
 use crate::activity::ActivityMonitor;
+use crate::com_guard::ComOwnerSlot;
 use crate::core_bridge::{
     app_settings_to_dto, call_record_to_dto, constructor_state_from_settings,
     contact_record_to_dto, excel_cols_to_dto, sample_resources_and_subsystems, scan_wav_files,
@@ -7,7 +8,8 @@ use crate::core_bridge::{
 };
 use crate::dto::{
     BootstrapSnapshotDto, CallHistoryDto, CrashLogInfoDto, DebugPortDiagnosticDto, ModemDto,
-    RasConfigDto, SmsCountersDto, SmsMessageDto, StateSyncEventDto, UssdLogDto, APP_VERSION,
+    PopupAlertDto, RasConfigDto, SmsCountersDto, SmsMessageDto, StateSyncEventDto, UssdLogDto,
+    APP_VERSION,
 };
 use huawei_e173_studio::core::db::Database;
 use huawei_e173_studio::core::events::EventBus;
@@ -58,11 +60,14 @@ pub struct AppInnerState {
     pub hotplug_active: bool,
     pub started_minimized: bool,
     pub launch_args: String,
+    pub has_custom_data_dir: bool,
+    pub popups: Vec<PopupAlertDto>,
 }
 
 pub struct AppState {
     pub inner: Arc<Mutex<AppInnerState>>,
     pub com_mutex: Arc<Mutex<()>>,
+    pub com_owner: ComOwnerSlot,
     pub rescan_flag: Arc<AtomicBool>,
     pub minimized_to_tray: Arc<AtomicBool>,
     tokio_rt: OnceLock<Arc<tokio::runtime::Runtime>>,
@@ -82,6 +87,7 @@ pub fn resolve_portable_data_dir() -> Option<PathBuf> {
 impl AppState {
     pub fn new(custom_dir: Option<PathBuf>) -> Self {
         let launch_opts = parse_launch_args(std::env::args());
+        let has_custom_data_dir = launch_opts.custom_data_dir.is_some();
         let args_joined = std::env::args().skip(1).collect::<Vec<_>>().join(" ");
         let storage = match PortableStorage::initialize_with_dir(custom_dir) {
             Ok(s) => s,
@@ -243,8 +249,11 @@ impl AppState {
                 hotplug_active: false,
                 started_minimized: launch_opts.start_minimized,
                 launch_args: args_joined,
+                has_custom_data_dir,
+                popups: Vec::new(),
             })),
             com_mutex: Arc::new(Mutex::new(())),
+            com_owner: Arc::new(Mutex::new(None)),
             rescan_flag: Arc::new(AtomicBool::new(false)),
             minimized_to_tray: Arc::new(AtomicBool::new(launch_opts.start_minimized)),
             tokio_rt: OnceLock::new(),

@@ -1,3 +1,4 @@
+use crate::com_guard::acquire_com_lock;
 use crate::core_bridge::contact_record_to_dto;
 use crate::dto::{ApiResult, ContactDto};
 use crate::state::{AppInnerState, AppState};
@@ -38,9 +39,10 @@ pub async fn contacts_add(
     }
     let inner = state.inner.clone();
     let com_mutex = state.com_mutex.clone();
+    let com_owner = state.com_owner.clone();
 
     tauri::async_runtime::spawn_blocking(move || {
-        let _com_guard = com_mutex.lock().map_err(|_| "COM lock poisoned".to_string())?;
+        let _com_guard = acquire_com_lock(&com_mutex, &com_owner, "contacts_at_cmd", Duration::from_secs(10))?;
         let is_sim = target.eq_ignore_ascii_case("sim");
         let (port, baud) = active_serial_info_inner(&inner)?;
         if is_sim && !port.is_empty() {
@@ -92,9 +94,10 @@ pub async fn contacts_delete(
     let t0 = Instant::now();
     let inner = state.inner.clone();
     let com_mutex = state.com_mutex.clone();
+    let com_owner = state.com_owner.clone();
 
     tauri::async_runtime::spawn_blocking(move || {
-        let _com_guard = com_mutex.lock().map_err(|_| "COM lock poisoned".to_string())?;
+        let _com_guard = acquire_com_lock(&com_mutex, &com_owner, "contacts_at_cmd", Duration::from_secs(10))?;
         let (port, baud) = active_serial_info_inner(&inner)?;
         let sim_idx = {
             let g = inner.lock().map_err(|_| "State lock poisoned".to_string())?;
@@ -140,9 +143,10 @@ pub async fn at_send_command(
     }
     let inner = state.inner.clone();
     let com_mutex = state.com_mutex.clone();
+    let com_owner = state.com_owner.clone();
 
     tauri::async_runtime::spawn_blocking(move || {
-        let _com_guard = com_mutex.lock().map_err(|_| "COM lock poisoned".to_string())?;
+        let _com_guard = acquire_com_lock(&com_mutex, &com_owner, "contacts_at_cmd", Duration::from_secs(10))?;
         let (port, baud) = active_serial_info_inner(&inner)?;
         if port.is_empty() {
             return Err("Нет активного COM-порта для отправки AT-команды".into());

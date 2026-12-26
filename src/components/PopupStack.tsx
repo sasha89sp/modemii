@@ -1,16 +1,23 @@
-import type { PopupAlert } from '../types/models';
+import type { PopupAlert, PopupCorner } from '../types/models';
 
 interface PopupStackProps {
   popups: PopupAlert[];
+  corner?: PopupCorner;
   onDismiss: (id: string) => void;
   onAcceptCall: (popup: PopupAlert) => void;
   onRejectCall: (popup: PopupAlert) => void;
 }
 
-export function PopupStack({ popups, onDismiss, onAcceptCall, onRejectCall }: PopupStackProps) {
+export function PopupStack({
+  popups,
+  corner = 'bottom-right',
+  onDismiss,
+  onAcceptCall,
+  onRejectCall,
+}: PopupStackProps) {
   if (!popups.length) return null;
   return (
-    <div className="popup-box">
+    <div className={`popup-box popup-corner-${corner}`}>
       {popups.map((p) => (
         <div
           key={p.id}

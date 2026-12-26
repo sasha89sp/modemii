@@ -4,6 +4,7 @@ import { normalizeBootstrapSnapshot, resolveActiveModem } from './api/snapshot';
 import {
   createInitialPreviewSnapshot,
   isTauriRuntime,
+  listenPopupAction,
   listenStateSync,
   listenUrcCall,
   tauriBridge,
@@ -65,6 +66,7 @@ export default function App() {
   const [callActive, setCallActive] = useState(false);
   const [callSec, setCallSec] = useState(0);
   const callTimerRef = useRef<number | null>(null);
+  const handleToggleCallRef = useRef<(overrideNum?: string) => Promise<void>>(async () => {});
 
   const [atLines, setAtLines] = useState<string[]>([
     '[19:10:02] > ATI',
@@ -145,9 +147,42 @@ export default function App() {
 
   const bootstrappedRef = useRef(false);
 
+  const pushPopupAlert = useCallback((alert: PopupAlert) => {
+    setPopups((prev) => [...prev.filter((x) => x.id !== alert.id), alert].slice(-4));
+    if (isTauriRuntime()) {
+      void tauriBridge.popupPush(alert);
+    }
+    if (alert.kind === 'sms') {
+      const timeoutSec = Math.max(3, snapRef.current.settings.smsPopupTimeoutSec || 10);
+      window.setTimeout(() => {
+        setPopups((prev) => prev.filter((x) => x.id !== alert.id));
+        if (isTauriRuntime()) {
+          void tauriBridge.popupDismiss(alert.id);
+        }
+      }, timeoutSec * 1000);
+    }
+  }, []);
+
+  const dismissPopupAlert = useCallback((id: string) => {
+    setPopups((prev) => prev.filter((x) => x.id !== id));
+    if (isTauriRuntime()) {
+      void tauriBridge.popupDismiss(id);
+    }
+  }, []);
+
+  const handleRestartApp = useCallback(async () => {
+    try {
+      await activityLogger.track('Runtime', 'Полный перезапуск приложения', () => tauriBridge.appRestart());
+      notify('Выполняется перезапуск Huawei E173 Studio...', 'cyan');
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Ошибка перезапуска', 'rose');
+    }
+  }, [notify]);
+
   useEffect(() => {
     let unlistenSync: () => void = () => {};
     let unlistenCall: () => void = () => {};
+    let unlistenPopupAct: () => void = () => {};
 
     if (isTauriRuntime()) {
       void listenStateSync((ev) => {
@@ -156,17 +191,14 @@ export default function App() {
           const newlyAdded = ev.smsMessages.filter((m) => m.folder === 'inbox' && !prevIds.has(m.id));
           if (ev.reason === 'urc_cmti' && prev.settings.smsPopup && newlyAdded.length > 0) {
             const latest = newlyAdded[0];
-            setPopups((p) => [
-              ...p,
-              {
-                id: `p_${Date.now()}_${latest.id}`,
-                kind: 'sms',
-                title: 'Новое SMS (+CMTI)',
-                subtitle: `${latest.sender} (${latest.cachedLabel})`,
-                phone: latest.sender,
-                body: latest.text,
-              },
-            ]);
+            pushPopupAlert({
+              id: `p_${Date.now()}_${latest.id}`,
+              kind: 'sms',
+              title: 'Новое SMS (+CMTI)',
+              subtitle: `${latest.sender} (${latest.cachedLabel})`,
+              phone: latest.sender,
+              body: latest.text,
+            });
           }
           return {
             ...prev,
@@ -183,28 +215,41 @@ export default function App() {
 
       void listenUrcCall((number) => {
         if (snapRef.current.settings.callPopup) {
-          setPopups((p) => [
-            ...p,
-            {
-              id: `pc_${Date.now()}`,
-              kind: 'call',
-              title: 'Входящий звонок (+CLIP)',
-              subtitle: number,
-              phone: number,
-              body: '',
-            },
-          ]);
+          pushPopupAlert({
+            id: `pc_${Date.now()}`,
+            kind: 'call',
+            title: 'Входящий звонок (+CLIP)',
+            subtitle: number,
+            phone: number,
+            body: '',
+          });
         }
       }).then((fn) => {
         unlistenCall = fn;
+      });
+
+      void listenPopupAction(({ action, alert }) => {
+        setPopups((prev) => prev.filter((x) => x.id !== alert.id));
+        if (action === 'accept') {
+          setActiveTab('calls');
+          void handleToggleCallRef.current(alert.phone);
+        } else if (action === 'reject') {
+          void tauriBridge.callHangup();
+          notify('Входящий вызов сброшен (AT+CHUP)');
+        } else if (action === 'open') {
+          setActiveTab('sms');
+        }
+      }).then((fn) => {
+        unlistenPopupAct = fn;
       });
     }
 
     return () => {
       unlistenSync();
       unlistenCall();
+      unlistenPopupAct();
     };
-  }, []);
+  }, [pushPopupAlert, notify]);
 
   useEffect(() => {
     if (bootstrappedRef.current) return;
@@ -404,38 +449,33 @@ export default function App() {
   };
 
   const spawnSmsPopup = () => {
-    setPopups((prev) => [
-      ...prev,
-      {
-        id: `p_${Date.now()}`,
-        kind: 'sms',
-        title: 'Новое SMS (+CMTI)',
-        subtitle: '06.МТС Сервис (111)',
-        phone: '111',
-        body: 'Ваш номер телефона 79894258592',
-      },
-    ]);
+    pushPopupAlert({
+      id: `p_${Date.now()}`,
+      kind: 'sms',
+      title: 'Новое SMS (+CMTI)',
+      subtitle: '06.МТС Сервис (111)',
+      phone: '111',
+      body: 'Ваш номер телефона 79894258592',
+    });
     activityLogger.log('URC', activeModem.activePort, '+CMTI: "ME",1 · 06.МТС Сервис (111)', {
       activePort: activeModem.activePort,
     });
   };
 
   const spawnCallPopup = () => {
-    setPopups((prev) => [
-      ...prev,
-      {
-        id: `p_${Date.now()}`,
-        kind: 'call',
-        title: 'Входящий звонок (+CLIP)',
-        subtitle: '+78633092360 (хофф)',
-        phone: '+78633092360',
-        body: '',
-      },
-    ]);
+    pushPopupAlert({
+      id: `p_${Date.now()}`,
+      kind: 'call',
+      title: 'Входящий звонок (+CLIP)',
+      subtitle: '+78633092360 (хофф)',
+      phone: '+78633092360',
+      body: '',
+    });
     activityLogger.log('URC', activeModem.activePort, '+CLIP: "+78633092360",145', {
       activePort: activeModem.activePort,
     });
   };
+  handleToggleCallRef.current = handleToggleCall;
 
   const renderModuleScreen = (modId: ConstructorModuleId) => {
     switch (modId) {
@@ -735,7 +775,11 @@ export default function App() {
                 const res = await activityLogger.track('Voice', `AT+VTS="${tone}"`, () => tauriBridge.callDtmf(tone), { tag: 'TX' });
                 notify(res.message);
               } else {
-                setCallNumber((n) => n + tone);
+                setCallNumber((n) => {
+                  const next = n + tone;
+                  activityLogger.log('DIAG', 'Dialpad', `key='${tone}' callActive=false len=${n.length}->${next.length}`, { activePort: activeModem.activePort });
+                  return next;
+                });
               }
             }}
             onCheckCvoice={async () => {
@@ -1004,6 +1048,7 @@ export default function App() {
               }
             }}
             onCaptureF9={() => void captureF9()}
+            onRestartApp={() => void handleRestartApp()}
             onExportBundle={async () => {
               const res = await activityLogger.track(
                 'Monitor',
@@ -1078,6 +1123,7 @@ export default function App() {
               const res = await activityLogger.track('Backup', 'Создание резервной копии', () => tauriBridge.backupCreateNow());
               notify(res.message, 'emerald');
             }}
+            onRestartApp={() => void handleRestartApp()}
             onNotify={notify}
           />
         );
@@ -1133,21 +1179,24 @@ export default function App() {
       </AppShell>
 
       <ToastStack items={toasts} />
-      <PopupStack
-        popups={popups}
-        onDismiss={(id) => setPopups((prev) => prev.filter((x) => x.id !== id))}
-        onAcceptCall={(p) => {
-          setPopups((prev) => prev.filter((x) => x.id !== p.id));
-          void handleToggleCall(p.phone);
-        }}
-        onRejectCall={(p) => {
-          setPopups((prev) => prev.filter((x) => x.id !== p.id));
-          activityLogger.log('TX', activeModem.activePort, 'AT+CHUP (входящий отклонён)', {
-            activePort: activeModem.activePort,
-          });
-          notify('Сброшено (AT+CHUP)');
-        }}
-      />
+      {!isTauriRuntime() && (
+        <PopupStack
+          popups={popups}
+          corner={snap.settings.popupCorner}
+          onDismiss={dismissPopupAlert}
+          onAcceptCall={(p) => {
+            dismissPopupAlert(p.id);
+            void handleToggleCall(p.phone);
+          }}
+          onRejectCall={(p) => {
+            dismissPopupAlert(p.id);
+            activityLogger.log('TX', activeModem.activePort, 'AT+CHUP (входящий отклонён)', {
+              activePort: activeModem.activePort,
+            });
+            notify('Сброшено (AT+CHUP)');
+          }}
+        />
+      )}
     </>
   );
 }

@@ -1,3 +1,4 @@
+use crate::com_guard::acquire_com_lock;
 use crate::core_bridge::call_record_to_dto;
 use crate::dto::{ApiResult, CallHistoryDto, WavFileDto};
 use crate::state::{AppInnerState, AppState};
@@ -42,9 +43,10 @@ pub async fn call_dial(
     }
     let inner = state.inner.clone();
     let com_mutex = state.com_mutex.clone();
+    let com_owner = state.com_owner.clone();
 
     tauri::async_runtime::spawn_blocking(move || {
-        let _com_guard = com_mutex.lock().map_err(|_| "COM lock poisoned".to_string())?;
+        let _com_guard = acquire_com_lock(&com_mutex, &com_owner, "voice_cmd", Duration::from_secs(8))?;
         let (port, voice_port, baud, imei, label) = active_call_ctx_inner(&inner)?;
         if port.is_empty() {
             return Err("Нет активного COM-порта для вызова".into());
@@ -90,9 +92,10 @@ pub async fn call_hangup(state: State<'_, AppState>) -> Result<ApiResult<String>
     let t0 = Instant::now();
     let inner = state.inner.clone();
     let com_mutex = state.com_mutex.clone();
+    let com_owner = state.com_owner.clone();
 
     tauri::async_runtime::spawn_blocking(move || {
-        let _com_guard = com_mutex.lock().map_err(|_| "COM lock poisoned".to_string())?;
+        let _com_guard = acquire_com_lock(&com_mutex, &com_owner, "voice_cmd", Duration::from_secs(8))?;
         let (port, _, baud, _, _) = active_call_ctx_inner(&inner)?;
         {
             let g = inner.lock().map_err(|_| "State lock poisoned".to_string())?;
@@ -121,9 +124,10 @@ pub async fn call_dtmf(
     let t0 = Instant::now();
     let inner = state.inner.clone();
     let com_mutex = state.com_mutex.clone();
+    let com_owner = state.com_owner.clone();
 
     tauri::async_runtime::spawn_blocking(move || {
-        let _com_guard = com_mutex.lock().map_err(|_| "COM lock poisoned".to_string())?;
+        let _com_guard = acquire_com_lock(&com_mutex, &com_owner, "voice_cmd", Duration::from_secs(8))?;
         let (port, _, baud, _, _) = active_call_ctx_inner(&inner)?;
         if port.is_empty() {
             return Err("Нет активного COM-порта".into());
@@ -145,9 +149,10 @@ pub async fn call_check_cvoice(state: State<'_, AppState>) -> Result<ApiResult<S
     let t0 = Instant::now();
     let inner = state.inner.clone();
     let com_mutex = state.com_mutex.clone();
+    let com_owner = state.com_owner.clone();
 
     tauri::async_runtime::spawn_blocking(move || {
-        let _com_guard = com_mutex.lock().map_err(|_| "COM lock poisoned".to_string())?;
+        let _com_guard = acquire_com_lock(&com_mutex, &com_owner, "voice_cmd", Duration::from_secs(8))?;
         let (port, _, baud, _, _) = active_call_ctx_inner(&inner)?;
         if port.is_empty() {
             return Err("Нет активного COM-порта".into());

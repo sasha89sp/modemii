@@ -1,3 +1,4 @@
+use crate::com_guard::acquire_com_lock;
 use crate::diagnostics::{build_debug_telemetry, build_full_session_report};
 use crate::dto::{
     ActivityEventDto, ActivityPageDto, ApiResult, DebugTelemetryDto, ExportBundleResultDto,
@@ -96,9 +97,10 @@ pub async fn debug_run_full_diag(state: State<'_, AppState>) -> Result<ApiResult
     let t0 = Instant::now();
     let inner = state.inner.clone();
     let com_mutex = state.com_mutex.clone();
+    let com_owner = state.com_owner.clone();
 
     tauri::async_runtime::spawn_blocking(move || {
-        let _com_guard = com_mutex.lock().map_err(|_| "COM lock poisoned".to_string())?;
+        let _com_guard = acquire_com_lock(&com_mutex, &com_owner, "debug_run_full_diag", std::time::Duration::from_secs(10))?;
         let (port, baud) = {
             let g = inner.lock().map_err(|_| "State lock poisoned".to_string())?;
             let p = g

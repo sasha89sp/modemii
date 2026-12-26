@@ -1,3 +1,4 @@
+use crate::com_guard::acquire_com_lock;
 use crate::core_bridge::{delete_sms_raw_slots, sms_record_to_dto};
 use crate::dto::{
     ApiResult, SmsCountersDto, SmsMessageDto, SmsSyncResultDto, UssdLogDto, UssdPresetDto,
@@ -44,9 +45,10 @@ pub async fn sms_check_sim(
     let t0 = Instant::now();
     let inner = state.inner.clone();
     let com_mutex = state.com_mutex.clone();
+    let com_owner = state.com_owner.clone();
 
     tauri::async_runtime::spawn_blocking(move || {
-        let _com_guard = com_mutex.lock().map_err(|_| "COM lock poisoned".to_string())?;
+        let _com_guard = acquire_com_lock(&com_mutex, &com_owner, "sms_ussd_cmd", std::time::Duration::from_secs(10))?;
         let (port, baud, _, _, _) = active_modem_info_inner(&inner)?;
         let (cnmi, cpms, sm_opt, me_opt) = if !port.is_empty() {
             let mut s = SerialSession::open(&port, baud).map_err(|e| format!("{e}"))?;
@@ -94,9 +96,10 @@ pub async fn sms_sync_all(
     let t0 = Instant::now();
     let inner = state.inner.clone();
     let com_mutex = state.com_mutex.clone();
+    let com_owner = state.com_owner.clone();
 
     let result = tauri::async_runtime::spawn_blocking(move || -> Result<ApiResult<SmsSyncResultDto>, String> {
-        let _com_guard = com_mutex.lock().map_err(|_| "COM lock poisoned".to_string())?;
+        let _com_guard = acquire_com_lock(&com_mutex, &com_owner, "sms_sync_all", std::time::Duration::from_secs(10))?;
         let (port, baud, imei, _, delete_after_db) = active_modem_info_inner(&inner)?;
         if port.is_empty() {
             let mut g = inner.lock().map_err(|_| "State lock poisoned".to_string())?;
@@ -243,9 +246,10 @@ pub async fn sms_send(
     }
     let inner = state.inner.clone();
     let com_mutex = state.com_mutex.clone();
+    let com_owner = state.com_owner.clone();
 
     tauri::async_runtime::spawn_blocking(move || {
-        let _com_guard = com_mutex.lock().map_err(|_| "COM lock poisoned".to_string())?;
+        let _com_guard = acquire_com_lock(&com_mutex, &com_owner, "sms_ussd_cmd", std::time::Duration::from_secs(10))?;
         let (port, baud, imei, label, _) = active_modem_info_inner(&inner)?;
         if port.is_empty() {
             return Err("Нет активного COM-порта для отправки SMS".into());
@@ -405,9 +409,10 @@ pub async fn sms_clear_sim(
     let t0 = Instant::now();
     let inner = state.inner.clone();
     let com_mutex = state.com_mutex.clone();
+    let com_owner = state.com_owner.clone();
 
     tauri::async_runtime::spawn_blocking(move || {
-        let _com_guard = com_mutex.lock().map_err(|_| "COM lock poisoned".to_string())?;
+        let _com_guard = acquire_com_lock(&com_mutex, &com_owner, "sms_ussd_cmd", std::time::Duration::from_secs(10))?;
         let (port, baud, _, _, _) = active_modem_info_inner(&inner)?;
         if port.is_empty() {
             return Err("Нет активного COM-порта".into());
@@ -459,9 +464,10 @@ pub async fn ussd_send(
     }
     let inner = state.inner.clone();
     let com_mutex = state.com_mutex.clone();
+    let com_owner = state.com_owner.clone();
 
     tauri::async_runtime::spawn_blocking(move || {
-        let _com_guard = com_mutex.lock().map_err(|_| "COM lock poisoned".to_string())?;
+        let _com_guard = acquire_com_lock(&com_mutex, &com_owner, "sms_ussd_cmd", std::time::Duration::from_secs(10))?;
         let (port, baud, _, _, _) = active_modem_info_inner(&inner)?;
         if port.is_empty() {
             return Err("Нет активного COM-порта для отправки USSD".into());

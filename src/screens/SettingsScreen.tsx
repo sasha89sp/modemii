@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { AboutUpdateCard } from '../components/AboutUpdateCard';
-import type { AppSettingsDto, SidebarMode, StatusBarPos, ThemeMode } from '../types/models';
+import type { AppSettingsDto, PopupCorner, SidebarMode, StatusBarPos, ThemeMode } from '../types/models';
 
 interface SettingsScreenProps {
   version: string;
@@ -12,6 +12,7 @@ interface SettingsScreenProps {
   onSpawnSmsPopup: () => void;
   onSpawnCallPopup: () => void;
   onCreateBackup: () => void;
+  onRestartApp: () => void;
   onNotify: (msg: string, variant?: 'cyan' | 'emerald' | 'amber' | 'rose') => void;
 }
 
@@ -25,6 +26,7 @@ export function SettingsScreen({
   onSpawnSmsPopup,
   onSpawnCallPopup,
   onCreateBackup,
+  onRestartApp,
   onNotify,
 }: SettingsScreenProps) {
   const [pinInput, setPinInput] = useState('');
@@ -334,6 +336,73 @@ export function SettingsScreen({
                 </td>
               </tr>
               <tr>
+                <td className="p-label">
+                  Угол desktop-уведомлений (поверх всех окон)
+                  <span className="p-hint">Стопкой, как в Telegram — даже при свёрнутом в трей окне</span>
+                </td>
+                <td className="p-ctrl">
+                  <div className="seg-group">
+                    {([
+                      ['bottom-right', 'Низ-право'],
+                      ['top-right', 'Верх-право'],
+                      ['bottom-left', 'Низ-лево'],
+                      ['top-left', 'Верх-лево'],
+                    ] as Array<[PopupCorner, string]>).map(([val, label]) => (
+                      <button
+                        key={val}
+                        className={`seg-btn ${settings.popupCorner === val ? 'active' : ''}`}
+                        onClick={() => {
+                          const next = { ...settings, popupCorner: val };
+                          onChange(next);
+                          onSaveAll(next);
+                        }}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </td>
+              </tr>
+              <tr>
+                <td className="p-label">Таймаут автоскрытия SMS-уведомлений (сек)</td>
+                <td className="p-ctrl">
+                  <div className="ctrl-box">
+                    <input
+                      type="number"
+                      min={3}
+                      max={120}
+                      className="input mono"
+                      style={{ width: 74 }}
+                      value={settings.smsPopupTimeoutSec}
+                      onChange={(e) =>
+                        onChange({
+                          ...settings,
+                          smsPopupTimeoutSec: Math.max(3, Math.min(120, Number(e.target.value) || 10)),
+                        })
+                      }
+                    />
+                    <button className="btn btn-xs" onClick={() => onSaveAll()}>Ок</button>
+                  </div>
+                </td>
+              </tr>
+              <tr>
+                <td className="p-label">
+                  Запоминать последний открытый пресет Конструктора
+                  <span className="p-hint">При выкл. всегда открывается базовый пресет</span>
+                </td>
+                <td className="p-ctrl">
+                  <button
+                    className={`switch ${settings.rememberLastBuilderPreset ? 'on' : ''}`}
+                    onClick={() => {
+                      const next = { ...settings, rememberLastBuilderPreset: !settings.rememberLastBuilderPreset };
+                      onChange(next);
+                      onSaveAll(next);
+                    }}
+                    aria-label="Запоминать последний открытый пресет Конструктора"
+                  />
+                </td>
+              </tr>
+              <tr>
                 <td className="p-label">Шифрование паролей (RAS / WebDAV)</td>
                 <td className="p-ctrl">
                   <div className="seg-group">
@@ -437,6 +506,17 @@ export function SettingsScreen({
                 </td>
               </tr>
               {switchRow('Автопроверка обновлений при открытии', 'Использует GitHub Releases (см. раздел 7 ниже)', 'allowGithubCheck')}
+              <tr>
+                <td className="p-label">
+                  Полный перезапуск программы
+                  <span className="p-hint">Корректно сохраняет настройки и SQLite WAL, затем перезапускает .exe</span>
+                </td>
+                <td className="p-ctrl">
+                  <button className="btn btn-solid-danger" onClick={onRestartApp}>
+                    ↻ Перезапустить программу
+                  </button>
+                </td>
+              </tr>
             </tbody>
           </table>
         </div>

@@ -1,4 +1,4 @@
-export const APP_VERSION_FALLBACK = '1.5.6';
+export const APP_VERSION_FALLBACK = '1.5.7';
 
 export type NavTabId =
   | 'modem'
@@ -18,6 +18,7 @@ export type NavTabId =
 export type ThemeMode = 'system' | 'light' | 'dark';
 export type SidebarMode = 'full' | 'icons' | 'hidden';
 export type StatusBarPos = 'bottom' | 'top' | 'hidden';
+export type PopupCorner = 'bottom-right' | 'top-right' | 'bottom-left' | 'top-left';
 export type LogTag = 'ALL' | 'TX' | 'RX' | 'URC' | 'INFO' | 'WARN' | 'ERR' | 'DIAG' | 'MARK';
 
 export interface ApiResult<T> {
@@ -364,6 +365,9 @@ export interface AppSettingsDto {
   mobileStatusBarPos: StatusBarPos;
   trayOnClose: boolean;
   secretMode: string;
+  popupCorner: PopupCorner;
+  smsPopupTimeoutSec: number;
+  rememberLastBuilderPreset: boolean;
   autostart: string;
   autoBackup: boolean;
   backupWebdav: boolean;
