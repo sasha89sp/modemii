@@ -1,4 +1,4 @@
-use crate::com_guard::{acquire_com_lock, try_acquire_com_lock};
+use crate::com_guard::{acquire_com_lock, drain_pending_contentions, try_acquire_com_lock};
 use crate::core_bridge::{
     dto_to_modem_snapshot, modem_snapshot_to_dto, offload_sms_from_port,
     scan_huawei_ports_fast_with_locks, scan_huawei_ports_with_locks,
@@ -123,6 +123,27 @@ pub fn spawn_background_worker(app: AppHandle<Wry>) {
             if last_outbox.elapsed() >= Duration::from_secs(15) {
                 last_outbox = Instant::now();
                 crate::automation_outbox::flush_outbox_if_due(&st);
+            }
+
+            let contentions = drain_pending_contentions();
+            if !contentions.is_empty() {
+                if let Ok(mut g) = st.inner.lock() {
+                    for c in contentions {
+                        let tag = if c.timed_out { "WARN" } else { "DIAG" };
+                        g.activity.record(
+                            tag,
+                            "COM_GUARD",
+                            &c.target,
+                            "",
+                            &format!(
+                                "Ожидание блокировки {}: запрос='{}' держал='{}' wait={}мс timeout={}",
+                                c.target, c.requester, c.holder, c.waited_ms, c.timed_out
+                            ),
+                            Some(c.waited_ms),
+                            c.timed_out.then(|| "LOCK_TIMEOUT".to_string()),
+                        );
+                    }
+                }
             }
 
             std::thread::sleep(Duration::from_millis(750));

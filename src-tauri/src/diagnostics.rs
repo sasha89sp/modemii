@@ -1,4 +1,10 @@
 use crate::activity::sanitize_log_text;
+use crate::automation_outbox::{get_outbox_telemetry, OutboxTelemetrySnapshot};
+use crate::com_guard::{
+    describe_com_lock_owner, recent_contentions, ComOwnerSlot, LockContentionEvent,
+    PortLockRegistry, PortLockSnapshot,
+};
+use crate::commands::automation::{read_automation_config, read_scheduler_config};
 use crate::core_bridge::sample_resources_and_subsystems;
 use crate::dto::{
     CrashLogInfoDto, DebugEnvironmentDto, DebugTelemetryDto, SessionReportResultDto, APP_VERSION,
@@ -8,6 +14,26 @@ use chrono::Local;
 use huawei_e173_studio::platform::{inspect_autostart_status, AutostartMode};
 use std::fs;
 use std::sync::atomic::{AtomicBool, Ordering};
+
+#[derive(Debug, Clone)]
+pub struct RuntimeDiagSnapshot {
+    pub com_owner: String,
+    pub port_locks: Vec<PortLockSnapshot>,
+    pub contentions: Vec<LockContentionEvent>,
+    pub outbox: OutboxTelemetrySnapshot,
+}
+
+pub fn collect_runtime_diag_snapshot(
+    com_owner: &ComOwnerSlot,
+    port_locks: &PortLockRegistry,
+) -> RuntimeDiagSnapshot {
+    RuntimeDiagSnapshot {
+        com_owner: describe_com_lock_owner(com_owner),
+        port_locks: port_locks.snapshot(),
+        contentions: recent_contentions(),
+        outbox: get_outbox_telemetry(),
+    }
+}
 
 pub fn build_debug_telemetry(
     g: &AppInnerState,
@@ -86,6 +112,7 @@ pub fn build_full_session_report(
     scope: &str,
     active_tab: &str,
     extra_header: &str,
+    runtime_diag: Option<&RuntimeDiagSnapshot>,
 ) -> SessionReportResultDto {
     let telemetry = build_debug_telemetry(g, minimized_to_tray);
     let (res_metrics, _subs) = sample_resources_and_subsystems(&g.profiler);
@@ -205,6 +232,86 @@ pub fn build_full_session_report(
         sc.sim_used, sc.sim_total, sc.modem_used, sc.modem_total, sc.db_total,
         sc.tombstones_count, sc.cmti_count, sc.cnmi, sc.cpms, sc.last_offload_summary
     ));
+
+    // 4b. Locks, Worker, Voice & Automation Outbox
+    out.push_str("\n--- LOCKS, WORKER, VOICE & AUTOMATION OUTBOX ---\n");
+    let worker_mode = if telemetry.env.minimized_to_tray {
+        "Tray"
+    } else if g.modems.is_empty() {
+        "Idle"
+    } else if g.modems.iter().any(|m| m.online) {
+        "Active"
+    } else {
+        "NoSim"
+    };
+    let voice_active = g.voice.state.active.load(Ordering::Relaxed);
+    let spk_gain = g.voice.state.speaker_gain_pct.load(Ordering::Relaxed);
+    let mic_gain = g.voice.state.mic_gain_pct.load(Ordering::Relaxed);
+    out.push_str(&format!(
+        "WorkerMode={worker_mode} | VoiceActive={voice_active} (spk={spk_gain}%, mic={mic_gain}%) | RAS_Connected={}\n",
+        g.ras_connected
+    ));
+
+    let auto_cfg = read_automation_config(g);
+    let sched_cfg = read_scheduler_config(g);
+    out.push_str(&format!(
+        "Automation: enabled={} fwd_sms={} mode={} fwd_call={} tg={} (token={}, chat={}) webhook={} proxy_fallback={} filter='{}'\n",
+        auto_cfg.enabled,
+        auto_cfg.forward_sms,
+        auto_cfg.sms_forward_mode,
+        auto_cfg.forward_missed_call,
+        auto_cfg.telegram_enabled,
+        auto_cfg.has_telegram_token,
+        !auto_cfg.telegram_chat_id.trim().is_empty(),
+        auto_cfg.webhook_enabled,
+        auto_cfg.gateway_use_proxy_fallback,
+        sanitize_log_text(&auto_cfg.sender_filter),
+    ));
+    out.push_str(&format!(
+        "Scheduler: enabled={} time={} scenario='{}' all_modems={} last_run='{}'\n",
+        sched_cfg.enabled,
+        sched_cfg.time_hhmm,
+        sched_cfg.scenario_name,
+        sched_cfg.run_on_all_modems,
+        sched_cfg.last_run_date,
+    ));
+
+    if let Some(rt) = runtime_diag {
+        let port_lock_str = if rt.port_locks.is_empty() {
+            "none".to_string()
+        } else {
+            rt.port_locks
+                .iter()
+                .map(|p| format!("{}:{}({}ms)", p.port, p.owner, p.held_ms))
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
+        out.push_str(&format!(
+            "Locks: com_mutex={} | port_locks=[{port_lock_str}]\n",
+            rt.com_owner
+        ));
+        out.push_str(&format!(
+            "Outbox: pending={} sent={} retries={} dropped={} flushing={} | last_ok='{}' | last_err='{}'\n",
+            rt.outbox.pending,
+            rt.outbox.sent_count,
+            rt.outbox.retry_enqueued,
+            rt.outbox.dropped_count,
+            rt.outbox.flushing,
+            rt.outbox.last_ok.as_deref().unwrap_or("—"),
+            sanitize_log_text(rt.outbox.last_err.as_deref().unwrap_or("—")),
+        ));
+        if rt.contentions.is_empty() {
+            out.push_str("LockContention(>250ms): none\n");
+        } else {
+            out.push_str("LockContention(>250ms or timeout, recent):\n");
+            for c in rt.contentions.iter().rev().take(12) {
+                out.push_str(&format!(
+                    "  [{}] target={} req={} held_by='{}' wait={}ms timeout={}\n",
+                    c.ts, c.target, c.requester, c.holder, c.waited_ms, c.timed_out
+                ));
+            }
+        }
+    }
 
     // 5. Port diagnostics table
     out.push_str("\n--- COM / PNP DIAGNOSTICS ---\n");

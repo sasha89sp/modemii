@@ -9,7 +9,7 @@ build_targets:
   mobile: aarch64-linux-android (Tauri v2 from 360px)
   planned: x86_64-unknown-linux-gnu, aarch64-apple-darwin
 
-current_task: "Завершён аудит реального лога v1.7.5 и исправление найденных проблем в v1.7.6: добавлен автономный Telegram SMS-шлюз, переключатель ПК/Планшет/Телефон, исправлена потеря модема при занятости COM-порта сценарием (COM-002 / PortLockRegistry), убран RSSI-спам и дубли IPC-логов."
+current_task: "Завершены правки v1.7.6: автономный Telegram SMS-шлюз, переключатель ПК/Планшет/Телефон, фикс COM-002 (PortLockRegistry + тихий RSSI/FastPoll/дедупликация логов) и самодиагностика в Едином журнале (LOCKS/WORKER/OUTBOX, медленные ожидания >250мс, обогащённый F8 и п. 3.3 AGENTS.md)."
 last_green_commit: "1c317c3 (GitHub Actions Success — Slint v1.5.0)"
 
 known_issues:

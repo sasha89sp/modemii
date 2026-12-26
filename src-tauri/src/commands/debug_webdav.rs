@@ -1,5 +1,8 @@
-use crate::com_guard::acquire_com_lock;
-use crate::diagnostics::{build_debug_telemetry, build_full_session_report};
+use crate::automation_outbox::get_outbox_telemetry;
+use crate::com_guard::{acquire_com_lock, describe_com_lock_owner, drain_pending_contentions};
+use crate::diagnostics::{
+    build_debug_telemetry, build_full_session_report, collect_runtime_diag_snapshot,
+};
 use crate::dto::{
     ActivityEventDto, ActivityPageDto, ApiResult, DebugTelemetryDto, ExportBundleResultDto,
     ScreenshotResultDto, SessionReportResultDto, WebDavConfigDto,
@@ -162,10 +165,51 @@ pub fn debug_mark_f8(
     note: String,
 ) -> Result<ApiResult<ScreenshotResultDto>, String> {
     let t0 = Instant::now();
+    let com_owner_desc = describe_com_lock_owner(&state.com_owner);
+    let port_locks = state.port_locks.snapshot();
+    let outbox = get_outbox_telemetry();
+    let contentions = drain_pending_contentions();
     let mut g = state.inner.lock().map_err(|_| "State lock poisoned".to_string())?;
+    for c in contentions {
+        let tag = if c.timed_out { "WARN" } else { "DIAG" };
+        g.activity.record(
+            tag,
+            "COM_GUARD",
+            &c.target,
+            "",
+            &format!(
+                "Ожидание блокировки {}: запрос='{}' держал='{}' wait={}мс timeout={}",
+                c.target, c.requester, c.holder, c.waited_ms, c.timed_out
+            ),
+            Some(c.waited_ms),
+            c.timed_out.then(|| "LOCK_TIMEOUT".to_string()),
+        );
+    }
+    let locks_txt = if port_locks.is_empty() {
+        "none".to_string()
+    } else {
+        port_locks
+            .iter()
+            .map(|p| format!("{}:{}({}ms)", p.port, p.owner, p.held_ms))
+            .collect::<Vec<_>>()
+            .join(",")
+    };
+    let ctx_suffix = format!(
+        "modems={} online={} com={} locks=[{}] outbox={}",
+        g.modems.len(),
+        g.modems.iter().filter(|m| m.online).count(),
+        com_owner_desc,
+        locks_txt,
+        outbox.pending,
+    );
+    let enriched_note = if note.trim().is_empty() {
+        ctx_suffix
+    } else {
+        format!("{} | {ctx_suffix}", note.trim())
+    };
     let res = g
         .activity
-        .record_visual_mark(&active_tab, &active_modem, &active_port, &note)?;
+        .record_visual_mark(&active_tab, &active_modem, &active_port, &enriched_note)?;
     Ok(ApiResult::ok(
         res,
         "Визуальная отметка F8 зафиксирована",
@@ -183,10 +227,36 @@ pub async fn debug_build_session_report(
     let t0 = Instant::now();
     let inner = state.inner.clone();
     let minimized = state.minimized_to_tray.clone();
+    let com_owner = state.com_owner.clone();
+    let port_locks = state.port_locks.clone();
 
     tauri::async_runtime::spawn_blocking(move || {
-        let g = inner.lock().map_err(|_| "State lock poisoned".to_string())?;
-        let report = build_full_session_report(&g, &minimized, &scope, &active_tab, &extra_header);
+        let contentions = drain_pending_contentions();
+        let rt_diag = collect_runtime_diag_snapshot(&com_owner, &port_locks);
+        let mut g = inner.lock().map_err(|_| "State lock poisoned".to_string())?;
+        for c in contentions {
+            let tag = if c.timed_out { "WARN" } else { "DIAG" };
+            g.activity.record(
+                tag,
+                "COM_GUARD",
+                &c.target,
+                "",
+                &format!(
+                    "Ожидание блокировки {}: запрос='{}' держал='{}' wait={}мс timeout={}",
+                    c.target, c.requester, c.holder, c.waited_ms, c.timed_out
+                ),
+                Some(c.waited_ms),
+                c.timed_out.then(|| "LOCK_TIMEOUT".to_string()),
+            );
+        }
+        let report = build_full_session_report(
+            &g,
+            &minimized,
+            &scope,
+            &active_tab,
+            &extra_header,
+            Some(&rt_diag),
+        );
         let msg = format!(
             "Полный отчёт сессии сформирован ({} событий, {} отметок F8, {} байт)",
             report.entries_count, report.marks_count, report.size_bytes
@@ -207,15 +277,35 @@ pub async fn debug_export_unified_bundle(
     let t0 = Instant::now();
     let inner = state.inner.clone();
     let minimized = state.minimized_to_tray.clone();
+    let com_owner = state.com_owner.clone();
+    let port_locks = state.port_locks.clone();
 
     tauri::async_runtime::spawn_blocking(move || {
-        let g = inner.lock().map_err(|_| "State lock poisoned".to_string())?;
+        let contentions = drain_pending_contentions();
+        let rt_diag = collect_runtime_diag_snapshot(&com_owner, &port_locks);
+        let mut g = inner.lock().map_err(|_| "State lock poisoned".to_string())?;
+        for c in contentions {
+            let tag = if c.timed_out { "WARN" } else { "DIAG" };
+            g.activity.record(
+                tag,
+                "COM_GUARD",
+                &c.target,
+                "",
+                &format!(
+                    "Ожидание блокировки {}: запрос='{}' держал='{}' wait={}мс timeout={}",
+                    c.target, c.requester, c.holder, c.waited_ms, c.timed_out
+                ),
+                Some(c.waited_ms),
+                c.timed_out.then(|| "LOCK_TIMEOUT".to_string()),
+            );
+        }
         let report = build_full_session_report(
             &g,
             &minimized,
             &scope,
             active_tab.as_deref().unwrap_or(""),
             &extra_header,
+            Some(&rt_diag),
         );
         let bundle = g
             .activity

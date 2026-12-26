@@ -42,11 +42,76 @@ struct PendingOutboxItem {
     next_retry_at: Instant,
 }
 
+#[derive(Debug, Clone, Default)]
+pub struct OutboxTelemetrySnapshot {
+    pub pending: usize,
+    pub sent_count: u64,
+    pub retry_enqueued: u64,
+    pub dropped_count: u64,
+    pub flushing: bool,
+    pub last_ok: Option<String>,
+    pub last_err: Option<String>,
+}
+
+#[derive(Default)]
+struct OutboxStats {
+    sent_count: u64,
+    retry_enqueued: u64,
+    dropped_count: u64,
+    last_ok: Option<String>,
+    last_err: Option<String>,
+}
+
 static OUTBOX: OnceLock<Mutex<VecDeque<PendingOutboxItem>>> = OnceLock::new();
+static OUTBOX_STATS: OnceLock<Mutex<OutboxStats>> = OnceLock::new();
 static FLUSH_IN_PROGRESS: AtomicBool = AtomicBool::new(false);
 
 fn outbox_queue() -> &'static Mutex<VecDeque<PendingOutboxItem>> {
     OUTBOX.get_or_init(|| Mutex::new(VecDeque::new()))
+}
+
+fn outbox_stats() -> &'static Mutex<OutboxStats> {
+    OUTBOX_STATS.get_or_init(|| Mutex::new(OutboxStats::default()))
+}
+
+fn record_outbox_ok(note: &str) {
+    if let Ok(mut s) = outbox_stats().lock() {
+        s.sent_count = s.sent_count.saturating_add(1);
+        s.last_ok = Some(format!("{} | {note}", chrono::Local::now().format("%H:%M:%S")));
+    }
+}
+
+fn record_outbox_err(err: &str, retry_added: bool, dropped: bool) {
+    if let Ok(mut s) = outbox_stats().lock() {
+        if retry_added {
+            s.retry_enqueued = s.retry_enqueued.saturating_add(1);
+        }
+        if dropped {
+            s.dropped_count = s.dropped_count.saturating_add(1);
+        }
+        s.last_err = Some(format!("{} | {err}", chrono::Local::now().format("%H:%M:%S")));
+    }
+}
+
+pub fn get_outbox_telemetry() -> OutboxTelemetrySnapshot {
+    let pending = outbox_queue().lock().map(|q| q.len()).unwrap_or(0);
+    let stats = outbox_stats().lock();
+    match stats {
+        Ok(s) => OutboxTelemetrySnapshot {
+            pending,
+            sent_count: s.sent_count,
+            retry_enqueued: s.retry_enqueued,
+            dropped_count: s.dropped_count,
+            flushing: FLUSH_IN_PROGRESS.load(Ordering::Relaxed),
+            last_ok: s.last_ok.clone(),
+            last_err: s.last_err.clone(),
+        },
+        Err(_) => OutboxTelemetrySnapshot {
+            pending,
+            flushing: FLUSH_IN_PROGRESS.load(Ordering::Relaxed),
+            ..OutboxTelemetrySnapshot::default()
+        },
+    }
 }
 
 async fn detect_local_socks5_port() -> Option<u16> {
@@ -395,6 +460,7 @@ pub fn dispatch_sms_batch_async(st: &AppState, items: Vec<ForwardSmsItem>) {
             let res = send_payload(payload).await;
             match res {
                 Ok(note) => {
+                    record_outbox_ok(&note);
                     if let Ok(mut g) = inner.lock() {
                         g.activity.record(
                             "INFO",
@@ -408,6 +474,7 @@ pub fn dispatch_sms_batch_async(st: &AppState, items: Vec<ForwardSmsItem>) {
                     }
                 }
                 Err(err) => {
+                    record_outbox_err(&err, true, false);
                     enqueue_outbox(PendingOutboxItem {
                         kind: "sms".to_string(),
                         modem_tag: item.modem_tag,
@@ -454,6 +521,7 @@ pub fn dispatch_single_async(st: &AppState, kind: &str, modem_tag: &str, sender:
         let res = send_payload(payload).await;
         match res {
             Ok(note) => {
+                record_outbox_ok(&note);
                 if let Ok(mut g) = inner.lock() {
                     g.activity.record(
                         "INFO",
@@ -467,6 +535,7 @@ pub fn dispatch_single_async(st: &AppState, kind: &str, modem_tag: &str, sender:
                 }
             }
             Err(err) => {
+                record_outbox_err(&err, true, false);
                 enqueue_outbox(PendingOutboxItem {
                     kind: k.clone(),
                     modem_tag: tag,
@@ -533,6 +602,7 @@ pub fn flush_outbox_if_due(st: &AppState) {
             };
             match send_payload(payload).await {
                 Ok(note) => {
+                    record_outbox_ok(&note);
                     if let Ok(mut g) = inner.lock() {
                         g.activity.record(
                             "INFO",
@@ -550,6 +620,7 @@ pub fn flush_outbox_if_due(st: &AppState) {
                     let backoff_secs = (15u64 * item.attempts as u64).min(120);
                     item.next_retry_at = Instant::now() + Duration::from_secs(backoff_secs);
                     let exhausted = item.attempts >= MAX_RETRY_ATTEMPTS;
+                    record_outbox_err(&err, false, exhausted);
                     if !exhausted {
                         enqueue_outbox(item.clone());
                     }

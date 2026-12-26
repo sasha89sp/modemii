@@ -1,9 +1,82 @@
-use std::collections::HashMap;
+use chrono::Local;
+use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
 
 pub type ComOwnerSlot = Arc<Mutex<Option<(String, Instant)>>>;
+
+const SLOW_LOCK_THRESHOLD_MS: u64 = 250;
+const MAX_CONTENTION_HISTORY: usize = 40;
+
+#[derive(Debug, Clone)]
+pub struct PortLockSnapshot {
+    pub port: String,
+    pub owner: String,
+    pub held_ms: u64,
+}
+
+#[derive(Debug, Clone)]
+pub struct LockContentionEvent {
+    pub ts: String,
+    pub target: String,
+    pub requester: String,
+    pub holder: String,
+    pub waited_ms: u64,
+    pub timed_out: bool,
+}
+
+static CONTENTION_HISTORY: OnceLock<Mutex<VecDeque<LockContentionEvent>>> = OnceLock::new();
+static CONTENTION_PENDING: OnceLock<Mutex<VecDeque<LockContentionEvent>>> = OnceLock::new();
+
+fn contention_history() -> &'static Mutex<VecDeque<LockContentionEvent>> {
+    CONTENTION_HISTORY.get_or_init(|| Mutex::new(VecDeque::new()))
+}
+
+fn contention_pending() -> &'static Mutex<VecDeque<LockContentionEvent>> {
+    CONTENTION_PENDING.get_or_init(|| Mutex::new(VecDeque::new()))
+}
+
+fn record_contention(target: &str, requester: &str, holder: &str, waited_ms: u64, timed_out: bool) {
+    let ev = LockContentionEvent {
+        ts: Local::now().format("%H:%M:%S.%3f").to_string(),
+        target: target.to_string(),
+        requester: requester.to_string(),
+        holder: if holder.trim().is_empty() {
+            "неизвестно".to_string()
+        } else {
+            holder.to_string()
+        },
+        waited_ms,
+        timed_out,
+    };
+    if let Ok(mut hist) = contention_history().lock() {
+        if hist.len() >= MAX_CONTENTION_HISTORY {
+            hist.pop_front();
+        }
+        hist.push_back(ev.clone());
+    }
+    if let Ok(mut pend) = contention_pending().lock() {
+        if pend.len() >= MAX_CONTENTION_HISTORY {
+            pend.pop_front();
+        }
+        pend.push_back(ev);
+    }
+}
+
+pub fn drain_pending_contentions() -> Vec<LockContentionEvent> {
+    let Ok(mut pend) = contention_pending().lock() else {
+        return Vec::new();
+    };
+    pend.drain(..).collect()
+}
+
+pub fn recent_contentions() -> Vec<LockContentionEvent> {
+    contention_history()
+        .lock()
+        .map(|h| h.iter().cloned().collect())
+        .unwrap_or_default()
+}
 
 struct PortLockEntry {
     locked: AtomicBool,
@@ -69,6 +142,29 @@ impl PortLockRegistry {
         Some(desc)
     }
 
+    pub fn snapshot(&self) -> Vec<PortLockSnapshot> {
+        let pairs: Vec<(String, Arc<PortLockEntry>)> = {
+            let map = self.entries.lock().unwrap_or_else(|e| e.into_inner());
+            map.iter().map(|(k, v)| (k.clone(), v.clone())).collect()
+        };
+        let mut out = Vec::new();
+        for (port, entry) in pairs {
+            if entry.locked.load(Ordering::SeqCst) {
+                let (owner, held_ms) = match entry.owner.lock().ok().and_then(|g| g.clone()) {
+                    Some((lbl, started)) => (lbl, started.elapsed().as_millis() as u64),
+                    None => ("активно".to_string(), 0),
+                };
+                out.push(PortLockSnapshot {
+                    port,
+                    owner,
+                    held_ms,
+                });
+            }
+        }
+        out.sort_by(|a, b| a.port.cmp(&b.port));
+        out
+    }
+
     pub fn try_acquire(&self, port: &str, label: &str) -> Option<PortLockGuard> {
         let entry = self.entry_for(port);
         entry
@@ -84,23 +180,36 @@ impl PortLockRegistry {
     pub fn acquire(&self, port: &str, label: &str, timeout: Duration) -> Result<PortLockGuard, String> {
         let key = normalize_port_key(port);
         let entry = self.entry_for(&key);
-        let deadline = Instant::now() + timeout;
+        let start = Instant::now();
+        let deadline = start + timeout;
+        let mut last_holder = String::new();
         loop {
             if entry
                 .locked
                 .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
                 .is_ok()
             {
+                let waited_ms = start.elapsed().as_millis() as u64;
+                if waited_ms >= SLOW_LOCK_THRESHOLD_MS {
+                    record_contention(&key, label, &last_holder, waited_ms, false);
+                }
                 if let Ok(mut slot) = entry.owner.lock() {
                     *slot = Some((label.to_string(), Instant::now()));
                 }
                 return Ok(PortLockGuard { entry });
             }
+            if last_holder.is_empty() {
+                if let Some((lbl, started)) = entry.owner.lock().ok().and_then(|g| g.clone()) {
+                    last_holder = format!("{lbl} ({}мс)", started.elapsed().as_millis());
+                }
+            }
             if Instant::now() >= deadline {
+                let waited_ms = start.elapsed().as_millis() as u64;
                 let holder = match entry.owner.lock().ok().and_then(|g| g.clone()) {
                     Some((lbl, started)) => format!("{lbl} ({}с)", started.elapsed().as_secs()),
-                    None => "занят".to_string(),
+                    None => if last_holder.is_empty() { "занят".to_string() } else { last_holder },
                 };
+                record_contention(&key, label, &holder, waited_ms, true);
                 return Err(format!(
                     "Порт {key} занят операцией «{holder}» (таймаут {}с). Нажмите «Сброс USB» или «Перезапуск программы».",
                     timeout.as_secs()
@@ -156,10 +265,16 @@ pub fn acquire_com_lock<'a>(
     label: &str,
     timeout: Duration,
 ) -> Result<ComLockGuard<'a>, String> {
-    let deadline = Instant::now() + timeout;
+    let start = Instant::now();
+    let deadline = start + timeout;
+    let mut last_holder = String::new();
     loop {
         match mutex.try_lock() {
             Ok(guard) => {
+                let waited_ms = start.elapsed().as_millis() as u64;
+                if waited_ms >= SLOW_LOCK_THRESHOLD_MS {
+                    record_contention("COM_MUTEX", label, &last_holder, waited_ms, false);
+                }
                 if let Ok(mut slot) = owner_slot.lock() {
                     *slot = Some((label.to_string(), Instant::now()));
                 }
@@ -172,8 +287,13 @@ pub fn acquire_com_lock<'a>(
                 return Err("COM lock poisoned — выполните перезапуск программы".to_string());
             }
             Err(std::sync::TryLockError::WouldBlock) => {
+                if last_holder.is_empty() {
+                    last_holder = describe_com_lock_owner(owner_slot);
+                }
                 if Instant::now() >= deadline {
+                    let waited_ms = start.elapsed().as_millis() as u64;
                     let holder = describe_com_lock_owner(owner_slot);
+                    record_contention("COM_MUTEX", label, &holder, waited_ms, true);
                     return Err(format!(
                         "COM-порт занят операцией «{holder}» (таймаут {}с). Нажмите «Сброс USB (Админ)» или «Перезапуск программы».",
                         timeout.as_secs()
