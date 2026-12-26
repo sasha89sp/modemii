@@ -1,5 +1,6 @@
 project: Huawei E173 Studio
-version: "1.5.5"
+version: "1.5.6"
+versioning_rule: "На любой пуш с правками обязательно увеличивать версию на +0.01 синхронно во всех манифестах (src-tauri/Cargo.toml, tauri.conf.json, tauri.android.conf.json, dto.rs, models.ts, CHANGELOG.md, HANDOFF.yaml)."
 license: "MIT (Slint rollback branch v1.5.0 frozen)"
 stack:
   desktop_native: "Rust + Tauri v2 (src-tauri/) + huawei_e173_studio headless core + React + TypeScript + Vite (src/); frozen Slint ~1.8 rollback branch preserved"
@@ -8,7 +9,7 @@ build_targets:
   mobile: aarch64-linux-android (Tauri v2 from 360px)
   planned: x86_64-unknown-linux-gnu, aarch64-apple-darwin
 
-current_task: "В v1.5.5 убраны кнопки перестановки ↑/↓ в «Сценариях и Excel» (заменены на перетаскивание Pointer Events за ручку ⋮⋮ / строку для ПК и Android) и переделана безопасная автовыгрузка SMS при подключении модема/SIM и +CMTI: (сессионный ключ (imei, imsi), сброс при отключении/смене SIM, проверка read_only и ошибок SQLite до удаления, точечное удаление прочитанных слотов и сохранение переключателя на экране SMS)."
+current_task: "В v1.5.6 полностью переработан сбор отчёта сессии Отладчика (debug_build_session_report, единый с экспортом .txt, без обрезки 500 строк, сверху самые новые, сессия сбрасывается только при полном закрытии), добавлена горячая клавиша/кнопка F8 (точное время до мс + привязка к вкладке и модему), и в AGENTS.md/HANDOFF.yaml закреплены правила +0.01 на любой пуш и доп. логирования при неясности."
 last_green_commit: "1c317c3 (GitHub Actions Success — Slint v1.5.0)"
 
 known_issues:
@@ -57,5 +58,5 @@ modules:
   tauri_debug_passport_and_port_diagnostics: implemented
   task_presets_table_calls_ussd_sms_contacts: implemented
 
-next_step: "Прогнать .github/workflows/build.yml / ci-check.yml и протестировать Windows Portable v1.5.5 (drag-and-drop в Сценариях/Excel и переподключение модема / смену SIM с автовыгрузкой SMS)."
+next_step: "Прогнать GitHub Actions CI для v1.5.6 и проверить на Windows кнопки «Копировать всю сессию» и F8 Метка/Скрин."
 entry_point: "src-tauri/src/lib.rs::run() + src/main.tsx"

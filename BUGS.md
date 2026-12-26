@@ -133,6 +133,10 @@
 - **Проблема:** (1) `offload_sms_from_port` (`scanner.rs`) и `sms_sync_all` (`commands/sms_ussd.rs`) игнорировали ошибки `db.insert_sms_if_new(...)` и режим `read_only`, после чего вызывали массовое `AT+CMGD=1,4` (риск удаления несохранённых и свежих SMS, пришедших между чтением и очисткой); (2) `auto_offloaded_imeis` хранил только `imei` без `imsi`, не очищался при отключении модема и помечал модем как «выгруженный» даже при ошибке; (3) переключатель `onToggleAutoOffload` в `src/App.tsx` обновлял только React state без вызова `settingsSave`.
 - **Решение (исправлено):** Введён `auto_offloaded_sessions: HashSet<(String, String)>` (`(imei, imsi)`) с `retain(...)` по активным сессиям и вставкой только при `error.is_none()`; добавлена проверка `read_only` и каждого результата `insert_sms_if_new`; очистка переведена на `delete_sms_raw_slots` (удаление строго прочитанных слотов с возвратом на `ME`); `onToggleAutoOffload` сохраняется через `tauriBridge.settingsSave(...)`.
 
+### DEBUG-001: Кнопка «Копировать сессию» теряла логи Rust-бэкенда, а экспорт `.txt` обрезался на 500 строках (исправлено в v1.5.6)
+- **Проблема:** В `src/screens/DebugScreen.tsx` кнопка «Копировать сессию» вызывала только локальный `activityLogger.formatTextBundle(...)` (клики UI без `COM_SCAN`, `PNP`, `Hotplug`, `SMS_AutoOffload`, `URC`, `Diagnostics`, паспорта среды, модемов, настроек и `crash.log`); `export_unified_bundle` в `src-tauri/src/activity.rs` вызывал `query(..., DEFAULT_PAGE_LIMIT = 500)` и отрезал ранние события длинных сессий.
+- **Решение (исправлено):** В `src-tauri/src/diagnostics.rs` добавлен единый генератор `build_full_session_report` (сбор всех разделов диагностики и всех событий текущей сессии через `all_events_for_report`, сверху самые новые, без обрезки на 500 строк); добавлены IPC-команды `debug_build_session_report` и `debug_mark_f8` (глобальная горячая клавиша `F8` с точным временем до мс и привязкой к активной вкладке/модему); в `checkpoint_on_exit()` добавлена итоговая строка сессии.
+
 
 
 

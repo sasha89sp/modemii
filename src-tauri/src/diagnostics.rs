@@ -1,8 +1,10 @@
+use crate::activity::sanitize_log_text;
 use crate::core_bridge::sample_resources_and_subsystems;
 use crate::dto::{
-    CrashLogInfoDto, DebugEnvironmentDto, DebugTelemetryDto, APP_VERSION,
+    CrashLogInfoDto, DebugEnvironmentDto, DebugTelemetryDto, SessionReportResultDto, APP_VERSION,
 };
 use crate::state::AppInnerState;
+use chrono::Local;
 use huawei_e173_studio::platform::{inspect_autostart_status, AutostartMode};
 use std::fs;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -73,5 +75,215 @@ pub fn build_debug_telemetry(
         },
         env,
         port_diagnostics: g.last_scan_diagnostics.clone(),
+    }
+}
+
+/// Builds a complete, sanitized diagnostic report for the current session (or full ring history),
+/// without the 500-row UI pagination cap, newest events first.
+pub fn build_full_session_report(
+    g: &AppInnerState,
+    minimized_to_tray: &AtomicBool,
+    scope: &str,
+    active_tab: &str,
+    extra_header: &str,
+) -> SessionReportResultDto {
+    let telemetry = build_debug_telemetry(g, minimized_to_tray);
+    let (res_metrics, _subs) = sample_resources_and_subsystems(&g.profiler);
+    let events = g.activity.all_events_for_report(scope);
+    let error_count = events.iter().filter(|e| e.tag == "ERR").count();
+    let warn_count = events.iter().filter(|e| e.tag == "WARN").count();
+    let uptime_sec = g.activity.session_started_instant.elapsed().as_secs();
+
+    let mut out = String::with_capacity(4096 + events.len() * 96);
+    out.push_str(&format!(
+        "=== Huawei E173 Studio v{APP_VERSION} — Full Session Debug Report ===\n"
+    ));
+    out.push_str(&format!(
+        "Session: {} | Started: {} | Uptime: {}s\n",
+        g.activity.session_id, g.activity.session_started_at, uptime_sec
+    ));
+    out.push_str(&format!(
+        "Exported: {} | Scope: {scope} | ActiveTab: {} | Events: {} | ERR: {error_count} | WARN: {warn_count} | F8_Marks: {}\n",
+        Local::now().format("%Y-%m-%d %H:%M:%S.%3f"),
+        if active_tab.trim().is_empty() { "—" } else { active_tab.trim() },
+        events.len(),
+        g.activity.visual_marks.len(),
+    ));
+    if !extra_header.trim().is_empty() {
+        out.push_str(&format!("Note: {}\n", sanitize_log_text(extra_header.trim())));
+    }
+
+    // 1. Visual marks (F8)
+    out.push_str("\n--- VISUAL MARKS (F8) ---\n");
+    if g.activity.visual_marks.is_empty() {
+        out.push_str("(нет отметок F8 за эту сессию)\n");
+    } else {
+        for m in g.activity.visual_marks.iter().rev() {
+            out.push_str(&format!(
+                "F8 #{} [{}] tab={} modem={} ({}) | {} | file={}\n",
+                m.idx, m.ts, m.tab, m.modem_label, m.active_port, m.note, m.path
+            ));
+        }
+    }
+
+    // 2. Environment passport
+    out.push_str("\n--- ENVIRONMENT & SUBSYSTEMS ---\n");
+    out.push_str(&format!(
+        "OS={}/{} | UserData={} | read_only={} ({}) | args=[{}]\n",
+        telemetry.env.os,
+        telemetry.env.arch,
+        telemetry.env.data_dir,
+        telemetry.env.read_only,
+        telemetry.env.read_only_reason.as_deref().unwrap_or("none"),
+        telemetry.env.launch_args
+    ));
+    out.push_str(&format!(
+        "started_minimized={} | in_tray={} | tray={} | worker={} | hotplug={} | autostart={} ({}, repair={})\n",
+        telemetry.env.started_minimized,
+        telemetry.env.minimized_to_tray,
+        telemetry.env.tray_ready,
+        telemetry.env.worker_running,
+        telemetry.env.hotplug_active,
+        telemetry.env.autostart_mode,
+        telemetry.env.autostart_detail,
+        telemetry.env.autostart_needs_repair
+    ));
+    out.push_str(&format!(
+        "SQLite: SMS={} Calls={} Contacts={} Runs={} Tombstones={} | LastScan={} ({}ms)\n",
+        telemetry.env.db_sms_count,
+        telemetry.env.db_calls_count,
+        telemetry.env.db_contacts_count,
+        telemetry.env.db_runs_count,
+        telemetry.env.db_tombstones_count,
+        telemetry.env.last_scan_at,
+        telemetry.env.last_scan_ms
+    ));
+
+    // 3. Safe settings snapshot (no secrets/PINs/passwords)
+    let s = &g.settings;
+    out.push_str("\n--- SETTINGS (SANITIZED, NO SECRETS) ---\n");
+    out.push_str(&format!(
+        "schema=v{} rev={} auto_connect={} baud={} preferred_port='{}' sms_auto_db={} sms_delete_after_db={} auto_pin={} has_saved_pin={}\n",
+        s.schema_version, s.settings_revision, s.auto_connect, s.baud_rate, s.preferred_at_port,
+        s.auto_sync_sms_on_attach, s.delete_sms_from_modem, s.auto_unlock_sim_pin, !s.sim_pin_obf.is_empty()
+    ));
+    out.push_str(&format!(
+        "tray_on_close={} poll(active/idle/tray/nosim)={}/{}/{}/{}s sms_popup={} sms_sound={} call_ring={} theme={} sidebar={} log_level={} secret_mode={} profiler={} backup={}/{}h/webdav={} updates={}\n",
+        s.minimize_to_tray, s.poll_active_sec, s.poll_idle_sec, s.poll_tray_sec, s.poll_no_sim_sec,
+        s.sms_popup_enabled, s.sms_sound_enabled, s.call_ringtone_enabled, s.theme_mode,
+        s.sidebar_mode, s.log_level, s.secret_mode, s.profiler_enabled,
+        s.scheduled_backup_enabled, s.scheduled_backup_interval_hours, s.scheduled_backup_upload_webdav,
+        s.check_updates_enabled
+    ));
+
+    // 4. Modems & SMS offload sessions
+    out.push_str("\n--- MODEMS & AUTO-OFFLOAD SESSIONS ---\n");
+    if g.modems.is_empty() {
+        out.push_str("(нет подключённых модемов)\n");
+    } else {
+        for m in &g.modems {
+            let active_mark = if m.id == g.active_modem_id { "*" } else { " " };
+            out.push_str(&format!(
+                "{active_mark} {} [id={}] port={} voice={} ras={} online={} op='{}' net='{}' sim='{}' sig={}% ({}dBm, CSQ={}) imei={} imsi={} fw='{}' cardlock='{}'\n",
+                m.name, m.id, m.active_port, m.voice_port, m.ras_port, m.online, m.operator,
+                m.net_type, m.sim_state, m.signal_pct, m.signal_dbm, m.csq, m.imei, m.imsi, m.firmware, m.cardlock
+            ));
+        }
+    }
+    let offloaded: Vec<String> = g
+        .auto_offloaded_sessions
+        .iter()
+        .map(|(imei, imsi)| format!("({imei}, {imsi})"))
+        .collect();
+    out.push_str(&format!(
+        "auto_offloaded_sessions=[{}]\n",
+        offloaded.join(", ")
+    ));
+    let sc = &g.sms_counters;
+    out.push_str(&format!(
+        "SMS_COUNTERS: SIM={}/{} ME={}/{} DB={} tombstones={} CMTI={} CNMI='{}' CPMS='{}' last='{}'\n",
+        sc.sim_used, sc.sim_total, sc.modem_used, sc.modem_total, sc.db_total,
+        sc.tombstones_count, sc.cmti_count, sc.cnmi, sc.cpms, sc.last_offload_summary
+    ));
+
+    // 5. Port diagnostics table
+    out.push_str("\n--- COM / PNP DIAGNOSTICS ---\n");
+    if telemetry.port_diagnostics.is_empty() {
+        out.push_str("(нет данных последнего скана)\n");
+    } else {
+        for d in &telemetry.port_diagnostics {
+            out.push_str(&format!(
+                "{} [{}|{}|{}] open={}ms probe={}ms {} :: {}\n",
+                d.port, d.source, d.role, d.vid_pid, d.open_ms, d.probe_ms, d.status, d.detail
+            ));
+        }
+    }
+
+    // 6. Resources & subsystem profiler
+    let ports_summary = if g.modems.is_empty() {
+        "Активных COM-портов не найдено".to_string()
+    } else {
+        g.modems
+            .iter()
+            .map(|m| format!("{} ({}): {}", m.name, m.active_port, m.sim_state))
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    let pm = huawei_e173_studio::platform::ProcessMetrics {
+        cpu_percent: res_metrics.cpu_total_pct,
+        cpu_user_percent: res_metrics.cpu_user_pct,
+        cpu_kernel_percent: res_metrics.cpu_kernel_pct,
+        cpu_peak_percent: res_metrics.cpu_peak_pct,
+        working_set_mb: res_metrics.ram_mb,
+        peak_working_set_mb: res_metrics.ram_peak_mb,
+        private_bytes_mb: res_metrics.ram_private_mb,
+        handle_count: res_metrics.handles,
+        gdi_objects: res_metrics.gdi_handles,
+        user_objects: res_metrics.user_handles,
+    };
+    out.push_str("\n--- RESOURCES & PROFILER ---\n");
+    out.push_str(&g.profiler.build_diagnostic_report(&pm, &ports_summary));
+    out.push('\n');
+
+    // 7. crash.log tail (if exists)
+    if telemetry.crash_log.exists {
+        out.push_str(&format!(
+            "\n--- CRASH.LOG TAIL ({} bytes: {}) ---\n",
+            telemetry.crash_log.size_bytes, telemetry.crash_log.path
+        ));
+        if let Ok(raw) = fs::read_to_string(&telemetry.crash_log.path) {
+            let lines: Vec<&str> = raw.lines().collect();
+            let start = lines.len().saturating_sub(40);
+            for line in &lines[start..] {
+                out.push_str(&sanitize_log_text(line));
+                out.push('\n');
+            }
+        }
+    }
+
+    // 8. Full event log (newest first)
+    out.push_str("\n--- EVENTS (NEWEST FIRST) ---\n");
+    for ev in &events {
+        let dur = ev
+            .duration_ms
+            .map(|d| format!(" [{d}ms]"))
+            .unwrap_or_default();
+        let err = ev
+            .error_code
+            .as_deref()
+            .map(|c| format!(" ({c})"))
+            .unwrap_or_default();
+        out.push_str(&format!(
+            "[{}] {:<5} {:<14} active={} src={}{}{} {}\n",
+            ev.ts, ev.tag, ev.source, ev.active_port, ev.source_port, dur, err, ev.message
+        ));
+    }
+
+    let size_bytes = out.len() as u64;
+    SessionReportResultDto {
+        text: out,
+        entries_count: events.len(),
+        marks_count: g.activity.visual_marks.len(),
+        size_bytes,
     }
 }

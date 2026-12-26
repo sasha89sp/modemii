@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
-pub const APP_VERSION: &str = "1.5.5";
+pub const APP_VERSION: &str = "1.5.6";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -394,6 +394,15 @@ pub struct DebugEnvironmentDto {
     pub db_tombstones_count: u32,
     pub last_scan_at: String,
     pub last_scan_ms: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionReportResultDto {
+    pub text: String,
+    pub entries_count: usize,
+    pub marks_count: usize,
+    pub size_bytes: u64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

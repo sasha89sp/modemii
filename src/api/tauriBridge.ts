@@ -18,6 +18,7 @@ import {
   type ScenarioRunDto,
   type ScenarioStepDto,
   type ScreenshotResultDto,
+  type SessionReportResultDto,
   type SmsCountersDto,
   type SmsMessageDto,
   type SmsSyncResultDto,
@@ -651,8 +652,58 @@ export const tauriBridge = {
       };
     }),
 
-  debugExportUnifiedBundle: (scope: 'session' | 'history', version: string, extraHeader: string) =>
-    invokeOrFallback<ExportBundleResultDto>('debug_export_unified_bundle', { scope, extraHeader }, () => {
+  debugMarkF8: (activeTab: string, activeModem: string, activePort: string, note = '') =>
+    invokeOrFallback<ScreenshotResultDto>(
+      'debug_mark_f8',
+      { activeTab, activeModem, activePort, note },
+      () => {
+        const ts = new Date().toISOString().replace('T', ' ').slice(0, 23);
+        const fn = `UserData/Logs/screenshots/mark_f8_${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}.png`;
+        activityLogger.log('MARK', 'F8', `[F8 · ${ts}] вкладка=${activeTab} | модем=${activeModem} | ${note || 'Визуальная отметка'}`, { activePort });
+        return {
+          ok: true,
+          data: { saved: true, path: fn, note: `F8 · ${ts} · вкладка «${activeTab}»` },
+          message: `F8 отметка зафиксирована (${ts} · вкладка «${activeTab}»)`,
+          durationMs: 2,
+        };
+      },
+    ),
+
+  debugBuildSessionReport: (
+    scope: 'session' | 'history',
+    activeTab: string,
+    version: string,
+    extraHeader = '',
+  ) =>
+    invokeOrFallback<SessionReportResultDto>(
+      'debug_build_session_report',
+      { scope, activeTab, extraHeader },
+      () => {
+        const text = activityLogger.formatTextBundle(scope, version, `ActiveTab: ${activeTab}\n${extraHeader}`.trim());
+        return {
+          ok: true,
+          data: {
+            text,
+            entriesCount: text.split('\n').length,
+            marksCount: 0,
+            sizeBytes: text.length,
+          },
+          message: 'Отчёт сессии сформирован (preview)',
+          durationMs: 5,
+        };
+      },
+    ),
+
+  debugExportUnifiedBundle: (
+    scope: 'session' | 'history',
+    version: string,
+    extraHeader: string,
+    activeTab = '',
+  ) =>
+    invokeOrFallback<ExportBundleResultDto>(
+      'debug_export_unified_bundle',
+      { scope, extraHeader, activeTab },
+      () => {
       const content = activityLogger.formatTextBundle(scope, version, extraHeader);
       const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
       const fn = `unified_dump_${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}.txt`;

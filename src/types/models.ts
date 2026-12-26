@@ -1,4 +1,4 @@
-export const APP_VERSION_FALLBACK = '1.5.5';
+export const APP_VERSION_FALLBACK = '1.5.6';
 
 export type NavTabId =
   | 'modem'
@@ -18,7 +18,7 @@ export type NavTabId =
 export type ThemeMode = 'system' | 'light' | 'dark';
 export type SidebarMode = 'full' | 'icons' | 'hidden';
 export type StatusBarPos = 'bottom' | 'top' | 'hidden';
-export type LogTag = 'ALL' | 'TX' | 'RX' | 'URC' | 'INFO' | 'WARN' | 'ERR' | 'DIAG';
+export type LogTag = 'ALL' | 'TX' | 'RX' | 'URC' | 'INFO' | 'WARN' | 'ERR' | 'DIAG' | 'MARK';
 
 export interface ApiResult<T> {
   ok: boolean;
@@ -460,6 +460,13 @@ export interface AboutBundlePayload {
   updatesDir: string;
   changelogMd: string;
   licenses: OpenLicenseItem[];
+}
+
+export interface SessionReportResultDto {
+  text: string;
+  entriesCount: number;
+  marksCount: number;
+  sizeBytes: number;
 }
 
 export interface BootstrapSnapshotDto {

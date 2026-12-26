@@ -29,17 +29,20 @@ interface DebugScreenProps {
   onClearSession: () => void;
   onRunFullDiag: () => void;
   onScanPorts: () => void;
+  onMarkF8: () => void;
+  onCopyFullSession: () => void;
   onCaptureF9: () => void;
   onExportBundle: () => void;
   onNotify: (msg: string, variant?: 'cyan' | 'emerald' | 'amber' | 'rose') => void;
 }
 
-const FILTERS: LogTag[] = ['ALL', 'TX', 'RX', 'URC', 'INFO', 'WARN', 'ERR', 'DIAG'];
+const FILTERS: LogTag[] = ['ALL', 'TX', 'RX', 'URC', 'MARK', 'INFO', 'WARN', 'ERR', 'DIAG'];
 
 const TAG_COLOR: Record<string, string> = {
   TX: 'var(--cyan-bright)',
   RX: 'var(--emerald-bright)',
   URC: 'var(--purple)',
+  MARK: '#38bdf8',
   INFO: 'var(--info-blue)',
   WARN: 'var(--amber)',
   ERR: 'var(--rose-bright)',
@@ -65,6 +68,8 @@ export function DebugScreen({
   onClearSession,
   onRunFullDiag,
   onScanPorts,
+  onMarkF8,
+  onCopyFullSession,
   onCaptureF9,
   onExportBundle,
   onNotify,
@@ -89,8 +94,7 @@ export function DebugScreen({
   };
 
   const handleCopySession = () => {
-    const bundle = activityLogger.formatTextBundle(scope, version, 'Header: UI Copy Session');
-    void copyText(bundle, 'Логи сессии скопированы (с маскировкой секретов)');
+    onCopyFullSession();
   };
 
   const handleCopyScreenshot = () => {
@@ -139,7 +143,12 @@ export function DebugScreen({
             <button className="btn btn-xs btn-primary" onClick={onRunFullDiag}>▶ Полная AT-диагностика</button>
             <button className="btn btn-xs" onClick={onScanPorts}>Поиск COM сейчас</button>
             <button className="btn btn-xs" onClick={handleCopyReport}>Собрать сводную</button>
-            <button className="btn btn-xs" onClick={handleCopySession}>Копировать сессию</button>
+            <button className="btn btn-xs btn-primary" onClick={handleCopySession} title="Полное копирование всей сессии из Rust-бэкенда: паспорт, настройки, модемы, порты, метки F8, crash.log и все события">
+              Копировать всю сессию
+            </button>
+            <button className="btn btn-xs" onClick={onMarkF8} title="Горячая клавиша F8 — фиксирует точное время, текущую вкладку и скриншот">
+              F8 Метка/Скрин
+            </button>
             <button className="btn btn-xs" onClick={handleCopyScreenshot}>Копировать скриншот</button>
             <button className="btn btn-xs" onClick={onCaptureF9}>F9 Скриншот</button>
             <button className="btn btn-xs" onClick={onExportBundle}>Экспорт дампа (.txt)</button>

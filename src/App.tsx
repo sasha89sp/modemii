@@ -283,12 +283,23 @@ export default function App() {
     [snap.smsMessages],
   );
 
+  const markF8 = useCallback(async () => {
+    try {
+      const modemLabel = `${activeModem.name} (${activeModem.activePort})`;
+      const res = await tauriBridge.debugMarkF8(activeTab, modemLabel, activeModem.activePort);
+      notify(res.data?.note || res.message, 'cyan');
+      await refreshActivity();
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Ошибка отметки F8', 'rose');
+    }
+  }, [activeTab, activeModem.name, activeModem.activePort, notify, refreshActivity]);
+
   const captureF9 = useCallback(async () => {
     try {
       const res = await activityLogger.track(
         'Monitor',
-        'F9 Скриншот окна',
-        () => tauriBridge.debugCaptureScreenshot(),
+        `F9 Скриншот окна (вкладка: ${activeTab})`,
+        () => tauriBridge.debugCaptureScreenshot(`Вкладка: ${activeTab}`),
         { activePort: activeModem.activePort },
       );
       notify(res.message, 'emerald');
@@ -296,18 +307,21 @@ export default function App() {
     } catch (err) {
       notify(err instanceof Error ? err.message : 'Ошибка скриншота F9', 'rose');
     }
-  }, [activeModem.activePort, notify, refreshActivity]);
+  }, [activeTab, activeModem.activePort, notify, refreshActivity]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'F9') {
+      if (e.key === 'F8') {
+        e.preventDefault();
+        void markF8();
+      } else if (e.key === 'F9') {
         e.preventDefault();
         void captureF9();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [captureF9]);
+  }, [markF8, captureF9]);
 
   useEffect(() => {
     return () => {
@@ -971,12 +985,36 @@ export default function App() {
                 notify(err instanceof Error ? err.message : 'Ошибка поиска COM-портов', 'rose');
               }
             }}
+            onMarkF8={() => void markF8()}
+            onCopyFullSession={async () => {
+              try {
+                const res = await tauriBridge.debugBuildSessionReport(
+                  logScope,
+                  activeTab,
+                  snap.version,
+                  `ActivePort: ${activeModem.activePort}`,
+                );
+                await navigator.clipboard.writeText(res.data.text);
+                notify(
+                  `Вся сессия скопирована (${res.data.entriesCount} событий, ${res.data.marksCount} отметок F8, ${Math.round(res.data.sizeBytes / 1024)} КБ)`,
+                  'emerald',
+                );
+              } catch (err) {
+                notify(err instanceof Error ? err.message : 'Ошибка копирования отчёта сессии', 'rose');
+              }
+            }}
             onCaptureF9={() => void captureF9()}
             onExportBundle={async () => {
               const res = await activityLogger.track(
                 'Monitor',
                 'Экспорт единого дампа (.txt)',
-                () => tauriBridge.debugExportUnifiedBundle(logScope, snap.version, `ActivePort: ${activeModem.activePort}`),
+                () =>
+                  tauriBridge.debugExportUnifiedBundle(
+                    logScope,
+                    snap.version,
+                    `ActivePort: ${activeModem.activePort}`,
+                    activeTab,
+                  ),
               );
               notify(res.message, 'emerald');
             }}

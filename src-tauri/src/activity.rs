@@ -6,9 +6,21 @@ use std::collections::VecDeque;
 use std::fs::{self, OpenOptions};
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
+use std::time::Instant;
 
 pub const MAX_RING_ENTRIES: usize = 10_000;
 const DEFAULT_PAGE_LIMIT: usize = 500;
+
+#[derive(Debug, Clone)]
+pub struct VisualMarkEntry {
+    pub idx: u32,
+    pub ts: String,
+    pub tab: String,
+    pub modem_label: String,
+    pub active_port: String,
+    pub note: String,
+    pub path: String,
+}
 
 /// Masks sensitive credentials, PINs, NCK unlock codes, tokens, and Authorization headers
 /// before any event is persisted or exported.
@@ -149,11 +161,14 @@ fn mask_kv_secret(text: &str, key_lower: &str) -> String {
 
 pub struct ActivityMonitor {
     pub session_id: String,
+    pub session_started_at: String,
+    pub session_started_instant: Instant,
     pub logs_dir: PathBuf,
     pub screenshots_dir: PathBuf,
     pub ring_path: PathBuf,
     next_seq: u64,
     ring: VecDeque<ActivityEventDto>,
+    pub visual_marks: Vec<VisualMarkEntry>,
 }
 
 impl ActivityMonitor {
@@ -161,7 +176,9 @@ impl ActivityMonitor {
         let logs_dir = data_dir.join("Logs");
         let screenshots_dir = logs_dir.join("screenshots");
         let ring_path = logs_dir.join("activity-ring.jsonl");
-        let session_id = format!("sess_{}", Local::now().format("%Y%m%d_%H%M%S"));
+        let now = Local::now();
+        let session_id = format!("sess_{}", now.format("%Y%m%d_%H%M%S"));
+        let session_started_at = now.format("%Y-%m-%d %H:%M:%S.%3f").to_string();
 
         let mut ring = VecDeque::new();
         let mut next_seq = 1u64;
@@ -184,11 +201,14 @@ impl ActivityMonitor {
 
         Self {
             session_id,
+            session_started_at,
+            session_started_instant: Instant::now(),
             logs_dir,
             screenshots_dir,
             ring_path,
             next_seq,
             ring,
+            visual_marks: Vec::new(),
         }
     }
 
@@ -265,6 +285,102 @@ impl ActivityMonitor {
             has_more,
             items,
         }
+    }
+
+    /// Returns all matching events newest-first without the 500-row UI pagination cap.
+    pub fn all_events_for_report(&self, scope: &str) -> Vec<ActivityEventDto> {
+        self.ring
+            .iter()
+            .rev()
+            .filter(|ev| scope == "history" || ev.session_id == self.session_id)
+            .cloned()
+            .collect()
+    }
+
+    pub fn session_summary_counts(&self) -> (usize, usize, usize, u64) {
+        let mut total = 0usize;
+        let mut errs = 0usize;
+        let mut warns = 0usize;
+        for ev in &self.ring {
+            if ev.session_id == self.session_id {
+                total += 1;
+                if ev.tag == "ERR" {
+                    errs += 1;
+                } else if ev.tag == "WARN" {
+                    warns += 1;
+                }
+            }
+        }
+        (total, errs, warns, self.session_started_instant.elapsed().as_secs())
+    }
+
+    pub fn record_visual_mark(
+        &mut self,
+        tab: &str,
+        modem_label: &str,
+        active_port: &str,
+        note: &str,
+    ) -> Result<ScreenshotResultDto, String> {
+        fs::create_dir_all(&self.screenshots_dir)
+            .map_err(|e| format!("Не удалось создать папку скриншотов: {e}"))?;
+        let now = Local::now();
+        let ts_exact = now.format("%Y-%m-%d %H:%M:%S.%3f").to_string();
+        let fname = format!("mark_f8_{}.png", now.format("%Y%m%d_%H%M%S_%3f"));
+        let path = self.screenshots_dir.join(fname);
+        let path_str = path.to_string_lossy().to_string();
+        let idx = (self.visual_marks.len() as u32) + 1;
+        let safe_tab = if tab.trim().is_empty() { "unknown" } else { tab.trim() };
+        let safe_note = if note.trim().is_empty() {
+            "Визуальная отметка F8 (защита от чёрных кадров WebView2)".to_string()
+        } else {
+            sanitize_log_text(note.trim())
+        };
+
+        self.visual_marks.push(VisualMarkEntry {
+            idx,
+            ts: ts_exact.clone(),
+            tab: safe_tab.to_string(),
+            modem_label: modem_label.to_string(),
+            active_port: active_port.to_string(),
+            note: safe_note.clone(),
+            path: path_str.clone(),
+        });
+
+        self.record(
+            "MARK",
+            "F8",
+            active_port,
+            "",
+            &format!(
+                "[F8 #{idx} · {ts_exact}] вкладка={safe_tab} | модем={modem_label} | {safe_note} | file={path_str}"
+            ),
+            Some(1),
+            None,
+        );
+
+        Ok(ScreenshotResultDto {
+            saved: true,
+            path: path_str,
+            note: format!("F8 #{idx} · {ts_exact} · вкладка «{safe_tab}»"),
+        })
+    }
+
+    pub fn write_report_file(
+        &self,
+        content: &str,
+        entries_written: usize,
+    ) -> Result<ExportBundleResultDto, String> {
+        fs::create_dir_all(&self.logs_dir)
+            .map_err(|e| format!("Не удалось создать папку логов: {e}"))?;
+        let fname = format!("unified_dump_{}.txt", Local::now().format("%Y%m%d_%H%M%S"));
+        let target = self.logs_dir.join(fname);
+        fs::write(&target, content.as_bytes())
+            .map_err(|e| format!("Не удалось записать дамп: {e}"))?;
+        Ok(ExportBundleResultDto {
+            path: target.to_string_lossy().to_string(),
+            entries_written,
+            size_bytes: content.len() as u64,
+        })
     }
 
     pub fn clear_session(&mut self) {

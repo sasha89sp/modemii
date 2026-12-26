@@ -271,12 +271,17 @@ impl AppState {
 
     pub fn checkpoint_on_exit(&self) {
         if let Ok(mut g) = self.inner.lock() {
+            let (total, errs, warns, uptime_sec) = g.activity.session_summary_counts();
+            let marks = g.activity.visual_marks.len();
+            let sid = g.activity.session_id.clone();
             g.activity.record(
                 "INFO",
                 "Runtime",
                 "",
                 "",
-                "Завершение работы: SQLite WAL checkpoint(TRUNCATE)",
+                &format!(
+                    "Завершение сессии {sid}: uptime={uptime_sec}с, событий={total}, ERR={errs}, WARN={warns}, F8={marks} | SQLite WAL checkpoint(TRUNCATE)"
+                ),
                 None,
                 None,
             );

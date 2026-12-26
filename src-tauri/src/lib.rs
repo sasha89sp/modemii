@@ -177,6 +177,8 @@ pub fn run() {
             commands::debug_webdav::debug_get_telemetry,
             commands::debug_webdav::debug_run_full_diag,
             commands::debug_webdav::debug_capture_screenshot,
+            commands::debug_webdav::debug_mark_f8,
+            commands::debug_webdav::debug_build_session_report,
             commands::debug_webdav::debug_export_unified_bundle,
             commands::debug_webdav::webdav_save_config,
             commands::debug_webdav::webdav_action,

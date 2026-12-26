@@ -1,8 +1,7 @@
-use crate::core_bridge::sample_resources_and_subsystems;
-use crate::diagnostics::build_debug_telemetry;
+use crate::diagnostics::{build_debug_telemetry, build_full_session_report};
 use crate::dto::{
     ActivityEventDto, ActivityPageDto, ApiResult, DebugTelemetryDto, ExportBundleResultDto,
-    ScreenshotResultDto, WebDavConfigDto,
+    ScreenshotResultDto, SessionReportResultDto, WebDavConfigDto,
 };
 use crate::state::{save_settings_checked, AppState};
 use huawei_e173_studio::core::secrets::{protect_secret, unprotect_secret, SecretMode};
@@ -151,10 +150,55 @@ pub fn debug_capture_screenshot(
 }
 
 #[tauri::command]
+pub fn debug_mark_f8(
+    state: State<'_, AppState>,
+    active_tab: String,
+    active_modem: String,
+    active_port: String,
+    note: String,
+) -> Result<ApiResult<ScreenshotResultDto>, String> {
+    let t0 = Instant::now();
+    let mut g = state.inner.lock().map_err(|_| "State lock poisoned".to_string())?;
+    let res = g
+        .activity
+        .record_visual_mark(&active_tab, &active_modem, &active_port, &note)?;
+    Ok(ApiResult::ok(
+        res,
+        "Визуальная отметка F8 зафиксирована",
+        t0.elapsed().as_millis() as u64,
+    ))
+}
+
+#[tauri::command]
+pub async fn debug_build_session_report(
+    state: State<'_, AppState>,
+    scope: String,
+    active_tab: String,
+    extra_header: String,
+) -> Result<ApiResult<SessionReportResultDto>, String> {
+    let t0 = Instant::now();
+    let inner = state.inner.clone();
+    let minimized = state.minimized_to_tray.clone();
+
+    tauri::async_runtime::spawn_blocking(move || {
+        let g = inner.lock().map_err(|_| "State lock poisoned".to_string())?;
+        let report = build_full_session_report(&g, &minimized, &scope, &active_tab, &extra_header);
+        let msg = format!(
+            "Полный отчёт сессии сформирован ({} событий, {} отметок F8, {} байт)",
+            report.entries_count, report.marks_count, report.size_bytes
+        );
+        Ok(ApiResult::ok(report, msg, t0.elapsed().as_millis() as u64))
+    })
+    .await
+    .map_err(|e| format!("Ошибка потока: {e}"))?
+}
+
+#[tauri::command]
 pub async fn debug_export_unified_bundle(
     state: State<'_, AppState>,
     scope: String,
     extra_header: String,
+    active_tab: Option<String>,
 ) -> Result<ApiResult<ExportBundleResultDto>, String> {
     let t0 = Instant::now();
     let inner = state.inner.clone();
@@ -162,64 +206,19 @@ pub async fn debug_export_unified_bundle(
 
     tauri::async_runtime::spawn_blocking(move || {
         let g = inner.lock().map_err(|_| "State lock poisoned".to_string())?;
-        let telemetry = build_debug_telemetry(&g, &minimized);
-        let (res_metrics, _subs) = sample_resources_and_subsystems(&g.profiler);
-        let ports_summary = if g.modems.is_empty() {
-            "Активных COM-портов не найдено".to_string()
-        } else {
-            g.modems
-                .iter()
-                .map(|m| format!("{} ({}): {}", m.name, m.active_port, m.sim_state))
-                .collect::<Vec<_>>()
-                .join("\n")
-        };
-        let diag_table = telemetry
-            .port_diagnostics
-            .iter()
-            .map(|d| {
-                format!(
-                    "{} [{}|{}|{}] open={}ms probe={}ms {} :: {}",
-                    d.port, d.source, d.role, d.vid_pid, d.open_ms, d.probe_ms, d.status, d.detail
-                )
-            })
-            .collect::<Vec<_>>()
-            .join("\n");
-        let env_block = format!(
-            "ENV: data_dir={} | read_only={} | args=[{}] | minimized_boot={} | in_tray={} | tray={} | worker={} | hotplug={} | autostart={} ({}) | DB: sms={} calls={} contacts={} runs={} tombstones={}",
-            telemetry.env.data_dir,
-            telemetry.env.read_only,
-            telemetry.env.launch_args,
-            telemetry.env.started_minimized,
-            telemetry.env.minimized_to_tray,
-            telemetry.env.tray_ready,
-            telemetry.env.worker_running,
-            telemetry.env.hotplug_active,
-            telemetry.env.autostart_mode,
-            telemetry.env.autostart_detail,
-            telemetry.env.db_sms_count,
-            telemetry.env.db_calls_count,
-            telemetry.env.db_contacts_count,
-            telemetry.env.db_runs_count,
-            telemetry.env.db_tombstones_count,
+        let report = build_full_session_report(
+            &g,
+            &minimized,
+            &scope,
+            active_tab.as_deref().unwrap_or(""),
+            &extra_header,
         );
-        let pm = huawei_e173_studio::platform::ProcessMetrics {
-            cpu_percent: res_metrics.cpu_total_pct,
-            cpu_user_percent: res_metrics.cpu_user_pct,
-            cpu_kernel_percent: res_metrics.cpu_kernel_pct,
-            cpu_peak_percent: res_metrics.cpu_peak_pct,
-            working_set_mb: res_metrics.ram_mb,
-            peak_working_set_mb: res_metrics.ram_peak_mb,
-            private_bytes_mb: res_metrics.ram_private_mb,
-            handle_count: res_metrics.handles,
-            gdi_objects: res_metrics.gdi_handles,
-            user_objects: res_metrics.user_handles,
-        };
-        let report = g.profiler.build_diagnostic_report(&pm, &ports_summary);
-        let header = format!("{extra_header}\n{env_block}\n{diag_table}\n{report}");
-        let bundle = g.activity.export_unified_bundle(&scope, &header)?;
+        let bundle = g
+            .activity
+            .write_report_file(&report.text, report.entries_count)?;
         Ok(ApiResult::ok(
             bundle,
-            "Единый дамп (.txt) экспортирован в UserData/Logs/",
+            "Полный дамп сессии (.txt) экспортирован в UserData/Logs/",
             t0.elapsed().as_millis() as u64,
         ))
     })
