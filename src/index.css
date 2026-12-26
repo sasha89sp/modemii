@@ -702,6 +702,11 @@
 .grid-calls {
   grid-template-columns: minmax(310px, 360px) minmax(0, 1fr);
 }
+.dialpad-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
 .row {
   display: flex;
   align-items: center;
@@ -1064,12 +1069,32 @@ body.popup-overlay-mode #root {
   .ctrl-box {
     justify-content: flex-start;
   }
+  .seg-group {
+    display: flex;
+    flex-wrap: wrap;
+  }
+  .seg-group > .seg-btn {
+    flex: 1 1 auto;
+  }
+  .card-hdr {
+    padding: 6px 10px;
+  }
   .row-actions-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .row-actions-inline {
     flex-wrap: wrap;
     justify-content: flex-start;
+  }
+  .seg-group {
+    display: flex;
+    flex-wrap: wrap;
+  }
+  .seg-group > .seg-btn {
+    flex: 1 1 auto;
+  }
+  .card-hdr {
+    padding: 6px 10px;
   }
 }
 
@@ -1132,6 +1157,16 @@ body.popup-overlay-mode #root {
   }
   .ctrl-box {
     justify-content: flex-start;
+  }
+  .seg-group {
+    display: flex;
+    flex-wrap: wrap;
+  }
+  .seg-group > .seg-btn {
+    flex: 1 1 auto;
+  }
+  .card-hdr {
+    padding: 6px 10px;
   }
   .row-actions-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));

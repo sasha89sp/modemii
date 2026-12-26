@@ -192,6 +192,25 @@ export default function App() {
     }
   }, [notify]);
 
+  const handleCopyFullSession = useCallback(async () => {
+    try {
+      const port = snapRef.current.modems.find((m) => m.id === snapRef.current.activeModemId)?.activePort || '—';
+      const res = await tauriBridge.debugBuildSessionReport(
+        logScope,
+        activeTab,
+        snapRef.current.version,
+        `ActivePort: ${port}`,
+      );
+      await navigator.clipboard.writeText(res.data.text);
+      notify(
+        `Вся сессия скопирована (${res.data.entriesCount} событий, ${res.data.marksCount} отметок F8, ${Math.round(res.data.sizeBytes / 1024)} КБ)`,
+        'emerald',
+      );
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Ошибка копирования отчёта сессии', 'rose');
+    }
+  }, [activeTab, logScope, notify]);
+
   const handleToggleStatusBarButton = useCallback(
     (id: StatusBarButtonId) => {
       const cur = snapRef.current.settings.statusBarButtons ?? [];
@@ -1515,23 +1534,7 @@ export default function App() {
               }
             }}
             onMarkF8={() => void markF8()}
-            onCopyFullSession={async () => {
-              try {
-                const res = await tauriBridge.debugBuildSessionReport(
-                  logScope,
-                  activeTab,
-                  snap.version,
-                  `ActivePort: ${activeModem.activePort}`,
-                );
-                await navigator.clipboard.writeText(res.data.text);
-                notify(
-                  `Вся сессия скопирована (${res.data.entriesCount} событий, ${res.data.marksCount} отметок F8, ${Math.round(res.data.sizeBytes / 1024)} КБ)`,
-                  'emerald',
-                );
-              } catch (err) {
-                notify(err instanceof Error ? err.message : 'Ошибка копирования отчёта сессии', 'rose');
-              }
-            }}
+            onCopyFullSession={() => void handleCopyFullSession()}
             onCaptureF9={() => void captureF9()}
             onRestartApp={() => void handleRestartApp()}
             onExportBundle={async () => {
@@ -1667,6 +1670,7 @@ export default function App() {
         onToggleStatusBarButton={handleToggleStatusBarButton}
         onStatusModemReset={() => void handleStatusModemReset()}
         onStatusAppRestart={() => void handleRestartApp()}
+        onStatusCopySession={() => void handleCopyFullSession()}
         onStatusAutoUpdateRc={() => void handleStatusAutoUpdateRc()}
         onToggleMenu={handleToggleMenu}
         onCloseDrawer={() => setDrawerOpen(false)}

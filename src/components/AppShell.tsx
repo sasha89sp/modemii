@@ -50,6 +50,7 @@ interface AppShellProps {
   onToggleStatusBarButton: (id: StatusBarButtonId) => void;
   onStatusModemReset: () => void;
   onStatusAppRestart: () => void;
+  onStatusCopySession: () => void;
   onStatusAutoUpdateRc: () => void;
   onToggleMenu: () => void;
   onCloseDrawer: () => void;
@@ -78,6 +79,7 @@ export function AppShell({
   onToggleStatusBarButton,
   onStatusModemReset,
   onStatusAppRestart,
+  onStatusCopySession,
   onStatusAutoUpdateRc,
   onToggleMenu,
   onCloseDrawer,
@@ -120,6 +122,15 @@ export function AppShell({
             title="Полный перезапуск программы с сохранением БД"
           >
             ↻ Программа
+          </button>
+        )}
+        {statusBarButtons.includes('copy_session') && (
+          <button
+            className="sb-btn"
+            onClick={onStatusCopySession}
+            title="Скопировать полный отчёт текущей сессии в буфер обмена"
+          >
+            Копир. сессию
           </button>
         )}
         {statusBarButtons.includes('update_rc') && (

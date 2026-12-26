@@ -191,7 +191,7 @@ export function CallsScreen({
           </div>
 
           <div style={{ padding: '10px 12px', borderTop: '1px solid var(--border-hairline)', borderBottom: '1px solid var(--border-hairline)' }}>
-            <div className="argus-grid grid-3" style={{ gap: 6 }}>
+            <div className="dialpad-grid">
               {DTMF_KEYS.map((k) => (
                 <button
                   key={k}

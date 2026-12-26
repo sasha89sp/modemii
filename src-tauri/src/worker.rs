@@ -247,15 +247,15 @@ fn run_scan_and_sync(app: &AppHandle<Wry>, st: &AppState, forced: bool) -> bool 
                 .map(|m| m.id.clone())
                 .unwrap_or_default();
         }
-        let prev_diag_sig: Vec<(String, String, String)> = g
+        let prev_diag_sig: Vec<(String, String)> = g
             .last_scan_diagnostics
             .iter()
-            .map(|d| (d.port.clone(), d.status.clone(), d.detail.clone()))
+            .map(|d| (d.port.clone(), d.status.clone()))
             .collect();
-        let next_diag_sig: Vec<(String, String, String)> = scan_out
+        let next_diag_sig: Vec<(String, String)> = scan_out
             .diagnostics
             .iter()
-            .map(|d| (d.port.clone(), d.status.clone(), d.detail.clone()))
+            .map(|d| (d.port.clone(), d.status.clone()))
             .collect();
         let diag_changed = prev_diag_sig != next_diag_sig;
 
@@ -517,6 +517,9 @@ fn poll_active_modem_urcs(app: &AppHandle<Wry>, st: &AppState) {
     }
 
     if need_sms_offload && auto_sync {
+        // Release the URC COM handle BEFORE opening the same port for SMS offload (Windows exclusive lock).
+        drop(sess);
+        std::thread::sleep(Duration::from_millis(80));
         let stats = offload_sms_from_port(&port, baud, &imei, &imsi, delete_after_db, read_only, &db);
         let cmti_payload = if let Ok(mut g) = st.inner.lock() {
             if let Some((u, t)) = stats.sim_used {

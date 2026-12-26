@@ -15,6 +15,7 @@ pub fn default_status_bar_buttons() -> Vec<String> {
     vec![
         "modem_reset".to_string(),
         "app_restart".to_string(),
+        "copy_session".to_string(),
         "update_rc".to_string(),
     ]
 }

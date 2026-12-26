@@ -1,4 +1,4 @@
-export const APP_VERSION_FALLBACK = '1.7.0';
+export const APP_VERSION_FALLBACK = '1.7.1';
 
 export type NavTabId =
   | 'modem'
@@ -18,15 +18,17 @@ export type NavTabId =
 export type ThemeMode = 'system' | 'light' | 'dark';
 export type SidebarMode = 'full' | 'icons' | 'hidden';
 export type StatusBarPos = 'bottom' | 'top' | 'hidden';
-export type StatusBarButtonId = 'modem_reset' | 'app_restart' | 'update_rc';
+export type StatusBarButtonId = 'modem_reset' | 'app_restart' | 'copy_session' | 'update_rc';
 export const DEFAULT_STATUS_BAR_BUTTONS: StatusBarButtonId[] = [
   'modem_reset',
   'app_restart',
+  'copy_session',
   'update_rc',
 ];
 export const STATUS_BAR_BUTTON_META: Array<{ id: StatusBarButtonId; label: string; shortLabel: string; hint: string }> = [
   { id: 'modem_reset', label: 'Перезагрузка модема', shortLabel: '↻ Модем', hint: 'AT^RESET / откат AT+CFUN=1,1' },
   { id: 'app_restart', label: 'Перезагрузка программы', shortLabel: '↻ Программа', hint: 'Сохранение БД и перезапуск .exe' },
+  { id: 'copy_session', label: 'Копировать сессию', shortLabel: 'Копир. сессию', hint: 'Полный отчёт текущей сессии в буфер обмена' },
   { id: 'update_rc', label: 'Обновление (RC / Тест)', shortLabel: '↓ Обновить RC', hint: 'Автопроверка, загрузка SHA-256 и установка тестовой версии' },
 ];
 export type PopupCorner = 'bottom-right' | 'top-right' | 'bottom-left' | 'top-left';

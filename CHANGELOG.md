@@ -1,5 +1,12 @@
 # CHANGELOG.md — История версий Huawei E173 Studio
 
+## [1.7.1] — 2026-12-27 (Фикс сетки клавиатуры 3×4 в узких окнах, +CMTI COM-блокировки, шума PNP и кнопка «Копир. сессию»)
+### Исправлено и добавлено
+- **Клавиатура 3×4 в маленьком окне / Конструкторе (`UI-013`, `src/index.css`, `src/screens/CallsScreen.tsx`):** выделен класс `.dialpad-grid` (`repeat(3, minmax(0, 1fr))`), который больше **не** складывается в 12 строк при ширине `<700px` / `<768px`. Также в узких окнах `.seg-group` переведён на аккуратный перенос `flex-wrap: wrap` с компактными отступами `.card-hdr`.
+- **Кнопка «Копир. сессию» в нижнем статус-баре (`src/core/storage_types.rs`, `src/types/models.ts`, `src/api/tauriBridge.ts`, `src/components/AppShell.tsx`, `src/App.tsx`):** добавлен переключаемый элемент `copy_session` (по умолчанию включён; управляется через `⚙` в статус-баре и Настройки). Использует общий `handleCopyFullSession()` с отчётом текущей сессии.
+- **Критичный фикс автовыгрузки SMS по `+CMTI` (`SMS-001`, `src-tauri/src/worker.rs`):** по реальному логу `v1.6.8` (`00:50:17`) найдено, что `poll_active_modem_urcs` вызывал `offload_sms_from_port(&port, ...)` **до** освобождения URC-хэндла `sess` — Windows возвращала отказ открытия `COM22`. Добавлены `drop(sess)` + пауза `80 мс` перед выгрузкой.
+- **Тихий журнал `PNP` / `COM_SCAN` (`src-tauri/src/worker.rs`):** сравнение `diag_changed` переведено на `(port, status)` вместо `(port, status, detail)` — колебание сигнала `35% ↔ 39% ↔ 45%` больше не заспамливает журнал 8 строками каждые 5 секунд.
+
 ## [1.7.0] — 2026-12-27 (Лёгкий popup_get_theme, debounce сохранения сценариев/Excel, лимит WAV и память активного сценария)
 ### Исправлено и улучшено
 - **Лёгкая тема для уведомлений (`src-tauri/src/commands/settings_backup.rs`, `lib.rs`, `src/api/tauriBridge.ts`, `src/components/PopupOverlayApp.tsx`):** добавлена команда `popup_get_theme` — окно прозрачного уведомления больше не вызывает тяжёлый `appBootstrap()` (вся БД SQLite + метрики + changelog) ради чтения темы.
