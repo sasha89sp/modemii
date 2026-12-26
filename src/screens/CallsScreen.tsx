@@ -214,7 +214,7 @@ export function CallsScreen({
               <tr>
                 <td className="p-label">Микр. / Динамик</td>
                 <td className="p-ctrl">
-                  <div className="seg-group" style={{ maxWidth: 196, marginLeft: 'auto' }}>
+                  <div className="seg-group calls-mic-seg">
                     <button className={`seg-btn ${micOn ? 'active' : ''}`} onClick={() => setMicOn((v) => !v)}>
                       Микр. {micOn ? 'вкл' : 'выкл'}
                     </button>
@@ -393,7 +393,7 @@ export function CallsScreen({
             <div className="row wrap">
               <input
                 className="input mono"
-                style={{ width: 96, padding: '3px 6px' }}
+                style={{ flex: '1 1 90px', minWidth: 80, padding: '3px 6px' }}
                 value={wavName}
                 onChange={(e) => setWavName(e.target.value)}
               />
@@ -420,7 +420,7 @@ export function CallsScreen({
             </div>
           </div>
           <div className="table-wrap">
-            <table className="data-table">
+            <table className="data-table resp-table">
               <thead>
                 <tr>
                   <th>Файл</th>
@@ -432,8 +432,8 @@ export function CallsScreen({
                 {wavFiles.length ? (
                   wavFiles.map((f) => (
                     <tr key={f.name}>
-                      <td className="mono" style={{ fontWeight: 600, overflowWrap: 'anywhere' }}>{f.name}</td>
-                      <td className="mono card-sub" style={{ whiteSpace: 'nowrap' }}>{f.meta}</td>
+                      <td className="mono resp-title-cell" style={{ fontWeight: 600, overflowWrap: 'anywhere' }}>{f.name}</td>
+                      <td data-label="Параметры" className="mono card-sub" style={{ whiteSpace: 'nowrap' }}>{f.meta}</td>
                       <td className="act">
                         <div className="row-actions-inline">
                           <button className="btn btn-xs" onClick={() => onPlayWav(f.name, Math.min(100, Math.round(spkVol / 2)))}>

@@ -218,7 +218,7 @@ export function AutomationSettingsCard({ scenarioNames, onNotify }: AutomationSe
                     />
                     <input
                       className="input mono"
-                      style={{ flex: 1, minWidth: 105 }}
+                      style={{ flex: '1 1 110px', minWidth: 0 }}
                       value={autoCfg.telegramChatId}
                       onChange={(e) => setAutoCfg({ ...autoCfg, telegramChatId: e.target.value })}
                       placeholder="Chat ID"
@@ -235,7 +235,7 @@ export function AutomationSettingsCard({ scenarioNames, onNotify }: AutomationSe
                     <input
                       type="password"
                       className="input mono"
-                      style={{ flex: 1.4, minWidth: 140 }}
+                      style={{ flex: '1.4 1 150px', minWidth: 0 }}
                       value={tgToken}
                       onChange={(e) => setTgToken(e.target.value)}
                       placeholder={autoCfg.hasTelegramToken ? '•••••• (обновить токен)' : 'Bot Token'}
@@ -275,7 +275,7 @@ export function AutomationSettingsCard({ scenarioNames, onNotify }: AutomationSe
                     />
                     <input
                       className="input mono"
-                      style={{ flex: 1, minWidth: 180 }}
+                      style={{ flex: '1 1 160px', minWidth: 0 }}
                       value={autoCfg.webhookUrl}
                       onChange={(e) => setAutoCfg({ ...autoCfg, webhookUrl: e.target.value })}
                       placeholder="https://example.com/hook"

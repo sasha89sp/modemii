@@ -152,7 +152,7 @@ export function UssdScreen({
         </div>
 
         <div className="table-wrap" style={{ maxHeight: 220, overflowY: 'auto' }}>
-          <table className="data-table mono">
+          <table className="data-table mono resp-table">
             <thead>
               <tr>
                 <th style={{ width: 86 }}>Время</th>
@@ -165,15 +165,15 @@ export function UssdScreen({
               {ussdLog.length ? (
                 ussdLog.map((r, i) => (
                   <tr key={`${r.ts}-${i}`}>
-                    <td className="card-sub">{r.ts}</td>
-                    <td style={{ color: 'var(--cyan-bright)' }}>{r.cmd}</td>
-                    <td className="card-sub">{r.dcs}</td>
-                    <td style={{ color: 'var(--emerald-bright)' }}>{r.resp}</td>
+                    <td data-label="Время" className="card-sub">{r.ts}</td>
+                    <td data-label="Команда" style={{ color: 'var(--cyan-bright)' }}>{r.cmd}</td>
+                    <td data-label="DCS" className="card-sub">{r.dcs}</td>
+                    <td data-label="Ответ сети" className="resp-stack" style={{ color: 'var(--emerald-bright)' }}>{r.resp}</td>
                   </tr>
                 ))
               ) : (
                 <tr>
-                  <td colSpan={4} style={{ textAlign: 'center', padding: 18, color: 'var(--text-muted)' }}>
+                  <td colSpan={4} className="table-empty-cell">
                     Журнал USSD пуст
                   </td>
                 </tr>
@@ -217,14 +217,14 @@ export function UssdScreen({
           <div className="row wrap">
             <input
               className="input"
-              style={{ flex: 1, minWidth: 120 }}
+              style={{ flex: '1 1 150px', minWidth: 0 }}
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder="Название"
             />
             <input
               className="input mono"
-              style={{ width: 'min(160px, 100%)' }}
+              style={{ flex: '1 1 110px', minWidth: 0 }}
               value={code}
               onChange={(e) => setCode(e.target.value)}
               placeholder="Код (*100#)"
@@ -263,7 +263,7 @@ export function UssdScreen({
         </div>
 
         <div className="table-wrap" style={{ maxHeight: 380, overflowY: 'auto' }}>
-          <table className="data-table">
+          <table className="data-table resp-table">
             <thead>
               <tr>
                 <th style={{ width: 36 }}>✓</th>
@@ -276,7 +276,7 @@ export function UssdScreen({
             <tbody>
               {filteredPresets.map((p) => (
                 <tr key={p.id}>
-                  <td>
+                  <td className="resp-check-cell">
                     <input
                       type="checkbox"
                       checked={p.checked}
@@ -284,9 +284,9 @@ export function UssdScreen({
                       style={{ accentColor: 'var(--cyan)' }}
                     />
                   </td>
-                  <td className="mono" style={{ color: 'var(--cyan-bright)', fontWeight: 600 }}>{p.code}</td>
-                  <td>{p.title}</td>
-                  <td className="mono card-sub">{p.dcs}</td>
+                  <td className="mono resp-title-cell" style={{ color: 'var(--cyan-bright)', fontWeight: 600 }}>{p.code}</td>
+                  <td data-label="Название" className="resp-stack">{p.title}</td>
+                  <td data-label="DCS" className="mono card-sub">{p.dcs}</td>
                   <td className="act">
                     <div className="row" style={{ justifyContent: 'flex-end' }}>
                       <button className="btn btn-xs btn-primary" onClick={() => onSend(p.code)}>▶</button>

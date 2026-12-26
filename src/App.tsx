@@ -1822,6 +1822,29 @@ export default function App() {
           setSnap((prev) => ({ ...prev, settings: nextSettings }));
           void tauriBridge.settingsSave(nextSettings).catch(() => {});
         }}
+        overlays={
+          <>
+            <ToastStack items={toasts} />
+            {!isTauriRuntime() && (
+              <PopupStack
+                popups={popups}
+                corner={snap.settings.popupCorner}
+                onDismiss={dismissPopupAlert}
+                onAcceptCall={(p) => {
+                  dismissPopupAlert(p.id);
+                  void handleToggleCall(p.phone);
+                }}
+                onRejectCall={(p) => {
+                  dismissPopupAlert(p.id);
+                  activityLogger.log('TX', activeModem.activePort, 'AT+CHUP (входящий отклонён)', {
+                    activePort: activeModem.activePort,
+                  });
+                  notify('Сброшено (AT+CHUP)');
+                }}
+              />
+            )}
+          </>
+        }
       >
         {snap.readOnlyWarning && (
           <div className="mb-2.5 border border-[var(--amber)] bg-[var(--bg-card)] px-3 py-2 text-[12px] text-[var(--amber)] rounded-[var(--r)]">
@@ -1843,26 +1866,6 @@ export default function App() {
           renderModuleScreen(activeTab)
         )}
       </AppShell>
-
-      <ToastStack items={toasts} />
-      {!isTauriRuntime() && (
-        <PopupStack
-          popups={popups}
-          corner={snap.settings.popupCorner}
-          onDismiss={dismissPopupAlert}
-          onAcceptCall={(p) => {
-            dismissPopupAlert(p.id);
-            void handleToggleCall(p.phone);
-          }}
-          onRejectCall={(p) => {
-            dismissPopupAlert(p.id);
-            activityLogger.log('TX', activeModem.activePort, 'AT+CHUP (входящий отклонён)', {
-              activePort: activeModem.activePort,
-            });
-            notify('Сброшено (AT+CHUP)');
-          }}
-        />
-      )}
     </>
   );
 }

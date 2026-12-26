@@ -67,19 +67,29 @@ export function ConstructorScreen({
   const [popover, setPopover] = useState(false);
   const [newPresetName, setNewPresetName] = useState('');
   const [interaction, setInteraction] = useState<ActiveInteraction | null>(null);
-  const [isMobile, setIsMobile] = useState(() =>
-    typeof window !== 'undefined' ? window.innerWidth < 768 : false,
-  );
+  const [isMobile, setIsMobile] = useState(false);
+  const rootRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLDivElement | null>(null);
   const stateRef = useRef(state);
   stateRef.current = state;
 
   useEffect(() => {
-    const mq = window.matchMedia('(max-width: 767px)');
-    const update = () => setIsMobile(mq.matches);
-    update();
-    mq.addEventListener('change', update);
-    return () => mq.removeEventListener('change', update);
+    const el = rootRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') {
+      const mq = window.matchMedia('(max-width: 767px)');
+      const update = () => setIsMobile(mq.matches);
+      update();
+      mq.addEventListener('change', update);
+      return () => mq.removeEventListener('change', update);
+    }
+    const ro = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        setIsMobile(entry.contentRect.width < 680);
+      }
+    });
+    ro.observe(el);
+    setIsMobile(el.getBoundingClientRect().width < 680);
+    return () => ro.disconnect();
   }, []);
 
   const modulesList = Array.isArray(state?.modules) ? state.modules : [];
@@ -304,12 +314,12 @@ export function ConstructorScreen({
   }, [modulesList, minimizedMap, resolvedRects]);
 
   return (
-    <>
+    <div ref={rootRef} className="col-stack" style={{ gap: 12 }}>
       <div className="card">
         <div className="card-hdr">
           <div className="row wrap">
             <span className="card-sub">Пресеты:</span>
-            <div className="seg-group">
+            <div className="seg-group seg-wrap">
               {Object.keys(presetsMap).map((p) => (
                 <button
                   key={p}
@@ -324,7 +334,7 @@ export function ConstructorScreen({
           <div className="row wrap">
             <input
               className="input"
-              style={{ width: 120, padding: '3px 7px' }}
+              style={{ flex: '1 1 120px', minWidth: 0, padding: '3px 7px' }}
               value={newPresetName}
               onChange={(e) => setNewPresetName(e.target.value)}
               placeholder="Имя пресета..."
@@ -492,6 +502,6 @@ export function ConstructorScreen({
           })}
         </div>
       )}
-    </>
+    </div>
   );
 }

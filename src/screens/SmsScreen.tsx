@@ -154,12 +154,17 @@ export function SmsScreen({
             <div className="row wrap">
               <input
                 className="input"
-                style={{ flex: 1, minWidth: 140 }}
+                style={{ flex: '1 1 180px', minWidth: 0 }}
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Живой поиск по отправителю или тексту..."
               />
-              <select className="select" value={modemFilter} onChange={(e) => setModemFilter(e.target.value)}>
+              <select
+                className="select"
+                style={{ flex: '1 1 120px', minWidth: 0 }}
+                value={modemFilter}
+                onChange={(e) => setModemFilter(e.target.value)}
+              >
                 <option value="all">Все модемы</option>
                 {sourcePorts.map((p) => (
                   <option key={p} value={p}>{p}</option>
@@ -171,7 +176,7 @@ export function SmsScreen({
                 value={dateFrom}
                 onChange={(e) => setDateFrom(e.target.value)}
                 title="Дата с"
-                style={{ width: 132 }}
+                style={{ flex: '1 1 124px', minWidth: 0 }}
               />
               <input
                 type="date"
@@ -179,7 +184,7 @@ export function SmsScreen({
                 value={dateTo}
                 onChange={(e) => setDateTo(e.target.value)}
                 title="Дата по"
-                style={{ width: 132 }}
+                style={{ flex: '1 1 124px', minWidth: 0 }}
               />
               <button className="btn btn-xs" disabled={!filtered.length} onClick={() => exportSms('csv')} title="Экспорт отфильтрованных SMS в CSV (Excel UTF-8)">
                 CSV
@@ -225,7 +230,7 @@ export function SmsScreen({
                           {s.date}
                         </div>
                       </td>
-                      <td style={{ minWidth: 160, overflowWrap: 'anywhere', lineHeight: 1.48, verticalAlign: 'top' }}>
+                      <td style={{ overflowWrap: 'anywhere', lineHeight: 1.48, verticalAlign: 'top' }}>
                         {s.text}
                       </td>
                       <td className="act" style={{ verticalAlign: 'top', whiteSpace: 'normal' }}>
@@ -351,7 +356,7 @@ export function SmsScreen({
                   </tr>
                   <tr>
                     <td colSpan={2} style={{ padding: '8px 12px' }}>
-                      <div className="argus-grid grid-2" style={{ gap: 8 }}>
+                      <div className="btn-pair-grid">
                         <button className="btn" onClick={onSaveDraft} title="Сохранить в папку Черновики">
                           В черновики
                         </button>
@@ -407,7 +412,7 @@ export function SmsScreen({
                   </tr>
                   <tr>
                     <td colSpan={2} style={{ padding: '8px 12px' }}>
-                      <div className="argus-grid grid-2" style={{ gap: 8 }}>
+                      <div className="btn-pair-grid">
                         <button className="btn" onClick={onSyncAll}>Загрузить с SIM</button>
                         <button className="btn btn-solid-danger" onClick={onClearSim}>Очистить SIM</button>
                       </div>

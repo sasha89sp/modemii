@@ -170,7 +170,7 @@ export function AboutUpdateCard({
               </td>
               <td className="p-ctrl">
                 <div className="ctrl-box wrap" style={{ gap: 6 }}>
-                  <div className="seg-group" style={{ width: 176, flexShrink: 0 }}>
+                  <div className="seg-group" style={{ width: 'min(184px, 100%)', flexShrink: 0 }}>
                     <button
                       className={`seg-btn ${!includeRc ? 'active' : ''}`}
                       onClick={() => setIncludeRc(false)}
@@ -363,7 +363,7 @@ export function AboutUpdateCard({
 
         {showLicenses && bundle?.licenses && (
           <div className="table-wrap" style={{ padding: '8px 12px 0' }}>
-            <table className="data-table">
+            <table className="data-table resp-table">
               <thead>
                 <tr>
                   <th>Компонент</th>
@@ -374,11 +374,11 @@ export function AboutUpdateCard({
               <tbody>
                 {bundle.licenses.map((lic) => (
                   <tr key={lic.name}>
-                    <td className="mono">{lic.name}</td>
-                    <td>
+                    <td className="mono resp-title-cell" style={{ fontWeight: 600 }}>{lic.name}</td>
+                    <td data-label="Лицензия">
                       <span className="pill pill-cyan mono">{lic.license}</span>
                     </td>
-                    <td>{lic.purpose}</td>
+                    <td data-label="Назначение" className="resp-stack">{lic.purpose}</td>
                   </tr>
                 ))}
               </tbody>

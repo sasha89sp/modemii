@@ -192,7 +192,7 @@ export function SettingsScreen({
           <span className="card-title">2. Звуки оповещений (UserData/Sounds/)</span>
         </div>
         <div className="table-wrap">
-          <table className="data-table">
+          <table className="data-table resp-table">
             <thead>
               <tr>
                 <th style={{ width: 210 }}>Событие</th>
@@ -203,8 +203,8 @@ export function SettingsScreen({
             </thead>
             <tbody>
               <tr>
-                <td>Входящее SMS</td>
-                <td>
+                <td className="resp-title-cell" style={{ fontWeight: 600 }}>Входящее SMS</td>
+                <td data-label="Источник звука" className="resp-stack">
                   <select
                     className="select"
                     style={{ width: '100%' }}
@@ -217,7 +217,7 @@ export function SettingsScreen({
                     ))}
                   </select>
                 </td>
-                <td className="mono">
+                <td data-label="Громкость" className="mono">
                   <div className="row" style={{ gap: 4 }}>
                     <input
                       type="range"
@@ -245,8 +245,8 @@ export function SettingsScreen({
                 </td>
               </tr>
               <tr>
-                <td>Входящий звонок (Рингтон)</td>
-                <td>
+                <td className="resp-title-cell" style={{ fontWeight: 600 }}>Входящий звонок (Рингтон)</td>
+                <td data-label="Источник звука" className="resp-stack">
                   <select
                     className="select"
                     style={{ width: '100%' }}
@@ -259,7 +259,7 @@ export function SettingsScreen({
                     ))}
                   </select>
                 </td>
-                <td className="mono">
+                <td data-label="Громкость" className="mono">
                   <div className="row" style={{ gap: 4 }}>
                     <input
                       type="range"
@@ -296,7 +296,7 @@ export function SettingsScreen({
           <span className="card-title">3. Интервалы энергосбережения и опроса модема (сек)</span>
         </div>
         <div className="table-wrap">
-          <table className="data-table mono">
+          <table className="data-table mono resp-table">
             <thead>
               <tr>
                 <th>Активный</th>
@@ -307,16 +307,16 @@ export function SettingsScreen({
             </thead>
             <tbody>
               <tr>
-                <td>
+                <td data-label="Активный (с)" className="resp-stack">
                   <input type="number" className="input mono" style={{ width: '100%' }} value={settings.intActive} onChange={(e) => onChange({ ...settings, intActive: Number(e.target.value) || 5 })} />
                 </td>
-                <td>
+                <td data-label="Простой (с)" className="resp-stack">
                   <input type="number" className="input mono" style={{ width: '100%' }} value={settings.intIdle} onChange={(e) => onChange({ ...settings, intIdle: Number(e.target.value) || 15 })} />
                 </td>
-                <td>
+                <td data-label="В трее (с)" className="resp-stack">
                   <input type="number" className="input mono" style={{ width: '100%' }} value={settings.intTray} onChange={(e) => onChange({ ...settings, intTray: Number(e.target.value) || 30 })} />
                 </td>
-                <td>
+                <td data-label="Без SIM (с)" className="resp-stack">
                   <input type="number" className="input mono" style={{ width: '100%' }} value={settings.intNoSim} onChange={(e) => onChange({ ...settings, intNoSim: Number(e.target.value) || 60 })} />
                 </td>
               </tr>
@@ -393,7 +393,7 @@ export function SettingsScreen({
                   <span className="p-hint">Можно также переключать через иконку ⚙ прямо в статус-баре</span>
                 </td>
                 <td className="p-ctrl">
-                  <div className="row wrap" style={{ justifyContent: 'flex-end', gap: 6 }}>
+                  <div className="ctrl-pills-wrap">
                     {STATUS_BAR_BUTTON_META.map((item) => {
                       const active = settings.statusBarButtons.includes(item.id);
                       return (

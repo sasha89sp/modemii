@@ -244,7 +244,7 @@ export function DebugScreen({
         </div>
 
         <div className="table-wrap" style={{ maxHeight: 380, overflowY: 'auto' }}>
-          <table className="data-table mono" style={{ fontSize: 11.5 }}>
+          <table className="data-table mono resp-table" style={{ fontSize: 11.5 }}>
             <thead>
               <tr>
                 <th style={{ width: 78 }}>Время</th>
@@ -259,12 +259,12 @@ export function DebugScreen({
               {page.items.length ? (
                 page.items.map((l) => (
                   <tr key={l.seq}>
-                    <td className="card-sub" style={{ whiteSpace: 'nowrap' }}>{l.ts}</td>
-                    <td style={{ fontWeight: 700, color: TAG_COLOR[l.tag] ?? 'var(--text-primary)', whiteSpace: 'nowrap' }}>{l.tag}</td>
-                    <td className="card-sub" style={{ whiteSpace: 'nowrap' }}>{l.source}</td>
-                    <td className="card-sub" style={{ whiteSpace: 'nowrap' }}>{l.activePort || l.sourcePort || '—'}</td>
-                    <td className="num card-sub">{l.durationMs !== null ? l.durationMs : '—'}</td>
-                    <td style={{ overflowWrap: 'anywhere' }}>
+                    <td className="card-sub resp-check-cell" style={{ whiteSpace: 'nowrap' }}>{l.ts}</td>
+                    <td className="resp-title-cell" style={{ fontWeight: 700, color: TAG_COLOR[l.tag] ?? 'var(--text-primary)', whiteSpace: 'nowrap' }}>{l.tag}</td>
+                    <td data-label="Источник" className="card-sub" style={{ whiteSpace: 'nowrap' }}>{l.source}</td>
+                    <td data-label="Порт" className="card-sub" style={{ whiteSpace: 'nowrap' }}>{l.activePort || l.sourcePort || '—'}</td>
+                    <td data-label="Время, мс" className="num card-sub">{l.durationMs !== null ? l.durationMs : '—'}</td>
+                    <td data-label="Событие" className="resp-stack" style={{ overflowWrap: 'anywhere' }}>
                       {l.errorCode && (
                         <span className="pill pill-rose mono" style={{ marginRight: 6 }}>{l.errorCode}</span>
                       )}
@@ -325,7 +325,7 @@ export function DebugScreen({
                   <tr>
                     <td className="p-label">Фоновые подсистемы</td>
                     <td className="p-ctrl">
-                      <div className="row wrap" style={{ justifyContent: 'flex-end', gap: 5 }}>
+                      <div className="ctrl-pills-wrap">
                         <span className={`pill ${env.trayReady ? 'pill-emerald' : 'pill-rose'}`}>
                           Трей: {env.trayReady ? 'OK' : 'НЕТ'}
                         </span>
@@ -417,7 +417,7 @@ export function DebugScreen({
               <span className="card-title">Профиль подсистем и узкие места (&gt;100 мс)</span>
             </div>
             <div className="table-wrap">
-              <table className="data-table mono">
+              <table className="data-table mono resp-table">
                 <thead>
                   <tr>
                     <th>Подсистема</th>
@@ -432,16 +432,16 @@ export function DebugScreen({
                   {subsystems.length ? (
                     subsystems.map((sub) => (
                       <tr key={sub.name}>
-                        <td>{sub.name}</td>
-                        <td className="num">{sub.calls}</td>
-                        <td className="num">{fmt1(sub.avgMs)} мс</td>
-                        <td className="num" style={{ color: sub.isBottleneck ? 'var(--amber)' : undefined }}>
+                        <td className="resp-title-cell" style={{ fontWeight: 600 }}>{sub.name}</td>
+                        <td data-label="Вызовы" className="num">{sub.calls}</td>
+                        <td data-label="Среднее" className="num">{fmt1(sub.avgMs)} мс</td>
+                        <td data-label="Макс." className="num" style={{ color: sub.isBottleneck ? 'var(--amber)' : undefined }}>
                           {fmt1(sub.maxMs)} мс
                         </td>
-                        <td className="num" style={{ color: sub.sharePct >= 50 ? 'var(--amber)' : undefined }}>
+                        <td data-label="Доля" className="num" style={{ color: sub.sharePct >= 50 ? 'var(--amber)' : undefined }}>
                           {sub.sharePct}%
                         </td>
-                        <td className="num">{sub.errors}</td>
+                        <td data-label="Ошибки" className="num">{sub.errors}</td>
                       </tr>
                     ))
                   ) : (
@@ -464,7 +464,7 @@ export function DebugScreen({
           <button className="btn btn-xs" onClick={onScanPorts}>Пересканировать порты</button>
         </div>
         <div className="table-wrap" style={{ maxHeight: 260, overflowY: 'auto' }}>
-          <table className="data-table mono" style={{ fontSize: 11.5 }}>
+          <table className="data-table mono resp-table" style={{ fontSize: 11.5 }}>
             <thead>
               <tr>
                 <th style={{ width: 76 }}>Порт</th>
@@ -481,13 +481,14 @@ export function DebugScreen({
               {portDiagnostics.length ? (
                 portDiagnostics.map((d, idx) => (
                   <tr key={`${d.port}_${d.source}_${idx}`}>
-                    <td style={{ fontWeight: 700, color: 'var(--cyan-bright)', whiteSpace: 'nowrap' }}>{d.port}</td>
-                    <td className="card-sub" style={{ whiteSpace: 'nowrap' }}>{d.source}</td>
-                    <td className="card-sub" style={{ whiteSpace: 'nowrap' }}>{d.role}</td>
-                    <td className="card-sub" style={{ whiteSpace: 'nowrap' }}>{d.vidPid}</td>
-                    <td className="num card-sub">{d.openMs}мс</td>
-                    <td className="num card-sub">{d.probeMs}мс</td>
+                    <td className="resp-title-cell" style={{ fontWeight: 700, color: 'var(--cyan-bright)', whiteSpace: 'nowrap' }}>{d.port}</td>
+                    <td data-label="Источник" className="card-sub" style={{ whiteSpace: 'nowrap' }}>{d.source}</td>
+                    <td data-label="Роль / USB" className="card-sub" style={{ whiteSpace: 'nowrap' }}>{d.role}</td>
+                    <td data-label="VID:PID" className="card-sub" style={{ whiteSpace: 'nowrap' }}>{d.vidPid}</td>
+                    <td data-label="Open" className="num card-sub">{d.openMs}мс</td>
+                    <td data-label="AT" className="num card-sub">{d.probeMs}мс</td>
                     <td
+                      data-label="Статус"
                       style={{
                         fontWeight: 600,
                         whiteSpace: 'nowrap',
@@ -500,7 +501,7 @@ export function DebugScreen({
                     >
                       {d.status}
                     </td>
-                    <td style={{ overflowWrap: 'anywhere' }}>{d.detail || d.description}</td>
+                    <td data-label="Описание" className="resp-stack" style={{ overflowWrap: 'anywhere' }}>{d.detail || d.description}</td>
                   </tr>
                 ))
               ) : (

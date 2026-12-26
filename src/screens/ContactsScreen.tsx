@@ -186,14 +186,14 @@ export function ContactsScreen({ contacts, onAdd, onUpdate, onDelete, onCall, on
         <div className="row wrap">
           <input
             className="input"
-            style={{ flex: 1, minWidth: 120 }}
+            style={{ flex: '1 1 130px', minWidth: 0 }}
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="Имя контакта"
           />
           <input
             className="input mono"
-            style={{ flex: 1, minWidth: 120 }}
+            style={{ flex: '1 1 130px', minWidth: 0 }}
             value={phone}
             onChange={(e) => setPhone(sanitizePhoneNumber(e.target.value))}
             placeholder="Мобильный (+7...)"
@@ -253,7 +253,7 @@ export function ContactsScreen({ contacts, onAdd, onUpdate, onDelete, onCall, on
       </div>
 
       <div className="table-wrap" style={{ maxHeight: 420, overflowY: 'auto' }}>
-        <table className="data-table">
+        <table className="data-table resp-table">
           <thead>
             <tr>
               <th style={{ width: 92 }}>Источник</th>
@@ -265,47 +265,55 @@ export function ContactsScreen({ contacts, onAdd, onUpdate, onDelete, onCall, on
             </tr>
           </thead>
           <tbody>
-            {filtered.map((c) => (
-              <tr key={c.id}>
-                <td>
-                  <span className={`pill ${c.source === 'SIM' ? 'pill-cyan' : 'pill-emerald'} mono`}>
-                    {c.slot}
-                  </span>
-                </td>
-                <td style={{ fontWeight: 500 }}>{c.name}</td>
-                <td className="mono" style={{ color: 'var(--text-secondary)' }}>{c.phone}</td>
-                <td className="mono card-sub" style={{ fontSize: 11 }}>
-                  {[c.workPhone, c.homePhone].filter(Boolean).join(' · ') || '—'}
-                </td>
-                <td className="card-sub" style={{ fontSize: 11, maxWidth: 200, overflowWrap: 'anywhere' }}>
-                  {[c.email, c.notes].filter(Boolean).join(' · ') || '—'}
-                </td>
-                <td className="act" style={{ whiteSpace: 'normal' }}>
-                  <div className="row wrap" style={{ justifyContent: 'flex-end', gap: 4 }}>
-                    <button
-                      className="btn btn-xs"
-                      onClick={() => {
-                        setEditingId(c.id);
-                        setName(c.name);
-                        setPhone(c.phone);
-                        setWorkPhone(c.workPhone ?? '');
-                        setHomePhone(c.homePhone ?? '');
-                        setEmail(c.email ?? '');
-                        setNotes(c.notes ?? '');
-                        setShowExtra(true);
-                      }}
-                    >
-                      Ред.
-                    </button>
-                    <button className="btn btn-xs" onClick={() => onCall(c.phone)}>Вызов</button>
-                    <button className="btn btn-xs" onClick={() => onSms(c.phone)}>SMS</button>
-                    <button className="btn btn-xs btn-danger" onClick={() => onDelete(c.id)}>
-                      Удалить
-                    </button>
-                  </div>
+            {filtered.length ? (
+              filtered.map((c) => (
+                <tr key={c.id}>
+                  <td className="resp-check-cell">
+                    <span className={`pill ${c.source === 'SIM' ? 'pill-cyan' : 'pill-emerald'} mono`}>
+                      {c.slot}
+                    </span>
+                  </td>
+                  <td className="resp-title-cell" style={{ fontWeight: 600 }}>{c.name}</td>
+                  <td data-label="Мобильный" className="mono" style={{ color: 'var(--text-secondary)' }}>{c.phone}</td>
+                  <td data-label="Раб. / Дом." className="mono card-sub" style={{ fontSize: 11 }}>
+                    {[c.workPhone, c.homePhone].filter(Boolean).join(' · ') || '—'}
+                  </td>
+                  <td data-label="E-mail / Прим." className="card-sub" style={{ fontSize: 11, maxWidth: 200, overflowWrap: 'anywhere' }}>
+                    {[c.email, c.notes].filter(Boolean).join(' · ') || '—'}
+                  </td>
+                  <td className="act" style={{ whiteSpace: 'normal' }}>
+                    <div className="row-actions-inline">
+                      <button
+                        className="btn btn-xs"
+                        onClick={() => {
+                          setEditingId(c.id);
+                          setName(c.name);
+                          setPhone(c.phone);
+                          setWorkPhone(c.workPhone ?? '');
+                          setHomePhone(c.homePhone ?? '');
+                          setEmail(c.email ?? '');
+                          setNotes(c.notes ?? '');
+                          setShowExtra(true);
+                        }}
+                      >
+                        Ред.
+                      </button>
+                      <button className="btn btn-xs" onClick={() => onCall(c.phone)}>Вызов</button>
+                      <button className="btn btn-xs" onClick={() => onSms(c.phone)}>SMS</button>
+                      <button className="btn btn-xs btn-danger" onClick={() => onDelete(c.id)}>
+                        Удалить
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))
+            ) : (
+              <tr>
+                <td colSpan={6} className="table-empty-cell">
+                  Контакты не найдены
                 </td>
               </tr>
-            ))}
+            )}
           </tbody>
         </table>
       </div>

@@ -61,7 +61,7 @@ export function BackupsListCard({ onNotify }: BackupsListCardProps) {
       </div>
       {items.length ? (
         <div className="table-wrap" style={{ maxHeight: 190, overflowY: 'auto' }}>
-          <table className="data-table mono" style={{ fontSize: 11.5 }}>
+          <table className="data-table mono resp-table" style={{ fontSize: 11.5 }}>
             <thead>
               <tr>
                 <th>Имя копии</th>
@@ -74,10 +74,10 @@ export function BackupsListCard({ onNotify }: BackupsListCardProps) {
             <tbody>
               {items.map((b) => (
                 <tr key={b.name}>
-                  <td style={{ overflowWrap: 'anywhere' }}>{b.name}</td>
-                  <td><span className="pill pill-cyan">{b.kind.toUpperCase()}</span></td>
-                  <td>{fmtSize(b.sizeBytes)}</td>
-                  <td className="card-sub">{b.modified}</td>
+                  <td className="resp-title-cell" style={{ overflowWrap: 'anywhere', fontWeight: 600 }}>{b.name}</td>
+                  <td data-label="Тип"><span className="pill pill-cyan">{b.kind.toUpperCase()}</span></td>
+                  <td data-label="Размер">{fmtSize(b.sizeBytes)}</td>
+                  <td data-label="Дата" className="card-sub">{b.modified}</td>
                   <td className="act">
                     <button
                       className={`btn btn-xs ${confirmName === b.name ? 'btn-solid-danger' : ''}`}

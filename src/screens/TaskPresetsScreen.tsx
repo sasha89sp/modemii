@@ -448,7 +448,7 @@ export function TaskPresetsScreen({
         <div className="card-hdr">
           <div className="row wrap">
             <span className="card-title">Таблица пресетов задач</span>
-            <div className="seg-group">
+            <div className="seg-group seg-wrap">
               {store.profiles.map((p) => (
                 <button
                   key={p.id}
@@ -515,18 +515,18 @@ export function TaskPresetsScreen({
         </div>
 
         <div className="card-body" style={{ padding: '8px 12px', borderBottom: '1px solid var(--border-hairline)' }}>
-          <div className="row wrap" style={{ justifyContent: 'space-between' }}>
-            <div className="row wrap">
+          <div className="row wrap" style={{ justifyContent: 'space-between', gap: 8 }}>
+            <div className="row wrap" style={{ flex: '1 1 280px', minWidth: 0 }}>
               <input
                 className="input"
-                style={{ width: 150, padding: '3px 7px' }}
+                style={{ flex: '1 1 130px', minWidth: 0, padding: '3px 7px' }}
                 value={newPresetName}
                 onChange={(e) => setNewPresetName(e.target.value)}
                 placeholder="Новый пресет..."
               />
               <select
                 className="select"
-                style={{ padding: '3px 7px' }}
+                style={{ flex: '0 1 140px', minWidth: 0, padding: '3px 7px' }}
                 value={newPresetKind}
                 onChange={(e) => setNewPresetKind(e.target.value as TaskPresetKind)}
               >
@@ -573,10 +573,10 @@ export function TaskPresetsScreen({
               )}
             </div>
 
-            <div className="row wrap">
+            <div className="row wrap" style={{ flex: '1 1 180px', minWidth: 0 }}>
               <input
                 className="input"
-                style={{ width: 220, padding: '3px 8px' }}
+                style={{ width: '100%', padding: '3px 8px' }}
                 value={filter}
                 onChange={(e) => setFilter(e.target.value)}
                 placeholder="Поиск в таблице..."
@@ -611,21 +611,21 @@ export function TaskPresetsScreen({
           <div className="row wrap" style={{ gap: 6 }}>
             <input
               className="input"
-              style={{ flex: '1 1 150px', minWidth: 130 }}
+              style={{ flex: '1 1 140px', minWidth: 0 }}
               value={draftTarget}
               onChange={(e) => setDraftTarget(e.target.value)}
               placeholder={`${meta.targetLabel} (${meta.targetPh})`}
             />
             <input
               className="input"
-              style={{ flex: '1 1 130px', minWidth: 110 }}
+              style={{ flex: '1 1 120px', minWidth: 0 }}
               value={draftA}
               onChange={(e) => setDraftA(e.target.value)}
               placeholder={`${meta.aLabel} (${meta.aPh})`}
             />
             <input
               className="input"
-              style={{ flex: '0 1 130px', minWidth: 100 }}
+              style={{ flex: '1 1 110px', minWidth: 0 }}
               value={draftB}
               onChange={(e) => setDraftB(e.target.value)}
               placeholder={`${meta.bLabel} (${meta.bPh})`}
@@ -642,7 +642,7 @@ export function TaskPresetsScreen({
             />
             <input
               className="input"
-              style={{ flex: '1 1 130px', minWidth: 110 }}
+              style={{ flex: '1 1 120px', minWidth: 0 }}
               value={draftNote}
               onChange={(e) => setDraftNote(e.target.value)}
               placeholder="Примечание..."
@@ -654,7 +654,7 @@ export function TaskPresetsScreen({
         </div>
 
         <div className="table-wrap" style={{ maxHeight: 420, overflowY: 'auto' }}>
-          <table className="data-table" style={{ fontSize: 12 }}>
+          <table className="data-table resp-table" style={{ fontSize: 12 }}>
             <thead>
               <tr>
                 <th style={{ width: 32, textAlign: 'center' }}>
@@ -682,7 +682,7 @@ export function TaskPresetsScreen({
               {filteredRows.length ? (
                 filteredRows.map((row, idx) => (
                   <tr key={row.id}>
-                    <td style={{ textAlign: 'center' }}>
+                    <td className="resp-check-cell" style={{ textAlign: 'center' }}>
                       <input
                         type="checkbox"
                         checked={row.checked}
@@ -690,7 +690,7 @@ export function TaskPresetsScreen({
                         style={{ accentColor: 'var(--cyan)' }}
                       />
                     </td>
-                    <td className="mono card-sub">{idx + 1}</td>
+                    <td className="mono card-sub resp-check-cell">#{idx + 1}</td>
                     {visibleCols.map((c) => {
                       if (c.key === 'status') {
                         const st = row.status ?? 'idle';
@@ -711,27 +711,27 @@ export function TaskPresetsScreen({
                                 ? 'В работе'
                                 : 'Ожидание';
                         return (
-                          <td key={c.key}>
+                          <td key={c.key} className="resp-title-cell">
                             <span className={`pill mono ${cls}`}>{lbl}</span>
                           </td>
                         );
                       }
                       if (c.key === 'lastResult') {
                         return (
-                          <td key={c.key} className="mono card-sub" style={{ overflowWrap: 'anywhere', fontSize: 11 }}>
+                          <td key={c.key} data-label={c.title} className="mono card-sub resp-stack" style={{ overflowWrap: 'anywhere', fontSize: 11 }}>
                             {row.lastResult || '—'}
                           </td>
                         );
                       }
                       if (c.key === 'delaySec') {
                         return (
-                          <td key={c.key} style={{ width: 72 }}>
+                          <td key={c.key} data-label={c.title} style={{ width: 72 }}>
                             <input
                               className="input mono"
                               type="number"
                               min={0}
                               max={60}
-                              style={{ width: 56, padding: '2px 5px', fontSize: 11.5 }}
+                              style={{ width: 64, padding: '2px 5px', fontSize: 11.5 }}
                               value={row.delaySec}
                               onChange={(e) => updateRowField(row.id, { delaySec: Number(e.target.value) || 0 })}
                             />
@@ -740,7 +740,7 @@ export function TaskPresetsScreen({
                       }
                       const fieldKey = c.key as 'target' | 'paramA' | 'paramB' | 'note';
                       return (
-                        <td key={c.key}>
+                        <td key={c.key} data-label={c.title} className="resp-stack">
                           <input
                             className="input"
                             style={{ width: '100%', padding: '2px 6px', fontSize: 11.8 }}
@@ -750,7 +750,7 @@ export function TaskPresetsScreen({
                         </td>
                       );
                     })}
-                    <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                    <td className="act" style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
                       <div className="row-actions-inline">
                         <button
                           className="btn btn-xs"
@@ -779,7 +779,7 @@ export function TaskPresetsScreen({
                 ))
               ) : (
                 <tr>
-                  <td colSpan={visibleCols.length + 3} style={{ textAlign: 'center', padding: 18, color: 'var(--text-muted)' }}>
+                  <td colSpan={visibleCols.length + 3} className="table-empty-cell">
                     Нет строк в пресете — добавьте задачу выше
                   </td>
                 </tr>

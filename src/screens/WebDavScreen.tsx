@@ -105,12 +105,12 @@ export function WebDavScreen({ config, onChange, onSave, onAction }: WebDavScree
       </div>
 
       <div className="card-hdr" style={{ borderTop: '1px solid var(--border-card)', borderBottom: 'none' }}>
-        <div className="argus-grid grid-5" style={{ width: '100%', gap: 8 }}>
+        <div className="webdav-actions-grid">
           <button className="btn" onClick={onSave}>Сохранить</button>
           <button className="btn" onClick={() => onAction('check')}>Проверить</button>
           <button className="btn" onClick={() => onAction('upload')}>↑ Выгрузить</button>
           <button className="btn" onClick={() => onAction('download')}>↓ Загрузить</button>
-          <button className="btn btn-primary" onClick={() => onAction('sync')}>Умная синхронизация</button>
+          <button className="btn btn-primary webdav-sync-btn" onClick={() => onAction('sync')}>Умная синхронизация</button>
         </div>
       </div>
     </div>

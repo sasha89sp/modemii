@@ -274,7 +274,7 @@ export function ScenariosScreen({
         <div className="card-hdr">
           <div className="row wrap">
             <span className="card-title">Сценарии ({scenarios.length || 1})</span>
-            <div className="seg-group">
+            <div className="seg-group seg-wrap">
               {(scenarios.length
                 ? scenarios
                 : [{ id: 'sc_0', name: name || 'Основной', opFilter, autoStart, continueOnErr, steps }]
@@ -295,7 +295,7 @@ export function ScenariosScreen({
           <div className="row wrap">
             <input
               className="input"
-              style={{ width: 136, padding: '3px 7px' }}
+              style={{ flex: '1 1 130px', minWidth: 0, padding: '3px 7px' }}
               value={newScenarioName}
               onChange={(e) => setNewScenarioName(e.target.value)}
               placeholder="Новый сценарий..."
@@ -437,7 +437,7 @@ export function ScenariosScreen({
           <span className="card-sub">Перетащите строку за ⋮⋮ для смены порядка</span>
         </div>
         <div className="table-wrap">
-          <table className="data-table">
+          <table className="data-table resp-table">
             <thead>
               <tr>
                 <th style={{ width: 32 }} />
@@ -456,7 +456,7 @@ export function ScenariosScreen({
                     className={`${stepDrag.rowClass(i)} ${editingStepId === st.id ? 'row-active' : ''}`}
                     onPointerDown={(e) => stepDrag.startDrag(i, e, false)}
                   >
-                    <td className="drag-handle-cell">
+                    <td className="drag-handle-cell resp-check-cell">
                       <span
                         className="drag-handle"
                         title="Перетащите, чтобы изменить порядок"
@@ -468,9 +468,9 @@ export function ScenariosScreen({
                         ⋮⋮
                       </span>
                     </td>
-                    <td className="mono card-sub">{i + 1}</td>
-                    <td><span className="pill pill-cyan">{st.stepType}</span></td>
-                    <td className="mono" style={{ overflowWrap: 'anywhere' }}>
+                    <td className="mono card-sub resp-check-cell">{i + 1}</td>
+                    <td className="resp-title-cell"><span className="pill pill-cyan">{st.stepType}</span></td>
+                    <td data-label="Параметры" className="mono resp-stack" style={{ overflowWrap: 'anywhere' }}>
                       {[st.param1, st.param2, st.param3].filter(Boolean).join(' · ') || '—'}
                     </td>
                     <td className="act">
@@ -511,7 +511,7 @@ export function ScenariosScreen({
           </table>
         </div>
         <div className="card-body" style={{ borderTop: '1px solid var(--border-card)', gap: 8 }}>
-          <div className="seg-group">
+          <div className="seg-group seg-wrap">
             {STEP_TYPES.map((t) => (
               <button key={t} className={`seg-btn ${stepType === t ? 'active' : ''}`} onClick={() => setStepType(t)}>
                 {t}
@@ -550,7 +550,7 @@ export function ScenariosScreen({
         <div className="card-hdr">
           <span className="card-title">Конструктор колонок Excel (пресеты, перетаскивание, заголовки)</span>
           <div className="row wrap">
-            <div className="seg-group">
+            <div className="seg-group seg-wrap">
               {excelPresets.map((p) => (
                 <button
                   key={p}
@@ -563,7 +563,7 @@ export function ScenariosScreen({
             </div>
             <input
               className="input"
-              style={{ width: 120, padding: '3px 7px' }}
+              style={{ flex: '1 1 120px', minWidth: 0, padding: '3px 7px' }}
               value={newPreset}
               onChange={(e) => setNewPreset(e.target.value)}
               placeholder="Новый пресет..."
@@ -596,7 +596,7 @@ export function ScenariosScreen({
           </div>
         </div>
         <div className="table-wrap">
-          <table className="data-table">
+          <table className="data-table resp-table">
             <thead>
               <tr>
                 <th style={{ width: 32 }} />
@@ -614,7 +614,7 @@ export function ScenariosScreen({
                   className={colDrag.rowClass(i)}
                   onPointerDown={(e) => colDrag.startDrag(i, e, false)}
                 >
-                  <td className="drag-handle-cell">
+                  <td className="drag-handle-cell resp-check-cell">
                     <span
                       className="drag-handle"
                       title="Перетащите, чтобы изменить порядок"
@@ -626,7 +626,7 @@ export function ScenariosScreen({
                       ⋮⋮
                     </span>
                   </td>
-                  <td>
+                  <td className="resp-check-cell">
                     <input
                       type="checkbox"
                       checked={c.enabled}
@@ -637,8 +637,8 @@ export function ScenariosScreen({
                       style={{ accentColor: 'var(--cyan)' }}
                     />
                   </td>
-                  <td className="mono" style={{ color: 'var(--cyan-bright)' }}>{c.key}</td>
-                  <td>
+                  <td className="mono resp-title-cell" style={{ color: 'var(--cyan-bright)' }}>{c.key}</td>
+                  <td data-label="Заголовок Excel" className="resp-stack">
                     <input
                       className="input"
                       style={{ width: '100%' }}
@@ -660,7 +660,7 @@ export function ScenariosScreen({
                       }}
                     />
                   </td>
-                  <td style={{ textAlign: 'center' }}>
+                  <td className="act" style={{ textAlign: 'center' }}>
                     <button
                       className="btn btn-xs"
                       onClick={() => {
@@ -687,7 +687,7 @@ export function ScenariosScreen({
           <span className="card-title">История прогонов и сверка баланса (SQLite → Excel)</span>
         </div>
         <div className="table-wrap">
-          <table className="data-table mono">
+          <table className="data-table mono resp-table">
             <thead>
               <tr>
                 <th>Дата / время</th>
@@ -701,11 +701,11 @@ export function ScenariosScreen({
               {runs.length ? (
                 runs.map((r, i) => (
                   <tr key={`${r.ts}-${i}`}>
-                    <td className="card-sub">{r.ts}</td>
-                    <td>{r.cachedLabel}</td>
-                    <td style={{ color: 'var(--cyan-bright)' }}>{r.num}</td>
-                    <td>{r.balStart} → {r.balEnd}</td>
-                    <td className="act">
+                    <td data-label="Дата / время" className="card-sub">{r.ts}</td>
+                    <td data-label="Модем">{r.cachedLabel}</td>
+                    <td data-label="Номер" style={{ color: 'var(--cyan-bright)' }}>{r.num}</td>
+                    <td data-label="Сверка баланса">{r.balStart} → {r.balEnd}</td>
+                    <td data-label="Статус">
                       <span className={`pill ${r.status === 'СОВПАЛ' ? 'pill-emerald' : 'pill-amber'}`}>
                         {r.status}
                       </span>

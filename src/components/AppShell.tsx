@@ -58,6 +58,7 @@ interface AppShellProps {
   onOpenDrawer: () => void;
   onSelectTab: (tab: NavTabId) => void;
   onToggleTheme: () => void;
+  overlays?: ReactNode;
   children: ReactNode;
 }
 
@@ -87,6 +88,7 @@ export function AppShell({
   onOpenDrawer,
   onSelectTab,
   onToggleTheme,
+  overlays,
   children,
 }: AppShellProps) {
   const [sbConfigOpen, setSbConfigOpen] = useState(false);
@@ -118,91 +120,93 @@ export function AppShell({
 
   const statusBarEl = mobileStatusBarPos !== 'hidden' ? (
     <footer className="app-statusbar mono">
-      <div className="row sb-summary" style={{ minWidth: 0, overflow: 'hidden', flex: 1 }}>
+      <div className="row sb-summary">
         <span className={`led ${activeModem.online ? 'led-emerald' : 'led-rose'}`} />
-        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+        <span className="sb-summary-text" title={`${activeModem.name} (${activeModem.activePort}) · ${activeModem.operator} · ${activeModem.simState} · ${activeModem.signalPct}% · Модемов: ${modemsCount}`}>
           {activeModem.name} ({activeModem.activePort}) · {activeModem.operator} · {activeModem.simState} ·{' '}
           {activeModem.signalPct}% · Модемов: {modemsCount} · Сценарий: {multiRunning ? 'Выполнение' : 'Ожидание'} · WebDAV: {webdavStatus}
         </span>
       </div>
 
-      <div className="sb-actions" style={{ position: 'relative' }}>
-        {statusBarButtons.includes('modem_reset') && (
+      <div className="sb-controls">
+        <div className="sb-actions">
+          {statusBarButtons.includes('modem_reset') && (
+            <button
+              className="sb-btn"
+              disabled={statusBarBusy?.modemReset}
+              onClick={onStatusModemReset}
+              title="Перезагрузить модем (AT^RESET с откатом на AT+CFUN=1,1)"
+            >
+              {statusBarBusy?.modemReset ? '↻ ...' : '↻ Модем'}
+            </button>
+          )}
+          {statusBarButtons.includes('app_restart') && (
+            <button
+              className="sb-btn"
+              onClick={onStatusAppRestart}
+              title="Полный перезапуск программы с сохранением БД"
+            >
+              ↻ Программа
+            </button>
+          )}
+          {statusBarButtons.includes('copy_session') && (
+            <button
+              className="sb-btn"
+              onClick={onStatusCopySession}
+              title="Скопировать полный отчёт текущей сессии в буфер обмена"
+            >
+              Копир. сессию
+            </button>
+          )}
+          {statusBarButtons.includes('update_rc') && (
+            <button
+              className={`sb-btn ${statusBarBusy?.updating ? 'sb-btn-accent' : ''}`}
+              disabled={statusBarBusy?.updating}
+              onClick={onStatusAutoUpdateRc}
+              title="Автоматически проверить, скачать (SHA-256) и установить последнюю тестовую (RC) версию"
+            >
+              {statusBarBusy?.updating ? (statusBarBusy.updateLabel || '↓ ...') : '↓ Обновить RC'}
+            </button>
+          )}
           <button
-            className="sb-btn"
-            disabled={statusBarBusy?.modemReset}
-            onClick={onStatusModemReset}
-            title="Перезагрузить модем (AT^RESET с откатом на AT+CFUN=1,1)"
+            className={`sb-btn sb-btn-icon ${sbConfigOpen ? 'sb-btn-accent' : ''}`}
+            onClick={() => setSbConfigOpen((v) => !v)}
+            title="Настроить кнопки статус-бара"
+            aria-label="Настроить кнопки статус-бара"
           >
-            {statusBarBusy?.modemReset ? '↻ ...' : '↻ Модем'}
+            ⚙
           </button>
-        )}
-        {statusBarButtons.includes('app_restart') && (
-          <button
-            className="sb-btn"
-            onClick={onStatusAppRestart}
-            title="Полный перезапуск программы с сохранением БД"
-          >
-            ↻ Программа
-          </button>
-        )}
-        {statusBarButtons.includes('copy_session') && (
-          <button
-            className="sb-btn"
-            onClick={onStatusCopySession}
-            title="Скопировать полный отчёт текущей сессии в буфер обмена"
-          >
-            Копир. сессию
-          </button>
-        )}
-        {statusBarButtons.includes('update_rc') && (
-          <button
-            className={`sb-btn ${statusBarBusy?.updating ? 'sb-btn-accent' : ''}`}
-            disabled={statusBarBusy?.updating}
-            onClick={onStatusAutoUpdateRc}
-            title="Автоматически проверить, скачать (SHA-256) и установить последнюю тестовую (RC) версию"
-          >
-            {statusBarBusy?.updating ? (statusBarBusy.updateLabel || '↓ ...') : '↓ Обновить RC'}
-          </button>
-        )}
-        <button
-          className={`sb-btn sb-btn-icon ${sbConfigOpen ? 'sb-btn-accent' : ''}`}
-          onClick={() => setSbConfigOpen((v) => !v)}
-          title="Настроить кнопки статус-бара"
-          aria-label="Настроить кнопки статус-бара"
-        >
-          ⚙
-        </button>
 
-        {sbConfigOpen && (
-          <div className="sb-popover">
-            <div className="row-between" style={{ marginBottom: 6 }}>
-              <span style={{ fontWeight: 600, fontSize: 11.5, color: 'var(--text-primary)' }}>
-                Кнопки статус-бара
-              </span>
-              <button className="btn btn-xs" onClick={() => setSbConfigOpen(false)}>×</button>
+          {sbConfigOpen && (
+            <div className="sb-popover">
+              <div className="row-between" style={{ marginBottom: 6 }}>
+                <span style={{ fontWeight: 600, fontSize: 11.5, color: 'var(--text-primary)' }}>
+                  Кнопки статус-бара
+                </span>
+                <button className="btn btn-xs" onClick={() => setSbConfigOpen(false)}>×</button>
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+                {STATUS_BAR_BUTTON_META.map((item) => (
+                  <label key={item.id} className="row" style={{ cursor: 'pointer', fontSize: 11.5 }}>
+                    <input
+                      type="checkbox"
+                      checked={statusBarButtons.includes(item.id)}
+                      onChange={() => onToggleStatusBarButton(item.id)}
+                      style={{ accentColor: 'var(--cyan)' }}
+                    />
+                    <span style={{ color: 'var(--text-primary)' }}>{item.label}</span>
+                  </label>
+                ))}
+              </div>
             </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-              {STATUS_BAR_BUTTON_META.map((item) => (
-                <label key={item.id} className="row" style={{ cursor: 'pointer', fontSize: 11.5 }}>
-                  <input
-                    type="checkbox"
-                    checked={statusBarButtons.includes(item.id)}
-                    onChange={() => onToggleStatusBarButton(item.id)}
-                    style={{ accentColor: 'var(--cyan)' }}
-                  />
-                  <span style={{ color: 'var(--text-primary)' }}>{item.label}</span>
-                </label>
-              ))}
-            </div>
-          </div>
-        )}
-      </div>
+          )}
+        </div>
 
-      {viewportSwitcherEl}
+        {viewportSwitcherEl}
 
-      <div className="desktop-only" style={{ color: 'var(--text-muted)', flexShrink: 0, fontSize: 10.5 }}>
-        Portable · v{version}
+        <div className="desktop-only" style={{ color: 'var(--text-muted)', flexShrink: 0, fontSize: 10.5 }}>
+          Portable · v{version}
+        </div>
       </div>
     </footer>
   ) : viewportMode !== 'desktop' ? (
@@ -215,20 +219,20 @@ export function AppShell({
     <div className={`viewport-stage vp-stage-${viewportMode}`}>
       <div className={`app-shell vp-${viewportMode}`}>
       <header className="app-header">
-        <div className="row" style={{ minWidth: 0 }}>
-          <button className="btn btn-xs" onClick={onToggleMenu} title="Меню" style={{ padding: '5px 7px' }}>
+        <div className="row" style={{ minWidth: 0, flex: '1 1 auto' }}>
+          <button className="btn btn-xs" onClick={onToggleMenu} title="Меню" style={{ padding: '5px 7px', flexShrink: 0 }}>
             <NavIcon id="menu" />
           </button>
           <span className="brand-icon">H</span>
-          <span style={{ fontWeight: 700, fontSize: 13, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+          <span className="brand-title">
             Huawei E173 Studio{' '}
-            <span className="mono" style={{ fontWeight: 500, color: 'var(--text-muted)', fontSize: 11 }}>
+            <span className="mono brand-version">
               v{version}
             </span>
           </span>
           <button
             className={`pill ${modemsCount > 0 ? 'pill-emerald' : 'pill-amber'}`}
-            style={{ cursor: 'pointer' }}
+            style={{ cursor: 'pointer', flexShrink: 0 }}
             onClick={() => onSelectTab('multimodem')}
           >
             Модемов: {modemsCount}
@@ -329,6 +333,7 @@ export function AppShell({
       </nav>
 
       {(mobileStatusBarPos === 'bottom' || (mobileStatusBarPos === 'hidden' && viewportMode !== 'desktop')) && statusBarEl}
+      {overlays}
     </div>
     </div>
   );

@@ -46,7 +46,12 @@ export function MultimodemScreen({
               По очереди
             </button>
           </div>
-          <select className="select" value={multiScenario} onChange={(e) => onSetScenario(e.target.value)}>
+          <select
+            className="select"
+            style={{ flex: '1 1 190px', minWidth: 0, maxWidth: '100%' }}
+            value={multiScenario}
+            onChange={(e) => onSetScenario(e.target.value)}
+          >
             {(scenarioNames.length > 0
               ? scenarioNames
               : ['Проверка номера + Баланс + SMS', 'Голосовой тест IVR + DTMF + Баланс']
@@ -62,7 +67,7 @@ export function MultimodemScreen({
 
       <div className="card-body flush">
         <div className="table-wrap">
-          <table className="data-table">
+          <table className="data-table resp-table">
             <thead>
               <tr>
                 <th style={{ width: 36 }}>✓</th>
@@ -85,7 +90,7 @@ export function MultimodemScreen({
                       style={{ cursor: 'pointer' }}
                       onClick={() => onSelectActive(m.id, false)}
                     >
-                      <td onClick={(e) => e.stopPropagation()}>
+                      <td className="resp-check-cell" onClick={(e) => e.stopPropagation()}>
                         <input
                           type="checkbox"
                           checked={m.checked}
@@ -93,7 +98,7 @@ export function MultimodemScreen({
                           style={{ accentColor: 'var(--cyan)' }}
                         />
                       </td>
-                      <td className="mono" style={{ fontWeight: 600 }}>
+                      <td className="mono resp-title-cell" style={{ fontWeight: 600 }}>
                         {m.name} ({m.activePort})
                         {isAct && (
                           <span className="pill pill-cyan" style={{ marginLeft: 6 }}>
@@ -101,18 +106,18 @@ export function MultimodemScreen({
                           </span>
                         )}
                       </td>
-                      <td>
+                      <td data-label="Статус">
                         <span className={`pill ${m.online ? 'pill-emerald' : 'pill-rose'}`}>
                           {m.online ? 'ОНЛАЙН' : 'НЕТ SIM'}
                         </span>
                       </td>
-                      <td>
+                      <td data-label="Оператор / Сеть">
                         {m.operator} <span className="card-sub">· {m.netType}</span>
                       </td>
-                      <td className="mono">
+                      <td data-label="Сигнал" className="mono">
                         {m.signalPct}% ({m.signalDbm} dBm)
                       </td>
-                      <td className="mono card-sub" style={{ minWidth: 160 }}>
+                      <td data-label="Прогресс / Опрос" className="mono card-sub resp-stack" style={{ minWidth: 160 }}>
                         <div>{m.progressPct > 0 || (m.progressNote && m.progressNote !== 'Ожидание') ? m.progressNote : m.pollNote}</div>
                         {(m.progressPct > 0 || multiRunning) && (
                           <div style={{ marginTop: 4, height: 5, background: 'var(--bg-input)', borderRadius: 99, overflow: 'hidden' }}>

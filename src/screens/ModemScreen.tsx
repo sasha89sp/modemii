@@ -104,10 +104,10 @@ export function ModemScreen({
 
         <div className="card">
           <div className="card-body" style={{ justifyContent: 'space-between', gap: 4 }}>
-            <div className="row-between">
-              <div>
+            <div className="row-between wrap" style={{ gap: 6 }}>
+              <div style={{ minWidth: 0 }}>
                 <div className="card-sub">Сигнал (AT+CSQ)</div>
-                <div className="mono" style={{ fontSize: 14, fontWeight: 700 }}>
+                <div className="mono" style={{ fontSize: 13.5, fontWeight: 700, overflowWrap: 'anywhere' }}>
                   {modem.signalDbm} dBm <span className="card-sub">CSQ {modem.csq}</span>
                 </div>
               </div>
@@ -164,12 +164,11 @@ export function ModemScreen({
             <span className="pill pill-cyan mono">{modem.netType}</span>
           </div>
           <div className="card-body" style={{ justifyContent: 'space-between', gap: 10 }}>
-            <div className="argus-grid grid-2" style={{ gap: 8 }}>
+            <div className="net-modes-grid">
               {NET_MODES.map((md) => (
                 <button
                   key={md}
                   className={`btn ${netMode === md ? 'btn-active' : ''}`}
-                  style={{ padding: '10px 8px' }}
                   onClick={() => onSetNetMode(md)}
                 >
                   {md}
@@ -292,7 +291,7 @@ export function ModemScreen({
           </div>
         </div>
         <div className="table-wrap">
-          <table className="data-table mono">
+          <table className="data-table mono resp-table">
             <thead>
               <tr>
                 <th>Номер SIM (клик = копия)</th>
@@ -306,6 +305,7 @@ export function ModemScreen({
             <tbody>
               <tr>
                 <td
+                  data-label="Номер SIM"
                   style={{ cursor: modem.simNum !== '—' ? 'pointer' : 'default', color: modem.simNum !== '—' ? 'var(--cyan-bright)' : undefined }}
                   onClick={() => void copyField('Номер SIM', modem.simNum)}
                   title="Нажмите, чтобы скопировать номер SIM"
@@ -313,6 +313,7 @@ export function ModemScreen({
                   {modem.simNum}
                 </td>
                 <td
+                  data-label="IMEI"
                   style={{ cursor: modem.imei !== '—' ? 'pointer' : 'default' }}
                   onClick={() => void copyField('IMEI', modem.imei)}
                   title="Нажмите, чтобы скопировать IMEI"
@@ -320,21 +321,23 @@ export function ModemScreen({
                   {modem.imei}
                 </td>
                 <td
+                  data-label="IMSI"
                   style={{ cursor: modem.imsi !== '—' ? 'pointer' : 'default' }}
                   onClick={() => void copyField('IMSI', modem.imsi)}
                   title="Нажмите, чтобы скопировать IMSI"
                 >
                   {modem.imsi}
                 </td>
-                <td>{modem.firmware}</td>
+                <td data-label="Прошивка">{modem.firmware}</td>
                 <td
+                  data-label="LAC / Cell ID"
                   style={{ cursor: (modem.lac && modem.lac !== '—') || (modem.cellId && modem.cellId !== '—') ? 'pointer' : 'default' }}
                   onClick={() => void copyField('LAC/CID', `${modem.lac ?? '—'} / ${modem.cellId ?? '—'}`)}
                   title="Нажмите, чтобы скопировать LAC / Cell ID"
                 >
                   {modem.lac ?? '—'} / {modem.cellId ?? '—'}
                 </td>
-                <td>{modem.cardlock}</td>
+                <td data-label="CARDLOCK">{modem.cardlock}</td>
               </tr>
             </tbody>
           </table>
