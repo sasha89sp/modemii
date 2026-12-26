@@ -461,8 +461,9 @@ export default function App() {
     if (window.innerWidth < 768) {
       setDrawerOpen((v) => !v);
     } else {
-      const nextMode = snap.settings.sidebarMode === 'full' ? 'icons' : 'full';
-      const nextSettings = { ...snap.settings, sidebarMode: nextMode };
+      const nextMode: AppSettingsDto['sidebarMode'] =
+        snap.settings.sidebarMode === 'full' ? 'icons' : 'full';
+      const nextSettings: AppSettingsDto = { ...snap.settings, sidebarMode: nextMode };
       setSnap((prev) => ({ ...prev, settings: nextSettings }));
       void tauriBridge.settingsSave(nextSettings).catch(() => {});
     }
