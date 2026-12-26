@@ -218,8 +218,15 @@ pub fn restart_huawei_usb_device(com_port: Option<&str>) -> anyhow::Result<Strin
          }}; \
          $ids = $ids | Select-Object -Unique; \
          if ($ids.Count -eq 0) {{ exit 2 }}; \
-         foreach ($id in $ids) {{ & pnputil.exe /restart-device $id | Out-Null }}; \
-         exit 0"
+         $failed = 0; $logs = @(); \
+         foreach ($id in $ids) {{ \
+           $res = (& pnputil.exe /restart-device $id 2>&1 | Out-String).Trim(); \
+           $ec = $LASTEXITCODE; \
+           $logs += \"[$id ec=$ec] $res\"; \
+           if ($ec -ne 0) {{ $failed = $ec }} \
+         }}; \
+         [System.IO.File]::WriteAllText((Join-Path $env:TEMP 'e173_pnputil.log'), ($logs -join \"`n\"), [System.Text.Encoding]::UTF8); \
+         exit $failed"
     );
 
     let utf16_bytes: Vec<u8> = inner_script
@@ -242,11 +249,23 @@ pub fn restart_huawei_usb_device(com_port: Option<&str>) -> anyhow::Result<Strin
         .args(["-NoProfile", "-NonInteractive", "-Command", &launcher])
         .output()?;
 
+    let pnp_log_path = std::env::temp_dir().join("e173_pnputil.log");
+    let pnp_detail = std::fs::read_to_string(&pnp_log_path)
+        .map(|s| s.trim().replace('\n', " | "))
+        .unwrap_or_default();
+    let _ = std::fs::remove_file(&pnp_log_path);
+
     match output.status.code() {
         Some(0) => Ok(if clean_com.is_empty() {
-            "USB-устройство Huawei переподключено (pnputil). Ожидание COM-портов...".into()
+            format!(
+                "USB-устройство Huawei переподключено (pnputil). Ожидание COM-портов...{}",
+                if pnp_detail.is_empty() { String::new() } else { format!(" [{pnp_detail}]") }
+            )
         } else {
-            format!("USB-модем ({clean_com}) переподключён через Windows PnP. Ожидание COM-портов...")
+            format!(
+                "USB-модем ({clean_com}) переподключён через Windows PnP. Ожидание COM-портов...{}",
+                if pnp_detail.is_empty() { String::new() } else { format!(" [{pnp_detail}]") }
+            )
         }),
         Some(2) => Err(anyhow::anyhow!(
             "USB-устройство Huawei (VID_12D1) не найдено в Диспетчере устройств Windows."
@@ -256,10 +275,15 @@ pub fn restart_huawei_usb_device(com_port: Option<&str>) -> anyhow::Result<Strin
         )),
         code => {
             let err = String::from_utf8_lossy(&output.stderr).trim().to_string();
+            let extra = if !pnp_detail.is_empty() {
+                pnp_detail
+            } else {
+                err
+            };
             Err(anyhow::anyhow!(
                 "Сброс USB завершился с кодом {:?}{}",
                 code,
-                if err.is_empty() { String::new() } else { format!(": {err}") }
+                if extra.is_empty() { String::new() } else { format!(": {extra}") }
             ))
         }
     }

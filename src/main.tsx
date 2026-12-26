@@ -21,21 +21,20 @@ if (!isPopupOverlay) {
     });
   });
 
-  // Global UI click tracer: logs every button/tab/switch click (sanitized, never reads password values).
+  // Log clicks ONLY on tabs and buttons (ignores empty space, text, backgrounds, and never reads passwords).
   document.addEventListener(
     'click',
     (ev) => {
       const el = (ev.target as HTMLElement | null)?.closest(
-        'button, [role="tab"], [role="button"], .nav-item, .seg-btn, input[type="checkbox"], input[type="radio"]',
+        'button, [role="tab"], .nav-item, .seg-btn',
       ) as HTMLElement | null;
       if (!el) return;
       const aria = el.getAttribute('aria-label') || el.getAttribute('title') || '';
-      const rawText = el instanceof HTMLInputElement
-        ? (el.checked ? 'check:on' : 'check:off')
-        : (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
+      const rawText = (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
       const label = (aria || rawText || el.tagName.toLowerCase()).slice(0, 60);
+      const isTab = el.matches('[role="tab"], .nav-item');
       const tab = document.body.dataset.activeTab || 'unknown';
-      activityLogger.log('UI', 'Click', `Клик: "${label}" [вкладка=${tab}]`);
+      activityLogger.log('UI', isTab ? 'Tab' : 'Button', `${isTab ? 'Вкладка' : 'Кнопка'}: "${label}" [экран=${tab}]`);
     },
     true,
   );

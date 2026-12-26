@@ -603,27 +603,53 @@ pub async fn modem_power_action(
 
         let _com_guard = acquire_com_lock(&com_mutex, &com_owner, "modem_power_action", Duration::from_secs(10))?;
         let (port, baud, _) = active_port_and_baud_inner(&inner)?;
-        let (tag, msg) = match action.as_str() {
+        let (tag, msg, schedule_rescan_sec) = match action.as_str() {
             "cfun" => {
                 if port.is_empty() {
                     return Err("Нет активного COM-порта".into());
                 }
-                let mut s = SerialSession::open(&port, baud).map_err(|e| format!("{e}"))?;
-                let _ = s.send_at("AT+CFUN=0", Duration::from_secs(3));
-                std::thread::sleep(Duration::from_millis(400));
-                let _ = s.send_at("AT+CFUN=1", Duration::from_secs(4));
-                ("TX", "Перезапуск радиомодуля AT+CFUN=0/1 выполнен".to_string())
+                let mut s = SerialSession::open(&port, baud).map_err(|e| format!("{e:#}"))?;
+                let r0 = s.send_at("AT+CFUN=0", Duration::from_secs(3)).unwrap_or_default();
+                std::thread::sleep(Duration::from_millis(500));
+                let r1 = s.send_at("AT+CFUN=1", Duration::from_secs(4)).unwrap_or_default();
+                let r0_s = r0.trim().replace(['\r', '\n'], " ");
+                let r1_s = r1.trim().replace(['\r', '\n'], " ");
+                let bad = r0.contains("ERROR") || r1.contains("ERROR") || r1_s.is_empty();
+                (
+                    if bad { "WARN" } else { "TX" },
+                    format!("AT+CFUN=0/1 -> [{r0_s}] / [{r1_s}]"),
+                    Some(3u64),
+                )
             }
             "reset" => {
                 if port.is_empty() {
                     return Err("Нет активного COM-порта".into());
                 }
-                let mut s = SerialSession::open(&port, baud).map_err(|e| format!("{e}"))?;
-                let _ = s.send_at("AT^RESET", Duration::from_secs(3));
-                ("TX", "Команда перезагрузки AT^RESET отправлена".to_string())
+                let mut s = SerialSession::open(&port, baud).map_err(|e| format!("{e:#}"))?;
+                let r_reset = s.send_at("AT^RESET", Duration::from_secs(3)).unwrap_or_default();
+                if r_reset.contains("ERROR") || r_reset.trim().is_empty() {
+                    let r_cfun = s.send_at("AT+CFUN=1,1", Duration::from_secs(3)).unwrap_or_default();
+                    let r1_s = r_cfun.trim().replace(['\r', '\n'], " ");
+                    let r0_s = r_reset.trim().replace(['\r', '\n'], " ");
+                    (
+                        if r_cfun.contains("ERROR") { "WARN" } else { "TX" },
+                        format!("AT^RESET -> [{r0_s}]; откат AT+CFUN=1,1 -> [{r1_s}]"),
+                        Some(6u64),
+                    )
+                } else {
+                    let r0_s = r_reset.trim().replace(['\r', '\n'], " ");
+                    ("TX", format!("Перезагрузка AT^RESET -> [{r0_s}]"), Some(6u64))
+                }
             }
             _ => return Err(format!("Неизвестное действие питания: {action}")),
         };
+        if let Some(delay_sec) = schedule_rescan_sec {
+            let flag_clone = rescan_flag.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_secs(delay_sec));
+                flag_clone.store(true, std::sync::atomic::Ordering::SeqCst);
+            });
+        }
         let elapsed = t0.elapsed().as_millis() as u64;
         let mut g = inner.lock().map_err(|_| "State lock poisoned".to_string())?;
         g.activity.record(tag, "Modem", &port, "", &msg, Some(elapsed), None);

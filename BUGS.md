@@ -153,6 +153,10 @@
 - **Проблема:** По реальному отчёту `v1.5.8`: (1) `format!("{e}")` в `scanner.rs` скрывал корневую Windows-ошибку `anyhow` при открытии `COM22` (`Access is denied` / `os error 5` и т.п.); (2) после `usb_reset` не запускался forced `rescan_flag`, а `worker.rs` пропускал `PNP`-логи при неизменном списке модемов; (3) `onPowerAction` без `try/catch` дублировал ошибку как `UNHANDLED_REJECTION`; (4) `Profiler` печатал `v1.5.0` из корневого `Cargo.toml`.
 - **Решение (исправлено):** Добавлен `format_serial_error` (`{e:#}` + подсказка для `os error 5`), автоперескан через `3 с` после `usb_reset`, сравнение `diag_changed` в `worker.rs`, `try/catch` на `onPowerAction`, `build_diagnostic_report_versioned(..., APP_VERSION)` и глобальный логгер кликов `UI` в `src/main.tsx`.
 
+### USB-001: Ложный успех `pnputil` в «Сброс USB» и игнорирование ответов `CFUN` / `AT^RESET` (исправлено в v1.6.1)
+- **Проблема:** В `src/platform/windows/serial_pnp.rs` `restart_huawei_usb_device` делал `pnputil.exe /restart-device $id | Out-Null` и всегда возвращал `exit 0`; в `src-tauri/src/commands/modem.rs` команды `AT+CFUN=0/1` и `AT^RESET` игнорировали `ERROR`/пустой ответ, не имели отката на `AT+CFUN=1,1` и не запускали автопересканирование.
+- **Решение (исправлено):** Сохраняются и возвращаются реальный `$LASTEXITCODE` и текст вывода `pnputil`; `cfun` и `reset` проверяют ответы модема, добавлен откат `AT^RESET → AT+CFUN=1,1` и отложенный `rescan_flag` (`3 с` / `6 с`).
+
 
 
 
