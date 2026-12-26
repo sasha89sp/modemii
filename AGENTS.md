@@ -4,33 +4,35 @@
 > Прочитай `AGENTS.md`, `HANDOFF.yaml`, `ATLAS.md` и `BUGS.md` (а при архитектурных или функциональных задачах также `ARCHITECTURE.md`, `SPEC.md` и `BRIEF.md`), кратко доложи текущее состояние проекта и только затем переходи к правкам.
 
 ## 1. Миссия и границы проекта
-**Huawei E173 Studio** — портативное кроссплатформенное приложение на **Rust + Slint** для управления одним или несколькими USB-модемами Huawei E173 и совместимыми модемами Huawei. Первая целевая платформа — портативный `x86_64-pc-windows-msvc` `.exe` без инсталлятора, с архитектурой (`src/lib.rs` + `src/core/` + `src/platform/`), готовой к переносу на Linux, Android и macOS.
+**Huawei E173 Studio** — портативное кроссплатформенное приложение на **Rust + Tauri v2 (`src-tauri/`) + React + TypeScript + Vite (`src/`)** поверх чистого headless-ядра `huawei_e173_studio` (`src/core/`, `src/platform/`) для управления одним или несколькими USB-модемами Huawei E173 и совместимыми модемами Huawei. Основные целевые платформы — портативный `x86_64-pc-windows-msvc` `.exe` без инсталлятора и Android (`aarch64-linux-android`, от 360px), также запланированы Linux и macOS. Предыдущая реализация на Slint (`ui/`, `src/app_state/`, `src/background.rs`, `src/wiring_*`) заморожена как ветка отката `v1.5.0` и не используется в сборке Tauri (`default-features = false`).
 
 ## 2. Неприкосновенные правила архитектуры
 1. **Строгая модульность и без молчаливого рефакторинга:**
-   - Каждый функциональный модуль живёт в изолированном файле/директории (`src/core/`, `src/platform/<os>/`, `ui/modules/`).
+   - Каждый функциональный модуль живёт в изолированном файле/директории (`src/core/`, `src/platform/<os>/`, `src-tauri/src/`, `src/screens/`, `src/components/`).
    - Правки точечные; работающие модули целиком не переписываются без необходимости.
    - **Лимит размера файла:** стараться не превышать **400–500 строк** на файл (кроме `*.md`).
-   - Логика запуска находится в `src/lib.rs` (`pub fn run()`), `src/main.rs` — тонкая обёртка.
+   - Логика запуска Tauri находится в `src-tauri/src/lib.rs` (`pub fn run()`), `src-tauri/src/main.rs` — тонкая обёртка; точка входа фронтенда — `src/main.tsx`.
 2. **Абсолютная портативность (`UserData/` рядом с `.exe`):**
    - **ЗАПРЕЩЕНО** писать пользовательские данные, БД, настройки или логи в `%APPDATA%`, `%LOCALAPPDATA%` или системный реестр (единственное допустимое исключение на запись — опциональный автозапуск Windows `HKCU\...\Run`, выключенный по умолчанию; Read-Only чтение `HKLM\HARDWARE\DEVICEMAP\SERIALCOMM` допускается для резервного поиска COM-портов).
    - Поддерживаются CLI-аргументы `--data-dir <путь>` и `--minimized`.
    - При недоступности папки для записи или обнаружении данных более новой версии (даунгрейд) программа **не пишет** в альтернативный каталог, а переходит в безопасный режим «только чтение» (`mode=ro&immutable=1`) с предупреждением в UI.
-3. **Надёжность данных и Single Instance:**
+3. **Надёжность данных, Single Instance и неблокирующий IPC:**
    - `settings.json` пишется атомарно (`temp` + `sync_all` + `rename`) с сохранением неизвестных полей (`#[serde(flatten)]`).
-   - SQLite работает в `WAL` + `foreign_keys=ON` + `busy_timeout=5000`, с версионированием `PRAGMA user_version` в транзакциях и `wal_checkpoint(TRUNCATE)` при выходе.
+   - SQLite работает в `WAL` + `foreign_keys=ON` + `busy_timeout=5000`, с версионированием `PRAGMA user_version` в транзакциях и `wal_checkpoint(TRUNCATE)` при выходе (`RunEvent::Exit`).
    - Перед открытием БД проверяется Single Instance (именованный Win32 Mutex + локальный IPC `SHOW`).
-   - Работа в трее ведётся через `slint::run_event_loop_until_quit()`; установлен `std::panic::set_hook` с записью в `UserData/crash.log`.
-4. **Single Source of Truth для UI:**
-   - Каждый раздел оформляется как самодостаточный компонент Slint (`ui/modules/*.slint`), привязанный к `global AppStore`.
-   - Версии `slint` и `slint-build` совпадают и фиксируются до минорной (`"~M.m"`).
+   - Работа в трее ведётся через нативный трей Tauri v2 (`src-tauri/src/tray.rs`) с перехватом `WindowEvent::CloseRequested` (тихое скрытие окна и `trim_process_working_set()`); установлен `std::panic::set_hook` с записью в `UserData/crash.log`.
+   - Блокирующие COM/USB/RAS/WebDAV/Excel/Updater IPC-команды в `src-tauri/src/commands/` выполняются через `async fn` + `tauri::async_runtime::spawn_blocking` под общим `com_mutex`.
+4. **Single Source of Truth для UI и контрактов:**
+   - Каждый раздел оформляется как самодостаточный экран React + TypeScript (`src/screens/*.tsx`), взаимодействующий с бэкендом строго через типизированный IPC-мост (`src/api/tauriBridge.ts`) и синхронизированные DTO (`src-tauri/src/dto.rs` ↔ `src/types/models.ts`).
+   - Обновление состояния идёт через `BootstrapSnapshotDto` и push-события `asrx://state-sync` / `asrx://urc-call` из фонового воркера (`src-tauri/src/worker.rs`).
+   - Зависимости `tauri` и `tauri-build` фиксируются в `src-tauri/Cargo.toml` (`^2.13.1` / `^2.8.1`), а корневой крейт `huawei_e173_studio` подключается с `default-features = false` (без Slint). Замороженные legacy-файлы Slint не правятся до финального удаления.
 5. **Нулевая нагрузка в простое и бесшовное обновление заменой `.exe`:**
-   - 4-уровневое энергосбережение (`Active` / `Idle` / `Tray` / `NoSim`), пропуск перерисовки UI при неизменном снимке.
-   - При старте новой версии создаётся резервная копия в `UserData/Backups/` (ротация 3 копии) и выполняется аддитивная миграция.
+   - 4-уровневое энергосбережение (`Active` / `Idle` / `Tray` / `NoSim`), пропуск лишних обновлений UI при неизменном снимке.
+   - При старте новой версии и перед самообновлением (`src-tauri/src/updater/`) создаётся резервная копия в `UserData/Backups/` (с ротацией) и выполняется аддитивная миграция.
 
 ## 3. Обязательный протокол сопровождения проектной памяти и отчётности
 1. Коммитить только рабочее состояние; тег `vX.Y.Z` ставится после зелёного CI.
-2. **Версионирование (+0.01):** при каждом новом обновлении/релизе версия приложения обязательно увеличивается ровно на одну сотую (`+0.01`, например `1.5.2` → `1.5.3`) синхронно во всех манифестах (`src-tauri/Cargo.toml`, `tauri.conf.json`, `tauri.android.conf.json`, `dto.rs`, `models.ts`, `CHANGELOG.md`, `HANDOFF.yaml`).
+2. **Версионирование (+0.01):** при каждом новом обновлении/релизе версия приложения обязательно увеличивается ровно на одну сотую (`+0.01`, например `1.5.2` → `1.5.3`) синхронно во всех манифестах (`src-tauri/Cargo.toml`, `src-tauri/tauri.conf.json`, `src-tauri/tauri.android.conf.json`, `src-tauri/src/dto.rs`, `src/types/models.ts`, `CHANGELOG.md`, `HANDOFF.yaml`).
 3. После **каждой** выполненной задачи:
    - Обновить `ATLAS.md` (при добавлении/переименовании/удалении файлов).
    - Обновить `HANDOFF.yaml` (версия, статус модулей, `current_task`, `known_issues`, `next_step`, `entry_point`).
