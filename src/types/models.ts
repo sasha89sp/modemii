@@ -1,4 +1,4 @@
-export const APP_VERSION_FALLBACK = '1.5.3';
+export const APP_VERSION_FALLBACK = '1.5.4';
 
 export type NavTabId =
   | 'modem'
@@ -7,6 +7,7 @@ export type NavTabId =
   | 'ussd'
   | 'calls'
   | 'scenarios'
+  | 'tasks'
   | 'contacts'
   | 'at'
   | 'debug'
@@ -113,6 +114,14 @@ export interface SmsCountersDto {
   cmtiCount: number;
   tombstonesCount: number;
   lastOffloadSummary: string;
+}
+
+export interface SmsSyncResultDto {
+  counters: SmsCountersDto;
+  messages: SmsMessageDto[];
+  addedCount: number;
+  readCount: number;
+  clearedCount: number;
 }
 
 export interface UssdLogDto {
@@ -227,6 +236,94 @@ export interface SubsystemProfileDto {
   sharePct: number;
   errors: number;
   isBottleneck: boolean;
+}
+
+export interface DebugPortDiagnosticDto {
+  port: string;
+  source: string;
+  role: string;
+  description: string;
+  vidPid: string;
+  openMs: number;
+  probeMs: number;
+  status: string;
+  detail: string;
+}
+
+export interface DebugEnvironmentDto {
+  version: string;
+  os: string;
+  arch: string;
+  dataDir: string;
+  readOnly: boolean;
+  readOnlyReason?: string | null;
+  launchArgs: string;
+  startedMinimized: boolean;
+  minimizedToTray: boolean;
+  trayReady: boolean;
+  workerRunning: boolean;
+  hotplugActive: boolean;
+  autostartMode: string;
+  autostartDetail: string;
+  autostartNeedsRepair: boolean;
+  dbSmsCount: number;
+  dbCallsCount: number;
+  dbContactsCount: number;
+  dbRunsCount: number;
+  dbTombstonesCount: number;
+  lastScanAt: string;
+  lastScanMs: number;
+}
+
+export interface DebugTelemetryDto {
+  resources: ResourceMetricsDto;
+  subsystems: SubsystemProfileDto[];
+  crashLog: CrashLogInfoDto;
+  env: DebugEnvironmentDto;
+  portDiagnostics: DebugPortDiagnosticDto[];
+}
+
+export interface StateSyncEventDto {
+  modems: ModemDto[];
+  activeModemId: string;
+  smsMessages: SmsMessageDto[];
+  smsCounters: SmsCountersDto;
+  callHistory: CallHistoryDto[];
+  reason: string;
+}
+
+export type TaskPresetKind = 'calls' | 'ussd' | 'sms' | 'contacts';
+
+export interface TaskPresetColumn {
+  key: string;
+  title: string;
+  visible: boolean;
+}
+
+export interface TaskPresetRow {
+  id: string;
+  checked: boolean;
+  target: string;
+  paramA: string;
+  paramB: string;
+  delaySec: number;
+  note: string;
+  status?: 'idle' | 'running' | 'ok' | 'error';
+  lastResult?: string;
+}
+
+export interface TaskPresetProfile {
+  id: string;
+  name: string;
+  kind: TaskPresetKind;
+  builtin?: boolean;
+  columns: TaskPresetColumn[];
+  rows: TaskPresetRow[];
+}
+
+export interface TaskPresetsStore {
+  activePresetId: string;
+  profiles: TaskPresetProfile[];
 }
 
 export interface WebDavConfigDto {
@@ -400,6 +497,7 @@ export interface BootstrapSnapshotDto {
   resources: ResourceMetricsDto;
   subsystems: SubsystemProfileDto[];
   readOnlyWarning?: string | null;
+  taskPresets?: TaskPresetsStore | null;
 }
 
 export interface ToastItem {

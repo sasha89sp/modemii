@@ -9,6 +9,7 @@ import {
   type CallHistoryDto,
   type ConstructorStateDto,
   type ContactDto,
+  type DebugTelemetryDto,
   type ExcelColumnDto,
   type ExportBundleResultDto,
   type LogTag,
@@ -19,6 +20,9 @@ import {
   type ScreenshotResultDto,
   type SmsCountersDto,
   type SmsMessageDto,
+  type SmsSyncResultDto,
+  type StateSyncEventDto,
+  type TaskPresetsStore,
   type UpdateCheckResultDto,
   type UpdateProgressEvent,
   type UssdLogDto,
@@ -45,8 +49,9 @@ function getTauriInvoke(): TauriInternals['invoke'] | null {
     : null;
 }
 
-export async function listenUpdateProgress(
-  handler: (ev: UpdateProgressEvent) => void,
+async function listenTauriEvent<T>(
+  eventName: string,
+  handler: (payload: T) => void,
 ): Promise<() => void> {
   const win = window as unknown as { __TAURI__?: TauriGlobalApi };
   const listen = win.__TAURI__?.event?.listen;
@@ -54,12 +59,24 @@ export async function listenUpdateProgress(
     return () => {};
   }
   try {
-    return await listen<UpdateProgressEvent>('asrx://update-progress', (ev) => {
-      if (ev?.payload) handler(ev.payload);
+    return await listen<T>(eventName, (ev) => {
+      if (ev?.payload !== undefined) handler(ev.payload);
     });
   } catch {
     return () => {};
   }
+}
+
+export function listenUpdateProgress(handler: (ev: UpdateProgressEvent) => void): Promise<() => void> {
+  return listenTauriEvent<UpdateProgressEvent>('asrx://update-progress', handler);
+}
+
+export function listenStateSync(handler: (ev: StateSyncEventDto) => void): Promise<() => void> {
+  return listenTauriEvent<StateSyncEventDto>('asrx://state-sync', handler);
+}
+
+export function listenUrcCall(handler: (number: string) => void): Promise<() => void> {
+  return listenTauriEvent<string>('asrx://urc-call', handler);
 }
 
 export function isTauriRuntime(): boolean {
@@ -78,7 +95,14 @@ async function invokeOrFallback<T>(
   return fallback();
 }
 
-const DEFAULT_CHANGELOG = `## [1.5.3] — 2026-12-26 (Надёжное самообновление через GitHub Releases)
+const DEFAULT_CHANGELOG = `## [1.5.4] — 2026-12-26 (Быстрый старт, Трей/Хотплаг, Авто-SMS, Отладка и Пресеты задач)
+- Ускорен запуск на Windows: убраны внешние запросы Google Fonts и блокирующий powershell.exe из проверки ярлыка автозапуска, а все COM/USB/WebDAV IPC-команды переведены на async spawn_blocking с общим com_mutex.
+- В портативный Windows ZIP пакуется только один бинарник HuaweiE173Studio.exe; добавлены Single Instance Mutex + IPC SHOW и запуск --minimized.
+- Реализованы фоновый воркер (4-уровневый опрос, WM_DEVICECHANGE USB Hotplug, +CMTI/+CLIP URC, автовыгрузка SMS SM+ME в SQLite, asrx://state-sync) и системный трей с тихим сворачиванием по [X].
+- Максимально обогащена «Отладка»: паспорт среды/БД/автозапуска/трея, таблица диагностики COM-портов SetupAPI/SERIALCOMM, сырые AT-команды USSD и живое обновление 1.5с.
+- Добавлен экран «Пресеты задач» (таблица задач: Звонки, USSD, SMS, Контакты + свои пресеты, фильтры, CSV, редактирование и пакетное выполнение).
+
+## [1.5.3] — 2026-12-26 (Надёжное самообновление через GitHub Releases)
 - Модульная система самообновления (src-tauri/src/updater/): GitHub Releases API + резервный Atom Feed + автоматический откат на локальный SOCKS5h-прокси (10808/10809).
 - Каналы обновлений (Stable / RC), честный SemVer + номер сборки, проверка checksums.txt (SHA-256) в реальном времени через событие asrx://update-progress.
 - Горячая замена Windows Portable .exe (ZIP-бэкап UserData/, checkpoint WAL, проверка MZ > 500 КБ, откат при сбое копирования, очистка .old.exe и ротация UserData/Updates/).
@@ -345,10 +369,16 @@ export const tauriBridge = {
       ok: true, data: current, message: 'Проверка SIM выполнена', durationMs: 16,
     })),
 
-  smsSyncAll: (current: SmsCountersDto) =>
-    invokeOrFallback<SmsCountersDto>('sms_sync_all', {}, () => ({
+  smsSyncAll: (current: SmsCountersDto, currentMessages: SmsMessageDto[]) =>
+    invokeOrFallback<SmsSyncResultDto>('sms_sync_all', {}, () => ({
       ok: true,
-      data: { ...current, lastOffloadSummary: 'Синхронизация SIM+Модем завершена (+0 новых)' },
+      data: {
+        counters: { ...current, lastOffloadSummary: 'Синхронизация SIM+Модем завершена (+0 новых)' },
+        messages: currentMessages,
+        addedCount: 0,
+        readCount: currentMessages.length,
+        clearedCount: 0,
+      },
       message: 'Синхронизация SIM+Модем выполнена',
       durationMs: 32,
     })),
@@ -555,6 +585,53 @@ export const tauriBridge = {
       return { ok: true, data: true, message: 'Журнал текущей сессии очищен', durationMs: 2 };
     }),
 
+  debugGetTelemetry: (snap: BootstrapSnapshotDto) =>
+    invokeOrFallback<DebugTelemetryDto>('debug_get_telemetry', {}, () => ({
+      ok: true,
+      data: {
+        resources: snap.resources,
+        subsystems: snap.subsystems,
+        crashLog: snap.crashLog,
+        env: {
+          version: snap.version,
+          os: snap.platform,
+          arch: 'x86_64',
+          dataDir: snap.settings.dataDir,
+          readOnly: Boolean(snap.readOnlyWarning),
+          readOnlyReason: snap.readOnlyWarning ?? null,
+          launchArgs: 'нет',
+          startedMinimized: false,
+          minimizedToTray: false,
+          trayReady: false,
+          workerRunning: true,
+          hotplugActive: false,
+          autostartMode: snap.settings.autostart,
+          autostartDetail: 'Web Preview',
+          autostartNeedsRepair: false,
+          dbSmsCount: snap.smsMessages.length,
+          dbCallsCount: snap.callHistory.length,
+          dbContactsCount: snap.contacts.length,
+          dbRunsCount: snap.scenarioRuns.length,
+          dbTombstonesCount: snap.smsCounters.tombstonesCount,
+          lastScanAt: nowTimeStr(),
+          lastScanMs: 18,
+        },
+        portDiagnostics: snap.modems.map((m) => ({
+          port: m.activePort,
+          source: 'Preview',
+          role: 'PC UI (AT)',
+          description: 'Huawei E173 (Preview)',
+          vidPid: '12D1:1001',
+          openMs: 4,
+          probeMs: 14,
+          status: m.online ? 'OK (Huawei AT)' : 'Нет SIM',
+          detail: `${m.operator} · ${m.signalPct}%`,
+        })),
+      },
+      message: 'Телеметрия обновлена',
+      durationMs: 2,
+    })),
+
   debugRunFullDiag: (port: string) =>
     invokeOrFallback<string>('debug_run_full_diag', {}, () => ({
       ok: true,
@@ -670,15 +747,15 @@ export const tauriBridge = {
     return {
       currentVersion: APP_VERSION_FALLBACK,
       currentBuild: 0,
-      latestVersion: isRc ? '1.5.4-rc.1' : APP_VERSION_FALLBACK,
+      latestVersion: isRc ? '1.5.5-rc.1' : APP_VERSION_FALLBACK,
       latestBuild: isRc ? 42 : 0,
-      latestTag: isRc ? 'v1.5.4-rc.1' : `v${APP_VERSION_FALLBACK}`,
+      latestTag: isRc ? 'v1.5.5-rc.1' : `v${APP_VERSION_FALLBACK}`,
       isPrerelease: isRc,
       updateAvailable: isRc,
       assetName: isRc ? 'huawei-e173-studio-portable-x64.zip' : null,
-      assetUrl: isRc ? `https://github.com/${cleanRepo}/releases/download/v1.5.4-rc.1/huawei-e173-studio-portable-x64.zip` : null,
+      assetUrl: isRc ? `https://github.com/${cleanRepo}/releases/download/v1.5.5-rc.1/huawei-e173-studio-portable-x64.zip` : null,
       assetSize: isRc ? 14_820_000 : null,
-      checksumsUrl: isRc ? `https://github.com/${cleanRepo}/releases/download/v1.5.4-rc.1/checksums.txt` : null,
+      checksumsUrl: isRc ? `https://github.com/${cleanRepo}/releases/download/v1.5.5-rc.1/checksums.txt` : null,
       releaseUrl: `https://github.com/${cleanRepo}/releases`,
       releaseNotes: isRc
         ? 'Предрелизная сборка RC (web-preview): потоковое скачивание, проверка SHA-256 и горячая замена portable .exe.'
@@ -686,7 +763,7 @@ export const tauriBridge = {
       channel: isRc ? 'rc' : 'stable',
       source: 'GitHub API (Preview)',
       message: isRc
-        ? 'Доступен RC v1.5.4-rc.1 · сборка #42 (Preview)'
+        ? 'Доступен RC v1.5.5-rc.1 · сборка #42 (Preview)'
         : `Установлена актуальная версия v${APP_VERSION_FALLBACK} (Preview)`,
     };
   },
@@ -756,4 +833,19 @@ export const tauriBridge = {
     invokeOrFallback<boolean>('constructor_save_state', { constructorState }, () => ({
       ok: true, data: true, message: 'Конструктор сохранён', durationMs: 2,
     })),
+
+  taskPresetsSave: (presets: TaskPresetsStore) =>
+    invokeOrFallback<TaskPresetsStore>('task_presets_save', { presets }, () => {
+      try {
+        localStorage.setItem('e173_task_presets_v1', JSON.stringify(presets));
+      } catch {
+        // ignore storage quota errors in preview
+      }
+      return {
+        ok: true,
+        data: presets,
+        message: 'Пресеты задач сохранены',
+        durationMs: 2,
+      };
+    }),
 };

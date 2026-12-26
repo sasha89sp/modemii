@@ -22,6 +22,7 @@ const MODULE_META: Array<{ id: ConstructorModuleId; label: string }> = [
   { id: 'calls', label: 'Звонки' },
   { id: 'multimodem', label: 'Мультимодем' },
   { id: 'scenarios', label: 'Сценарии и Excel' },
+  { id: 'tasks', label: 'Пресеты задач' },
   { id: 'contacts', label: 'Контакты' },
   { id: 'at', label: 'AT-терминал' },
   { id: 'debug', label: 'Отладка' },

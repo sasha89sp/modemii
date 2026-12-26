@@ -1,0 +1,473 @@
+use crate::core_bridge::{
+    modem_snapshot_to_dto, offload_sms_from_port, scan_huawei_ports,
+};
+use crate::dto::ModemDto;
+use crate::state::AppState;
+use chrono::Local;
+use huawei_e173_studio::core::events::UrcEvent;
+use huawei_e173_studio::core::modem_manager::{compute_poll_interval, PowerState};
+use huawei_e173_studio::core::serial_session::SerialSession;
+use std::sync::atomic::Ordering;
+use std::time::{Duration, Instant};
+use tauri::{AppHandle, Emitter, Manager, Wry};
+
+pub fn spawn_background_worker(app: AppHandle<Wry>) {
+    let Some(st) = app.try_state::<AppState>() else {
+        return;
+    };
+
+    if let Ok(mut g) = st.inner.lock() {
+        g.worker_running = true;
+        g.activity.record(
+            "INFO",
+            "Worker",
+            "",
+            "",
+            "Запущен фоновый мониторинг COM-портов, URC (+CMTI/+CLIP) и энергосбережения",
+            None,
+            None,
+        );
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        let rescan_hp = st.rescan_flag.clone();
+        let inner_hp = st.inner.clone();
+        huawei_e173_studio::platform::windows::hotplug::UsbHotplugWatcher::spawn(move || {
+            rescan_hp.store(true, Ordering::SeqCst);
+            if let Ok(mut g) = inner_hp.lock() {
+                g.activity.record(
+                    "INFO",
+                    "Hotplug",
+                    "",
+                    "",
+                    "USB Hotplug (WM_DEVICECHANGE): запланировано пересканирование COM-портов",
+                    None,
+                    None,
+                );
+            }
+        });
+        if let Ok(mut g) = st.inner.lock() {
+            g.hotplug_active = true;
+        }
+    }
+
+    std::thread::spawn(move || {
+        // Short initial delay so WebView2 renders the window immediately before probing COM ports.
+        std::thread::sleep(Duration::from_millis(350));
+        if let Some(st) = app.try_state::<AppState>() {
+            let auto_connect = st
+                .inner
+                .lock()
+                .map(|g| g.settings.auto_connect)
+                .unwrap_or(true);
+            if auto_connect {
+                st.rescan_flag.store(true, Ordering::SeqCst);
+            }
+        }
+
+        let mut last_poll = Instant::now() - Duration::from_secs(120);
+        let mut last_urc = Instant::now();
+
+        loop {
+            let Some(st) = app.try_state::<AppState>() else {
+                break;
+            };
+
+            let (auto_connect, poll_dur) = {
+                let Ok(g) = st.inner.lock() else {
+                    std::thread::sleep(Duration::from_millis(500));
+                    continue;
+                };
+                let sim_ready = g.modems.iter().any(|m| m.online);
+                let power = if st.minimized_to_tray.load(Ordering::Relaxed) {
+                    PowerState::MinimizedToTray
+                } else if g.modems.is_empty() {
+                    PowerState::Idle
+                } else {
+                    PowerState::Active
+                };
+                let dur = compute_poll_interval(
+                    sim_ready,
+                    power,
+                    g.settings.poll_active_sec,
+                    g.settings.poll_idle_sec,
+                    g.settings.poll_tray_sec,
+                    g.settings.poll_no_sim_sec,
+                );
+                (g.settings.auto_connect, dur)
+            };
+
+            let forced = st.rescan_flag.swap(false, Ordering::SeqCst);
+            if forced || (auto_connect && last_poll.elapsed() >= poll_dur) {
+                if run_scan_and_sync(&app, &st, forced) {
+                    last_poll = Instant::now();
+                }
+            } else if last_urc.elapsed() >= Duration::from_secs(2) {
+                last_urc = Instant::now();
+                poll_active_modem_urcs(&app, &st);
+            }
+
+            std::thread::sleep(Duration::from_millis(750));
+        }
+    });
+}
+
+fn run_scan_and_sync(app: &AppHandle<Wry>, st: &AppState, forced: bool) -> bool {
+    let _com_guard = if forced {
+        let Ok(g) = st.com_mutex.lock() else {
+            return false;
+        };
+        g
+    } else {
+        let Ok(g) = st.com_mutex.try_lock() else {
+            return false;
+        };
+        g
+    };
+    let t0 = Instant::now();
+    let (
+        baud,
+        manual_port,
+        auto_pin,
+        pin_obf,
+        master_pw,
+        labels,
+        prev_attempted,
+        auto_offloaded,
+        auto_sync_sms,
+        delete_after_db,
+        db,
+        profiler,
+    ) = {
+        let Ok(g) = st.inner.lock() else {
+            return false;
+        };
+        (
+            g.settings.baud_rate.max(9600),
+            g.settings.preferred_at_port.trim().to_string(),
+            g.settings.auto_unlock_sim_pin,
+            g.settings.sim_pin_obf.clone(),
+            g.master_password.clone(),
+            g.settings.modem_labels.clone(),
+            g.attempted_pin_imeis.clone(),
+            g.auto_offloaded_imeis.clone(),
+            g.settings.auto_sync_sms_on_attach,
+            g.settings.delete_sms_from_modem,
+            g.db.clone(),
+            g.profiler.clone(),
+        )
+    };
+
+    let scan_out = scan_huawei_ports(
+        baud,
+        &manual_port,
+        auto_pin,
+        &pin_obf,
+        master_pw.as_deref(),
+        &prev_attempted,
+        &db,
+    );
+    let elapsed = t0.elapsed();
+    profiler.record(
+        "COM_SCAN",
+        elapsed,
+        scan_out.scan_errors > 0 && scan_out.snapshots.is_empty(),
+    );
+
+    let mut offloads = Vec::new();
+    if auto_sync_sms {
+        for snap in &scan_out.snapshots {
+            if snap.sim_ready && !auto_offloaded.contains(&snap.imei) {
+                let stats = offload_sms_from_port(
+                    &snap.port_at,
+                    baud,
+                    &snap.imei,
+                    delete_after_db,
+                    &db,
+                );
+                offloads.push(stats);
+            }
+        }
+    }
+
+    let sync_payload_opt = {
+        let Ok(mut g) = st.inner.lock() else {
+            return false;
+        };
+        for imei in scan_out.newly_attempted_imeis {
+            g.attempted_pin_imeis.insert(imei);
+        }
+        let _ = g.modem_manager.sync_snapshots(&scan_out.snapshots);
+
+        let dtos: Vec<ModemDto> = scan_out
+            .snapshots
+            .iter()
+            .map(|s| {
+                g.source_port_by_imei
+                    .insert(s.imei.clone(), s.port_at.clone());
+                modem_snapshot_to_dto(s, &labels, true, 0, "Ожидание")
+            })
+            .collect();
+
+        let prev_summary: Vec<(String, String, bool, u8)> = g
+            .modems
+            .iter()
+            .map(|m| (m.id.clone(), m.active_port.clone(), m.online, m.signal_pct))
+            .collect();
+        let next_summary: Vec<(String, String, bool, u8)> = dtos
+            .iter()
+            .map(|m| (m.id.clone(), m.active_port.clone(), m.online, m.signal_pct))
+            .collect();
+        let modems_changed = prev_summary != next_summary;
+
+        g.modems = dtos;
+        if g.active_modem_id.is_empty() || !g.modems.iter().any(|m| m.id == g.active_modem_id) {
+            g.active_modem_id = g
+                .modems
+                .first()
+                .map(|m| m.id.clone())
+                .unwrap_or_default();
+        }
+        g.last_scan_diagnostics = scan_out.diagnostics.clone();
+        g.last_scan_at = Local::now().format("%H:%M:%S").to_string();
+        g.last_scan_ms = elapsed.as_millis() as u64;
+
+        let mut total_sms_added = 0u32;
+        for st_off in offloads {
+            g.auto_offloaded_imeis.insert(st_off.imei.clone());
+            total_sms_added += st_off.added_count;
+            if let Some(ref cnmi) = st_off.cnmi {
+                g.sms_counters.cnmi = cnmi.clone();
+            }
+            if let Some(ref cpms) = st_off.cpms {
+                g.sms_counters.cpms = cpms.clone();
+            }
+            if let Some((u, t)) = st_off.sim_used {
+                g.sms_counters.sim_used = u;
+                g.sms_counters.sim_total = t;
+            }
+            if let Some((u, t)) = st_off.me_used {
+                g.sms_counters.modem_used = u;
+                g.sms_counters.modem_total = t;
+            }
+            if let Some(ref err) = st_off.error {
+                g.activity.record(
+                    "WARN",
+                    "SMS_AutoOffload",
+                    &st_off.port,
+                    &st_off.port,
+                    &format!("Ошибка автовыгрузки SMS: {err}"),
+                    None,
+                    Some("SMS_OFFLOAD_ERR".into()),
+                );
+            } else {
+                let summary = format!(
+                    "Автовыгрузка SMS: прочитано {}, новых +{}, очищено {}",
+                    st_off.read_count, st_off.added_count, st_off.cleared_count
+                );
+                g.sms_counters.last_offload_summary = summary.clone();
+                g.activity.record(
+                    "INFO",
+                    "SMS_AutoOffload",
+                    &st_off.port,
+                    &st_off.port,
+                    &summary,
+                    None,
+                    None,
+                );
+            }
+        }
+
+        if total_sms_added > 0 {
+            for folder in ["inbox", "sent", "trash"] {
+                if let Ok(rows) = g.db.list_sms(folder) {
+                    for r in rows {
+                        g.sms_hashes.insert(r.id.to_string(), r.pdu_hash);
+                    }
+                }
+            }
+        }
+
+        if forced || modems_changed {
+            for d in &scan_out.diagnostics {
+                g.activity.record(
+                    if d.status.starts_with("OK") {
+                        "DIAG"
+                    } else if d.status.contains("Ошибка") {
+                        "WARN"
+                    } else {
+                        "INFO"
+                    },
+                    "PNP",
+                    &d.port,
+                    "",
+                    &format!(
+                        "{} [{} · {} · {}] open={}мс probe={}мс -> {}: {}",
+                        d.port,
+                        d.source,
+                        d.role,
+                        d.vid_pid,
+                        d.open_ms,
+                        d.probe_ms,
+                        d.status,
+                        d.detail
+                    ),
+                    Some(d.open_ms + d.probe_ms),
+                    None,
+                );
+            }
+            let ports: Vec<String> = g.modems.iter().map(|m| m.active_port.clone()).collect();
+            g.activity.record(
+                if g.modems.is_empty() { "WARN" } else { "INFO" },
+                "COM_SCAN",
+                &ports.join(","),
+                "",
+                &format!(
+                    "Фоновое сканирование завершено: найдено {} модем(ов), опрошено портов: {}",
+                    g.modems.len(),
+                    scan_out.diagnostics.len()
+                ),
+                Some(elapsed.as_millis() as u64),
+                None,
+            );
+        }
+
+        if forced || modems_changed || total_sms_added > 0 {
+            Some(AppState::build_state_sync_event(
+                &g,
+                if total_sms_added > 0 {
+                    "scan_and_sms"
+                } else {
+                    "scan"
+                },
+            ))
+        } else {
+            None
+        }
+    };
+
+    if let Some(payload) = sync_payload_opt {
+        let _ = app.emit("asrx://state-sync", &payload);
+    }
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    crate::tray::update_tray_summary(app);
+    true
+}
+
+fn poll_active_modem_urcs(app: &AppHandle<Wry>, st: &AppState) {
+    let Ok(_com_guard) = st.com_mutex.try_lock() else {
+        return;
+    };
+    let (port, baud, imei, auto_sync, delete_after_db, voice_active_on_same_port, db) = {
+        let Ok(g) = st.inner.lock() else {
+            return;
+        };
+        let Some(active) = g
+            .modems
+            .iter()
+            .find(|m| m.id == g.active_modem_id)
+            .filter(|m| m.online && !m.active_port.is_empty())
+        else {
+            return;
+        };
+        let same_voice = g.voice.state.active.load(Ordering::Relaxed)
+            && active.voice_port == active.active_port;
+        (
+            active.active_port.clone(),
+            g.settings.baud_rate.max(9600),
+            active.imei.clone(),
+            g.settings.auto_sync_sms_on_attach,
+            g.settings.delete_sms_from_modem,
+            same_voice,
+            g.db.clone(),
+        )
+    };
+    if voice_active_on_same_port {
+        return;
+    }
+
+    let Ok(mut sess) = SerialSession::open(&port, baud) else {
+        return;
+    };
+    let urcs = sess.poll_urcs();
+    if urcs.is_empty() {
+        return;
+    }
+
+    let mut need_sms_offload = false;
+    {
+        if let Ok(mut g) = st.inner.lock() {
+            for u in &urcs {
+                match u {
+                    UrcEvent::NewSms { storage, index } => {
+                        g.sms_counters.cmti_count = g.sms_counters.cmti_count.saturating_add(1);
+                        g.activity.record(
+                            "URC",
+                            "Modem",
+                            &port,
+                            &port,
+                            &format!("+CMTI: \"{storage}\",{index}"),
+                            None,
+                            None,
+                        );
+                        need_sms_offload = true;
+                    }
+                    UrcEvent::IncomingCall { number } => {
+                        g.activity.record(
+                            "URC",
+                            "Voice",
+                            &port,
+                            &port,
+                            &format!("+CLIP: входящий вызов от {number}"),
+                            None,
+                            None,
+                        );
+                        let _ = app.emit("asrx://urc-call", number);
+                    }
+                    UrcEvent::UssdResponse(text) => {
+                        g.activity.record(
+                            "URC",
+                            "USSD",
+                            &port,
+                            &port,
+                            &format!("+CUSD URC: {text}"),
+                            None,
+                            None,
+                        );
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+
+    if need_sms_offload && auto_sync {
+        let stats = offload_sms_from_port(&port, baud, &imei, delete_after_db, &db);
+        if let Ok(mut g) = st.inner.lock() {
+            if let Some((u, t)) = stats.sim_used {
+                g.sms_counters.sim_used = u;
+                g.sms_counters.sim_total = t;
+            }
+            if let Some((u, t)) = stats.me_used {
+                g.sms_counters.modem_used = u;
+                g.sms_counters.modem_total = t;
+            }
+            g.sms_counters.last_offload_summary = format!(
+                "URC +CMTI -> SQLite: +{} (очищено {})",
+                stats.added_count, stats.cleared_count
+            );
+            for folder in ["inbox", "sent", "trash"] {
+                if let Ok(rows) = g.db.list_sms(folder) {
+                    for r in rows {
+                        g.sms_hashes.insert(r.id.to_string(), r.pdu_hash);
+                    }
+                }
+            }
+            let payload = AppState::build_state_sync_event(&g, "urc_cmti");
+            let _ = app.emit("asrx://state-sync", &payload);
+        }
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        crate::tray::update_tray_summary(app);
+    }
+}

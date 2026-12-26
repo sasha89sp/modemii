@@ -78,5 +78,6 @@ export function normalizeBootstrapSnapshot(
     resources: { ...fallback.resources, ...(raw.resources ?? {}) },
     subsystems: Array.isArray(raw.subsystems) ? raw.subsystems : [],
     readOnlyWarning: raw.readOnlyWarning ?? null,
+    taskPresets: raw.taskPresets ?? null,
   };
 }

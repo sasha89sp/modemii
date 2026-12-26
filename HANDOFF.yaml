@@ -1,5 +1,5 @@
 project: Huawei E173 Studio
-version: "1.5.3"
+version: "1.5.4"
 license: "MIT (Slint rollback branch v1.5.0 frozen)"
 stack:
   desktop_native: "Rust + Tauri v2 (src-tauri/) + huawei_e173_studio headless core + React + TypeScript + Vite (src/); frozen Slint ~1.8 rollback branch preserved"
@@ -8,14 +8,13 @@ build_targets:
   mobile: aarch64-linux-android (Tauri v2 from 360px)
   planned: x86_64-unknown-linux-gnu, aarch64-apple-darwin
 
-current_task: "Исправлен тёмный пустой экран при старте Windows .exe (UI-010): устранено падение React на modems: [] (EMPTY_MODEM, normalizeBootstrapSnapshot, resolveActiveModem), добавлены ErrorBoundary, однократный bootstrap с автопоиском COM при autoConnect и безопасные пустые состояния экранов."
+current_task: "Исправлены проблемы после Windows-теста v1.5.3 (быстрый запуск без блокировок и Google Fonts/PowerShell, 1 .exe в ZIP, фоновый USB Hotplug/URC/автовыгрузка SMS, системный трей и [X] в трей, Single Instance + автозапуск, расширенная Отладка с паспортом среды и таблицей портов) и добавлен модуль «Пресеты задач» (Звонки, USSD, SMS, Контакты)."
 last_green_commit: "1c317c3 (GitHub Actions Success — Slint v1.5.0)"
 
 known_issues:
-  - "В текущем Linux-контейнере отсутствует rustc/cargo: требуется прогон .github/workflows/build.yml на GitHub Actions для подтверждения компиляции всех платформ"
-
-  - "Удаление файлов Slint (ui/, src/app_state/, src/background.rs, src/wiring_*) отложено до зелёного Windows-билда Tauri и переноса фоновых сервисов (фоновый опрос URC/+CLIP/+CMTI/Hotplug, SingleInstance, системный трей) в src-tauri/"
-  - "Неподписанный .exe вызывает предупреждение Windows SmartScreen (сверка по checksums.txt и SHA256SUMS-TAURI.txt)"
+  - "В текущем Linux-контейнере отсутствует rustc/cargo: требуется прогон .github/workflows/build.yml / ci-check.yml на GitHub Actions для подтверждения компиляции Rust"
+  - "Удаление legacy-файлов Slint (ui/, src/app_state/, src/background.rs, src/wiring_*) оставлено до финальной стабилизации релиза Tauri v2"
+  - "Неподписанный .exe вызывает предупреждение Windows SmartScreen (сверка по checksums.txt и SHA256SUMS.txt)"
   - "Нативный захват экрана F9 в Tauri пока сохраняет служебную запись с защитой от чёрных кадров WebView2"
 
 modules:
@@ -51,10 +50,12 @@ modules:
   sim_sms_and_contacts_counters_with_3way_filter: implemented
   strict_500_line_limit_and_zero_unwrap_codebase: implemented
   github_releases_manual_update_check: implemented
-  tauri_v2_scaffold_and_12_screens: implemented
+  tauri_v2_scaffold_and_13_screens: implemented
   tauri_unified_observability_and_sanitizer: implemented
   tauri_github_self_updater_hot_swap_and_progress: implemented
+  tauri_tray_hotplug_worker_and_async_commands: implemented
+  tauri_debug_passport_and_port_diagnostics: implemented
+  task_presets_table_calls_ussd_sms_contacts: implemented
 
-next_step: "Запустить .github/workflows/build.yml в GitHub Actions (или дождаться push) для проверки быстрой сборки Windows x64 Portable и тестового pre-release, затем перенести оставшиеся фоновые сервисы (URC/Hotplug/SingleInstance/трей) в src-tauri/."
-entry_point: "src-tauri/src/lib.rs::run() + src/main.tsx (legacy Slint build disabled)"
-
+next_step: "Проверить TypeScript/Vite сборку и прогнать .github/workflows/build.yml для тестирования Windows Portable v1.5.4."
+entry_point: "src-tauri/src/lib.rs::run() + src/main.tsx"

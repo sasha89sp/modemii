@@ -7,7 +7,7 @@ interface SettingsScreenProps {
   changelogMd: string;
   settings: AppSettingsDto;
   onChange: (next: AppSettingsDto) => void;
-  onSaveAll: () => void;
+  onSaveAll: (overrideSettings?: AppSettingsDto) => void;
   onSavePin: (pin: string) => void;
   onSpawnSmsPopup: () => void;
   onSpawnCallPopup: () => void;
@@ -51,7 +51,7 @@ export function SettingsScreen({
       <div className="card">
         <div className="card-hdr">
           <span className="card-title">1. Общие настройки (тема, язык, COM-порт, оповещения)</span>
-          <button className="btn btn-xs btn-primary" onClick={onSaveAll}>Сохранить все настройки</button>
+          <button className="btn btn-xs btn-primary" onClick={() => onSaveAll()}>Сохранить все настройки</button>
         </div>
         <div className="card-body flush">
           <table className="prop-table">
@@ -314,23 +314,41 @@ export function SettingsScreen({
       <div className="card">
         <div className="card-hdr">
           <span className="card-title">5. Только Windows (трей, SecretStore, автозапуск)</span>
+          <button className="btn btn-xs btn-primary" onClick={() => onSaveAll()}>Применить и сохранить</button>
         </div>
         <div className="card-body flush">
           <table className="prop-table">
             <tbody>
-              {switchRow('Сворачивать в системный трей при закрытии [X]', '', 'trayOnClose')}
+              <tr>
+                <td className="p-label">Сворачивать в системный трей при закрытии [X]</td>
+                <td className="p-ctrl">
+                  <button
+                    className={`switch ${settings.trayOnClose ? 'on' : ''}`}
+                    onClick={() => {
+                      const next = { ...settings, trayOnClose: !settings.trayOnClose };
+                      onChange(next);
+                      onSaveAll(next);
+                    }}
+                    aria-label="Сворачивать в системный трей при закрытии [X]"
+                  />
+                </td>
+              </tr>
               <tr>
                 <td className="p-label">Шифрование паролей (RAS / WebDAV)</td>
                 <td className="p-ctrl">
                   <div className="seg-group">
                     {([
                       ['Windows DPAPI', 'Windows DPAPI'],
-                      ['Мастер-пароль (Argon2)', 'Argon2 пароль'],
+                      ['Argon2 + ChaCha20', 'Argon2 пароль'],
                     ] as const).map(([val, label]) => (
                       <button
                         key={val}
                         className={`seg-btn ${settings.secretMode === val ? 'active' : ''}`}
-                        onClick={() => onChange({ ...settings, secretMode: val })}
+                        onClick={() => {
+                          const next = { ...settings, secretMode: val };
+                          onChange(next);
+                          onSaveAll(next);
+                        }}
                       >
                         {label}
                       </button>
@@ -362,18 +380,25 @@ export function SettingsScreen({
                 </td>
               </tr>
               <tr>
-                <td className="p-label">Автозапуск Windows (--minimized)</td>
+                <td className="p-label">
+                  Автозапуск Windows (--minimized)
+                  <span className="p-hint">При выборе режима сразу обновляет реестр HKCU / папку Startup</span>
+                </td>
                 <td className="p-ctrl">
                   <div className="seg-group">
                     {([
                       ['Выкл', 'Выкл'],
-                      ['Реестр (HKCU)', 'Реестр'],
-                      ['Ярлык (Startup)', 'Ярлык'],
+                      ['Реестр HKCU', 'Реестр HKCU'],
+                      ['Ярлык Startup', 'Ярлык Startup'],
                     ] as const).map(([val, label]) => (
                       <button
                         key={val}
                         className={`seg-btn ${settings.autostart === val ? 'active' : ''}`}
-                        onClick={() => onChange({ ...settings, autostart: val })}
+                        onClick={() => {
+                          const next = { ...settings, autostart: val };
+                          onChange(next);
+                          onSaveAll(next);
+                        }}
                       >
                         {label}
                       </button>
@@ -406,7 +431,7 @@ export function SettingsScreen({
                       value={settings.backupPeriodHours}
                       onChange={(e) => onChange({ ...settings, backupPeriodHours: Number(e.target.value) || 24 })}
                     />
-                    <button className="btn" onClick={onSaveAll}>Сохранить</button>
+                    <button className="btn" onClick={() => onSaveAll()}>Сохранить</button>
                     <button className="btn btn-primary" onClick={onCreateBackup}>Бэкап сейчас</button>
                   </div>
                 </td>

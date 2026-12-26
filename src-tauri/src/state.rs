@@ -6,8 +6,8 @@ use crate::core_bridge::{
     webdav_dto_from_settings,
 };
 use crate::dto::{
-    BootstrapSnapshotDto, CrashLogInfoDto, ModemDto, RasConfigDto, SmsCountersDto, SmsMessageDto,
-    UssdLogDto, APP_VERSION,
+    BootstrapSnapshotDto, CallHistoryDto, CrashLogInfoDto, DebugPortDiagnosticDto, ModemDto,
+    RasConfigDto, SmsCountersDto, SmsMessageDto, StateSyncEventDto, UssdLogDto, APP_VERSION,
 };
 use huawei_e173_studio::core::db::Database;
 use huawei_e173_studio::core::events::EventBus;
@@ -20,6 +20,7 @@ use huawei_e173_studio::platform::inspect_autostart_status;
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 pub struct AppInnerState {
@@ -34,6 +35,7 @@ pub struct AppInnerState {
     pub read_only_warning: Option<String>,
     pub master_password: Option<String>,
     pub attempted_pin_imeis: HashSet<String>,
+    pub auto_offloaded_imeis: HashSet<String>,
     pub active_modem_id: String,
     pub modems: Vec<ModemDto>,
     pub net_mode: String,
@@ -48,11 +50,22 @@ pub struct AppInnerState {
     pub source_port_by_imei: HashMap<String, String>,
     pub active_scenario_idx: usize,
     pub webdav_status: String,
+    pub last_scan_diagnostics: Vec<DebugPortDiagnosticDto>,
+    pub last_scan_at: String,
+    pub last_scan_ms: u64,
+    pub tray_ready: bool,
+    pub worker_running: bool,
+    pub hotplug_active: bool,
+    pub started_minimized: bool,
+    pub launch_args: String,
 }
 
 pub struct AppState {
-    pub inner: Mutex<AppInnerState>,
-    tokio_rt: OnceLock<tokio::runtime::Runtime>,
+    pub inner: Arc<Mutex<AppInnerState>>,
+    pub com_mutex: Arc<Mutex<()>>,
+    pub rescan_flag: Arc<AtomicBool>,
+    pub minimized_to_tray: Arc<AtomicBool>,
+    tokio_rt: OnceLock<Arc<tokio::runtime::Runtime>>,
 }
 
 pub fn resolve_portable_data_dir() -> Option<PathBuf> {
@@ -68,10 +81,11 @@ pub fn resolve_portable_data_dir() -> Option<PathBuf> {
 
 impl AppState {
     pub fn new(custom_dir: Option<PathBuf>) -> Self {
+        let launch_opts = parse_launch_args(std::env::args());
+        let args_joined = std::env::args().skip(1).collect::<Vec<_>>().join(" ");
         let storage = match PortableStorage::initialize_with_dir(custom_dir) {
             Ok(s) => s,
             Err(_) => {
-                // Fallback to relative UserData only if exe resolution itself failed.
                 let fallback = PathBuf::from("UserData");
                 PortableStorage::initialize_with_dir(Some(fallback))
                     .unwrap_or_else(|_| panic!("Не удалось инициализировать каталог UserData"))
@@ -115,35 +129,54 @@ impl AppState {
         voice
             .state
             .speaker_gain_pct
-            .store(settings.call_speaker_gain_pct.clamp(25, 300), std::sync::atomic::Ordering::Relaxed);
+            .store(settings.call_speaker_gain_pct.clamp(25, 300), Ordering::Relaxed);
         voice
             .state
             .mic_gain_pct
-            .store(settings.call_mic_gain_pct.clamp(25, 300), std::sync::atomic::Ordering::Relaxed);
+            .store(settings.call_mic_gain_pct.clamp(25, 300), Ordering::Relaxed);
 
         let mut activity = ActivityMonitor::new(storage.root_dir());
         let ro_warning = storage.warning_banner();
+        let tombstones = db.tombstone_count().max(0) as u32;
+        let db_sms_count: u32 = ["inbox", "sent", "trash"]
+            .iter()
+            .map(|f| db.list_sms(f).map(|v| v.len()).unwrap_or(0))
+            .sum::<usize>() as u32;
+        let db_calls_count = db.list_calls().map(|v| v.len()).unwrap_or(0);
+        let db_contacts_count = db.list_contacts().map(|v| v.len()).unwrap_or(0);
+        let (autostart_mode, autostart_needs_repair, autostart_detail) = inspect_autostart_status();
+
         activity.record(
             "INFO",
             "Runtime",
             "",
             "",
             &format!(
-                "Инициализация Huawei E173 Studio v{APP_VERSION} (Tauri v2 + pure-Rust core, read_only={})",
-                storage.is_read_only()
+                "Запуск Huawei E173 Studio v{APP_VERSION} ({}/{}) · UserData={} · read_only={} · args=[{}] · minimized={}",
+                std::env::consts::OS,
+                std::env::consts::ARCH,
+                storage.root_dir().display(),
+                storage.is_read_only(),
+                if args_joined.is_empty() { "нет" } else { &args_joined },
+                launch_opts.start_minimized,
             ),
             Some(0),
+            None,
+        );
+        activity.record(
+            "DIAG",
+            "SQLite+Boot",
+            "",
+            "",
+            &format!(
+                "БД открыта: SMS={db_sms_count}, Звонки={db_calls_count}, Контакты={db_contacts_count}, Tombstones={tombstones} · Автозапуск={autostart_mode:?} ({autostart_detail}, repair={autostart_needs_repair})",
+            ),
+            None,
             None,
         );
         if let Some(w) = &ro_warning {
             activity.record("WARN", "Storage", "", "", w, None, Some("READ_ONLY".into()));
         }
-
-        let tombstones = db.tombstone_count().max(0) as u32;
-        let db_total = ["inbox", "sent", "trash"]
-            .iter()
-            .map(|f| db.list_sms(f).map(|v| v.len()).unwrap_or(0))
-            .sum::<usize>() as u32;
 
         let mut sms_hashes = HashMap::new();
         for folder in ["inbox", "sent", "trash"] {
@@ -163,7 +196,7 @@ impl AppState {
         };
 
         Self {
-            inner: Mutex::new(AppInnerState {
+            inner: Arc::new(Mutex::new(AppInnerState {
                 storage,
                 db,
                 settings,
@@ -175,6 +208,7 @@ impl AppState {
                 read_only_warning: ro_warning,
                 master_password: None,
                 attempted_pin_imeis: HashSet::new(),
+                auto_offloaded_imeis: HashSet::new(),
                 active_modem_id: String::new(),
                 modems: Vec::new(),
                 net_mode: "Авто 2G/3G CS+PS".into(),
@@ -186,13 +220,13 @@ impl AppState {
                     sim_total: 5,
                     modem_used: 0,
                     modem_total: 23,
-                    db_total,
+                    db_total: db_sms_count,
                     cnmi: "—".into(),
                     cpms: "—".into(),
                     cds_status: "ожидание".into(),
                     cmti_count: 0,
                     tombstones_count: tombstones,
-                    last_offload_summary: format!("В базе SQLite: {db_total} SMS"),
+                    last_offload_summary: format!("В базе SQLite: {db_sms_count} SMS"),
                 },
                 ussd_mode: "Авто CS+PS".into(),
                 ussd_dcs: "DCS 15".into(),
@@ -201,28 +235,51 @@ impl AppState {
                 source_port_by_imei: HashMap::new(),
                 active_scenario_idx: 0,
                 webdav_status,
-            }),
+                last_scan_diagnostics: Vec::new(),
+                last_scan_at: "Ещё не выполнялось".into(),
+                last_scan_ms: 0,
+                tray_ready: false,
+                worker_running: false,
+                hotplug_active: false,
+                started_minimized: launch_opts.start_minimized,
+                launch_args: args_joined,
+            })),
+            com_mutex: Arc::new(Mutex::new(())),
+            rescan_flag: Arc::new(AtomicBool::new(false)),
+            minimized_to_tray: Arc::new(AtomicBool::new(launch_opts.start_minimized)),
             tokio_rt: OnceLock::new(),
         }
     }
 
-    pub fn runtime(&self) -> Result<&tokio::runtime::Runtime, String> {
+    pub fn runtime(&self) -> Result<Arc<tokio::runtime::Runtime>, String> {
         if let Some(rt) = self.tokio_rt.get() {
-            return Ok(rt);
+            return Ok(rt.clone());
         }
-        let rt = tokio::runtime::Builder::new_multi_thread()
-            .worker_threads(2)
-            .enable_all()
-            .build()
-            .map_err(|e| format!("Не удалось запустить Tokio runtime: {e}"))?;
+        let rt = Arc::new(
+            tokio::runtime::Builder::new_multi_thread()
+                .worker_threads(2)
+                .enable_all()
+                .build()
+                .map_err(|e| format!("Не удалось запустить Tokio runtime: {e}"))?,
+        );
         let _ = self.tokio_rt.set(rt);
         self.tokio_rt
             .get()
+            .cloned()
             .ok_or_else(|| "Tokio runtime недоступен".to_string())
     }
 
     pub fn checkpoint_on_exit(&self) {
-        if let Ok(g) = self.inner.lock() {
+        if let Ok(mut g) = self.inner.lock() {
+            g.activity.record(
+                "INFO",
+                "Runtime",
+                "",
+                "",
+                "Завершение работы: SQLite WAL checkpoint(TRUNCATE)",
+                None,
+                None,
+            );
             g.db.checkpoint_truncate();
         }
     }
@@ -243,23 +300,14 @@ impl AppState {
         all
     }
 
-    pub fn snapshot(&self) -> Result<BootstrapSnapshotDto, String> {
-        let g = self.inner.lock().map_err(|_| "State lock poisoned".to_string())?;
-        let crash_path = g.storage.crash_log_path();
-        let (crash_exists, crash_size) = match fs::metadata(&crash_path) {
-            Ok(m) => (true, m.len()),
-            Err(_) => (false, 0),
-        };
-
-        let sms_messages = Self::load_all_sms_dtos(&g);
+    pub fn load_all_calls_dtos(g: &AppInnerState) -> Vec<CallHistoryDto> {
         let contacts_raw = g.db.list_contacts().unwrap_or_default();
         let contact_digits: HashSet<String> = contacts_raw
             .iter()
             .map(|c| c.number.chars().filter(|ch| ch.is_ascii_digit()).collect::<String>())
             .filter(|s| !s.is_empty())
             .collect();
-        let call_history = g
-            .db
+        g.db
             .list_calls()
             .unwrap_or_default()
             .iter()
@@ -271,7 +319,35 @@ impl AppState {
                         .any(|cd| cd.ends_with(&num_d) || num_d.ends_with(cd));
                 call_record_to_dto(r, in_c)
             })
-            .collect();
+            .collect()
+    }
+
+    pub fn build_state_sync_event(g: &AppInnerState, reason: &str) -> StateSyncEventDto {
+        let sms_messages = Self::load_all_sms_dtos(g);
+        let mut counters = g.sms_counters.clone();
+        counters.db_total = sms_messages.len() as u32;
+        counters.tombstones_count = g.db.tombstone_count().max(0) as u32;
+        StateSyncEventDto {
+            modems: g.modems.clone(),
+            active_modem_id: g.active_modem_id.clone(),
+            sms_messages,
+            sms_counters: counters,
+            call_history: Self::load_all_calls_dtos(g),
+            reason: reason.to_string(),
+        }
+    }
+
+    pub fn snapshot(&self) -> Result<BootstrapSnapshotDto, String> {
+        let g = self.inner.lock().map_err(|_| "State lock poisoned".to_string())?;
+        let crash_path = g.storage.crash_log_path();
+        let (crash_exists, crash_size) = match fs::metadata(&crash_path) {
+            Ok(m) => (true, m.len()),
+            Err(_) => (false, 0),
+        };
+
+        let sms_messages = Self::load_all_sms_dtos(&g);
+        let contacts_raw = g.db.list_contacts().unwrap_or_default();
+        let call_history = Self::load_all_calls_dtos(&g);
         let contacts = contacts_raw.iter().map(contact_record_to_dto).collect();
         let scenario_runs = g
             .db
@@ -281,7 +357,11 @@ impl AppState {
             .map(scenario_run_to_dto)
             .collect();
 
-        let sc = g.settings.scenarios.get(g.active_scenario_idx).or_else(|| g.settings.scenarios.first());
+        let sc = g
+            .settings
+            .scenarios
+            .get(g.active_scenario_idx)
+            .or_else(|| g.settings.scenarios.first());
         let (scenario_name, scenario_op, scenario_auto_start, scenario_continue_on_err, scenario_steps) =
             match sc {
                 Some(s) => (
@@ -311,6 +391,13 @@ impl AppState {
         let mut counters = g.sms_counters.clone();
         counters.db_total = sms_messages.len() as u32;
         counters.tombstones_count = g.db.tombstone_count().max(0) as u32;
+
+        let task_presets = g
+            .settings
+            .extra
+            .get("taskPresets")
+            .cloned()
+            .unwrap_or(serde_json::Value::Null);
 
         Ok(BootstrapSnapshotDto {
             version: APP_VERSION.to_string(),
@@ -357,6 +444,7 @@ impl AppState {
             resources,
             subsystems,
             read_only_warning: g.read_only_warning.clone(),
+            task_presets,
         })
     }
 }

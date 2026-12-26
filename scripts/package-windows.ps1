@@ -57,9 +57,6 @@ New-Item -ItemType Directory -Force -Path $uploadRoot | Out-Null
 $destExe = Join-Path $portableFolder $OutputExeName
 Copy-Item -LiteralPath $resolvedExe -Destination $destExe -Force
 
-$altExe = Join-Path $portableFolder "HuaweiE173Studio-Tauri.exe"
-Copy-Item -LiteralPath $resolvedExe -Destination $altExe -Force
-
 # 5. Копирование документации и лицензии
 foreach ($doc in @("README.md", "CHANGELOG.md", "LICENSE")) {
     $docPath = Join-Path $root $doc
@@ -91,7 +88,6 @@ $hashZip = (Get-FileHash -LiteralPath $zipDest -Algorithm SHA256).Hash.ToLower()
 
 $checksumLines = @(
     "$hashExe  $OutputExeName",
-    "$hashExe  HuaweiE173Studio-Tauri.exe",
     "$hashZip  $ZipName"
 )
 

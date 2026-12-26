@@ -166,3 +166,12 @@
      - **Linux:** сборка `.AppImage` с системными зависимостями WebKitGTK.
   5. **Единый `checksums.txt` и сводка:** шаг `publish` собирает артефакты всех платформ, генерирует `checksums.txt` и `SHA256SUMS.txt`, публикует релиз в GitHub Releases и формирует сводную Markdown-таблицу размеров в `$GITHUB_STEP_SUMMARY`.
 
+## ADR-025: Неблокирующий Tauri v2 runtime (Трей, USB Hotplug, Авто-SMS), расширенная диагностика и Таблица пресетов задач (v1.5.4)
+- **Статус:** Принято (v1.5.4)
+- **Контекст:** По итогам тестирования Windows `.exe` v1.5.3 выявлены задержки при запуске (сетевые Google Fonts, `powershell.exe` в проверке `.lnk`, синхронные COM/I/O команды Tauri на UI-потоке), лишний дубликат `.exe` в ZIP, отсутствие автоподключения модема/выгрузки SMS, отсутствие трея и сворачивания по `[X]` в `src-tauri/`, несовпадение строковых констант Настроек и потребность в табличном модуле пресетов задач (`Звонки`, `USSD`, `SMS`, `Контакты`).
+- **Решение:**
+  1. **Быстрый старт и неблокирующие IPC (`index.html`, `autostart.rs`, `commands/*.rs`):** убран запрос к `fonts.googleapis.com`, проверка ярлыка `.lnk` переведена на прямое бинарное сканирование UTF-16LE/ASCII в памяти (<1 мс), а все COM/RAS/WebDAV/Excel/Updater IPC-команды переведены на `async fn` + `tauri::async_runtime::spawn_blocking` под общим `com_mutex`.
+  2. **Один `.exe` и Single Instance (`scripts/package-windows.ps1`, `src-tauri/src/lib.rs`):** в портативном архиве оставлен исключительно `HuaweiE173Studio.exe`; до открытия БД захватывается Win32 Mutex + loopback IPC `SHOW` и поддерживается запуск `--minimized`.
+  3. **Фоновый воркер и системный трей (`src-tauri/src/{tray,worker}.rs`):** перенесены `WM_DEVICECHANGE` USB Hotplug, 4-уровневый опрос энергосбережения, URC (`+CMTI`, `+CLIP`, `+CUSD`), автовыгрузка SMS (`SM + ME` → SQLite), push-события `asrx://state-sync` / `asrx://urc-call` и нативный трей с контекстным меню (`Модем · SMS`, «Открыть», «Поиск модемов», «Выход») и тихим скрытием окна по `[X]` (`trim_process_working_set()`).
+  4. **Максимальная телеметрия и пресеты задач (`src-tauri/src/diagnostics.rs`, `src/screens/{DebugScreen,TaskPresetsScreen}.tsx`):** в «Отладку» добавлен паспорт среды/БД/автозапуска/трея, таблица опроса портов SetupAPI/SERIALCOMM (`open_ms`, `probe_ms`, ошибки), трассировка USSD AT и живое обновление `1.5с`; добавлен раздел «Пресеты задач» (4 встроенных профиля + свои, скрываемые колонки, CSV, последовательный запуск и сохранение в `settings.extra["taskPresets"]`).
+

@@ -78,50 +78,58 @@ pub fn scenario_save_steps(
 }
 
 #[tauri::command]
-pub fn scenario_run(state: State<'_, AppState>) -> Result<ApiResult<ScenarioRunDto>, String> {
+pub async fn scenario_run(state: State<'_, AppState>) -> Result<ApiResult<ScenarioRunDto>, String> {
     let t0 = Instant::now();
-    let (snap, sc, baud, sounds_dir, excel_path, cols, voice, db) = {
-        let mut g = state.inner.lock().map_err(|_| "State lock poisoned".to_string())?;
-        let active = g
-            .modems
-            .iter()
-            .find(|m| m.id == g.active_modem_id)
-            .cloned()
-            .ok_or_else(|| "Нет активного модема для запуска сценария".to_string())?;
-        let idx = ensure_active_scenario(&mut g);
-        let sc = g.settings.scenarios[idx].clone();
-        (
-            dto_to_modem_snapshot(&active),
-            sc,
-            g.settings.baud_rate.max(9600),
-            g.storage.sounds_dir(),
-            g.storage.excel_path(),
-            g.settings.excel_columns.clone(),
-            g.voice.clone(),
-            g.db.clone(),
-        )
-    };
-    let stop_flag = AtomicBool::new(false);
-    let res = run_scenario_for_modem(&snap, &sc, baud, &sounds_dir, &voice, &db, &stop_flag, None);
-    let all_rows = db.list_scenario_runs().unwrap_or_else(|_| vec![res.clone()]);
-    let _ = export_results(&excel_path, &cols, &all_rows);
-    let dto = scenario_run_to_dto(&res);
-    let elapsed = t0.elapsed().as_millis() as u64;
-    let mut g = state.inner.lock().map_err(|_| "State lock poisoned".to_string())?;
-    g.activity.record(
-        "INFO",
-        "Scenario",
-        &snap.port_at,
-        &snap.port_at,
-        &format!("Выполнен «{}» -> scenario_results.xlsx ({})", sc.name, dto.status),
-        Some(elapsed),
-        None,
-    );
-    Ok(ApiResult::ok(
-        dto,
-        "Сценарий выполнен и записан в Excel",
-        elapsed,
-    ))
+    let inner = state.inner.clone();
+    let com_mutex = state.com_mutex.clone();
+
+    tauri::async_runtime::spawn_blocking(move || {
+        let _com_guard = com_mutex.lock().map_err(|_| "COM lock poisoned".to_string())?;
+        let (snap, sc, baud, sounds_dir, excel_path, cols, voice, db) = {
+            let mut g = inner.lock().map_err(|_| "State lock poisoned".to_string())?;
+            let active = g
+                .modems
+                .iter()
+                .find(|m| m.id == g.active_modem_id)
+                .cloned()
+                .ok_or_else(|| "Нет активного модема для запуска сценария".to_string())?;
+            let idx = ensure_active_scenario(&mut g);
+            let sc = g.settings.scenarios[idx].clone();
+            (
+                dto_to_modem_snapshot(&active),
+                sc,
+                g.settings.baud_rate.max(9600),
+                g.storage.sounds_dir(),
+                g.storage.excel_path(),
+                g.settings.excel_columns.clone(),
+                g.voice.clone(),
+                g.db.clone(),
+            )
+        };
+        let stop_flag = AtomicBool::new(false);
+        let res = run_scenario_for_modem(&snap, &sc, baud, &sounds_dir, &voice, &db, &stop_flag, None);
+        let all_rows = db.list_scenario_runs().unwrap_or_else(|_| vec![res.clone()]);
+        let _ = export_results(&excel_path, &cols, &all_rows);
+        let dto = scenario_run_to_dto(&res);
+        let elapsed = t0.elapsed().as_millis() as u64;
+        let mut g = inner.lock().map_err(|_| "State lock poisoned".to_string())?;
+        g.activity.record(
+            "INFO",
+            "Scenario",
+            &snap.port_at,
+            &snap.port_at,
+            &format!("Выполнен «{}» -> scenario_results.xlsx ({})", sc.name, dto.status),
+            Some(elapsed),
+            None,
+        );
+        Ok(ApiResult::ok(
+            dto,
+            "Сценарий выполнен и записан в Excel",
+            elapsed,
+        ))
+    })
+    .await
+    .map_err(|e| format!("Ошибка потока: {e}"))?
 }
 
 #[tauri::command]
@@ -154,26 +162,32 @@ pub fn excel_save_columns(
 }
 
 #[tauri::command]
-pub fn excel_rebuild(state: State<'_, AppState>) -> Result<ApiResult<String>, String> {
+pub async fn excel_rebuild(state: State<'_, AppState>) -> Result<ApiResult<String>, String> {
     let t0 = Instant::now();
-    let (excel_path, cols, db) = {
-        let g = state.inner.lock().map_err(|_| "State lock poisoned".to_string())?;
-        (
-            g.storage.excel_path(),
-            g.settings.excel_columns.clone(),
-            g.db.clone(),
-        )
-    };
-    let rows = db.list_scenario_runs().unwrap_or_default();
-    let out_path = export_results(&excel_path, &cols, &rows).map_err(|e| format!("{e}"))?;
-    let path_str = out_path.to_string_lossy().to_string();
-    let elapsed = t0.elapsed().as_millis() as u64;
-    let mut g = state.inner.lock().map_err(|_| "State lock poisoned".to_string())?;
-    g.activity
-        .record("INFO", "Excel", "", "", &format!("Пересобран {path_str}"), Some(elapsed), None);
-    Ok(ApiResult::ok(
-        path_str,
-        "Excel пересобран: scenario_results.xlsx",
-        elapsed,
-    ))
+    let inner = state.inner.clone();
+
+    tauri::async_runtime::spawn_blocking(move || {
+        let (excel_path, cols, db) = {
+            let g = inner.lock().map_err(|_| "State lock poisoned".to_string())?;
+            (
+                g.storage.excel_path(),
+                g.settings.excel_columns.clone(),
+                g.db.clone(),
+            )
+        };
+        let rows = db.list_scenario_runs().unwrap_or_default();
+        let out_path = export_results(&excel_path, &cols, &rows).map_err(|e| format!("{e}"))?;
+        let path_str = out_path.to_string_lossy().to_string();
+        let elapsed = t0.elapsed().as_millis() as u64;
+        let mut g = inner.lock().map_err(|_| "State lock poisoned".to_string())?;
+        g.activity
+            .record("INFO", "Excel", "", "", &format!("Пересобран {path_str}"), Some(elapsed), None);
+        Ok(ApiResult::ok(
+            path_str,
+            "Excel пересобран: scenario_results.xlsx",
+            elapsed,
+        ))
+    })
+    .await
+    .map_err(|e| format!("Ошибка потока: {e}"))?
 }

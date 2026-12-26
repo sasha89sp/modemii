@@ -1,7 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { activityLogger, nowTimeStr } from './api/activityLogger';
 import { normalizeBootstrapSnapshot, resolveActiveModem } from './api/snapshot';
-import { createInitialPreviewSnapshot, isTauriRuntime, tauriBridge } from './api/tauriBridge';
+import {
+  createInitialPreviewSnapshot,
+  isTauriRuntime,
+  listenStateSync,
+  listenUrcCall,
+  tauriBridge,
+} from './api/tauriBridge';
 import { AppShell } from './components/AppShell';
 import { PopupStack } from './components/PopupStack';
 import { ToastStack } from './components/ToastStack';
@@ -15,6 +21,11 @@ import { MultimodemScreen } from './screens/MultimodemScreen';
 import { ScenariosScreen } from './screens/ScenariosScreen';
 import { SettingsScreen } from './screens/SettingsScreen';
 import { SmsScreen } from './screens/SmsScreen';
+import {
+  createDefaultTaskPresetsStore,
+  normalizeTaskPresetsStore,
+  TaskPresetsScreen,
+} from './screens/TaskPresetsScreen';
 import { UssdScreen } from './screens/UssdScreen';
 import { WebDavScreen } from './screens/WebDavScreen';
 import type {
@@ -22,12 +33,16 @@ import type {
   AppSettingsDto,
   BootstrapSnapshotDto,
   ConstructorStateDto,
+  DebugTelemetryDto,
   ExcelColumnDto,
   LogTag,
   NavTabId,
   PopupAlert,
   RasConfigDto,
   ScenarioStepDto,
+  TaskPresetKind,
+  TaskPresetRow,
+  TaskPresetsStore,
   ThemeMode,
   ToastItem,
   WebDavConfigDto,
@@ -69,6 +84,20 @@ export default function App() {
 
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [popups, setPopups] = useState<PopupAlert[]>([]);
+  const [debugTelemetry, setDebugTelemetry] = useState<DebugTelemetryDto | null>(null);
+  const [debugLive, setDebugLive] = useState(true);
+  const [taskPresets, setTaskPresets] = useState<TaskPresetsStore>(() => {
+    try {
+      const saved = localStorage.getItem('e173_task_presets_v1');
+      if (saved) return normalizeTaskPresetsStore(JSON.parse(saved));
+    } catch {
+      // ignore localStorage read failure
+    }
+    return createDefaultTaskPresetsStore();
+  });
+
+  const snapRef = useRef(snap);
+  snapRef.current = snap;
 
   const notify = useCallback((message: string, variant: ToastItem['variant'] = 'cyan') => {
     const id = `t_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
@@ -90,6 +119,21 @@ export default function App() {
     [logScope, logTag, logLimit, notify],
   );
 
+  const refreshTelemetry = useCallback(async () => {
+    try {
+      const res = await tauriBridge.debugGetTelemetry(snapRef.current);
+      setDebugTelemetry(res.data);
+      setSnap((prev) => ({
+        ...prev,
+        resources: res.data.resources,
+        subsystems: res.data.subsystems,
+        crashLog: res.data.crashLog,
+      }));
+    } catch {
+      // ignore background telemetry transient errors
+    }
+  }, []);
+
   const applyTheme = useCallback((mode: ThemeMode) => {
     const light =
       mode === 'light' ||
@@ -102,42 +146,100 @@ export default function App() {
   const bootstrappedRef = useRef(false);
 
   useEffect(() => {
+    let unlistenSync: () => void = () => {};
+    let unlistenCall: () => void = () => {};
+
+    if (isTauriRuntime()) {
+      void listenStateSync((ev) => {
+        setSnap((prev) => {
+          const prevIds = new Set(prev.smsMessages.map((m) => m.id));
+          const newlyAdded = ev.smsMessages.filter((m) => m.folder === 'inbox' && !prevIds.has(m.id));
+          if (ev.reason === 'urc_cmti' && prev.settings.smsPopup && newlyAdded.length > 0) {
+            const latest = newlyAdded[0];
+            setPopups((p) => [
+              ...p,
+              {
+                id: `p_${Date.now()}_${latest.id}`,
+                kind: 'sms',
+                title: 'Новое SMS (+CMTI)',
+                subtitle: `${latest.sender} (${latest.cachedLabel})`,
+                phone: latest.sender,
+                body: latest.text,
+              },
+            ]);
+          }
+          return {
+            ...prev,
+            modems: ev.modems,
+            activeModemId: ev.activeModemId || (ev.modems[0]?.id ?? ''),
+            smsMessages: ev.smsMessages,
+            smsCounters: ev.smsCounters,
+            callHistory: ev.callHistory,
+          };
+        });
+      }).then((fn) => {
+        unlistenSync = fn;
+      });
+
+      void listenUrcCall((number) => {
+        if (snapRef.current.settings.callPopup) {
+          setPopups((p) => [
+            ...p,
+            {
+              id: `pc_${Date.now()}`,
+              kind: 'call',
+              title: 'Входящий звонок (+CLIP)',
+              subtitle: number,
+              phone: number,
+              body: '',
+            },
+          ]);
+        }
+      }).then((fn) => {
+        unlistenCall = fn;
+      });
+    }
+
+    return () => {
+      unlistenSync();
+      unlistenCall();
+    };
+  }, []);
+
+  useEffect(() => {
     if (bootstrappedRef.current) return;
     bootstrappedRef.current = true;
-    let scanTimer: number | null = null;
+    let catchupTimer: number | null = null;
 
     void (async () => {
       try {
         const res = await tauriBridge.appBootstrap();
         const normalized = normalizeBootstrapSnapshot(res?.data, createInitialPreviewSnapshot());
         setSnap(normalized);
+        if (normalized.taskPresets) {
+          setTaskPresets(normalizeTaskPresetsStore(normalized.taskPresets));
+        }
         activityLogger.setSessionId(normalized.sessionId);
         applyTheme(normalized.settings.theme);
         await refreshActivity('session', 'ALL', 500);
 
-        if (isTauriRuntime() && normalized.settings.autoConnect) {
-          scanTimer = window.setTimeout(() => {
+        // Background worker runs initial COM scan at +350ms; if WebView listener attached after emit, catch up cleanly without rescanning COM.
+        if (isTauriRuntime() && normalized.settings.autoConnect && normalized.modems.length === 0) {
+          catchupTimer = window.setTimeout(() => {
             void (async () => {
               try {
-                const scanRes = await activityLogger.track(
-                  'COM_SCAN',
-                  'Автопоиск COM-портов при запуске',
-                  () => tauriBridge.modemScanPorts(normalized.modems),
-                );
-                const list = Array.isArray(scanRes?.data) ? scanRes.data : [];
-                setSnap((prev) => ({
-                  ...prev,
-                  modems: list,
-                  activeModemId:
-                    prev.activeModemId && list.some((m) => m.id === prev.activeModemId)
-                      ? prev.activeModemId
-                      : (list[0]?.id ?? ''),
-                }));
+                const again = await tauriBridge.appBootstrap();
+                const normAgain = normalizeBootstrapSnapshot(again?.data, normalized);
+                if (normAgain.modems.length > 0 || normAgain.smsMessages.length > normalized.smsMessages.length) {
+                  setSnap(normAgain);
+                }
+                await refreshTelemetry();
+                await refreshActivity();
               } catch {
-                // ignore auto-scan failure on startup so UI stays responsive
+                // ignore catch-up errors
               }
             })();
-          }, 150);
+          }, 900);
         }
       } catch (err) {
         notify(err instanceof Error ? err.message : 'Ошибка инициализации', 'rose');
@@ -145,9 +247,20 @@ export default function App() {
     })();
 
     return () => {
-      if (scanTimer !== null) window.clearTimeout(scanTimer);
+      if (catchupTimer !== null) window.clearTimeout(catchupTimer);
     };
-  }, [applyTheme, notify, refreshActivity]);
+  }, [applyTheme, notify, refreshActivity, refreshTelemetry]);
+
+  useEffect(() => {
+    if (activeTab !== 'debug' || !debugLive) return;
+    void refreshTelemetry();
+    void refreshActivity();
+    const timer = window.setInterval(() => {
+      void refreshTelemetry();
+      void refreshActivity();
+    }, 1500);
+    return () => window.clearInterval(timer);
+  }, [activeTab, debugLive, refreshTelemetry, refreshActivity]);
 
   useEffect(() => {
     applyTheme(snap.settings.theme);
@@ -465,8 +578,14 @@ export default function App() {
               notify(res.message);
             }}
             onSyncAll={async () => {
-              const res = await activityLogger.track('SMS', 'Синхр. SM+ME -> SQLite', () => tauriBridge.smsSyncAll(snap.smsCounters));
-              setSnap((prev) => ({ ...prev, smsCounters: res.data }));
+              const res = await activityLogger.track('SMS', 'Синхр. SM+ME -> SQLite', () =>
+                tauriBridge.smsSyncAll(snap.smsCounters, snap.smsMessages),
+              );
+              setSnap((prev) => ({
+                ...prev,
+                smsCounters: res.data.counters,
+                smsMessages: res.data.messages,
+              }));
               notify(res.message, 'emerald');
             }}
             onClearSim={async () => {
@@ -658,6 +777,70 @@ export default function App() {
             onNotify={notify}
           />
         );
+      case 'tasks':
+        return (
+          <TaskPresetsScreen
+            store={taskPresets}
+            activePort={activeModem.activePort}
+            onSaveStore={(next) => {
+              setTaskPresets(next);
+              void tauriBridge.taskPresetsSave(next);
+            }}
+            onExecuteRow={async (kind: TaskPresetKind, row: TaskPresetRow) => {
+              if (kind === 'calls') {
+                const dialRes = await activityLogger.track(
+                  'TaskPreset',
+                  `Звонок ${row.target}`,
+                  () => tauriBridge.callDial(row.target, activeModem),
+                  { activePort: activeModem.activePort, tag: 'TX' },
+                );
+                setSnap((prev) => ({ ...prev, callHistory: [dialRes.data, ...prev.callHistory] }));
+                if (row.paramB.trim()) {
+                  await tauriBridge.callDtmf(row.paramB.trim());
+                }
+                const dur = Math.max(1, Math.min(30, Number(row.paramA) || 5));
+                await new Promise((res) => window.setTimeout(res, dur * 1000));
+                await tauriBridge.callHangup();
+                return `Звонок ${row.target} (${dur}с завершён)`;
+              }
+              if (kind === 'ussd') {
+                const dcs = row.paramA.includes('72') ? 'DCS 72' : 'DCS 15';
+                const res = await activityLogger.track(
+                  'TaskPreset',
+                  `USSD ${row.target}`,
+                  () => tauriBridge.ussdSend(row.target, dcs, activeModem.activePort),
+                  { activePort: activeModem.activePort, tag: 'RX' },
+                );
+                setSnap((prev) => ({ ...prev, ussdLog: [res.data, ...prev.ussdLog].slice(0, 220) }));
+                return res.data.resp;
+              }
+              if (kind === 'sms') {
+                const res = await activityLogger.track(
+                  'TaskPreset',
+                  `SMS -> ${row.target}`,
+                  () => tauriBridge.smsSend(row.target, row.paramA, activeModem),
+                  { activePort: activeModem.activePort, tag: 'TX' },
+                );
+                setSnap((prev) => ({
+                  ...prev,
+                  smsMessages: [res.data, ...prev.smsMessages],
+                  smsCounters: { ...prev.smsCounters, dbTotal: prev.smsMessages.length + 1 },
+                }));
+                return res.message;
+              }
+              const targetStorage = row.paramB.toUpperCase().includes('SIM') ? 'sim' : 'sqlite';
+              const simCount = snap.contacts.filter((c) => c.source === 'SIM').length;
+              const res = await activityLogger.track(
+                'TaskPreset',
+                `Контакт ${row.target} (${targetStorage})`,
+                () => tauriBridge.contactsAdd(row.target, row.paramA, targetStorage, simCount),
+              );
+              setSnap((prev) => ({ ...prev, contacts: [res.data, ...prev.contacts] }));
+              return `${res.data.name} (${res.data.slot})`;
+            }}
+            onNotify={notify}
+          />
+        );
       case 'contacts':
         return (
           <ContactsScreen
@@ -708,12 +891,16 @@ export default function App() {
         return (
           <DebugScreen
             version={snap.version}
-            crashLog={snap.crashLog}
-            resources={snap.resources}
-            subsystems={snap.subsystems}
+            crashLog={debugTelemetry?.crashLog ?? snap.crashLog}
+            resources={debugTelemetry?.resources ?? snap.resources}
+            subsystems={debugTelemetry?.subsystems ?? snap.subsystems}
+            env={debugTelemetry?.env ?? null}
+            portDiagnostics={debugTelemetry?.portDiagnostics ?? []}
             page={activityPage}
             scope={logScope}
             tagFilter={logTag}
+            livePolling={debugLive}
+            onToggleLivePolling={() => setDebugLive((v) => !v)}
             onChangeScope={(sc) => {
               setLogScope(sc);
               setLogLimit(500);
@@ -723,7 +910,10 @@ export default function App() {
               setLogTag(tg);
               void refreshActivity(logScope, tg, logLimit);
             }}
-            onRefresh={() => void refreshActivity()}
+            onRefresh={() => {
+              void refreshTelemetry();
+              void refreshActivity();
+            }}
             onLoadMore={() => {
               const next = logLimit + 500;
               setLogLimit(next);
@@ -741,8 +931,30 @@ export default function App() {
                 () => tauriBridge.debugRunFullDiag(activeModem.activePort),
                 { activePort: activeModem.activePort, tag: 'DIAG' },
               );
+              await refreshTelemetry();
               await refreshActivity();
               notify(res.message, 'emerald');
+            }}
+            onScanPorts={async () => {
+              try {
+                const res = await activityLogger.track('COM_SCAN', 'Поиск COM из отладчика', () =>
+                  tauriBridge.modemScanPorts(snap.modems),
+                );
+                const list = Array.isArray(res.data) ? res.data : [];
+                setSnap((prev) => ({
+                  ...prev,
+                  modems: list,
+                  activeModemId:
+                    prev.activeModemId && list.some((m) => m.id === prev.activeModemId)
+                      ? prev.activeModemId
+                      : (list[0]?.id ?? ''),
+                }));
+                await refreshTelemetry();
+                await refreshActivity();
+                notify(res.message, list.length ? 'emerald' : 'amber');
+              } catch (err) {
+                notify(err instanceof Error ? err.message : 'Ошибка поиска COM-портов', 'rose');
+              }
             }}
             onCaptureF9={() => void captureF9()}
             onExportBundle={async () => {
@@ -786,8 +998,11 @@ export default function App() {
             changelogMd={snap.changelogMd}
             settings={snap.settings}
             onChange={(next: AppSettingsDto) => setSnap((prev) => ({ ...prev, settings: next }))}
-            onSaveAll={async () => {
-              const res = await activityLogger.track('Settings', 'Сохранение настроек', () => tauriBridge.settingsSave(snap.settings));
+            onSaveAll={async (overrideSettings?: AppSettingsDto) => {
+              const target = overrideSettings ?? snap.settings;
+              const res = await activityLogger.track('Settings', 'Сохранение настроек', () =>
+                tauriBridge.settingsSave(target),
+              );
               setSnap((prev) => ({ ...prev, settings: res.data }));
               notify(res.message, 'emerald');
             }}

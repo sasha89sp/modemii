@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
-pub const APP_VERSION: &str = "1.5.3";
+pub const APP_VERSION: &str = "1.5.4";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -347,6 +347,78 @@ pub struct UpdateCheckResultDto {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct SmsSyncResultDto {
+    pub counters: SmsCountersDto,
+    pub messages: Vec<SmsMessageDto>,
+    pub added_count: u32,
+    pub read_count: u32,
+    pub cleared_count: u32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DebugPortDiagnosticDto {
+    pub port: String,
+    pub source: String,
+    pub role: String,
+    pub description: String,
+    pub vid_pid: String,
+    pub open_ms: u64,
+    pub probe_ms: u64,
+    pub status: String,
+    pub detail: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DebugEnvironmentDto {
+    pub version: String,
+    pub os: String,
+    pub arch: String,
+    pub data_dir: String,
+    pub read_only: bool,
+    pub read_only_reason: Option<String>,
+    pub launch_args: String,
+    pub started_minimized: bool,
+    pub minimized_to_tray: bool,
+    pub tray_ready: bool,
+    pub worker_running: bool,
+    pub hotplug_active: bool,
+    pub autostart_mode: String,
+    pub autostart_detail: String,
+    pub autostart_needs_repair: bool,
+    pub db_sms_count: usize,
+    pub db_calls_count: usize,
+    pub db_contacts_count: usize,
+    pub db_runs_count: usize,
+    pub db_tombstones_count: u32,
+    pub last_scan_at: String,
+    pub last_scan_ms: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DebugTelemetryDto {
+    pub resources: ResourceMetricsDto,
+    pub subsystems: Vec<SubsystemProfileDto>,
+    pub crash_log: CrashLogInfoDto,
+    pub env: DebugEnvironmentDto,
+    pub port_diagnostics: Vec<DebugPortDiagnosticDto>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StateSyncEventDto {
+    pub modems: Vec<ModemDto>,
+    pub active_modem_id: String,
+    pub sms_messages: Vec<SmsMessageDto>,
+    pub sms_counters: SmsCountersDto,
+    pub call_history: Vec<CallHistoryDto>,
+    pub reason: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct BootstrapSnapshotDto {
     pub version: String,
     pub session_id: String,
@@ -383,4 +455,6 @@ pub struct BootstrapSnapshotDto {
     pub subsystems: Vec<SubsystemProfileDto>,
     #[serde(default)]
     pub read_only_warning: Option<String>,
+    #[serde(default)]
+    pub task_presets: serde_json::Value,
 }

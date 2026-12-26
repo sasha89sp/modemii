@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import type {
   ActivityPageDto,
   CrashLogInfoDto,
+  DebugEnvironmentDto,
+  DebugPortDiagnosticDto,
   LogTag,
   ResourceMetricsDto,
   SubsystemProfileDto,
@@ -13,15 +15,20 @@ interface DebugScreenProps {
   crashLog: CrashLogInfoDto;
   resources: ResourceMetricsDto;
   subsystems: SubsystemProfileDto[];
+  env?: DebugEnvironmentDto | null;
+  portDiagnostics?: DebugPortDiagnosticDto[];
   page: ActivityPageDto;
   scope: 'session' | 'history';
   tagFilter: LogTag;
+  livePolling: boolean;
+  onToggleLivePolling: () => void;
   onChangeScope: (scope: 'session' | 'history') => void;
   onChangeTag: (tag: LogTag) => void;
   onRefresh: () => void;
   onLoadMore: () => void;
   onClearSession: () => void;
   onRunFullDiag: () => void;
+  onScanPorts: () => void;
   onCaptureF9: () => void;
   onExportBundle: () => void;
   onNotify: (msg: string, variant?: 'cyan' | 'emerald' | 'amber' | 'rose') => void;
@@ -44,15 +51,20 @@ export function DebugScreen({
   crashLog,
   resources,
   subsystems,
+  env,
+  portDiagnostics = [],
   page,
   scope,
   tagFilter,
+  livePolling,
+  onToggleLivePolling,
   onChangeScope,
   onChangeTag,
   onRefresh,
   onLoadMore,
   onClearSession,
   onRunFullDiag,
+  onScanPorts,
   onCaptureF9,
   onExportBundle,
   onNotify,
@@ -62,7 +74,7 @@ export function DebugScreen({
 
   useEffect(() => {
     const unsub = activityLogger.subscribe(() => {
-      // Live refresh when local logger writes an event in preview mode
+      // Kept subscribed for immediate preview feedback
     });
     return unsub;
   }, []);
@@ -89,10 +101,20 @@ export function DebugScreen({
   };
 
   const handleCopyReport = () => {
+    const envLines = env
+      ? [
+          `UserData: ${env.dataDir} (readOnly=${env.readOnly})`,
+          `Subsystems: tray=${env.trayReady} worker=${env.workerRunning} hotplug=${env.hotplugActive} inTray=${env.minimizedToTray}`,
+          `Autostart: ${env.autostartMode} (${env.autostartDetail})`,
+          `SQLite: SMS=${env.dbSmsCount} Calls=${env.dbCallsCount} Contacts=${env.dbContactsCount} Runs=${env.dbRunsCount} Tombstones=${env.dbTombstonesCount}`,
+          `Last Scan: ${env.lastScanAt} (${env.lastScanMs} ms), Ports=${portDiagnostics.length}`,
+        ]
+      : [];
     const report = [
       `Huawei E173 Studio v${version} — Сводный отчёт диагностики`,
       `Session: ${page.sessionId}`,
       `CPU: ${resources.cpuTotalPct}% (peak ${resources.cpuPeakPct}%) · RAM: ${resources.ramMb} МБ (peak ${resources.ramPeakMb} МБ) · Handles: ${resources.handles}`,
+      ...envLines,
       `Ошибок: ${page.errorCount} · Предупреждений: ${page.warnCount} · Всего записей: ${page.totalCount}`,
     ].join('\n');
     void copyText(report, 'Сводный отчёт скопирован');
@@ -102,14 +124,24 @@ export function DebugScreen({
     <>
       <div className="card">
         <div className="card-hdr">
-          <span className="card-title">Отладка и Реальный монитор</span>
+          <div className="row wrap">
+            <span className="card-title">Отладка и Реальный монитор</span>
+            <button
+              className={`pill mono ${livePolling ? 'pill-emerald' : 'pill-amber'}`}
+              style={{ cursor: 'pointer' }}
+              onClick={onToggleLivePolling}
+              title="Автоматическое обновление телеметрии каждые 1.5 сек"
+            >
+              {livePolling ? 'LIVE 1.5с' : 'ПАУЗА'}
+            </button>
+          </div>
           <div className="row wrap">
             <button className="btn btn-xs btn-primary" onClick={onRunFullDiag}>▶ Полная AT-диагностика</button>
+            <button className="btn btn-xs" onClick={onScanPorts}>Поиск COM сейчас</button>
             <button className="btn btn-xs" onClick={handleCopyReport}>Собрать сводную</button>
             <button className="btn btn-xs" onClick={handleCopySession}>Копировать сессию</button>
             <button className="btn btn-xs" onClick={handleCopyScreenshot}>Копировать скриншот</button>
             <button className="btn btn-xs" onClick={onCaptureF9}>F9 Скриншот</button>
-            <button className="btn btn-xs" onClick={handleCopyReport}>Копировать отчёт</button>
             <button className="btn btn-xs" onClick={onExportBundle}>Экспорт дампа (.txt)</button>
           </div>
         </div>
@@ -130,6 +162,127 @@ export function DebugScreen({
             </div>
           </div>
         )}
+      </div>
+
+      {env && (
+        <div className="card">
+          <div className="card-hdr">
+            <span className="card-title">Паспорт среды, БД, автозапуска и трея</span>
+            <span className="mono card-sub">
+              v{env.version} · {env.os}/{env.arch} · Последний скан: {env.lastScanAt} ({env.lastScanMs} мс)
+            </span>
+          </div>
+          <div className="card-body" style={{ padding: 0 }}>
+            <table className="prop-table mono" style={{ fontSize: 11.5 }}>
+              <tbody>
+                <tr>
+                  <td>Папка UserData/</td>
+                  <td>
+                    {env.dataDir}{' '}
+                    <span className={`pill ${env.readOnly ? 'pill-rose' : 'pill-emerald'}`}>
+                      {env.readOnly ? 'ТОЛЬКО ЧТЕНИЕ' : 'Запись OK'}
+                    </span>
+                    {env.readOnlyReason && <span className="card-sub" style={{ marginLeft: 8 }}>{env.readOnlyReason}</span>}
+                  </td>
+                </tr>
+                <tr>
+                  <td>Аргументы запуска</td>
+                  <td>
+                    [{env.launchArgs}] · старт в трее (--minimized): <b>{env.startedMinimized ? 'да' : 'нет'}</b> · сейчас в трее:{' '}
+                    <b>{env.minimizedToTray ? 'да' : 'нет'}</b>
+                  </td>
+                </tr>
+                <tr>
+                  <td>Фоновые подсистемы</td>
+                  <td>
+                    <span className={`pill ${env.trayReady ? 'pill-emerald' : 'pill-rose'}`} style={{ marginRight: 6 }}>
+                      Трей: {env.trayReady ? 'OK' : 'НЕТ'}
+                    </span>
+                    <span className={`pill ${env.workerRunning ? 'pill-emerald' : 'pill-rose'}`} style={{ marginRight: 6 }}>
+                      Воркер COM/URC: {env.workerRunning ? 'АКТИВЕН' : 'СТОП'}
+                    </span>
+                    <span className={`pill ${env.hotplugActive ? 'pill-emerald' : 'pill-amber'}`}>
+                      USB Hotplug: {env.hotplugActive ? 'WM_DEVICECHANGE' : 'Опрос'}
+                    </span>
+                  </td>
+                </tr>
+                <tr>
+                  <td>Автозапуск Windows</td>
+                  <td>
+                    <b>{env.autostartMode}</b>
+                    {env.autostartNeedsRepair && (
+                      <span className="pill pill-amber" style={{ marginLeft: 6 }}>ТРЕБУЕТ РЕМОНТА ПУТИ</span>
+                    )}
+                    <div className="card-sub" style={{ marginTop: 2 }}>{env.autostartDetail}</div>
+                  </td>
+                </tr>
+                <tr>
+                  <td>Счётчики SQLite WAL</td>
+                  <td>
+                    SMS: <b>{env.dbSmsCount}</b> · Звонки: <b>{env.dbCallsCount}</b> · Контакты: <b>{env.dbContactsCount}</b> ·
+                    Прогоны: <b>{env.dbRunsCount}</b> · Tombstones: <b>{env.dbTombstonesCount}</b>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      <div className="card">
+        <div className="card-hdr">
+          <span className="card-title">Трассировка COM-портов и USB PnP ({portDiagnostics.length})</span>
+          <button className="btn btn-xs" onClick={onScanPorts}>Пересканировать порты</button>
+        </div>
+        <div className="table-wrap" style={{ maxHeight: 220, overflowY: 'auto' }}>
+          <table className="data-table mono" style={{ fontSize: 11.5 }}>
+            <thead>
+              <tr>
+                <th style={{ width: 72 }}>Порт</th>
+                <th style={{ width: 92 }}>Источник</th>
+                <th style={{ width: 130 }}>Роль / USB</th>
+                <th style={{ width: 92 }}>VID:PID</th>
+                <th style={{ width: 68 }} className="num">Open</th>
+                <th style={{ width: 68 }} className="num">AT</th>
+                <th style={{ width: 120 }}>Статус</th>
+                <th>Описание / Ошибка</th>
+              </tr>
+            </thead>
+            <tbody>
+              {portDiagnostics.length ? (
+                portDiagnostics.map((d) => (
+                  <tr key={`${d.port}_${d.source}`}>
+                    <td style={{ fontWeight: 700, color: 'var(--cyan-bright)' }}>{d.port}</td>
+                    <td className="card-sub">{d.source}</td>
+                    <td className="card-sub">{d.role}</td>
+                    <td className="card-sub">{d.vidPid}</td>
+                    <td className="num card-sub">{d.openMs}мс</td>
+                    <td className="num card-sub">{d.probeMs}мс</td>
+                    <td
+                      style={{
+                        fontWeight: 600,
+                        color: d.status.startsWith('OK')
+                          ? 'var(--emerald-bright)'
+                          : d.status.includes('Ошибка') || d.status.includes('Нет ответа')
+                            ? 'var(--rose-bright)'
+                            : 'var(--amber)',
+                      }}
+                    >
+                      {d.status}
+                    </td>
+                    <td style={{ overflowWrap: 'anywhere' }}>{d.detail || d.description}</td>
+                  </tr>
+                ))
+              ) : (
+                <tr>
+                  <td colSpan={8} style={{ textAlign: 'center', padding: 14, color: 'var(--text-muted)' }}>
+                    Нажмите «Поиск COM сейчас», чтобы увидеть пошаговую трассировку всех COM-портов системы
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
       </div>
 
       <div className="card">
@@ -253,7 +406,7 @@ export function DebugScreen({
           </div>
         </div>
 
-        <div className="table-wrap" style={{ maxHeight: 280, overflowY: 'auto' }}>
+        <div className="table-wrap" style={{ maxHeight: 320, overflowY: 'auto' }}>
           <table className="data-table mono" style={{ fontSize: 11.5 }}>
             <thead>
               <tr>

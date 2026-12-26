@@ -1,5 +1,16 @@
 # CHANGELOG.md — История версий Huawei E173 Studio
 
+## [1.5.4] — 2026-12-26 (Быстрый старт, Трей и Hotplug, Автовыгрузка SMS, Отладка и Пресеты задач)
+### Исправлено и улучшено
+- **Быстрый запуск без подвисаний (`WIN-002`):** удалены внешние запросы Google Fonts из `index.html` и CSP, убран медленный запуск `powershell.exe` при проверке ярлыка автозапуска (`src/platform/windows/autostart.rs`), а все блокирующие COM/USB/RAS/WebDAV/Excel/Updater команды в `src-tauri/src/commands/` переведены на `async fn` + `tauri::async_runtime::spawn_blocking` под общим `com_mutex`.
+- **Чистая сборка Portable и Single Instance (`CI-006`, `src-tauri/src/lib.rs`):** из `scripts/package-windows.ps1` убран дубликат `HuaweiE173Studio-Tauri.exe`; до открытия БД захватывается Windows `SingleInstance` Mutex + loopback IPC `SHOW`, поддержан запуск с ключом `--minimized` и встроена кнопка автозапуска (исправлен рассинхрон строк `'Argon2 + ChaCha20'`, `'Реестр HKCU'`, `'Ярлык Startup'` и добавлено мгновенное сохранение в `SettingsScreen.tsx`).
+- **Системный трей и сворачивание по `[X]` (`src-tauri/src/tray.rs`, `lib.rs`):** по клику на крестик окно тихо скрывается в трей с вызовом `trim_process_working_set()`; иконка трея поддерживает восстановление левым кликом и контекстное меню (`Модем · SMS`, «Открыть Huawei E173 Studio», «Поиск модемов (COM)», «Выход»).
+- **Фоновый воркер, USB Hotplug и автовыгрузка SMS (`src-tauri/src/worker.rs`, `core_bridge/scanner.rs`, `commands/sms_ussd.rs`):** добавлен перехватчик `WM_DEVICECHANGE`, быстрый автопоиск при старте (350 мс), 4-уровневый опрос энергосбережения, URC (`+CMTI`, `+CLIP`, `+CUSD`), автовыгрузка SMS (`SM + ME` → SQLite) с обновлением счётчиков и списка сообщений через `SmsSyncResultDto` и push-события `asrx://state-sync` / `asrx://urc-call`.
+- **Максимальная «Отладка» (`src-tauri/src/diagnostics.rs`, `src/screens/DebugScreen.tsx`):** добавлены паспорт среды/БД/автозапуска/трея/воркера/Hotplug, детальная таблица диагностики COM-портов (SetupAPI/SERIALCOMM/Manual, `open_ms`, `probe_ms`, `vid_pid`, ошибки), трассировка сырых AT-команд USSD (`DIAG`/`USSD_AT`), живое обновление `1.5с` (`LIVE`), кнопка «Поиск COM сейчас» и отключение фейковых тестовых логов внутри реального Tauri.
+
+### Добавлено
+- **Новый раздел «Пресеты задач» (`src/screens/TaskPresetsScreen.tsx`, `commands/settings_backup.rs`):** интерактивная таблица с 4 готовыми пресетами (**Звонки**, **USSD**, **SMS**, **Контакты**) и созданием собственных пресетов, настройкой видимости колонок, живым поиском, добавлением/редактированием строк, импортом/экспортом CSV, пакетным выполнением выбранных строк через реальный модем и сохранением в `UserData/settings.json` (`extra.taskPresets`).
+
 ## [1.5.3] — 2026-12-26 (Надёжное самообновление GitHub Releases и регрессии UI)
 ### Добавлено и исправлено
 - **Модульная система самообновления (`src-tauri/src/updater/{mod,network,parser,apply}.rs`, `commands/updater.rs`):**

@@ -16,7 +16,10 @@ class ClientActivityLogger {
   private tauriForwarder: ((ev: Omit<ActivityEventDto, 'seq' | 'sessionId' | 'ts'>) => Promise<void>) | null = null;
 
   constructor() {
-    this.seedInitial();
+    const inTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+    if (!inTauri) {
+      this.seedInitial();
+    }
   }
 
   private seedInitial() {

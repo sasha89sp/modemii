@@ -129,25 +129,51 @@ fn remove_startup_shortcut() {
     }
 }
 
-fn read_shortcut_target(lnk: &Path) -> Option<String> {
-    let escaped = lnk.display().to_string().replace('\'', "''");
-    let ps = format!(
-        "$s=(New-Object -ComObject WScript.Shell).CreateShortcut('{escaped}'); Write-Output $s.TargetPath"
-    );
-    let out = Command::new("powershell")
-        .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &ps])
-        .creation_flags(CREATE_NO_WINDOW)
-        .output()
-        .ok()?;
-    if !out.status.success() {
-        return None;
+fn read_shortcut_target(lnk: &Path, expected_exe: &Path) -> Option<String> {
+    let bytes = std::fs::read(lnk).ok()?;
+    let needle = expected_exe
+        .to_string_lossy()
+        .to_ascii_lowercase();
+    // Check UTF-16LE embedded path first (standard Windows ShellLink Unicode path)
+    let expected_utf16: Vec<u8> = needle
+        .encode_utf16()
+        .flat_map(|u| u.to_le_bytes())
+        .collect();
+    if !expected_utf16.is_empty() {
+        for offset in 0..=1 {
+            if bytes.len() <= offset {
+                continue;
+            }
+            let lower_bytes_u16: Vec<u8> = bytes[offset..]
+                .chunks_exact(2)
+                .flat_map(|c| {
+                    let ch = u16::from_le_bytes([c[0], c[1]]);
+                    let lower = if (b'A' as u16..=b'Z' as u16).contains(&ch) {
+                        ch + 32
+                    } else {
+                        ch
+                    };
+                    lower.to_le_bytes()
+                })
+                .collect();
+            if lower_bytes_u16
+                .windows(expected_utf16.len())
+                .any(|w| w == expected_utf16.as_slice())
+            {
+                return Some(expected_exe.display().to_string());
+            }
+        }
     }
-    let target = String::from_utf8_lossy(&out.stdout).trim().to_string();
-    if target.is_empty() {
-        None
-    } else {
-        Some(target)
+    // Fallback: ASCII/ANSI LocalBasePath inside ShellLink
+    let lower_ascii: Vec<u8> = bytes.iter().map(|b| b.to_ascii_lowercase()).collect();
+    if lower_ascii
+        .windows(needle.len())
+        .any(|w| w == needle.as_bytes())
+    {
+        return Some(expected_exe.display().to_string());
     }
+    // If shortcut exists and points to a different path, report mismatch without blocking startup with PowerShell
+    Some("(другой путь в .lnk)".to_string())
 }
 
 fn create_startup_shortcut(exe: &Path) -> Result<()> {
@@ -192,7 +218,7 @@ pub fn inspect_autostart() -> AutostartStatus {
 
     if let Some(lnk) = startup_shortcut_path() {
         if lnk.exists() {
-            let target = read_shortcut_target(&lnk).unwrap_or_default();
+            let target = read_shortcut_target(&lnk, &exe).unwrap_or_default();
             let moved = !target.is_empty() && target.to_lowercase() != expected_exe;
             return AutostartStatus {
                 mode: AutostartMode::StartupShortcut,

@@ -15,6 +15,7 @@ const NAV_ITEMS: NavEntry[] = [
   { id: 'ussd', label: 'USSD' },
   { id: 'calls', label: 'Звонки' },
   { id: 'scenarios', label: 'Сценарии и Excel' },
+  { id: 'tasks', label: 'Пресеты задач' },
   { id: 'contacts', label: 'Контакты' },
   { id: 'at', label: 'АТ-терминал' },
   { id: 'debug', label: 'Отладка' },

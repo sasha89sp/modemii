@@ -113,6 +113,18 @@
 - **Проблема:** При старте Tauri-приложения `AppState::new()` (`src-tauri/src/state.rs`) инициализирует пустой список `modems: []` до явного вызова `modem_scan_ports`. После `app_bootstrap` в `src/App.tsx` выражение `snap.modems.find(...) ?? snap.modems[0]` возвращало `undefined`, обращение к `activeModem.activePort` в `useCallback`/`AppShell` выбрасывало `TypeError: Cannot read properties of undefined`, и без React `ErrorBoundary` всё дерево `#root` размонтировалось до голого фона `--bg-app` (`#080c11`). Дополнительно `useEffect` начальной загрузки зависел от `refreshActivity` и перезапускал `app_bootstrap` при смене фильтров журнала в Отладке.
 - **Решение (исправлено):** Добавлены канонический фолбэк `EMPTY_MODEM` (`src/types/models.ts`), нормализатор `normalizeBootstrapSnapshot` и `resolveActiveModem` (`src/api/snapshot.ts`), глобальный предохранитель `ErrorBoundary` (`src/components/ErrorBoundary.tsx` + `window.onerror`/`unhandledrejection` в `src/main.tsx`), однократный `bootstrappedRef` + отложенный автопоиск `modem_scan_ports` при старте (если `autoConnect`), синхронизация `activeModemId` при сканировании, а также пустое состояние и защита переименования в `MultimodemScreen.tsx`, `ModemScreen.tsx`, `AppShell.tsx` и `ConstructorScreen.tsx`.
 
+### WIN-002: Тормоза при старте, блокировка UI-потока и таймауты шрифтов/PowerShell (исправлено в v1.5.4)
+- **Проблема:** (1) `index.html` и CSP загружали внешние Google Fonts (таймауты без интернета или в изоляции); (2) `read_shortcut_target()` в `src/platform/windows/autostart.rs` при каждом bootstrap/диагностике запускал скрытый `powershell.exe` для чтения `.lnk`; (3) синхронные `#[tauri::command]` выполняли блокирующий COM/USB/WebDAV I/O на главном потоке Tauri, замораживая интерфейс.
+- **Решение (исправлено):** Удалены внешние шрифты, чтение `.lnk` переведено на чистый Rust-поиск UTF-16LE/ASCII в памяти (<1 мс), а все блокирующие IPC-команды переведены на `async fn` + `tauri::async_runtime::spawn_blocking` с общим `com_mutex`.
+
+### CI-006: Два одинаковых `.exe` в архиве Windows Portable (`HuaweiE173Studio.exe` и `HuaweiE173Studio-Tauri.exe`) (исправлено в v1.5.4)
+- **Проблема:** `scripts/package-windows.ps1` копировал основной бинарник дважды — под каноническим именем и как `HuaweiE173Studio-Tauri.exe`.
+- **Решение (исправлено):** Дублирующая копия и лишняя строка в контрольной сумме удалены; в портативном `.zip` оставлен один исполняемый файл `HuaweiE173Studio.exe`.
+
+### RUNTIME-001: Отсутствие фонового автопоиска, автовыгрузки SMS, трея, сворачивания по `[X]` и рассинхрон Настроек в Tauri v2 (исправлено в v1.5.4)
+- **Проблема:** После переноса UI на Tauri v2 фоновые сервисы (горячее подключение USB `WM_DEVICECHANGE`, автовыгрузка SMS, опрос URC `+CMTI:`/`+CLIP:`, системный трей, скрытие по `[X]`, `SingleInstance`) оставались только в замороженном Slint-слое; кроме того, `SettingsScreen.tsx` отправлял несовпадающие строковые значения для `Argon2 + ChaCha20` / `Реестр HKCU` / `Ярлык Startup`, а `activityLogger.seedInitial()` добавлял фиктивные логи поверх реальных.
+- **Решение (исправлено):** В `src-tauri/src/` реализованы `tray.rs`, `worker.rs`, `diagnostics.rs`, Windows `SingleInstance` и `--minimized` в `lib.rs`, `asrx://state-sync` + `SmsSyncResultDto` в `App.tsx`, выровнены строковые значения и мгновенное сохранение в `SettingsScreen.tsx`, отключён фейковый сид внутри Tauri.
+
 
 
 

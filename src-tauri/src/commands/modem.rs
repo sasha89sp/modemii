@@ -1,17 +1,20 @@
-use crate::core_bridge::{dto_to_modem_snapshot, modem_snapshot_to_dto, scan_huawei_ports};
+use crate::core_bridge::{
+    dto_to_modem_snapshot, modem_snapshot_to_dto, offload_sms_from_port, scan_huawei_ports,
+};
 use crate::dto::{ApiResult, BootstrapSnapshotDto, ModemDto, RasConfigDto};
-use crate::state::{save_settings_checked, AppState};
+use crate::state::{save_settings_checked, AppInnerState, AppState};
+use chrono::Local;
 use huawei_e173_studio::core::scenario_runner::run_batch_and_export;
 use huawei_e173_studio::core::secrets::{protect_secret, unprotect_secret, SecretMode};
 use huawei_e173_studio::core::serial_session::SerialSession;
 use huawei_e173_studio::platform::restart_huawei_usb_device;
 use std::sync::atomic::AtomicBool;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
-use tauri::State;
+use tauri::{AppHandle, Emitter, State};
 
-fn active_port_and_baud(state: &AppState) -> Result<(String, u32, String), String> {
-    let g = state.inner.lock().map_err(|_| "State lock poisoned".to_string())?;
+fn active_port_and_baud_inner(inner: &Arc<Mutex<AppInnerState>>) -> Result<(String, u32, String), String> {
+    let g = inner.lock().map_err(|_| "State lock poisoned".to_string())?;
     let active = g.modems.iter().find(|m| m.id == g.active_modem_id);
     let port = active
         .map(|m| m.active_port.clone())
@@ -26,9 +29,15 @@ fn active_port_and_baud(state: &AppState) -> Result<(String, u32, String), Strin
 }
 
 #[tauri::command]
-pub fn app_bootstrap(state: State<'_, AppState>) -> Result<ApiResult<BootstrapSnapshotDto>, String> {
+pub async fn app_bootstrap(
+    state: State<'_, AppState>,
+) -> Result<ApiResult<BootstrapSnapshotDto>, String> {
     let t0 = Instant::now();
-    let snap = state.snapshot()?;
+    let inner = state.inner.clone();
+    let tokio_rt_state = AppStateRefSnapshot(inner);
+    let snap = tauri::async_runtime::spawn_blocking(move || tokio_rt_state.snapshot())
+        .await
+        .map_err(|e| format!("Ошибка потока bootstrap: {e}"))??;
     Ok(ApiResult::ok(
         snap,
         "Снимок состояния загружен (SQLite + PortableStorage)",
@@ -36,329 +45,635 @@ pub fn app_bootstrap(state: State<'_, AppState>) -> Result<ApiResult<BootstrapSn
     ))
 }
 
-#[tauri::command]
-pub fn modem_scan_ports(state: State<'_, AppState>) -> Result<ApiResult<Vec<ModemDto>>, String> {
-    let t0 = Instant::now();
-    let (baud, manual_port, auto_pin, pin_obf, master_pw, labels, prev_attempted, db, profiler) = {
-        let g = state.inner.lock().map_err(|_| "State lock poisoned".to_string())?;
-        (
-            g.settings.baud_rate.max(9600),
-            g.settings.preferred_at_port.trim().to_string(),
-            g.settings.auto_unlock_sim_pin,
-            g.settings.sim_pin_obf.clone(),
-            g.master_password.clone(),
-            g.settings.modem_labels.clone(),
-            g.attempted_pin_imeis.clone(),
-            g.db.clone(),
-            g.profiler.clone(),
-        )
-    };
+struct AppStateRefSnapshot(Arc<Mutex<AppInnerState>>);
 
-    let (snapshots, newly_attempted_imeis, scan_errors) = scan_huawei_ports(
-        baud,
-        &manual_port,
-        auto_pin,
-        &pin_obf,
-        master_pw.as_deref(),
-        &prev_attempted,
-        &db,
-    );
-    let elapsed = t0.elapsed();
-    profiler.record("COM_SCAN", elapsed, scan_errors > 0 && snapshots.is_empty());
+impl AppStateRefSnapshot {
+    fn snapshot(&self) -> Result<BootstrapSnapshotDto, String> {
+        // Build snapshot without holding any blocking work on the Tauri async executor.
+        let g = self.0.lock().map_err(|_| "State lock poisoned".to_string())?;
+        let crash_path = g.storage.crash_log_path();
+        let (crash_exists, crash_size) = match std::fs::metadata(&crash_path) {
+            Ok(m) => (true, m.len()),
+            Err(_) => (false, 0),
+        };
+        let sms_messages = AppState::load_all_sms_dtos(&g);
+        let contacts_raw = g.db.list_contacts().unwrap_or_default();
+        let call_history = AppState::load_all_calls_dtos(&g);
+        let contacts = contacts_raw
+            .iter()
+            .map(crate::core_bridge::contact_record_to_dto)
+            .collect();
+        let scenario_runs = g
+            .db
+            .list_scenario_runs()
+            .unwrap_or_default()
+            .iter()
+            .map(crate::core_bridge::scenario_run_to_dto)
+            .collect();
+        let sc = g
+            .settings
+            .scenarios
+            .get(g.active_scenario_idx)
+            .or_else(|| g.settings.scenarios.first());
+        let (scenario_name, scenario_op, scenario_auto_start, scenario_continue_on_err, scenario_steps) =
+            match sc {
+                Some(s) => (
+                    s.name.clone(),
+                    s.operator_filter.clone().unwrap_or_default(),
+                    s.auto_run_on_register,
+                    !matches!(
+                        s.error_policy,
+                        huawei_e173_studio::core::scenarios::ErrorPolicy::Stop
+                    ),
+                    crate::core_bridge::scenario_steps_to_dto(&s.steps),
+                ),
+                None => (String::new(), String::new(), false, true, Vec::new()),
+            };
+        let excel_presets: Vec<String> = g
+            .settings
+            .excel_presets
+            .iter()
+            .map(|p| p.name.clone())
+            .collect();
+        let (autostart_mode, _, _) = huawei_e173_studio::platform::inspect_autostart_status();
+        let (resources, subsystems) = crate::core_bridge::sample_resources_and_subsystems(&g.profiler);
+        let mut webdav = crate::core_bridge::webdav_dto_from_settings(&g.settings);
+        webdav.status = g.webdav_status.clone();
+        let mut counters = g.sms_counters.clone();
+        counters.db_total = sms_messages.len() as u32;
+        counters.tombstones_count = g.db.tombstone_count().max(0) as u32;
+        let task_presets = g
+            .settings
+            .extra
+            .get("taskPresets")
+            .cloned()
+            .unwrap_or(serde_json::Value::Null);
 
-    let mut g = state.inner.lock().map_err(|_| "State lock poisoned".to_string())?;
-    for imei in newly_attempted_imeis {
-        g.attempted_pin_imeis.insert(imei);
-    }
-    let _ = g.modem_manager.sync_snapshots(&snapshots);
-    let dtos: Vec<ModemDto> = snapshots
-        .iter()
-        .map(|s| {
-            g.source_port_by_imei
-                .insert(s.imei.clone(), s.port_at.clone());
-            modem_snapshot_to_dto(s, &labels, true, 0, "Ожидание")
+        Ok(BootstrapSnapshotDto {
+            version: crate::dto::APP_VERSION.to_string(),
+            session_id: g.activity.session_id.clone(),
+            platform: std::env::consts::OS.to_string(),
+            changelog_md: include_str!("../../../CHANGELOG.md").to_string(),
+            active_modem_id: g.active_modem_id.clone(),
+            modems: g.modems.clone(),
+            net_mode: g.net_mode.clone(),
+            usb_comp: g.usb_comp.clone(),
+            ras: RasConfigDto {
+                apn: g.settings.ras_apn.clone(),
+                dial: g.settings.ras_dial.clone(),
+                user: g.settings.ras_username.clone(),
+                pass: String::new(),
+                connected: g.ras_connected,
+            },
+            sms_messages,
+            sms_counters: counters,
+            ussd_mode: g.ussd_mode.clone(),
+            ussd_dcs: g.ussd_dcs.clone(),
+            ussd_log: g.ussd_log.clone(),
+            ussd_presets: crate::core_bridge::ussd_presets_from_settings(&g.settings),
+            call_history,
+            wav_files: crate::core_bridge::scan_wav_files(&g.storage.sounds_dir()),
+            scenario_name,
+            scenario_op,
+            scenario_auto_start,
+            scenario_continue_on_err,
+            scenario_steps,
+            excel_preset: g.excel_preset.clone(),
+            excel_presets,
+            excel_cols: crate::core_bridge::excel_cols_to_dto(&g.settings.excel_columns),
+            scenario_runs,
+            contacts,
+            webdav,
+            settings: crate::core_bridge::app_settings_to_dto(
+                &g.settings,
+                g.storage.root_dir(),
+                autostart_mode,
+            ),
+            constructor_state: crate::core_bridge::constructor_state_from_settings(&g.settings),
+            crash_log: crate::dto::CrashLogInfoDto {
+                exists: crash_exists,
+                path: crash_path.to_string_lossy().to_string(),
+                size_bytes: crash_size,
+            },
+            resources,
+            subsystems,
+            read_only_warning: g.read_only_warning.clone(),
+            task_presets,
         })
-        .collect();
-    g.modems = dtos.clone();
-    if g.active_modem_id.is_empty() || !g.modems.iter().any(|m| m.id == g.active_modem_id) {
-        g.active_modem_id = g
-            .modems
-            .first()
-            .map(|m| m.id.clone())
-            .unwrap_or_default();
     }
+}
 
-    let port_list: Vec<String> = dtos.iter().map(|m| m.active_port.clone()).collect();
-    let msg = if dtos.is_empty() {
-        "COM-порты Huawei не обнаружены (проверьте подключение или укажите порт вручную)".to_string()
-    } else {
-        format!("Найдено модемов: {} ({})", dtos.len(), port_list.join(", "))
-    };
-    g.activity.record(
-        if dtos.is_empty() { "WARN" } else { "INFO" },
-        "COM_SCAN",
-        &port_list.join(","),
-        "",
-        &msg,
-        Some(elapsed.as_millis() as u64),
-        None,
-    );
-    Ok(ApiResult::ok(dtos, msg, elapsed.as_millis() as u64))
+#[tauri::command]
+pub async fn modem_scan_ports(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<ApiResult<Vec<ModemDto>>, String> {
+    let t0 = Instant::now();
+    let inner = state.inner.clone();
+    let com_mutex = state.com_mutex.clone();
+
+    let (result, sync_payload_opt) = tauri::async_runtime::spawn_blocking(move || -> Result<_, String> {
+        let _com_guard = com_mutex.lock().map_err(|_| "COM lock poisoned".to_string())?;
+        let (
+            baud,
+            manual_port,
+            auto_pin,
+            pin_obf,
+            master_pw,
+            labels,
+            prev_attempted,
+            auto_sync_sms,
+            delete_after_db,
+            db,
+            profiler,
+        ) = {
+            let g = inner.lock().map_err(|_| "State lock poisoned".to_string())?;
+            (
+                g.settings.baud_rate.max(9600),
+                g.settings.preferred_at_port.trim().to_string(),
+                g.settings.auto_unlock_sim_pin,
+                g.settings.sim_pin_obf.clone(),
+                g.master_password.clone(),
+                g.settings.modem_labels.clone(),
+                g.attempted_pin_imeis.clone(),
+                g.settings.auto_sync_sms_on_attach,
+                g.settings.delete_sms_from_modem,
+                g.db.clone(),
+                g.profiler.clone(),
+            )
+        };
+
+        let scan_out = scan_huawei_ports(
+            baud,
+            &manual_port,
+            auto_pin,
+            &pin_obf,
+            master_pw.as_deref(),
+            &prev_attempted,
+            &db,
+        );
+        let elapsed = t0.elapsed();
+        profiler.record(
+            "COM_SCAN",
+            elapsed,
+            scan_out.scan_errors > 0 && scan_out.snapshots.is_empty(),
+        );
+
+        let mut offloads = Vec::new();
+        if auto_sync_sms {
+            for snap in &scan_out.snapshots {
+                if snap.sim_ready {
+                    offloads.push(offload_sms_from_port(
+                        &snap.port_at,
+                        baud,
+                        &snap.imei,
+                        delete_after_db,
+                        &db,
+                    ));
+                }
+            }
+        }
+
+        let mut g = inner.lock().map_err(|_| "State lock poisoned".to_string())?;
+        for imei in scan_out.newly_attempted_imeis {
+            g.attempted_pin_imeis.insert(imei);
+        }
+        let _ = g.modem_manager.sync_snapshots(&scan_out.snapshots);
+        let dtos: Vec<ModemDto> = scan_out
+            .snapshots
+            .iter()
+            .map(|s| {
+                g.source_port_by_imei
+                    .insert(s.imei.clone(), s.port_at.clone());
+                modem_snapshot_to_dto(s, &labels, true, 0, "Ожидание")
+            })
+            .collect();
+        g.modems = dtos.clone();
+        if g.active_modem_id.is_empty() || !g.modems.iter().any(|m| m.id == g.active_modem_id) {
+            g.active_modem_id = g
+                .modems
+                .first()
+                .map(|m| m.id.clone())
+                .unwrap_or_default();
+        }
+        g.last_scan_diagnostics = scan_out.diagnostics.clone();
+        g.last_scan_at = Local::now().format("%H:%M:%S").to_string();
+        g.last_scan_ms = elapsed.as_millis() as u64;
+
+        let mut sms_offloaded = false;
+        for st_off in offloads {
+            g.auto_offloaded_imeis.insert(st_off.imei.clone());
+            if let Some(ref cnmi) = st_off.cnmi {
+                g.sms_counters.cnmi = cnmi.clone();
+            }
+            if let Some(ref cpms) = st_off.cpms {
+                g.sms_counters.cpms = cpms.clone();
+            }
+            if let Some((u, t)) = st_off.sim_used {
+                g.sms_counters.sim_used = u;
+                g.sms_counters.sim_total = t;
+            }
+            if let Some((u, t)) = st_off.me_used {
+                g.sms_counters.modem_used = u;
+                g.sms_counters.modem_total = t;
+            }
+            sms_offloaded = true;
+            if let Some(ref err) = st_off.error {
+                g.activity.record(
+                    "WARN",
+                    "SMS_AutoOffload",
+                    &st_off.port,
+                    &st_off.port,
+                    &format!("Ошибка автовыгрузки SMS при сканировании: {err}"),
+                    None,
+                    Some("SMS_OFFLOAD_ERR".into()),
+                );
+            } else {
+                let summary = format!(
+                    "Выгрузка SMS при поиске: прочитано {}, новых +{}, очищено {}",
+                    st_off.read_count, st_off.added_count, st_off.cleared_count
+                );
+                g.sms_counters.last_offload_summary = summary.clone();
+                g.activity.record(
+                    "INFO",
+                    "SMS_AutoOffload",
+                    &st_off.port,
+                    &st_off.port,
+                    &summary,
+                    None,
+                    None,
+                );
+            }
+        }
+        if sms_offloaded {
+            for folder in ["inbox", "sent", "trash"] {
+                if let Ok(rows) = g.db.list_sms(folder) {
+                    for r in rows {
+                        g.sms_hashes.insert(r.id.to_string(), r.pdu_hash);
+                    }
+                }
+            }
+        }
+
+        for d in &scan_out.diagnostics {
+            g.activity.record(
+                if d.status.starts_with("OK") {
+                    "DIAG"
+                } else if d.status.contains("Ошибка") {
+                    "WARN"
+                } else {
+                    "INFO"
+                },
+                "PNP",
+                &d.port,
+                "",
+                &format!(
+                    "{} [{} · {} · {}] open={}мс probe={}мс -> {}: {}",
+                    d.port,
+                    d.source,
+                    d.role,
+                    d.vid_pid,
+                    d.open_ms,
+                    d.probe_ms,
+                    d.status,
+                    d.detail
+                ),
+                Some(d.open_ms + d.probe_ms),
+                None,
+            );
+        }
+
+        let port_list: Vec<String> = dtos.iter().map(|m| m.active_port.clone()).collect();
+        let msg = if dtos.is_empty() {
+            "COM-порты Huawei не обнаружены (проверьте подключение или укажите порт вручную)".to_string()
+        } else {
+            format!("Найдено модемов: {} ({})", dtos.len(), port_list.join(", "))
+        };
+        g.activity.record(
+            if dtos.is_empty() { "WARN" } else { "INFO" },
+            "COM_SCAN",
+            &port_list.join(","),
+            "",
+            &msg,
+            Some(elapsed.as_millis() as u64),
+            None,
+        );
+        let sync_ev = if sms_offloaded {
+            Some(AppState::build_state_sync_event(&g, "manual_scan_sms"))
+        } else {
+            None
+        };
+        Ok((ApiResult::ok(dtos, msg, elapsed.as_millis() as u64), sync_ev))
+    })
+    .await
+    .map_err(|e| format!("Ошибка сканирования COM: {e}"))??;
+
+    if let Some(payload) = sync_payload_opt {
+        let _ = app.emit("asrx://state-sync", &payload);
+    }
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    crate::tray::update_tray_summary(&app);
+
+    Ok(result)
 }
 
 #[tauri::command]
 pub fn modem_set_active(
+    app: AppHandle,
     state: State<'_, AppState>,
     modem_id: String,
 ) -> Result<ApiResult<String>, String> {
     let t0 = Instant::now();
-    let mut g = state.inner.lock().map_err(|_| "State lock poisoned".to_string())?;
-    let found = g
-        .modems
-        .iter()
-        .find(|m| m.id == modem_id)
-        .cloned()
-        .ok_or_else(|| format!("Модем {modem_id} не найден"))?;
-    g.active_modem_id = found.id.clone();
-    let elapsed = t0.elapsed().as_millis() as u64;
-    g.activity.record(
-        "INFO",
-        "Modem",
-        &found.active_port,
-        "",
-        &format!("Активный модем: {} ({})", found.name, found.active_port),
-        Some(elapsed),
-        None,
-    );
-    Ok(ApiResult::ok(found.id, format!("Выбран {}", found.name), elapsed))
+    let res = {
+        let mut g = state.inner.lock().map_err(|_| "State lock poisoned".to_string())?;
+        let found = g
+            .modems
+            .iter()
+            .find(|m| m.id == modem_id)
+            .cloned()
+            .ok_or_else(|| format!("Модем {modem_id} не найден"))?;
+        g.active_modem_id = found.id.clone();
+        let elapsed = t0.elapsed().as_millis() as u64;
+        g.activity.record(
+            "INFO",
+            "Modem",
+            &found.active_port,
+            "",
+            &format!("Активный модем: {} ({})", found.name, found.active_port),
+            Some(elapsed),
+            None,
+        );
+        ApiResult::ok(found.id, format!("Выбран {}", found.name), elapsed)
+    };
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    crate::tray::update_tray_summary(&app);
+    Ok(res)
 }
 
 #[tauri::command]
-pub fn modem_set_net_mode(
+pub async fn modem_set_net_mode(
     state: State<'_, AppState>,
     mode: String,
 ) -> Result<ApiResult<String>, String> {
     let t0 = Instant::now();
-    let (port, baud, _) = active_port_and_baud(&state)?;
-    let cmd = match mode.as_str() {
-        "Только 2G (GSM)" => "AT^SYSCFG=13,1,3FFFFFFF,2,4",
-        "Только 3G (WCDMA)" => "AT^SYSCFG=14,2,3FFFFFFF,2,4",
-        _ => "AT^SYSCFG=2,2,3FFFFFFF,2,4",
-    };
-    let reply = if port.is_empty() {
-        "Нет активного COM-порта".to_string()
-    } else {
-        let mut s = SerialSession::open(&port, baud).map_err(|e| format!("{e}"))?;
-        s.send_at(cmd, Duration::from_secs(2))
-            .map_err(|e| format!("{e}"))?
-            .trim()
-            .to_string()
-    };
-    let elapsed = t0.elapsed().as_millis() as u64;
-    let mut g = state.inner.lock().map_err(|_| "State lock poisoned".to_string())?;
-    g.net_mode = mode.clone();
-    g.activity.record(
-        "TX",
-        "AT",
-        &port,
-        "",
-        &format!("{cmd} ({mode}) -> {reply}"),
-        Some(elapsed),
-        None,
-    );
-    Ok(ApiResult::ok(mode.clone(), format!("Режим сети: {mode}"), elapsed))
+    let inner = state.inner.clone();
+    let com_mutex = state.com_mutex.clone();
+
+    tauri::async_runtime::spawn_blocking(move || {
+        let _com_guard = com_mutex.lock().map_err(|_| "COM lock poisoned".to_string())?;
+        let (port, baud, _) = active_port_and_baud_inner(&inner)?;
+        let cmd = match mode.as_str() {
+            "Только 2G (GSM)" => "AT^SYSCFG=13,1,3FFFFFFF,2,4",
+            "Только 3G (WCDMA)" => "AT^SYSCFG=14,2,3FFFFFFF,2,4",
+            _ => "AT^SYSCFG=2,2,3FFFFFFF,2,4",
+        };
+        let reply = if port.is_empty() {
+            "Нет активного COM-порта".to_string()
+        } else {
+            let mut s = SerialSession::open(&port, baud).map_err(|e| format!("{e}"))?;
+            s.send_at(cmd, Duration::from_secs(2))
+                .map_err(|e| format!("{e}"))?
+                .trim()
+                .to_string()
+        };
+        let elapsed = t0.elapsed().as_millis() as u64;
+        let mut g = inner.lock().map_err(|_| "State lock poisoned".to_string())?;
+        g.net_mode = mode.clone();
+        g.activity.record(
+            "TX",
+            "AT",
+            &port,
+            "",
+            &format!("{cmd} ({mode}) -> {reply}"),
+            Some(elapsed),
+            None,
+        );
+        Ok(ApiResult::ok(mode.clone(), format!("Режим сети: {mode}"), elapsed))
+    })
+    .await
+    .map_err(|e| format!("Ошибка потока: {e}"))?
 }
 
 #[tauri::command]
-pub fn modem_set_usb_comp(
+pub async fn modem_set_usb_comp(
     state: State<'_, AppState>,
     comp: String,
 ) -> Result<ApiResult<String>, String> {
     let t0 = Instant::now();
-    let (port, baud, _) = active_port_and_baud(&state)?;
-    let u2diag = if comp.contains("256") {
-        "AT^U2DIAG=256"
-    } else if comp.contains("255") {
-        "AT^U2DIAG=255"
-    } else {
-        "AT^U2DIAG=0"
-    };
-    let reply = if port.is_empty() {
-        "Нет активного COM-порта".to_string()
-    } else {
-        let mut s = SerialSession::open(&port, baud).map_err(|e| format!("{e}"))?;
-        s.send_at(u2diag, Duration::from_secs(2))
-            .map_err(|e| format!("{e}"))?
-            .trim()
-            .to_string()
-    };
-    let elapsed = t0.elapsed().as_millis() as u64;
-    let mut g = state.inner.lock().map_err(|_| "State lock poisoned".to_string())?;
-    g.usb_comp = comp.clone();
-    g.activity.record(
-        "TX",
-        "AT",
-        &port,
-        "",
-        &format!("{u2diag} ({comp}) -> {reply}"),
-        Some(elapsed),
-        None,
-    );
-    Ok(ApiResult::ok(
-        comp.clone(),
-        format!("USB-композиция: {comp}"),
-        elapsed,
-    ))
+    let inner = state.inner.clone();
+    let com_mutex = state.com_mutex.clone();
+
+    tauri::async_runtime::spawn_blocking(move || {
+        let _com_guard = com_mutex.lock().map_err(|_| "COM lock poisoned".to_string())?;
+        let (port, baud, _) = active_port_and_baud_inner(&inner)?;
+        let u2diag = if comp.contains("256") {
+            "AT^U2DIAG=256"
+        } else if comp.contains("255") {
+            "AT^U2DIAG=255"
+        } else {
+            "AT^U2DIAG=0"
+        };
+        let reply = if port.is_empty() {
+            "Нет активного COM-порта".to_string()
+        } else {
+            let mut s = SerialSession::open(&port, baud).map_err(|e| format!("{e}"))?;
+            s.send_at(u2diag, Duration::from_secs(2))
+                .map_err(|e| format!("{e}"))?
+                .trim()
+                .to_string()
+        };
+        let elapsed = t0.elapsed().as_millis() as u64;
+        let mut g = inner.lock().map_err(|_| "State lock poisoned".to_string())?;
+        g.usb_comp = comp.clone();
+        g.activity.record(
+            "TX",
+            "AT",
+            &port,
+            "",
+            &format!("{u2diag} ({comp}) -> {reply}"),
+            Some(elapsed),
+            None,
+        );
+        Ok(ApiResult::ok(
+            comp.clone(),
+            format!("USB-композиция: {comp}"),
+            elapsed,
+        ))
+    })
+    .await
+    .map_err(|e| format!("Ошибка потока: {e}"))?
 }
 
 #[tauri::command]
-pub fn modem_send_nck(
+pub async fn modem_send_nck(
     state: State<'_, AppState>,
     nck: String,
 ) -> Result<ApiResult<String>, String> {
     let t0 = Instant::now();
-    let trimmed = nck.trim();
+    let trimmed = nck.trim().to_string();
     if trimmed.len() != 8 || !trimmed.chars().all(|c| c.is_ascii_digit()) {
         return Err("NCK-код должен содержать ровно 8 цифр".into());
     }
-    let (port, baud, _) = active_port_and_baud(&state)?;
-    if port.is_empty() {
-        return Err("Нет активного COM-порта".into());
-    }
-    let mut s = SerialSession::open(&port, baud).map_err(|e| format!("{e}"))?;
-    let reply = s
-        .send_at(&format!("AT^CARDLOCK=\"{trimmed}\""), Duration::from_secs(3))
-        .map_err(|e| format!("{e}"))?;
-    let elapsed = t0.elapsed().as_millis() as u64;
-    let mut g = state.inner.lock().map_err(|_| "State lock poisoned".to_string())?;
-    // Value is masked automatically by sanitize_log_text.
-    g.activity.record(
-        "TX",
-        "AT",
-        &port,
-        "",
-        &format!("AT^CARDLOCK=\"{trimmed}\""),
-        Some(elapsed),
-        None,
-    );
-    let ok_msg = if reply.contains("ERROR") {
-        format!("Ответ модема: {}", reply.trim())
-    } else {
-        "NCK-код отправлен (маскирован в логах)".to_string()
-    };
-    Ok(ApiResult::ok(ok_msg.clone(), ok_msg, elapsed))
+    let inner = state.inner.clone();
+    let com_mutex = state.com_mutex.clone();
+
+    tauri::async_runtime::spawn_blocking(move || {
+        let _com_guard = com_mutex.lock().map_err(|_| "COM lock poisoned".to_string())?;
+        let (port, baud, _) = active_port_and_baud_inner(&inner)?;
+        if port.is_empty() {
+            return Err("Нет активного COM-порта".into());
+        }
+        let mut s = SerialSession::open(&port, baud).map_err(|e| format!("{e}"))?;
+        let reply = s
+            .send_at(&format!("AT^CARDLOCK=\"{trimmed}\""), Duration::from_secs(3))
+            .map_err(|e| format!("{e}"))?;
+        let elapsed = t0.elapsed().as_millis() as u64;
+        let mut g = inner.lock().map_err(|_| "State lock poisoned".to_string())?;
+        g.activity.record(
+            "TX",
+            "AT",
+            &port,
+            "",
+            &format!("AT^CARDLOCK=\"{trimmed}\""),
+            Some(elapsed),
+            None,
+        );
+        let ok_msg = if reply.contains("ERROR") {
+            format!("Ответ модема: {}", reply.trim())
+        } else {
+            "NCK-код отправлен (маскирован в логах)".to_string()
+        };
+        Ok(ApiResult::ok(ok_msg.clone(), ok_msg, elapsed))
+    })
+    .await
+    .map_err(|e| format!("Ошибка потока: {e}"))?
 }
 
 #[tauri::command]
-pub fn modem_power_action(
+pub async fn modem_power_action(
     state: State<'_, AppState>,
     action: String,
 ) -> Result<ApiResult<String>, String> {
     let t0 = Instant::now();
-    let (port, baud, _) = active_port_and_baud(&state)?;
-    let (tag, msg) = match action.as_str() {
-        "cfun" => {
-            if port.is_empty() {
-                return Err("Нет активного COM-порта".into());
+    let inner = state.inner.clone();
+    let com_mutex = state.com_mutex.clone();
+
+    tauri::async_runtime::spawn_blocking(move || {
+        let _com_guard = com_mutex.lock().map_err(|_| "COM lock poisoned".to_string())?;
+        let (port, baud, _) = active_port_and_baud_inner(&inner)?;
+        let (tag, msg) = match action.as_str() {
+            "cfun" => {
+                if port.is_empty() {
+                    return Err("Нет активного COM-порта".into());
+                }
+                let mut s = SerialSession::open(&port, baud).map_err(|e| format!("{e}"))?;
+                let _ = s.send_at("AT+CFUN=0", Duration::from_secs(3));
+                std::thread::sleep(Duration::from_millis(400));
+                let _ = s.send_at("AT+CFUN=1", Duration::from_secs(4));
+                ("TX", "Перезапуск радиомодуля AT+CFUN=0/1 выполнен".to_string())
             }
-            let mut s = SerialSession::open(&port, baud).map_err(|e| format!("{e}"))?;
-            let _ = s.send_at("AT+CFUN=0", Duration::from_secs(3));
-            std::thread::sleep(Duration::from_millis(400));
-            let _ = s.send_at("AT+CFUN=1", Duration::from_secs(4));
-            ("TX", "Перезапуск радиомодуля AT+CFUN=0/1 выполнен".to_string())
-        }
-        "reset" => {
-            if port.is_empty() {
-                return Err("Нет активного COM-порта".into());
+            "reset" => {
+                if port.is_empty() {
+                    return Err("Нет активного COM-порта".into());
+                }
+                let mut s = SerialSession::open(&port, baud).map_err(|e| format!("{e}"))?;
+                let _ = s.send_at("AT^RESET", Duration::from_secs(3));
+                ("TX", "Команда перезагрузки AT^RESET отправлена".to_string())
             }
-            let mut s = SerialSession::open(&port, baud).map_err(|e| format!("{e}"))?;
-            let _ = s.send_at("AT^RESET", Duration::from_secs(3));
-            ("TX", "Команда перезагрузки AT^RESET отправлена".to_string())
-        }
-        "usb_reset" => {
-            let port_opt = (!port.is_empty()).then_some(port.as_str());
-            let out = restart_huawei_usb_device(port_opt).map_err(|e| format!("{e}"))?;
-            ("WARN", out)
-        }
-        _ => return Err(format!("Неизвестное действие питания: {action}")),
-    };
-    let elapsed = t0.elapsed().as_millis() as u64;
-    let mut g = state.inner.lock().map_err(|_| "State lock poisoned".to_string())?;
-    g.activity.record(tag, "Modem", &port, "", &msg, Some(elapsed), None);
-    Ok(ApiResult::ok(action, msg, elapsed))
+            "usb_reset" => {
+                let port_opt = (!port.is_empty()).then_some(port.as_str());
+                let out = restart_huawei_usb_device(port_opt).map_err(|e| format!("{e}"))?;
+                ("WARN", out)
+            }
+            _ => return Err(format!("Неизвестное действие питания: {action}")),
+        };
+        let elapsed = t0.elapsed().as_millis() as u64;
+        let mut g = inner.lock().map_err(|_| "State lock poisoned".to_string())?;
+        g.activity.record(tag, "Modem", &port, "", &msg, Some(elapsed), None);
+        Ok(ApiResult::ok(action, msg, elapsed))
+    })
+    .await
+    .map_err(|e| format!("Ошибка потока: {e}"))?
 }
 
 #[tauri::command]
-pub fn modem_toggle_ras(
+pub async fn modem_toggle_ras(
     state: State<'_, AppState>,
     config: RasConfigDto,
 ) -> Result<ApiResult<RasConfigDto>, String> {
     let t0 = Instant::now();
-    let (pbk_path, effective_pass, was_connected) = {
-        let mut g = state.inner.lock().map_err(|_| "State lock poisoned".to_string())?;
-        g.settings.ras_apn = config.apn.trim().to_string();
-        g.settings.ras_dial = config.dial.trim().to_string();
-        g.settings.ras_username = config.user.trim().to_string();
-        let mode = SecretMode::from_str_mode(&g.settings.secret_mode);
-        let mp = g.master_password.clone();
-        if !config.pass.is_empty() {
-            if let Ok(enc) = protect_secret(&config.pass, mode, mp.as_deref()) {
-                g.settings.ras_password_obf = enc;
+    let inner = state.inner.clone();
+
+    tauri::async_runtime::spawn_blocking(move || {
+        let (pbk_path, effective_pass, was_connected) = {
+            let mut g = inner.lock().map_err(|_| "State lock poisoned".to_string())?;
+            g.settings.ras_apn = config.apn.trim().to_string();
+            g.settings.ras_dial = config.dial.trim().to_string();
+            g.settings.ras_username = config.user.trim().to_string();
+            let mode = SecretMode::from_str_mode(&g.settings.secret_mode);
+            let mp = g.master_password.clone();
+            if !config.pass.is_empty() {
+                if let Ok(enc) = protect_secret(&config.pass, mode, mp.as_deref()) {
+                    g.settings.ras_password_obf = enc;
+                }
             }
-        }
-        let plain = if !config.pass.is_empty() {
-            config.pass.clone()
-        } else {
-            unprotect_secret(&g.settings.ras_password_obf, mp.as_deref()).unwrap_or_default()
+            let plain = if !config.pass.is_empty() {
+                config.pass.clone()
+            } else {
+                unprotect_secret(&g.settings.ras_password_obf, mp.as_deref()).unwrap_or_default()
+            };
+            let _ = save_settings_checked(&g.storage, &g.settings);
+            (g.storage.ras_pbk_path(), plain, g.ras_connected)
         };
-        let _ = save_settings_checked(&g.storage, &g.settings);
-        (g.storage.ras_pbk_path(), plain, g.ras_connected)
-    };
 
-    #[cfg(target_os = "windows")]
-    let (next_connected, msg) = {
-        use huawei_e173_studio::platform::windows::ras::{dial, hangup, RasProfile};
-        let profile = RasProfile {
-            apn: config.apn.trim().to_string(),
-            dial_number: config.dial.trim().to_string(),
-            username: config.user.trim().to_string(),
-            password: effective_pass,
-            ..RasProfile::default()
+        #[cfg(target_os = "windows")]
+        let (next_connected, msg) = {
+            use huawei_e173_studio::platform::windows::ras::{dial, hangup, RasProfile};
+            let profile = RasProfile {
+                apn: config.apn.trim().to_string(),
+                dial_number: config.dial.trim().to_string(),
+                username: config.user.trim().to_string(),
+                password: effective_pass,
+                ..RasProfile::default()
+            };
+            if was_connected {
+                let m = hangup(&profile.entry_name).map_err(|e| format!("{e}"))?;
+                (false, m)
+            } else {
+                let m = dial(&pbk_path, &profile).map_err(|e| format!("{e}"))?;
+                (true, m)
+            }
         };
-        if was_connected {
-            let m = hangup(&profile.entry_name).map_err(|e| format!("{e}"))?;
-            (false, m)
-        } else {
-            let m = dial(&pbk_path, &profile).map_err(|e| format!("{e}"))?;
-            (true, m)
-        }
-    };
-    #[cfg(not(target_os = "windows"))]
-    let (next_connected, msg) = {
-        let _ = (pbk_path, effective_pass, was_connected);
-        (false, "Windows RAS Dial-Up доступен в сборке Windows".to_string())
-    };
+        #[cfg(not(target_os = "windows"))]
+        let (next_connected, msg) = {
+            let _ = (pbk_path, effective_pass, was_connected);
+            (false, "Windows RAS Dial-Up доступен в сборке Windows".to_string())
+        };
 
-    let elapsed = t0.elapsed().as_millis() as u64;
-    let mut g = state.inner.lock().map_err(|_| "State lock poisoned".to_string())?;
-    g.ras_connected = next_connected;
-    g.activity.record(
-        "INFO",
-        "RAS",
-        "",
-        "",
-        &format!("{msg} apn={} user={} pass=***", config.apn, config.user),
-        Some(elapsed),
-        None,
-    );
-    let mut out_cfg = config;
-    out_cfg.pass = String::new();
-    out_cfg.connected = next_connected;
-    Ok(ApiResult::ok(out_cfg, msg, elapsed))
+        let elapsed = t0.elapsed().as_millis() as u64;
+        let mut g = inner.lock().map_err(|_| "State lock poisoned".to_string())?;
+        g.ras_connected = next_connected;
+        g.activity.record(
+            "INFO",
+            "RAS",
+            "",
+            "",
+            &format!("{msg} apn={} user={} pass=***", config.apn, config.user),
+            Some(elapsed),
+            None,
+        );
+        let mut out_cfg = config;
+        out_cfg.pass = String::new();
+        out_cfg.connected = next_connected;
+        Ok(ApiResult::ok(out_cfg, msg, elapsed))
+    })
+    .await
+    .map_err(|e| format!("Ошибка потока: {e}"))?
 }
 
 #[tauri::command]
 pub fn multimodem_rename(
+    app: AppHandle,
     state: State<'_, AppState>,
     modem_id: String,
     name: String,
@@ -368,36 +683,41 @@ pub fn multimodem_rename(
     if trimmed.is_empty() {
         return Err("Имя модема не может быть пустым".into());
     }
-    let mut g = state.inner.lock().map_err(|_| "State lock poisoned".to_string())?;
-    let mut port = String::new();
-    let mut key = modem_id.clone();
-    if let Some(m) = g.modems.iter_mut().find(|x| x.id == modem_id) {
-        m.name = trimmed.to_string();
-        port = m.active_port.clone();
-        key = m.imei.clone();
-    }
-    g.settings.modem_labels.insert(key, trimmed.to_string());
-    g.settings.settings_revision = g.settings.settings_revision.saturating_add(1);
-    let _ = save_settings_checked(&g.storage, &g.settings);
-    let elapsed = t0.elapsed().as_millis() as u64;
-    g.activity.record(
-        "INFO",
-        "MultiModem",
-        &port,
-        "",
-        &format!("Переименован модем -> {trimmed}"),
-        Some(elapsed),
-        None,
-    );
-    Ok(ApiResult::ok(
-        g.modems.clone(),
-        format!("Переименовано: {trimmed}"),
-        elapsed,
-    ))
+    let res = {
+        let mut g = state.inner.lock().map_err(|_| "State lock poisoned".to_string())?;
+        let mut port = String::new();
+        let mut key = modem_id.clone();
+        if let Some(m) = g.modems.iter_mut().find(|x| x.id == modem_id) {
+            m.name = trimmed.to_string();
+            port = m.active_port.clone();
+            key = m.imei.clone();
+        }
+        g.settings.modem_labels.insert(key, trimmed.to_string());
+        g.settings.settings_revision = g.settings.settings_revision.saturating_add(1);
+        let _ = save_settings_checked(&g.storage, &g.settings);
+        let elapsed = t0.elapsed().as_millis() as u64;
+        g.activity.record(
+            "INFO",
+            "MultiModem",
+            &port,
+            "",
+            &format!("Переименован модем -> {trimmed}"),
+            Some(elapsed),
+            None,
+        );
+        ApiResult::ok(
+            g.modems.clone(),
+            format!("Переименовано: {trimmed}"),
+            elapsed,
+        )
+    };
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    crate::tray::update_tray_summary(&app);
+    Ok(res)
 }
 
 #[tauri::command]
-pub fn multimodem_run_batch(
+pub async fn multimodem_run_batch(
     state: State<'_, AppState>,
     modem_ids: Vec<String>,
     mode: String,
@@ -407,64 +727,72 @@ pub fn multimodem_run_batch(
     if modem_ids.is_empty() {
         return Err("Не выбраны модемы для пакетного запуска".into());
     }
-    let (snaps, sc_opt, baud, sounds_dir, excel_path, cols, voice, db) = {
-        let g = state.inner.lock().map_err(|_| "State lock poisoned".to_string())?;
-        let snaps = g
-            .modems
-            .iter()
-            .filter(|m| modem_ids.contains(&m.id))
-            .map(dto_to_modem_snapshot)
-            .collect::<Vec<_>>();
-        let sc_opt = g
-            .settings
-            .scenarios
-            .iter()
-            .find(|s| s.name == scenario)
-            .or_else(|| g.settings.scenarios.first())
-            .cloned();
-        (
+    let inner = state.inner.clone();
+    let com_mutex = state.com_mutex.clone();
+
+    tauri::async_runtime::spawn_blocking(move || {
+        let _com_guard = com_mutex.lock().map_err(|_| "COM lock poisoned".to_string())?;
+        let (snaps, sc_opt, baud, sounds_dir, excel_path, cols, voice, db) = {
+            let g = inner.lock().map_err(|_| "State lock poisoned".to_string())?;
+            let snaps = g
+                .modems
+                .iter()
+                .filter(|m| modem_ids.contains(&m.id))
+                .map(dto_to_modem_snapshot)
+                .collect::<Vec<_>>();
+            let sc_opt = g
+                .settings
+                .scenarios
+                .iter()
+                .find(|s| s.name == scenario)
+                .or_else(|| g.settings.scenarios.first())
+                .cloned();
+            (
+                snaps,
+                sc_opt,
+                g.settings.baud_rate.max(9600),
+                g.storage.sounds_dir(),
+                g.storage.excel_path(),
+                g.settings.excel_columns.clone(),
+                g.voice.clone(),
+                g.db.clone(),
+            )
+        };
+        let sc = sc_opt.ok_or_else(|| "Сценарий не найден".to_string())?;
+        let parallel = mode.to_ascii_lowercase().contains("пар")
+            || mode.eq_ignore_ascii_case("parallel");
+        let stop_flag = Arc::new(AtomicBool::new(false));
+        let (results, exp_res) = run_batch_and_export(
             snaps,
-            sc_opt,
-            g.settings.baud_rate.max(9600),
-            g.storage.sounds_dir(),
-            g.storage.excel_path(),
-            g.settings.excel_columns.clone(),
-            g.voice.clone(),
-            g.db.clone(),
-        )
-    };
-    let sc = sc_opt.ok_or_else(|| "Сценарий не найден".to_string())?;
-    let parallel = mode.to_ascii_lowercase().contains("пар")
-        || mode.eq_ignore_ascii_case("parallel");
-    let stop_flag = Arc::new(AtomicBool::new(false));
-    let (results, exp_res) = run_batch_and_export(
-        snaps,
-        sc,
-        parallel,
-        1500,
-        baud,
-        sounds_dir,
-        excel_path,
-        cols,
-        voice,
-        db,
-        stop_flag,
-        None,
-    );
-    let elapsed = t0.elapsed().as_millis() as u64;
-    let msg = match exp_res {
-        Ok(p) => format!(
-            "Пакетный запуск «{scenario}» ({mode}): {} отчётов -> {}",
-            results.len(),
-            p.display()
-        ),
-        Err(e) => format!(
-            "Пакетный запуск «{scenario}»: {} отчётов (Excel: {e})",
-            results.len()
-        ),
-    };
-    let mut g = state.inner.lock().map_err(|_| "State lock poisoned".to_string())?;
-    g.activity
-        .record("INFO", "MultiModem", "", "", &msg, Some(elapsed), None);
-    Ok(ApiResult::ok(msg.clone(), msg, elapsed))
+            sc,
+            parallel,
+            1500,
+            baud,
+            sounds_dir,
+            excel_path,
+            cols,
+            voice,
+            db,
+            stop_flag,
+            None,
+        );
+        let elapsed = t0.elapsed().as_millis() as u64;
+        let msg = match exp_res {
+            Ok(p) => format!(
+                "Пакетный запуск «{scenario}» ({mode}): {} отчётов -> {}",
+                results.len(),
+                p.display()
+            ),
+            Err(e) => format!(
+                "Пакетный запуск «{scenario}»: {} отчётов (Excel: {e})",
+                results.len()
+            ),
+        };
+        let mut g = inner.lock().map_err(|_| "State lock poisoned".to_string())?;
+        g.activity
+            .record("INFO", "MultiModem", "", "", &msg, Some(elapsed), None);
+        Ok(ApiResult::ok(msg.clone(), msg, elapsed))
+    })
+    .await
+    .map_err(|e| format!("Ошибка потока: {e}"))?
 }
