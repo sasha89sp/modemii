@@ -316,6 +316,7 @@ pub fn run() {
             commands::settings_backup::popup_push,
             commands::settings_backup::popup_dismiss,
             commands::settings_backup::popup_get_all,
+            commands::settings_backup::popup_resize,
             commands::settings_backup::popup_action,
             commands::settings_backup::test_alert_sound,
             commands::settings_backup::window_save_active_tab,

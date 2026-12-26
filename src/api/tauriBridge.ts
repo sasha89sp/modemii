@@ -1139,6 +1139,11 @@ export const tauriBridge = {
       ok: true, data: [], message: 'OK', durationMs: 1,
     })),
 
+  popupResize: (height: number) =>
+    invokeOrFallback<boolean>('popup_resize', { height }, () => ({
+      ok: true, data: true, message: 'OK', durationMs: 0,
+    })),
+
   popupAction: (id: string, action: string) =>
     invokeOrFallback<boolean>('popup_action', { id, action }, () => ({
       ok: true, data: true, message: 'OK', durationMs: 1,

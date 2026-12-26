@@ -1,5 +1,5 @@
 project: Huawei E173 Studio
-version: "1.6.8"
+version: "1.6.9"
 versioning_rule: "На любой пуш с правками обязательно увеличивать версию на +0.01 синхронно во всех манифестах (src-tauri/Cargo.toml, tauri.conf.json, tauri.android.conf.json, dto.rs, models.ts, CHANGELOG.md, HANDOFF.yaml)."
 license: "MIT (Slint rollback branch v1.5.0 frozen)"
 stack:
@@ -9,7 +9,7 @@ build_targets:
   mobile: aarch64-linux-android (Tauri v2 from 360px)
   planned: x86_64-unknown-linux-gnu, aarch64-apple-darwin
 
-current_task: "В v1.6.8 исправлена ошибка CI-009 (E0502 в settings_set_master_password), полностью переработан раздел «Сценарии и Excel» (7 выровненных типов шагов, CRUD нескольких сценариев, редактирование шага на месте, живой прогресс asrx://scenario-progress, кнопка Стоп и запись шагов в Отладку), а в «Пресеты задач» добавлены импорт CSV и сброс статусов."
+current_task: "В v1.6.9 исправлена обрезка заголовка desktop-уведомлений (UI-012: динамический popup_resize по scrollHeight + учёт темы), добавлены кнопка *100# и автообновление баланса, копирование IMEI/IMSI/SIM и паспорта модема, 2-кликовое подтверждение на Сброс USB / AT^U2DIAG и выровнен экран «Модем и сеть»."
 last_green_commit: "1c317c3 (GitHub Actions Success — Slint v1.5.0)"
 
 known_issues:
@@ -58,5 +58,5 @@ modules:
   tauri_debug_passport_and_port_diagnostics: implemented
   task_presets_table_calls_ussd_sms_contacts: implemented
 
-next_step: "Дождаться зелёного прогона GitHub Actions CI для v1.6.8 и проверить на Windows создание/переключение сценариев, прогресс/Стоп в «Сценариях» и импорт CSV в «Пресетах задач»."
+next_step: "Дождаться зелёного прогона GitHub Actions CI для v1.6.9 и проверить на Windows: отсутствие обрезки заголовка SMS-уведомления, кнопку *100#, копирование паспорта и 2-кликовое подтверждение Сброс USB."
 entry_point: "src-tauri/src/lib.rs::run() + src/main.tsx"

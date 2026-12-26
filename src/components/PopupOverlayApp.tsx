@@ -1,14 +1,25 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { listenPopupSync, tauriBridge } from '../api/tauriBridge';
 import type { PopupAlert } from '../types/models';
 
 export function PopupOverlayApp() {
   const [popups, setPopups] = useState<PopupAlert[]>([]);
+  const rootRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     document.documentElement.classList.add('popup-overlay-mode');
     document.body.classList.add('popup-overlay-mode');
-    document.documentElement.classList.add('dark');
+
+    void tauriBridge.appBootstrap().then((res) => {
+      const mode = res?.data?.settings?.theme;
+      const light =
+        mode === 'light' ||
+        (mode === 'system' && window.matchMedia('(prefers-color-scheme: light)').matches);
+      document.documentElement.classList.toggle('light', light);
+      document.documentElement.classList.toggle('dark', !light);
+    }).catch(() => {
+      document.documentElement.classList.add('dark');
+    });
 
     void tauriBridge.popupGetAll().then((res) => {
       if (Array.isArray(res.data)) setPopups(res.data);
@@ -28,10 +39,21 @@ export function PopupOverlayApp() {
     };
   }, []);
 
+  useEffect(() => {
+    if (!popups.length) return;
+    const raf = window.requestAnimationFrame(() => {
+      const h = rootRef.current?.scrollHeight;
+      if (typeof h === 'number' && h > 0) {
+        void tauriBridge.popupResize(Math.ceil(h + 6));
+      }
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [popups]);
+
   if (!popups.length) return null;
 
   return (
-    <div className="popup-overlay-root">
+    <div ref={rootRef} className="popup-overlay-root">
       {popups.map((p) => (
         <div
           key={p.id}
@@ -43,12 +65,18 @@ export function PopupOverlayApp() {
           <div className="card-hdr">
             <span
               className="card-title"
-              style={{ color: p.kind === 'sms' ? 'var(--cyan-bright)' : 'var(--emerald-bright)' }}
+              style={{
+                color: p.kind === 'sms' ? 'var(--cyan-bright)' : 'var(--emerald-bright)',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap',
+              }}
             >
               {p.title}
             </span>
             <button
               className="btn btn-xs"
+              style={{ flexShrink: 0 }}
               onClick={() => void tauriBridge.popupDismiss(p.id)}
               aria-label="Закрыть"
             >
@@ -58,11 +86,18 @@ export function PopupOverlayApp() {
           <div className="card-body" style={{ gap: 6 }}>
             <div
               className={p.kind === 'call' ? 'mono' : ''}
-              style={{ fontWeight: 700, fontSize: p.kind === 'call' ? 14 : 12.5 }}
+              style={{ fontWeight: 700, fontSize: p.kind === 'call' ? 14 : 12.5, overflowWrap: 'anywhere' }}
             >
               {p.subtitle}
             </div>
-            {p.body && <div className="card-sub">{p.body}</div>}
+            {p.body && (
+              <div
+                className="card-sub"
+                style={{ maxHeight: 92, overflowY: 'auto', overflowWrap: 'anywhere', lineHeight: 1.4 }}
+              >
+                {p.body}
+              </div>
+            )}
             {p.kind === 'call' ? (
               <div className="argus-grid grid-2" style={{ gap: 6, marginTop: 2 }}>
                 <button

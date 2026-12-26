@@ -92,8 +92,63 @@ pub fn trigger_rust_popup(app: &AppHandle<Wry>, st: &AppState, alert: PopupAlert
 }
 
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
+fn position_popup_window(
+    app: &AppHandle<Wry>,
+    win: &tauri::WebviewWindow<Wry>,
+    logical_w: f64,
+    logical_h: f64,
+    corner: &str,
+) {
+    use tauri::{LogicalSize, PhysicalPosition};
+
+    let _ = win.set_size(LogicalSize::new(logical_w, logical_h));
+
+    if let Some(mon) = win
+        .current_monitor()
+        .ok()
+        .flatten()
+        .or_else(|| app.primary_monitor().ok().flatten())
+    {
+        let scale = mon.scale_factor().max(1.0);
+        let wa = mon.work_area();
+        let win_w_px = (logical_w * scale).round() as i32;
+        let win_h_px = (logical_h * scale).round() as i32;
+        let margin_px = (12.0 * scale).round() as i32;
+
+        let (x, y) = match corner {
+            "top-right" => (
+                wa.position.x + wa.size.width as i32 - win_w_px - margin_px,
+                wa.position.y + margin_px,
+            ),
+            "top-left" => (wa.position.x + margin_px, wa.position.y + margin_px),
+            "bottom-left" => (
+                wa.position.x + margin_px,
+                wa.position.y + wa.size.height as i32 - win_h_px - margin_px,
+            ),
+            _ => (
+                wa.position.x + wa.size.width as i32 - win_w_px - margin_px,
+                wa.position.y + wa.size.height as i32 - win_h_px - margin_px,
+            ),
+        };
+        let _ = win.set_position(PhysicalPosition::new(x, y));
+    }
+}
+
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+pub fn resize_popup_overlay(app: &AppHandle<Wry>, height: f64, corner: &str) {
+    use tauri::Manager;
+    if let Some(win) = app.get_webview_window("popups") {
+        let clamped_h = height.clamp(120.0, 640.0);
+        position_popup_window(app, &win, 344.0, clamped_h, corner);
+    }
+}
+
+#[cfg(any(target_os = "android", target_os = "ios"))]
+pub fn resize_popup_overlay(_app: &AppHandle<Wry>, _height: f64, _corner: &str) {}
+
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub fn sync_popup_overlay(app: &AppHandle<Wry>, popups: &[PopupAlertDto], corner: &str) {
-    use tauri::{Emitter, LogicalSize, Manager, PhysicalPosition, WebviewUrl, WebviewWindowBuilder};
+    use tauri::{Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
 
     if popups.is_empty() {
         if let Some(win) = app.get_webview_window("popups") {
@@ -118,7 +173,7 @@ pub fn sync_popup_overlay(app: &AppHandle<Wry>, popups: &[PopupAlertDto], corner
             .resizable(false)
             .focusable(false)
             .shadow(false)
-            .inner_size(340.0, 180.0)
+            .inner_size(344.0, 192.0)
             .visible(false)
             .build();
             match created {
@@ -128,36 +183,18 @@ pub fn sync_popup_overlay(app: &AppHandle<Wry>, popups: &[PopupAlertDto], corner
         }
     };
 
-    let logical_w = 340.0_f64;
-    let logical_h = (popups.len() as f64 * 132.0 + 16.0).clamp(140.0, 560.0);
-    let _ = win.set_size(LogicalSize::new(logical_w, logical_h));
-
-    if let Some(mon) = win
-        .current_monitor()
-        .ok()
-        .flatten()
-        .or_else(|| app.primary_monitor().ok().flatten())
-    {
-        let scale = mon.scale_factor().max(1.0);
-        let wa = mon.work_area();
-        let win_w_px = (logical_w * scale).round() as i32;
-        let win_h_px = (logical_h * scale).round() as i32;
-        let margin_px = (12.0 * scale).round() as i32;
-
-        let (x, y) = match corner {
-            "top-right" => (wa.position.x + wa.size.width as i32 - win_w_px - margin_px, wa.position.y + margin_px),
-            "top-left" => (wa.position.x + margin_px, wa.position.y + margin_px),
-            "bottom-left" => (
-                wa.position.x + margin_px,
-                wa.position.y + wa.size.height as i32 - win_h_px - margin_px,
-            ),
-            _ => (
-                wa.position.x + wa.size.width as i32 - win_w_px - margin_px,
-                wa.position.y + wa.size.height as i32 - win_h_px - margin_px,
-            ),
-        };
-        let _ = win.set_position(PhysicalPosition::new(x, y));
-    }
+    let logical_w = 344.0_f64;
+    let est_h: f64 = popups
+        .iter()
+        .map(|p| {
+            let extra_lines = (p.body.chars().count() / 36).min(4) as f64;
+            148.0 + extra_lines * 18.0
+        })
+        .sum::<f64>()
+        + ((popups.len().saturating_sub(1)) as f64 * 8.0)
+        + 16.0;
+    let logical_h = est_h.clamp(168.0, 640.0);
+    position_popup_window(app, &win, logical_w, logical_h, corner);
 
     let _ = win.show();
     let _ = win.emit("asrx://popup-sync", popups);

@@ -5,7 +5,7 @@ use crate::dto::{
     ApiResult, AppSettingsDto, ConstructorStateDto, PopupAlertDto, UpdateCheckResultDto,
     APP_VERSION,
 };
-use crate::popups::sync_popup_overlay;
+use crate::popups::{resize_popup_overlay, sync_popup_overlay};
 use crate::state::{save_settings_checked, AppState};
 use huawei_e173_studio::core::secrets::{protect_secret, unprotect_secret, SecretMode};
 use huawei_e173_studio::core::updater::check_github_release;
@@ -390,6 +390,24 @@ pub fn popup_dismiss(
 pub fn popup_get_all(state: State<'_, AppState>) -> Result<ApiResult<Vec<PopupAlertDto>>, String> {
     let g = state.inner.lock().map_err(|_| "State lock poisoned".to_string())?;
     Ok(ApiResult::ok(g.popups.clone(), "OK", 0))
+}
+
+#[tauri::command]
+pub fn popup_resize(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    height: f64,
+) -> Result<ApiResult<bool>, String> {
+    let corner = {
+        let g = state.inner.lock().map_err(|_| "State lock poisoned".to_string())?;
+        if g.settings.popup_corner.is_empty() {
+            "bottom-right".to_string()
+        } else {
+            g.settings.popup_corner.clone()
+        }
+    };
+    resize_popup_overlay(&app, height, &corner);
+    Ok(ApiResult::ok(true, "OK", 0))
 }
 
 #[tauri::command]

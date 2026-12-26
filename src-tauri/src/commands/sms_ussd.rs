@@ -6,6 +6,7 @@ use crate::dto::{
 use crate::state::{save_settings_checked, AppInnerState, AppState};
 use chrono::Local;
 use huawei_e173_studio::core::pdu::hash_pdu;
+use huawei_e173_studio::core::scenario_parsers::extract_balance_value;
 use huawei_e173_studio::core::serial_session::SerialSession;
 use huawei_e173_studio::core::storage::SavedUssdEntry;
 use std::sync::{Arc, Mutex};
@@ -546,6 +547,14 @@ pub async fn ussd_send(
         let mode_note = mode.as_deref().unwrap_or("Авто CS+PS");
         let mut g = inner.lock().map_err(|_| "State lock poisoned".to_string())?;
         g.profiler.record("USSD", elapsed, false);
+        if shown_cmd.contains("100") || resp.to_lowercase().contains("баланс") {
+            if let Some(bal) = extract_balance_value(&resp) {
+                let active_id = g.active_modem_id.clone();
+                if let Some(m) = g.modems.iter_mut().find(|m| m.id == active_id) {
+                    m.balance = format!("{bal:.2} ₽");
+                }
+            }
+        }
         g.ussd_log.insert(0, entry.clone());
         if g.ussd_log.len() > 220 {
             g.ussd_log.truncate(220);

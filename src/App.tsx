@@ -533,7 +533,24 @@ export default function App() {
         () => tauriBridge.ussdSend(trimmed, snap.ussdDcs, activeModem.activePort, snap.ussdMode),
         { activePort: activeModem.activePort, tag: 'RX' },
       );
-      setSnap((prev) => ({ ...prev, ussdLog: [res.data, ...prev.ussdLog].slice(0, 220) }));
+      setSnap((prev) => {
+        const nextLog = [res.data, ...prev.ussdLog].slice(0, 220);
+        let nextModems = prev.modems;
+        const resp = res.data.resp ?? '';
+        if (trimmed.includes('100') || resp.toLowerCase().includes('баланс')) {
+          const m = resp.match(/(-?\d+(?:[.,]\d{1,2})?)\s*(?:р|руб|₽)/i);
+          if (m) {
+            const val = Number(m[1].replace(',', '.'));
+            if (Number.isFinite(val)) {
+              const formatted = `${val.toFixed(2)} ₽`;
+              nextModems = prev.modems.map((md) =>
+                md.id === prev.activeModemId ? { ...md, balance: formatted } : md,
+              );
+            }
+          }
+        }
+        return { ...prev, ussdLog: nextLog, modems: nextModems };
+      });
       notify(res.message, 'emerald');
     } catch (err) {
       notify(err instanceof Error ? err.message : 'Ошибка USSD', 'rose');
@@ -649,6 +666,8 @@ export default function App() {
                 notify(err instanceof Error ? err.message : 'Ошибка поиска COM-портов', 'rose');
               }
             }}
+            onCheckBalance={() => void handleSendUssd('*100#')}
+            onNotify={notify}
             onChangeRas={(next: RasConfigDto) => setSnap((prev) => ({ ...prev, ras: next }))}
             onToggleRas={async () => {
               try {
