@@ -752,10 +752,6 @@ export default function App() {
               const res = await activityLogger.track('Backup', 'Создание резервной копии', () => tauriBridge.backupCreateNow());
               notify(res.message, 'emerald');
             }}
-            onCheckUpdates={async () => {
-              const res = await activityLogger.track('Updater', 'Проверка обновлений GitHub', () => tauriBridge.updaterCheckReleases());
-              notify(res.data.message, 'emerald');
-            }}
             onNotify={notify}
           />
         );

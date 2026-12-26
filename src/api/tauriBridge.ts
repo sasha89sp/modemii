@@ -1,8 +1,10 @@
 import {
   APP_VERSION_FALLBACK,
+  type AboutBundlePayload,
   type ActivityPageDto,
   type ApiResult,
   type AppSettingsDto,
+  type AppUpdateCheckResult,
   type BootstrapSnapshotDto,
   type CallHistoryDto,
   type ConstructorStateDto,
@@ -18,6 +20,7 @@ import {
   type SmsCountersDto,
   type SmsMessageDto,
   type UpdateCheckResultDto,
+  type UpdateProgressEvent,
   type UssdLogDto,
   type UssdPresetDto,
   type WavFileDto,
@@ -29,11 +32,34 @@ interface TauriInternals {
   invoke?: <T>(cmd: string, args?: Record<string, unknown>) => Promise<T>;
 }
 
+interface TauriGlobalApi {
+  event?: {
+    listen?: <T>(event: string, cb: (ev: { payload: T }) => void) => Promise<() => void>;
+  };
+}
+
 function getTauriInvoke(): TauriInternals['invoke'] | null {
   const win = window as unknown as { __TAURI_INTERNALS__?: TauriInternals };
   return typeof win.__TAURI_INTERNALS__?.invoke === 'function'
     ? win.__TAURI_INTERNALS__.invoke
     : null;
+}
+
+export async function listenUpdateProgress(
+  handler: (ev: UpdateProgressEvent) => void,
+): Promise<() => void> {
+  const win = window as unknown as { __TAURI__?: TauriGlobalApi };
+  const listen = win.__TAURI__?.event?.listen;
+  if (typeof listen !== 'function') {
+    return () => {};
+  }
+  try {
+    return await listen<UpdateProgressEvent>('asrx://update-progress', (ev) => {
+      if (ev?.payload) handler(ev.payload);
+    });
+  } catch {
+    return () => {};
+  }
 }
 
 export function isTauriRuntime(): boolean {
@@ -52,7 +78,13 @@ async function invokeOrFallback<T>(
   return fallback();
 }
 
-const DEFAULT_CHANGELOG = `## [1.5.2] — 2026-12-26 (Этап 2 миграции Rust + Tauri v2: подключение ядра)
+const DEFAULT_CHANGELOG = `## [1.5.3] — 2026-12-26 (Надёжное самообновление через GitHub Releases)
+- Модульная система самообновления (src-tauri/src/updater/): GitHub Releases API + резервный Atom Feed + автоматический откат на локальный SOCKS5h-прокси (10808/10809).
+- Каналы обновлений (Stable / RC), честный SemVer + номер сборки, проверка checksums.txt (SHA-256) в реальном времени через событие asrx://update-progress.
+- Горячая замена Windows Portable .exe (ZIP-бэкап UserData/, checkpoint WAL, проверка MZ > 500 КБ, откат при сбое копирования, очистка .old.exe и ротация UserData/Updates/).
+- Переработаны модули SMS/Звонки/Контакты/Настройки и добавлены перетаскиваемые окна с изменением размера в Конструкторе (11 полноценных модулей).
+
+## [1.5.2] — 2026-12-26 (Этап 2 миграции Rust + Tauri v2: подключение ядра)
 - Подключено чистое headless-ядро huawei_e173_studio (default-features = false): SQLite, PortableStorage (UserData/settings.json), SecretStore (DPAPI / Argon2id + ChaCha20Poly1305), SerialSession, PDU, VoiceService, Excel, WebDAV, Updater и Profiler.
 - Все 7 модулей src-tauri/src/commands/*.rs переведены на реальные операции без заморозки или поломки ветки отката Slint v1.5.0.
 - Добавлен выделенный CI workflow .github/workflows/build-tauri.yml для Windows x64 Portable и баннер режима «только чтение».
@@ -618,12 +650,107 @@ export const tauriBridge = {
         currentVersion: APP_VERSION_FALLBACK,
         latestVersion: APP_VERSION_FALLBACK,
         updateAvailable: false,
-        releaseUrl: 'https://github.com/modemii/modemii/releases',
-        message: `Установлена актуальная версия v${APP_VERSION_FALLBACK} (автоскачивание отключено)`,
+        releaseUrl: 'https://github.com/sasha89sp/modemii/releases',
+        message: `Установлена актуальная версия v${APP_VERSION_FALLBACK}`,
       },
       message: 'Проверка обновлений завершена',
       durationMs: 36,
     })),
+
+  checkAppUpdate: async (
+    repo: string | null,
+    includePrereleases: boolean,
+  ): Promise<AppUpdateCheckResult> => {
+    const inv = getTauriInvoke();
+    if (inv) {
+      return inv<AppUpdateCheckResult>('check_app_update', { repo, includePrereleases });
+    }
+    const cleanRepo = repo?.trim() || 'sasha89sp/modemii';
+    const isRc = includePrereleases;
+    return {
+      currentVersion: APP_VERSION_FALLBACK,
+      currentBuild: 0,
+      latestVersion: isRc ? '1.5.4-rc.1' : APP_VERSION_FALLBACK,
+      latestBuild: isRc ? 42 : 0,
+      latestTag: isRc ? 'v1.5.4-rc.1' : `v${APP_VERSION_FALLBACK}`,
+      isPrerelease: isRc,
+      updateAvailable: isRc,
+      assetName: isRc ? 'huawei-e173-studio-portable-x64.zip' : null,
+      assetUrl: isRc ? `https://github.com/${cleanRepo}/releases/download/v1.5.4-rc.1/huawei-e173-studio-portable-x64.zip` : null,
+      assetSize: isRc ? 14_820_000 : null,
+      checksumsUrl: isRc ? `https://github.com/${cleanRepo}/releases/download/v1.5.4-rc.1/checksums.txt` : null,
+      releaseUrl: `https://github.com/${cleanRepo}/releases`,
+      releaseNotes: isRc
+        ? 'Предрелизная сборка RC (web-preview): потоковое скачивание, проверка SHA-256 и горячая замена portable .exe.'
+        : 'Установлена актуальная стабильная сборка.',
+      channel: isRc ? 'rc' : 'stable',
+      source: 'GitHub API (Preview)',
+      message: isRc
+        ? 'Доступен RC v1.5.4-rc.1 · сборка #42 (Preview)'
+        : `Установлена актуальная версия v${APP_VERSION_FALLBACK} (Preview)`,
+    };
+  },
+
+  downloadAndInstallAppUpdate: async (
+    assetUrl: string,
+    assetName: string,
+    checksumsUrl: string | null,
+    onPreviewProgress?: (ev: UpdateProgressEvent) => void,
+  ): Promise<string> => {
+    const inv = getTauriInvoke();
+    if (inv) {
+      return inv<string>('download_and_install_app_update', {
+        assetUrl,
+        assetName,
+        checksumsUrl,
+      });
+    }
+    const steps: UpdateProgressEvent[] = [
+      { stage: 'checksum', progressPct: 5, downloadedMb: 0, totalMb: 14.1, message: 'Загрузка checksums.txt...' },
+      { stage: 'downloading', progressPct: 35, downloadedMb: 4.8, totalMb: 14.1, message: `Скачивание ${assetName}: 4.80 МБ` },
+      { stage: 'downloading', progressPct: 72, downloadedMb: 10.6, totalMb: 14.1, message: `Скачивание ${assetName}: 10.60 МБ` },
+      { stage: 'verifying', progressPct: 87, downloadedMb: 14.1, totalMb: 14.1, message: 'Проверка контрольной суммы SHA-256...' },
+      { stage: 'backing_up', progressPct: 91, downloadedMb: 14.1, totalMb: 14.1, message: 'ZIP-бэкап UserData/ и checkpoint WAL...' },
+      { stage: 'applying', progressPct: 96, downloadedMb: 14.1, totalMb: 14.1, message: 'Подготовка горячей замены .exe...' },
+      { stage: 'completed', progressPct: 100, downloadedMb: 14.1, totalMb: 14.1, message: 'Предпросмотр: обновление готово (в Tauri .exe перезапустится)' },
+    ];
+    for (const s of steps) {
+      onPreviewProgress?.(s);
+      await new Promise((r) => window.setTimeout(r, 220));
+    }
+    return `Предпросмотр: ${assetName} проверен по SHA-256`;
+  },
+
+  openUpdatesFolder: async (): Promise<string> => {
+    const inv = getTauriInvoke();
+    if (inv) {
+      return inv<string>('open_updates_folder', {});
+    }
+    return 'UserData/Updates';
+  },
+
+  getAboutBundle: async (): Promise<AboutBundlePayload> => {
+    const inv = getTauriInvoke();
+    if (inv) {
+      return inv<AboutBundlePayload>('get_about_bundle', {});
+    }
+    return {
+      appName: 'Huawei E173 Studio',
+      version: APP_VERSION_FALLBACK,
+      buildNumber: 0,
+      platform: 'web-preview',
+      arch: 'x86_64',
+      repo: 'sasha89sp/modemii',
+      updatesDir: 'UserData/Updates',
+      changelogMd: DEFAULT_CHANGELOG,
+      licenses: [
+        { name: 'Huawei E173 Studio', license: 'MIT', purpose: 'Основное приложение (Rust + Tauri v2 + React)', url: 'https://github.com/sasha89sp/modemii' },
+        { name: 'Tauri v2', license: 'Apache-2.0 / MIT', purpose: 'Кроссплатформенный runtime (Windows / Android)', url: 'https://tauri.app' },
+        { name: 'React & TypeScript', license: 'MIT / Apache-2.0', purpose: 'Реактивный интерфейс и типизация', url: 'https://react.dev' },
+        { name: 'SQLite / rusqlite', license: 'Public Domain / MIT', purpose: 'Локальное WAL-хранилище SMS и звонков', url: 'https://sqlite.org' },
+      ],
+    };
+  },
 
   constructorSaveState: (constructorState: ConstructorStateDto) =>
     invokeOrFallback<boolean>('constructor_save_state', { constructorState }, () => ({

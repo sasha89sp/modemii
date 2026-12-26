@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { AboutUpdateCard } from '../components/AboutUpdateCard';
 import type { AppSettingsDto, SidebarMode, StatusBarPos, ThemeMode } from '../types/models';
 
 interface SettingsScreenProps {
@@ -11,8 +12,7 @@ interface SettingsScreenProps {
   onSpawnSmsPopup: () => void;
   onSpawnCallPopup: () => void;
   onCreateBackup: () => void;
-  onCheckUpdates: () => void;
-  onNotify: (msg: string, variant?: 'cyan' | 'emerald' | 'amber') => void;
+  onNotify: (msg: string, variant?: 'cyan' | 'emerald' | 'amber' | 'rose') => void;
 }
 
 export function SettingsScreen({
@@ -25,7 +25,6 @@ export function SettingsScreen({
   onSpawnSmsPopup,
   onSpawnCallPopup,
   onCreateBackup,
-  onCheckUpdates,
   onNotify,
 }: SettingsScreenProps) {
   const [pinInput, setPinInput] = useState('');
@@ -412,53 +411,13 @@ export function SettingsScreen({
                   </div>
                 </td>
               </tr>
-              {switchRow('Разрешить ручную проверку релизов GitHub', 'Никогда не скачивает .exe автоматически', 'allowGithubCheck')}
-              <tr>
-                <td className="p-label">Проверка обновлений GitHub Releases</td>
-                <td className="p-ctrl">
-                  <button className="btn" onClick={onCheckUpdates}>Проверить обновления</button>
-                </td>
-              </tr>
+              {switchRow('Автопроверка обновлений при открытии', 'Использует GitHub Releases (см. раздел 7 ниже)', 'allowGithubCheck')}
             </tbody>
           </table>
         </div>
       </div>
 
-      <div className="card">
-        <div className="card-hdr">
-          <span className="card-title">7. О программе и CHANGELOG.md</span>
-          <span className="pill pill-cyan mono">v{version}</span>
-        </div>
-        <div className="card-body flush">
-          <table className="prop-table">
-            <tbody>
-              <tr>
-                <td className="p-label">Сборка</td>
-                <td className="p-ctrl mono">Huawei E173 Studio v{version} · Rust + Tauri v2 · Portable x86_64</td>
-              </tr>
-              <tr>
-                <td className="p-label">Лицензия</td>
-                <td className="p-ctrl mono">MIT License</td>
-              </tr>
-            </tbody>
-          </table>
-          <pre
-            className="well mono"
-            style={{
-              margin: '10px 12px',
-              padding: 10,
-              fontSize: 11,
-              color: 'var(--text-secondary)',
-              lineHeight: 1.55,
-              maxHeight: 220,
-              overflowY: 'auto',
-              whiteSpace: 'pre-wrap',
-            }}
-          >
-            {changelogMd}
-          </pre>
-        </div>
-      </div>
+      <AboutUpdateCard version={version} changelogMd={changelogMd} onNotify={onNotify} />
     </>
   );
 }

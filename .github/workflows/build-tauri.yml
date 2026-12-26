@@ -68,6 +68,8 @@ jobs:
 
       - name: Build Tauri v2 release binary (Windows x64)
         shell: pwsh
+        env:
+          BUILD_NUMBER: ${{ github.run_number }}
         run: |
           npx --yes @tauri-apps/cli@2 build --no-bundle --target x86_64-pc-windows-msvc
           $stage = "dist-tauri-portable"
@@ -76,7 +78,12 @@ jobs:
           Copy-Item "src-tauri/target/x86_64-pc-windows-msvc/release/huawei_e173_studio_tauri.exe" "$stage/HuaweiE173Studio-Tauri.exe"
           Compress-Archive -Path "$stage/HuaweiE173Studio-Tauri.exe" -DestinationPath "HuaweiE173Studio-Tauri-Windows-x64-Portable.zip" -Force
           $hExe = (Get-FileHash "$stage/HuaweiE173Studio-Tauri.exe" -Algorithm SHA256).Hash.ToLower()
-          "$hExe  HuaweiE173Studio-Tauri.exe" | Set-Content -Path "SHA256SUMS-TAURI.txt" -Encoding ascii
+          $hZip = (Get-FileHash "HuaweiE173Studio-Tauri-Windows-x64-Portable.zip" -Algorithm SHA256).Hash.ToLower()
+          @(
+            "$hExe  HuaweiE173Studio-Tauri.exe"
+            "$hZip  HuaweiE173Studio-Tauri-Windows-x64-Portable.zip"
+          ) | Set-Content -Path "checksums.txt" -Encoding ascii
+          Copy-Item "checksums.txt" "SHA256SUMS-TAURI.txt" -Force
 
       - name: Upload Tauri v2 Windows x64 Portable artifact
         uses: actions/upload-artifact@v4
@@ -85,4 +92,5 @@ jobs:
           path: |
             dist-tauri-portable/HuaweiE173Studio-Tauri.exe
             HuaweiE173Studio-Tauri-Windows-x64-Portable.zip
+            checksums.txt
             SHA256SUMS-TAURI.txt

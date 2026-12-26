@@ -3,6 +3,7 @@ pub mod commands;
 pub mod core_bridge;
 pub mod dto;
 pub mod state;
+pub mod updater;
 
 use state::{resolve_portable_data_dir, AppState};
 use tauri::Manager;
@@ -11,6 +12,9 @@ use tauri::Manager;
 pub fn run() {
     let data_dir = resolve_portable_data_dir();
     let app_state = AppState::new(data_dir);
+    if let Ok(g) = app_state.inner.lock() {
+        updater::apply::cleanup_after_update(g.storage.root_dir());
+    }
 
     let builder = tauri::Builder::default()
         .manage(app_state)
@@ -62,6 +66,10 @@ pub fn run() {
             commands::settings_backup::backup_create_now,
             commands::settings_backup::updater_check_releases,
             commands::settings_backup::constructor_save_state,
+            commands::updater::check_app_update,
+            commands::updater::download_and_install_app_update,
+            commands::updater::open_updates_folder,
+            commands::updater::get_about_bundle,
         ]);
 
     let app = match builder.build(tauri::generate_context!()) {

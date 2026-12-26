@@ -1,4 +1,4 @@
-export const APP_VERSION_FALLBACK = '1.5.2';
+export const APP_VERSION_FALLBACK = '1.5.3';
 
 export type NavTabId =
   | 'modem'
@@ -290,6 +290,52 @@ export interface UpdateCheckResultDto {
   updateAvailable: boolean;
   releaseUrl: string;
   message: string;
+}
+
+export interface AppUpdateCheckResult {
+  currentVersion: string;
+  currentBuild: number;
+  latestVersion: string;
+  latestBuild: number;
+  latestTag: string;
+  isPrerelease: boolean;
+  updateAvailable: boolean;
+  assetName: string | null;
+  assetUrl: string | null;
+  assetSize: number | null;
+  checksumsUrl: string | null;
+  releaseUrl: string;
+  releaseNotes: string;
+  channel: 'stable' | 'rc' | string;
+  source: string;
+  message: string;
+}
+
+export interface UpdateProgressEvent {
+  stage: string;
+  progressPct: number;
+  downloadedMb: number;
+  totalMb: number;
+  message: string;
+}
+
+export interface OpenLicenseItem {
+  name: string;
+  license: string;
+  purpose: string;
+  url: string;
+}
+
+export interface AboutBundlePayload {
+  appName: string;
+  version: string;
+  buildNumber: number;
+  platform: string;
+  arch: string;
+  repo: string;
+  updatesDir: string;
+  changelogMd: string;
+  licenses: OpenLicenseItem[];
 }
 
 export interface BootstrapSnapshotDto {
