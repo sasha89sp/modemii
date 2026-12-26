@@ -63,6 +63,7 @@ pub fn app_settings_to_dto(
         sidebar_mode,
         mobile_bottom_bar: s.mobile_bottom_bar,
         mobile_status_bar_pos: s.mobile_status_bar_pos.clone(),
+        status_bar_buttons: s.status_bar_buttons.clone(),
         tray_on_close: s.minimize_to_tray,
         secret_mode,
         popup_corner: if s.popup_corner.is_empty() {
@@ -131,6 +132,7 @@ pub fn apply_dto_to_app_settings(s: &mut AppSettings, dto: &AppSettingsDto) {
     };
     s.mobile_bottom_bar = dto.mobile_bottom_bar;
     s.mobile_status_bar_pos = dto.mobile_status_bar_pos.clone();
+    s.status_bar_buttons = dto.status_bar_buttons.clone();
     s.minimize_to_tray = dto.tray_on_close;
     s.secret_mode = if dto.secret_mode.to_ascii_lowercase().contains("argon")
         || dto.secret_mode.eq_ignore_ascii_case("master_password")

@@ -1,7 +1,16 @@
 import { useState } from 'react';
 import { tauriBridge } from '../api/tauriBridge';
 import { AboutUpdateCard } from '../components/AboutUpdateCard';
-import type { AppSettingsDto, PopupCorner, SidebarMode, StatusBarPos, ThemeMode, WavFileDto } from '../types/models';
+import {
+  STATUS_BAR_BUTTON_META,
+  type AppSettingsDto,
+  type PopupCorner,
+  type SidebarMode,
+  type StatusBarButtonId,
+  type StatusBarPos,
+  type ThemeMode,
+  type WavFileDto,
+} from '../types/models';
 
 interface SettingsScreenProps {
   version: string;
@@ -12,6 +21,8 @@ interface SettingsScreenProps {
   onSaveAll: (overrideSettings?: AppSettingsDto) => void;
   onSavePin: (pin: string) => void;
   onApplyMasterPassword: (password: string) => void;
+  onToggleStatusBarButton: (id: StatusBarButtonId) => void;
+  onQuickUpdateRc: () => void;
   onSpawnSmsPopup: () => void;
   onSpawnCallPopup: () => void;
   onCreateBackup: () => void;
@@ -28,6 +39,8 @@ export function SettingsScreen({
   onSaveAll,
   onSavePin,
   onApplyMasterPassword,
+  onToggleStatusBarButton,
+  onQuickUpdateRc,
   onSpawnSmsPopup,
   onSpawnCallPopup,
   onCreateBackup,
@@ -80,20 +93,26 @@ export function SettingsScreen({
                 </td>
               </tr>
               <tr>
-                <td className="p-label">Язык интерфейса</td>
+                <td className="p-label">
+                  Язык интерфейса
+                  <span className="p-hint">Английская локализация запланирована (сейчас интерфейс на русском)</span>
+                </td>
                 <td className="p-ctrl">
                   <div className="seg-group">
                     <button className={`seg-btn ${settings.lang === 'ru' ? 'active' : ''}`} onClick={() => onChange({ ...settings, lang: 'ru' })}>
                       Русский
                     </button>
                     <button className={`seg-btn ${settings.lang === 'en' ? 'active' : ''}`} onClick={() => onChange({ ...settings, lang: 'en' })}>
-                      English
+                      English (план)
                     </button>
                   </div>
                 </td>
               </tr>
               <tr>
-                <td className="p-label">Уровень логирования</td>
+                <td className="p-label">
+                  Уровень логирования
+                  <span className="p-hint">Применяется к файлу логов ядра UserData/Logs/</span>
+                </td>
                 <td className="p-ctrl">
                   <div className="seg-group mono">
                     {(['ERROR', 'WARN', 'INFO', 'DEBUG'] as const).map((lvl) => (
@@ -172,10 +191,10 @@ export function SettingsScreen({
           <table className="data-table">
             <thead>
               <tr>
-                <th>Событие</th>
+                <th style={{ width: 210 }}>Событие</th>
                 <th>Источник звука</th>
-                <th style={{ width: 120 }}>Громкость</th>
-                <th className="act">Проверка</th>
+                <th style={{ width: 150 }}>Громкость</th>
+                <th className="act" style={{ width: 92 }}>Проверка</th>
               </tr>
             </thead>
             <tbody>
@@ -346,7 +365,10 @@ export function SettingsScreen({
               </tr>
               {switchRow('Нижняя панель быстрого доступа (<768px)', '', 'mobileBottomBar')}
               <tr>
-                <td className="p-label">Статус-бар (мобильный режим)</td>
+                <td className="p-label">
+                  Статус-бар (расположение)
+                  <span className="p-hint">Для мобильного и ПК-интерфейса</span>
+                </td>
                 <td className="p-ctrl">
                   <div className="seg-group">
                     {([['bottom', 'Снизу'], ['top', 'Сверху'], ['hidden', 'Скрыть']] as Array<[StatusBarPos, string]>).map(([k, l]) => (
@@ -358,6 +380,29 @@ export function SettingsScreen({
                         {l}
                       </button>
                     ))}
+                  </div>
+                </td>
+              </tr>
+              <tr>
+                <td className="p-label">
+                  Кнопки в нижнем статус-баре
+                  <span className="p-hint">Можно также переключать через иконку ⚙ прямо в статус-баре</span>
+                </td>
+                <td className="p-ctrl">
+                  <div className="row wrap" style={{ justifyContent: 'flex-end', gap: 6 }}>
+                    {STATUS_BAR_BUTTON_META.map((item) => {
+                      const active = settings.statusBarButtons.includes(item.id);
+                      return (
+                        <button
+                          key={item.id}
+                          className={`btn btn-xs ${active ? 'btn-active' : ''}`}
+                          onClick={() => onToggleStatusBarButton(item.id)}
+                          title={item.hint}
+                        >
+                          {active ? '✓ ' : '+ '}{item.shortLabel}
+                        </button>
+                      );
+                    })}
                   </div>
                 </td>
               </tr>
@@ -595,7 +640,13 @@ export function SettingsScreen({
         </div>
       </div>
 
-      <AboutUpdateCard version={version} changelogMd={changelogMd} onNotify={onNotify} />
+      <AboutUpdateCard
+        version={version}
+        changelogMd={changelogMd}
+        autoCheckOnMount={settings.allowGithubCheck}
+        onQuickUpdateRc={onQuickUpdateRc}
+        onNotify={onNotify}
+      />
     </>
   );
 }

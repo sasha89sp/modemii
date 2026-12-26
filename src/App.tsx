@@ -6,6 +6,7 @@ import {
   isTauriRuntime,
   listenPopupAction,
   listenStateSync,
+  listenUpdateProgress,
   listenUrcCall,
   tauriBridge,
 } from './api/tauriBridge';
@@ -41,6 +42,7 @@ import type {
   PopupAlert,
   RasConfigDto,
   ScenarioStepDto,
+  StatusBarButtonId,
   TaskPresetKind,
   TaskPresetRow,
   TaskPresetsStore,
@@ -89,6 +91,11 @@ export default function App() {
   const [debugTelemetry, setDebugTelemetry] = useState<DebugTelemetryDto | null>(null);
   const [debugLive, setDebugLive] = useState(true);
   const [audioOutputs, setAudioOutputs] = useState<string[]>(['По умолчанию']);
+  const [statusBarBusy, setStatusBarBusy] = useState<{
+    modemReset?: boolean;
+    updating?: boolean;
+    updateLabel?: string;
+  }>({});
   const [taskPresets, setTaskPresets] = useState<TaskPresetsStore>(() => {
     try {
       const saved = localStorage.getItem('e173_task_presets_v1');
@@ -179,6 +186,80 @@ export default function App() {
       notify(err instanceof Error ? err.message : 'Ошибка перезапуска', 'rose');
     }
   }, [notify]);
+
+  const handleToggleStatusBarButton = useCallback(
+    (id: StatusBarButtonId) => {
+      const cur = snapRef.current.settings.statusBarButtons ?? [];
+      const nextButtons = cur.includes(id) ? cur.filter((b) => b !== id) : [...cur, id];
+      const nextSettings: AppSettingsDto = {
+        ...snapRef.current.settings,
+        statusBarButtons: nextButtons,
+      };
+      setSnap((prev) => ({ ...prev, settings: nextSettings }));
+      void tauriBridge.settingsSave(nextSettings).catch((err) => {
+        notify(err instanceof Error ? err.message : 'Ошибка сохранения статус-бара', 'rose');
+      });
+    },
+    [notify],
+  );
+
+  const handleStatusModemReset = useCallback(async () => {
+    if (statusBarBusy.modemReset) return;
+    setStatusBarBusy((prev) => ({ ...prev, modemReset: true }));
+    try {
+      const res = await activityLogger.track(
+        'Modem',
+        'StatusBar: Перезагрузка модема (reset)',
+        () => tauriBridge.modemPowerAction('reset'),
+        { activePort: snapRef.current.modems.find((m) => m.id === snapRef.current.activeModemId)?.activePort ?? '', tag: 'TX' },
+      );
+      notify(res.message, 'amber');
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Ошибка перезагрузки модема', 'rose');
+    } finally {
+      setStatusBarBusy((prev) => ({ ...prev, modemReset: false }));
+    }
+  }, [notify, statusBarBusy.modemReset]);
+
+  const handleStatusAutoUpdateRc = useCallback(async () => {
+    if (statusBarBusy.updating) return;
+    setStatusBarBusy((prev) => ({ ...prev, updating: true, updateLabel: '↓ Проверка...' }));
+    let unlisten = () => {};
+    try {
+      unlisten = await listenUpdateProgress((ev) => {
+        setStatusBarBusy((prev) => ({
+          ...prev,
+          updating: true,
+          updateLabel: ev.progressPct > 0 ? `↓ ${ev.progressPct}%` : '↓ Загрузка...',
+        }));
+      });
+      notify('Проверка последней тестовой (RC) версии...', 'cyan');
+      const check = await tauriBridge.checkAppUpdate('sasha89sp/modemii', true);
+      if (!check.updateAvailable || !check.assetUrl || !check.assetName) {
+        notify(check.message || 'Установлена актуальная тестовая версия', 'cyan');
+        return;
+      }
+      notify(`Найдена ${check.latestTag} — скачивание и установка...`, 'emerald');
+      const msg = await tauriBridge.downloadAndInstallAppUpdate(
+        check.assetUrl,
+        check.assetName,
+        check.checksumsUrl,
+        (ev) => {
+          setStatusBarBusy((prev) => ({
+            ...prev,
+            updating: true,
+            updateLabel: `↓ ${ev.progressPct}%`,
+          }));
+        },
+      );
+      notify(msg, 'emerald');
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Ошибка автообновления RC', 'rose');
+    } finally {
+      unlisten();
+      setStatusBarBusy((prev) => ({ ...prev, updating: false, updateLabel: undefined }));
+    }
+  }, [notify, statusBarBusy.updating]);
 
   useEffect(() => {
     let unlistenSync: () => void = () => {};
@@ -1411,6 +1492,8 @@ export default function App() {
                 notify(err instanceof Error ? err.message : 'Ошибка мастер-пароля', 'rose');
               }
             }}
+            onToggleStatusBarButton={handleToggleStatusBarButton}
+            onQuickUpdateRc={() => void handleStatusAutoUpdateRc()}
             onSpawnSmsPopup={spawnSmsPopup}
             onSpawnCallPopup={spawnCallPopup}
             onCreateBackup={async () => {
@@ -1444,6 +1527,12 @@ export default function App() {
         drawerOpen={drawerOpen}
         mobileBottomBar={snap.settings.mobileBottomBar}
         mobileStatusBarPos={snap.settings.mobileStatusBarPos}
+        statusBarButtons={snap.settings.statusBarButtons}
+        statusBarBusy={statusBarBusy}
+        onToggleStatusBarButton={handleToggleStatusBarButton}
+        onStatusModemReset={() => void handleStatusModemReset()}
+        onStatusAppRestart={() => void handleRestartApp()}
+        onStatusAutoUpdateRc={() => void handleStatusAutoUpdateRc()}
         onToggleMenu={handleToggleMenu}
         onCloseDrawer={() => setDrawerOpen(false)}
         onOpenDrawer={() => setDrawerOpen(true)}

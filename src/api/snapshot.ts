@@ -88,6 +88,9 @@ export function normalizeBootstrapSnapshot(
           ? rawSettings.rememberWindowState
           : true,
       lastActiveTab: rawSettings.lastActiveTab || fallback.settings.lastActiveTab || 'modem',
+      statusBarButtons: Array.isArray(rawSettings.statusBarButtons)
+        ? rawSettings.statusBarButtons
+        : fallback.settings.statusBarButtons,
     },
     constructorState: {
       activePreset,

@@ -9,6 +9,8 @@ import type {
 interface AboutUpdateCardProps {
   version: string;
   changelogMd: string;
+  autoCheckOnMount?: boolean;
+  onQuickUpdateRc?: () => void;
   onNotify: (msg: string, variant?: 'cyan' | 'emerald' | 'amber' | 'rose') => void;
 }
 
@@ -17,7 +19,13 @@ function formatMb(bytes: number | null): string {
   return `${(bytes / (1024 * 1024)).toFixed(2)} МБ`;
 }
 
-export function AboutUpdateCard({ version, changelogMd, onNotify }: AboutUpdateCardProps) {
+export function AboutUpdateCard({
+  version,
+  changelogMd,
+  autoCheckOnMount = false,
+  onQuickUpdateRc,
+  onNotify,
+}: AboutUpdateCardProps) {
   const [bundle, setBundle] = useState<AboutBundlePayload | null>(null);
   const [includeRc, setIncludeRc] = useState(false);
   const [checking, setChecking] = useState(false);
@@ -42,11 +50,24 @@ export function AboutUpdateCard({ version, changelogMd, onNotify }: AboutUpdateC
       unlisten = fn;
     });
 
+    if (autoCheckOnMount) {
+      void tauriBridge
+        .checkAppUpdate('sasha89sp/modemii', false)
+        .then((res) => {
+          if (!active) return;
+          setCheckResult(res);
+          if (res.updateAvailable) {
+            onNotify(res.message, 'emerald');
+          }
+        })
+        .catch(() => {});
+    }
+
     return () => {
       active = false;
       unlisten();
     };
-  }, []);
+  }, [autoCheckOnMount, onNotify]);
 
   const effectiveVersion = bundle?.version ?? version;
   const effectiveBuild = bundle?.buildNumber ?? 0;
@@ -148,8 +169,8 @@ export function AboutUpdateCard({ version, changelogMd, onNotify }: AboutUpdateC
                 </span>
               </td>
               <td className="p-ctrl">
-                <div className="ctrl-box wrap">
-                  <div className="seg-group" style={{ maxWidth: 230 }}>
+                <div className="ctrl-box wrap" style={{ gap: 6 }}>
+                  <div className="seg-group" style={{ width: 176, flexShrink: 0 }}>
                     <button
                       className={`seg-btn ${!includeRc ? 'active' : ''}`}
                       onClick={() => setIncludeRc(false)}
@@ -166,12 +187,22 @@ export function AboutUpdateCard({ version, changelogMd, onNotify }: AboutUpdateC
                     </button>
                   </div>
                   <button
-                    className="btn btn-primary"
+                    className="btn btn-xs btn-primary"
                     onClick={() => void handleCheckUpdates()}
                     disabled={checking || installing}
                   >
-                    {checking ? 'Проверка...' : 'Проверить обновления'}
+                    {checking ? 'Проверка...' : 'Проверить'}
                   </button>
+                  {onQuickUpdateRc && (
+                    <button
+                      className="btn btn-xs"
+                      onClick={onQuickUpdateRc}
+                      disabled={checking || installing}
+                      title="Автоматически проверить, скачать (SHA-256) и установить последнюю тестовую (RC) версию"
+                    >
+                      ↓ Обновить RC
+                    </button>
+                  )}
                 </div>
               </td>
             </tr>

@@ -11,6 +11,14 @@ fn default_true() -> bool {
     true
 }
 
+pub fn default_status_bar_buttons() -> Vec<String> {
+    vec![
+        "modem_reset".to_string(),
+        "app_restart".to_string(),
+        "update_rc".to_string(),
+    ]
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct LaunchOptions {
     pub custom_data_dir: Option<PathBuf>,
@@ -214,6 +222,8 @@ pub struct AppSettings {
     pub sidebar_mode: String,
     pub mobile_bottom_bar: bool,
     pub mobile_status_bar_pos: String,
+    #[serde(default = "default_status_bar_buttons")]
+    pub status_bar_buttons: Vec<String>,
     pub language: String,
     pub secret_mode: String,
     pub popup_corner: String,
@@ -368,6 +378,7 @@ impl Default for AppSettings {
             sidebar_mode: "expanded".to_string(),
             mobile_bottom_bar: true,
             mobile_status_bar_pos: "bottom".to_string(),
+            status_bar_buttons: default_status_bar_buttons(),
             language: "ru".to_string(),
             secret_mode: "dpapi".to_string(),
             popup_corner: "bottom-right".to_string(),

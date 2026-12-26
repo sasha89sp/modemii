@@ -1,5 +1,13 @@
-import type { ReactNode } from 'react';
-import type { ModemDto, NavTabId, ResourceMetricsDto, SidebarMode, StatusBarPos } from '../types/models';
+import { useState, type ReactNode } from 'react';
+import {
+  STATUS_BAR_BUTTON_META,
+  type ModemDto,
+  type NavTabId,
+  type ResourceMetricsDto,
+  type SidebarMode,
+  type StatusBarButtonId,
+  type StatusBarPos,
+} from '../types/models';
 import { NavIcon } from './Icons';
 
 interface NavEntry {
@@ -37,6 +45,12 @@ interface AppShellProps {
   drawerOpen: boolean;
   mobileBottomBar: boolean;
   mobileStatusBarPos: StatusBarPos;
+  statusBarButtons: StatusBarButtonId[];
+  statusBarBusy?: { modemReset?: boolean; updating?: boolean; updateLabel?: string };
+  onToggleStatusBarButton: (id: StatusBarButtonId) => void;
+  onStatusModemReset: () => void;
+  onStatusAppRestart: () => void;
+  onStatusAutoUpdateRc: () => void;
   onToggleMenu: () => void;
   onCloseDrawer: () => void;
   onOpenDrawer: () => void;
@@ -59,6 +73,12 @@ export function AppShell({
   drawerOpen,
   mobileBottomBar,
   mobileStatusBarPos,
+  statusBarButtons,
+  statusBarBusy,
+  onToggleStatusBarButton,
+  onStatusModemReset,
+  onStatusAppRestart,
+  onStatusAutoUpdateRc,
   onToggleMenu,
   onCloseDrawer,
   onOpenDrawer,
@@ -66,6 +86,7 @@ export function AppShell({
   onToggleTheme,
   children,
 }: AppShellProps) {
+  const [sbConfigOpen, setSbConfigOpen] = useState(false);
   const sbClasses = ['app-sidebar'];
   if (sidebarMode === 'icons') sbClasses.push('sidebar-icons');
   if (sidebarMode === 'hidden') sbClasses.push('sidebar-hidden');
@@ -73,15 +94,80 @@ export function AppShell({
 
   const statusBarEl = mobileStatusBarPos !== 'hidden' && (
     <footer className="app-statusbar mono">
-      <div className="row" style={{ minWidth: 0, overflow: 'hidden' }}>
+      <div className="row sb-summary" style={{ minWidth: 0, overflow: 'hidden', flex: 1 }}>
         <span className={`led ${activeModem.online ? 'led-emerald' : 'led-rose'}`} />
         <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
           {activeModem.name} ({activeModem.activePort}) · {activeModem.operator} · {activeModem.simState} ·{' '}
           {activeModem.signalPct}% · Модемов: {modemsCount} · Сценарий: {multiRunning ? 'Выполнение' : 'Ожидание'} · WebDAV: {webdavStatus}
         </span>
       </div>
-      <div className="desktop-only" style={{ color: 'var(--text-muted)', flexShrink: 0 }}>
-        Portable (UserData/) · v{version}
+
+      <div className="sb-actions" style={{ position: 'relative' }}>
+        {statusBarButtons.includes('modem_reset') && (
+          <button
+            className="sb-btn"
+            disabled={statusBarBusy?.modemReset}
+            onClick={onStatusModemReset}
+            title="Перезагрузить модем (AT^RESET с откатом на AT+CFUN=1,1)"
+          >
+            {statusBarBusy?.modemReset ? '↻ ...' : '↻ Модем'}
+          </button>
+        )}
+        {statusBarButtons.includes('app_restart') && (
+          <button
+            className="sb-btn"
+            onClick={onStatusAppRestart}
+            title="Полный перезапуск программы с сохранением БД"
+          >
+            ↻ Программа
+          </button>
+        )}
+        {statusBarButtons.includes('update_rc') && (
+          <button
+            className={`sb-btn ${statusBarBusy?.updating ? 'sb-btn-accent' : ''}`}
+            disabled={statusBarBusy?.updating}
+            onClick={onStatusAutoUpdateRc}
+            title="Автоматически проверить, скачать (SHA-256) и установить последнюю тестовую (RC) версию"
+          >
+            {statusBarBusy?.updating ? (statusBarBusy.updateLabel || '↓ ...') : '↓ Обновить RC'}
+          </button>
+        )}
+        <button
+          className={`sb-btn sb-btn-icon ${sbConfigOpen ? 'sb-btn-accent' : ''}`}
+          onClick={() => setSbConfigOpen((v) => !v)}
+          title="Настроить кнопки статус-бара"
+          aria-label="Настроить кнопки статус-бара"
+        >
+          ⚙
+        </button>
+
+        {sbConfigOpen && (
+          <div className="sb-popover">
+            <div className="row-between" style={{ marginBottom: 6 }}>
+              <span style={{ fontWeight: 600, fontSize: 11.5, color: 'var(--text-primary)' }}>
+                Кнопки статус-бара
+              </span>
+              <button className="btn btn-xs" onClick={() => setSbConfigOpen(false)}>×</button>
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+              {STATUS_BAR_BUTTON_META.map((item) => (
+                <label key={item.id} className="row" style={{ cursor: 'pointer', fontSize: 11.5 }}>
+                  <input
+                    type="checkbox"
+                    checked={statusBarButtons.includes(item.id)}
+                    onChange={() => onToggleStatusBarButton(item.id)}
+                    style={{ accentColor: 'var(--cyan)' }}
+                  />
+                  <span style={{ color: 'var(--text-primary)' }}>{item.label}</span>
+                </label>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+
+      <div className="desktop-only" style={{ color: 'var(--text-muted)', flexShrink: 0, fontSize: 10.5 }}>
+        Portable · v{version}
       </div>
     </footer>
   );

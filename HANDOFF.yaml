@@ -1,5 +1,5 @@
 project: Huawei E173 Studio
-version: "1.6.4"
+version: "1.6.5"
 versioning_rule: "На любой пуш с правками обязательно увеличивать версию на +0.01 синхронно во всех манифестах (src-tauri/Cargo.toml, tauri.conf.json, tauri.android.conf.json, dto.rs, models.ts, CHANGELOG.md, HANDOFF.yaml)."
 license: "MIT (Slint rollback branch v1.5.0 frozen)"
 stack:
@@ -9,7 +9,7 @@ build_targets:
   mobile: aarch64-linux-android (Tauri v2 from 360px)
   planned: x86_64-unknown-linux-gnu, aarch64-apple-darwin
 
-current_task: "В v1.6.4 по двум пользовательским скриншотам выполнено табличное выравнивание экранов SMS и Звонки (ровная 2-строчная сетка кнопок SMS, верхнее выравнивание чекбокса, kv/kv-form для форм и диагностики SIM, однострочные действия Журнала звонков и WAV, пустые состояния, сетка ползунков громкости и адаптивный карточный режим для мобильных экранов и узких окон Конструктора)."
+current_task: "В v1.6.5 добавлен регулируемый нижний статус-бар (кнопки ↻ Модем, ↻ Программа, ↓ Обновить RC с переключателями прямо в статус-баре ⚙ и в Настройках), автообновление тестовой RC-версии в 1 клик, автопроверка при открытии по флагу allowGithubCheck и выровнена правая колонка Настроек (устранена обрезка Верх-лево)."
 last_green_commit: "1c317c3 (GitHub Actions Success — Slint v1.5.0)"
 
 known_issues:
@@ -58,5 +58,5 @@ modules:
   tauri_debug_passport_and_port_diagnostics: implemented
   task_presets_table_calls_ussd_sms_contacts: implemented
 
-next_step: "Прогнать GitHub Actions CI для v1.6.4 и визуально проверить экраны SMS и Звонки на широком окне ПК, в узком окне Конструктора и на ширине 360px."
+next_step: "Прогнать GitHub Actions CI для v1.6.5 и проверить на Windows: работу 3 кнопок и меню ⚙ в статус-баре, автообновление RC в 1 клик и отсутствие обрезки «Верх-лево» в Настройках."
 entry_point: "src-tauri/src/lib.rs::run() + src/main.tsx"

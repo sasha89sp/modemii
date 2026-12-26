@@ -253,6 +253,7 @@ export function createInitialPreviewSnapshot(): BootstrapSnapshotDto {
       smsSoundFile: 'Системный звук Windows', ringSoundFile: 'Системный звук Windows',
       smsVol: 80, ringVol: 85, intActive: 5, intIdle: 15, intTray: 30, intNoSim: 60,
       sidebarMode: 'full', mobileBottomBar: true, mobileStatusBarPos: 'bottom',
+      statusBarButtons: ['modem_reset', 'app_restart', 'update_rc'],
       trayOnClose: true, secretMode: 'Windows DPAPI', popupCorner: 'bottom-right', smsPopupTimeoutSec: 10, rememberLastBuilderPreset: true, rememberWindowState: true, lastActiveTab: 'modem', autostart: 'Выкл',
       autoBackup: false, backupWebdav: false, backupPeriodHours: 24, allowGithubCheck: false,
       dataDir: 'UserData/', settingsRevision: 23,
