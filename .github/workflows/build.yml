@@ -1,11 +1,6 @@
-name: Build Huawei E173 Studio (Windows x64 Portable)
+name: Legacy Slint Build (Disabled Auto, Manual Rollback Only)
 
 on:
-  push:
-    branches: [ main, master ]
-    tags: [ 'v*' ]
-  pull_request:
-    branches: [ main, master ]
   workflow_dispatch:
 
 permissions:

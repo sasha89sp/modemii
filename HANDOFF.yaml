@@ -8,11 +8,12 @@ build_targets:
   mobile: aarch64-linux-android (Tauri v2 from 360px)
   planned: x86_64-unknown-linux-gnu, aarch64-apple-darwin
 
-current_task: "Завершён Этап 2 перевода на Rust + Tauri v2 (v1.5.2): к src-tauri/ подключено чистое headless-ядро huawei_e173_studio (default-features = false) через модульный мост src-tauri/src/core_bridge/ (mod.rs, scanner.rs, settings.rs). Все 7 модулей IPC-команд переведены на реальные операции (SQLite, PortableStorage, SecretStore, SerialSession, PDU, VoiceService, Excel, WebDAV, Updater, Profiler), добавлен баннер readOnlyWarning и выделенный CI workflow .github/workflows/build-tauri.yml. Ветка отката Slint v1.5.0 не удалена и остаётся замороженной."
+current_task: "Slint отключён от автоматической сборки (.github/workflows/build.yml переведён в ручной workflow_dispatch), единственным авто-CI оставлен Rust + Tauri v2 (.github/workflows/build-tauri.yml с фолбэком npm install при отсутствии package-lock.json и запуском на любой push/PR). Все 47 IPC-команд UI подключены к чистому ядру huawei_e173_studio (default-features = false). Исходники Slint временно сохранены до первого зелёного Windows CI прогона и переноса фоновых служб (фон-опрос/URC/Hotplug, SingleInstance, трей) из src/lib.rs + src/background.rs."
 last_green_commit: "1c317c3 (GitHub Actions Success — Slint v1.5.0)"
 
 known_issues:
-  - "В текущем Linux-контейнере отсутствует rustc/cargo: cargo check / test / build для src-tauri/ необходимо запустить на Windows GitHub Actions CI (.github/workflows/build-tauri.yml)"
+  - "В текущем Linux-контейнере отсутствует rustc/cargo: ждём первый прогон cargo check / test / tauri build на Windows GitHub Actions CI (.github/workflows/build-tauri.yml)"
+  - "Удаление файлов Slint (ui/, src/app_state/, src/background.rs, src/wiring_*) отложено до зелёного Windows-билда Tauri и переноса фоновых сервисов (фоновый опрос URC/+CLIP/+CMTI/Hotplug, SingleInstance, системный трей) в src-tauri/"
   - "Неподписанный .exe вызывает предупреждение Windows SmartScreen (сверка по SHA256SUMS.txt описана в README.md и BUGS.md)"
   - "Нативный захват экрана F9 в Tauri пока сохраняет служебную запись с защитой от чёрных кадров WebView2"
 
@@ -53,5 +54,5 @@ modules:
   tauri_v2_scaffold_and_12_screens: implemented
   tauri_unified_observability_and_sanitizer: implemented
 
-next_step: "Дождаться подтверждения пользователя на Этап 2: подключить переиспользуемое ядро src/core/* (SQLite, serialport, PDU, аудиомост, Excel, WebDAV, SecretStore) к IPC-командам src-tauri/src/commands/* и проверить сборку cargo check/build на Windows CI."
-entry_point: "src-tauri/src/lib.rs::run() + src/main.tsx (rollback: src/lib.rs::run())"
+next_step: "Прогнать .github/workflows/build-tauri.yml на Windows CI и починить возможные ошибки компиляции Rust/Tauri, затем перенести фоновые сервисы (background URC/Hotplug, SingleInstance, трей) в src-tauri/ и окончательно удалить остатки Slint."
+entry_point: "src-tauri/src/lib.rs::run() + src/main.tsx (legacy Slint build disabled)"

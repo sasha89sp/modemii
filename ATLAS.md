@@ -20,7 +20,7 @@
 | `assets/app.ico` / `assets/app_icon.png` / `assets/app.manifest` | Иконка окон/бинарника (`app.ico`, резерв `app_icon.ico`) и Windows-манифест (Per-Monitor DPI v2, `longPathAware`, `asInvoker`) |
 | `assets/icons/*.svg` | 17 отдельных векторных SVG-иконок навигации и действий (синхронизированы с `ui/icons.slint`) |
 | `assets/i18n/ru.json` / `assets/i18n/en.json` | Полные словари локализации RU / EN для главного окна, 11 модулей, Конструктора и всплывающих окон |
-| `.github/workflows/build.yml` | CI/CD Windows x64 (`CARGO_INCREMENTAL=0`, `+crt-static`, `cache-on-failure: true`): `build-and-test` сначала прогоняет 9 unit-тестов ядра без Slint (`cargo test --lib --release --no-default-features`), затем 1 раз собирает Slint UI (`cargo build --release`), выкладывает `.exe`, `.zip`, `SHA256SUMS.txt`, `Cargo.lock` и GitHub Release на `v*`; `lint-and-audit` — на PR/ручной запуск |
+| `.github/workflows/build.yml` | **Отключён от автозапуска** (`workflow_dispatch` только для ручного отката Slint v1.5.0); автоматическая сборка переведена на `build-tauri.yml` |
 
 ## Слой приложения и связки UI ↔ Core (`src/`)
 | Файл | Назначение |
@@ -114,7 +114,7 @@
 | `src-tauri/src/activity.rs` | Единая наблюдаемость: `activity-ring.jsonl` (10k), `sanitize_log_text`, постраничная история (500/батч), F9 скриншоты и экспорт `.txt` |
 | `src-tauri/src/state.rs` | Реальный runtime (`PortableStorage`, `Database`, `EventBus`, `ModemManager`, `Profiler`, `VoiceService`, ленивый `tokio`, `sms_hashes`, `attempted_pin_imeis`) |
 | `src-tauri/src/commands/*.rs` | 7 модулей IPC-команд (`modem`, `sms_ussd`, `calls`, `scenarios_excel`, `contacts_at`, `debug_webdav`, `settings_backup`), подключённых к чистому Rust-ядру |
-| `.github/workflows/build-tauri.yml` | Выделенный CI Windows x64 Portable для Tauri v2 (`npm run lint/build`, `cargo test --no-default-features`, `cargo check`/`test`/`tauri build`) |
+| `.github/workflows/build-tauri.yml` | Единственный активный автоматический CI Windows x64 Portable (push/PR/tags): `npm install/ci`, `npm run lint/build`, `cargo test --no-default-features`, `cargo check`/`test`/`tauri build --no-bundle` |
 
 ## Слой React + TypeScript Frontend (`src/` — Argus Monitor Obsidian, v1.5.2)
 | Файл | Назначение |
