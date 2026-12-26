@@ -111,11 +111,14 @@ export function ConstructorScreen({
 
   useEffect(() => {
     if (!interaction) return;
+    let rafId: number | null = null;
+    let latestCur: ConstructorWindowRectDto = interaction.cur;
+    let pending: ConstructorWindowRectDto | null = null;
+    const { orig, mode, startX, startY, id } = interaction;
 
     const onMove = (ev: PointerEvent) => {
-      const dx = ev.clientX - interaction.startX;
-      const dy = ev.clientY - interaction.startY;
-      const { orig, mode } = interaction;
+      const dx = ev.clientX - startX;
+      const dy = ev.clientY - startY;
       const next: ConstructorWindowRectDto = { ...orig };
       if (mode === 'move') {
         next.x = Math.max(8, orig.x + dx);
@@ -128,30 +131,41 @@ export function ConstructorScreen({
         next.w = Math.max(320, orig.w + dx);
         next.h = Math.max(220, orig.h + dy);
       }
-      setInteraction((prev) => (prev ? { ...prev, cur: next } : null));
+      latestCur = next;
+      pending = next;
+      if (rafId === null) {
+        rafId = window.requestAnimationFrame(() => {
+          rafId = null;
+          const snapRect = pending;
+          if (snapRect) {
+            setInteraction((prev) => (prev ? { ...prev, cur: snapRect } : null));
+          }
+        });
+      }
     };
 
     const onUp = () => {
-      setInteraction((latest) => {
-        if (!latest) return null;
-        const snapped: ConstructorWindowRectDto = {
-          x: latest.mode === 'move' ? Math.max(8, snap16(latest.cur.x, 8)) : latest.cur.x,
-          y: latest.mode === 'move' ? Math.max(8, snap16(latest.cur.y, 8)) : latest.cur.y,
-          w: latest.mode.startsWith('resize') ? snap16(latest.cur.w, 320) : latest.cur.w,
-          h: latest.mode.startsWith('resize') ? snap16(latest.cur.h, 220) : latest.cur.h,
-          z: maxZ + 1,
-        };
-        const curState = stateRef.current;
-        const mergedWindows: Record<string, ConstructorWindowRectDto> = {
-          ...(curState.windows ?? {}),
-          [latest.id]: snapped,
-        };
-        onChangeState({
-          ...curState,
-          layout: 'freeform',
-          windows: mergedWindows,
-        });
-        return null;
+      if (rafId !== null) {
+        window.cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+      const snapped: ConstructorWindowRectDto = {
+        x: mode === 'move' ? Math.max(8, snap16(latestCur.x, 8)) : latestCur.x,
+        y: mode === 'move' ? Math.max(8, snap16(latestCur.y, 8)) : latestCur.y,
+        w: mode.startsWith('resize') ? snap16(latestCur.w, 320) : latestCur.w,
+        h: mode.startsWith('resize') ? snap16(latestCur.h, 220) : latestCur.h,
+        z: maxZ + 1,
+      };
+      const curState = stateRef.current;
+      const mergedWindows: Record<string, ConstructorWindowRectDto> = {
+        ...(curState.windows ?? {}),
+        [id]: snapped,
+      };
+      setInteraction(null);
+      onChangeState({
+        ...curState,
+        layout: 'freeform',
+        windows: mergedWindows,
       });
     };
 
@@ -159,6 +173,7 @@ export function ConstructorScreen({
     window.addEventListener('pointerup', onUp);
     window.addEventListener('pointercancel', onUp);
     return () => {
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointercancel', onUp);

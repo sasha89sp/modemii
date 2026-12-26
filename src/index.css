@@ -963,6 +963,7 @@ body.popup-overlay-mode #root {
   border-color: var(--cyan-bright);
   box-shadow: 0 12px 32px rgba(6, 182, 212, 0.24);
   user-select: none;
+  will-change: left, top, width, height;
 }
 
 .mini-win-hdr {

@@ -1,5 +1,5 @@
 project: Huawei E173 Studio
-version: "1.7.2"
+version: "1.7.3"
 versioning_rule: "На любой пуш с правками обязательно увеличивать версию на +0.01 синхронно во всех манифестах (src-tauri/Cargo.toml, tauri.conf.json, tauri.android.conf.json, dto.rs, models.ts, CHANGELOG.md, HANDOFF.yaml)."
 license: "MIT (Slint rollback branch v1.5.0 frozen)"
 stack:
@@ -9,7 +9,7 @@ build_targets:
   mobile: aarch64-linux-android (Tauri v2 from 360px)
   planned: x86_64-unknown-linux-gnu, aarch64-apple-darwin
 
-current_task: "В v1.7.2 выполнены оптимизации скорости 1–4: быстрый опрос известных COM-портов без лишнего SetupAPI (scan_huawei_ports_fast с откатом на полный скан), пауза 1.5с перед URC после скана, debounce 120мс журнала только на вкладке «Отладка» и пропуск лишних обновлений state/рендеров в App.tsx."
+current_task: "В v1.7.3 исправлено подвисание при изменении размера окна (FREEZE-002): Resized/Moved в lib.rs переведены на неблокирующий try_lock() с прямым чтением payload без Win32-запросов внутри мьютекса, а drag/resize в ConstructorScreen дросселирован через requestAnimationFrame."
 last_green_commit: "1c317c3 (GitHub Actions Success — Slint v1.5.0)"
 
 known_issues:
@@ -58,5 +58,5 @@ modules:
   tauri_debug_passport_and_port_diagnostics: implemented
   task_presets_table_calls_ussd_sms_contacts: implemented
 
-next_step: "Дождаться зелёного прогона GitHub Actions CI для v1.7.2 и проверить на Windows отзывчивость кнопок USSD/SMS и чистый журнал событий."
+next_step: "Дождаться зелёного прогона GitHub Actions CI для v1.7.3 и проверить на Windows плавное изменение размера главного окна и мини-окон Конструктора."
 entry_point: "src-tauri/src/lib.rs::run() + src/main.tsx"

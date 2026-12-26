@@ -189,3 +189,7 @@
 ### SMS-001: Ошибка `Не удалось открыть COM-порт COM22` при URC `+CMTI` (исправлено в v1.7.1)
 - **Проблема:** В живом логе `v1.6.8` (`00:50:17`) `poll_active_modem_urcs` вызывал `offload_sms_from_port(&port, ...)` пока `SerialSession` (`sess`) ещё удерживал эксклюзивный хэндл `COM22`.
 - **Решение (исправлено в v1.7.1):** Добавлены `drop(sess)` и пауза `80 мс` перед вызовом `offload_sms_from_port`. Попутно `diag_changed` в `worker.rs` переведён на `(port, status)`, чтобы колебания сигнала `%` не засоряли журнал каждые 5 секунд.
+
+### FREEZE-002: Подвисание при изменении размера окна (исправлено в v1.7.3)
+- **Проблема:** Обработчик `WindowEvent::Resized | Moved` в `src-tauri/src/lib.rs` брал блокирующий `st.inner.lock()` прямо на UI-потоке Windows и вызывал `window.inner_size()` / `window.outer_position()` внутри мьютекса. Когда фоновый воркер удерживал `st.inner` на 50–200 мс во время `WM_SIZE`, окно замирало. Дополнительно в `ConstructorScreen.tsx` `onMove` обновлял React state на каждый сырой пиксель без `requestAnimationFrame`, а `onUp` вызывал `onChangeState` внутри updater-функции `setInteraction`.
+- **Решение (исправлено в v1.7.3):** События `Resized(new_size)` и `Moved(new_pos)` разделены, Win32-запросы убраны из-под мьютекса, `lock()` заменён на неблокирующий `try_lock()`. В `ConstructorScreen.tsx` добавлены `requestAnimationFrame` throttling, вынос `onChangeState` из updater-а и `will-change` в CSS.

@@ -1,5 +1,10 @@
 # CHANGELOG.md — История версий Huawei E173 Studio
 
+## [1.7.3] — 2026-12-27 (Фикс подвисания при изменении размера окна и мини-окон Конструктора)
+### Исправлено
+- **Подвисание `WM_SIZE` / `WM_MOVE` (`FREEZE-002`, `src-tauri/src/lib.rs`):** убрана блокирующая `st.inner.lock()` на главном UI-потоке Windows и убраны лишние синхронные вызовы `window.inner_size()` / `window.outer_position()` внутри мьютекса. Теперь используются payload-координаты событий `Resized(new_size)` / `Moved(new_pos)` и неблокирующий `st.inner.try_lock()`.
+- **Плавный drag/resize в Конструкторе (`src/screens/ConstructorScreen.tsx`, `src/index.css`):** обновления `pointermove` дросселированы через `requestAnimationFrame`; вызов `onChangeState(...)` вынесен из updater-функции `setInteraction(...)`; добавлено `will-change: left, top, width, height;` на `.mini-win.active-interaction`.
+
 ## [1.7.2] — 2026-12-27 (Ускорение: быстрый опрос известных COM-портов, debounce журнала и меньше перерендеров UI)
 ### Улучшено
 - **Быстрый фоновый опрос COM (`src-tauri/src/core_bridge/scanner.rs`, `core_bridge/mod.rs`, `worker.rs`):** добавлен `scan_huawei_ports_fast`, который на периодических тиках (`forced == false`) опрашивает только уже известные порты модемов **без** перечисления всех портов Windows через SetupAPI (при потере порта сразу выполняется откат на полный скан; USB Hotplug `WM_DEVICECHANGE` и кнопка «Поиск COM» по-прежнему гоняют полный скан).

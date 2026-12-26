@@ -172,37 +172,60 @@ pub fn run() {
             if window.label() == "main" {
                 let app_handle = window.app_handle();
                 match event {
-                    tauri::WindowEvent::Resized(_) | tauri::WindowEvent::Moved(_) => {
+                    tauri::WindowEvent::Resized(new_size) => {
                         if let Some(st) = app_handle.try_state::<AppState>() {
-                            let is_min = window.is_minimized().unwrap_or(false);
                             let in_tray = st.minimized_to_tray.load(Ordering::Relaxed);
-                            if !is_min && !in_tray {
-                                let maximized = window.is_maximized().unwrap_or(false);
-                                if let Ok(mut g) = st.inner.lock() {
-                                    if g.settings.remember_window_state {
-                                        let mut geo = g.settings.main_window_geo.clone().unwrap_or(
-                                            huawei_e173_studio::core::storage::WindowGeometry {
-                                                width: 1280,
-                                                height: 820,
-                                                x: None,
-                                                y: None,
-                                                maximized: false,
-                                            },
-                                        );
-                                        geo.maximized = maximized;
-                                        if !maximized {
-                                            if let Ok(sz) = window.inner_size() {
-                                                if sz.width >= 360 && sz.height >= 540 {
-                                                    geo.width = sz.width;
-                                                    geo.height = sz.height;
-                                                }
+                            if !in_tray {
+                                let is_min = window.is_minimized().unwrap_or(false);
+                                if !is_min {
+                                    let maximized = window.is_maximized().unwrap_or(false);
+                                    // Never block the Windows WM_SIZE UI thread on `inner.lock()`.
+                                    if let Ok(mut g) = st.inner.try_lock() {
+                                        if g.settings.remember_window_state {
+                                            let mut geo = g.settings.main_window_geo.clone().unwrap_or(
+                                                huawei_e173_studio::core::storage::WindowGeometry {
+                                                    width: 1280,
+                                                    height: 820,
+                                                    x: None,
+                                                    y: None,
+                                                    maximized: false,
+                                                },
+                                            );
+                                            geo.maximized = maximized;
+                                            if !maximized && new_size.width >= 360 && new_size.height >= 540 {
+                                                geo.width = new_size.width;
+                                                geo.height = new_size.height;
                                             }
-                                            if let Ok(pos) = window.outer_position() {
-                                                geo.x = Some(pos.x);
-                                                geo.y = Some(pos.y);
-                                            }
+                                            g.settings.main_window_geo = Some(geo);
                                         }
-                                        g.settings.main_window_geo = Some(geo);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    tauri::WindowEvent::Moved(new_pos) => {
+                        if let Some(st) = app_handle.try_state::<AppState>() {
+                            let in_tray = st.minimized_to_tray.load(Ordering::Relaxed);
+                            if !in_tray {
+                                let is_min = window.is_minimized().unwrap_or(false);
+                                let maximized = window.is_maximized().unwrap_or(false);
+                                if !is_min && !maximized {
+                                    // Never block the Windows WM_MOVE UI thread on `inner.lock()`.
+                                    if let Ok(mut g) = st.inner.try_lock() {
+                                        if g.settings.remember_window_state {
+                                            let mut geo = g.settings.main_window_geo.clone().unwrap_or(
+                                                huawei_e173_studio::core::storage::WindowGeometry {
+                                                    width: 1280,
+                                                    height: 820,
+                                                    x: None,
+                                                    y: None,
+                                                    maximized: false,
+                                                },
+                                            );
+                                            geo.x = Some(new_pos.x);
+                                            geo.y = Some(new_pos.y);
+                                            g.settings.main_window_geo = Some(geo);
+                                        }
                                     }
                                 }
                             }
