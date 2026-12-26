@@ -318,14 +318,15 @@ fn run_scan_and_sync(app: &AppHandle<Wry>, st: &AppState, forced: bool) -> bool 
                 );
             }
             let ports: Vec<String> = g.modems.iter().map(|m| m.active_port.clone()).collect();
+            let modem_count = g.modems.len();
+            let scan_level = if modem_count == 0 { "WARN" } else { "INFO" };
             g.activity.record(
-                if g.modems.is_empty() { "WARN" } else { "INFO" },
+                scan_level,
                 "COM_SCAN",
                 &ports.join(","),
                 "",
                 &format!(
-                    "Фоновое сканирование завершено: найдено {} модем(ов), опрошено портов: {}",
-                    g.modems.len(),
+                    "Фоновое сканирование завершено: найдено {modem_count} модем(ов), опрошено портов: {}",
                     scan_out.diagnostics.len()
                 ),
                 Some(elapsed.as_millis() as u64),
@@ -400,7 +401,7 @@ fn poll_active_modem_urcs(app: &AppHandle<Wry>, st: &AppState) {
         if let Ok(mut g) = st.inner.lock() {
             for u in &urcs {
                 match u {
-                    UrcEvent::NewSms { storage, index } => {
+                    UrcEvent::IncomingSms { storage, index } => {
                         g.sms_counters.cmti_count = g.sms_counters.cmti_count.saturating_add(1);
                         g.activity.record(
                             "URC",
@@ -413,7 +414,7 @@ fn poll_active_modem_urcs(app: &AppHandle<Wry>, st: &AppState) {
                         );
                         need_sms_offload = true;
                     }
-                    UrcEvent::IncomingCall { number } => {
+                    UrcEvent::CallerId { number } => {
                         g.activity.record(
                             "URC",
                             "Voice",
@@ -425,13 +426,13 @@ fn poll_active_modem_urcs(app: &AppHandle<Wry>, st: &AppState) {
                         );
                         let _ = app.emit("asrx://urc-call", number);
                     }
-                    UrcEvent::UssdResponse(text) => {
+                    UrcEvent::UssdResponse { status, text, dcs } => {
                         g.activity.record(
                             "URC",
                             "USSD",
                             &port,
                             &port,
-                            &format!("+CUSD URC: {text}"),
+                            &format!("+CUSD URC ({status}, DCS {dcs}): {text}"),
                             None,
                             None,
                         );

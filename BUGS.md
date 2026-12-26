@@ -125,6 +125,10 @@
 - **Проблема:** После переноса UI на Tauri v2 фоновые сервисы (горячее подключение USB `WM_DEVICECHANGE`, автовыгрузка SMS, опрос URC `+CMTI:`/`+CLIP:`, системный трей, скрытие по `[X]`, `SingleInstance`) оставались только в замороженном Slint-слое; кроме того, `SettingsScreen.tsx` отправлял несовпадающие строковые значения для `Argon2 + ChaCha20` / `Реестр HKCU` / `Ярлык Startup`, а `activityLogger.seedInitial()` добавлял фиктивные логи поверх реальных.
 - **Решение (исправлено):** В `src-tauri/src/` реализованы `tray.rs`, `worker.rs`, `diagnostics.rs`, Windows `SingleInstance` и `--minimized` в `lib.rs`, `asrx://state-sync` + `SmsSyncResultDto` в `App.tsx`, выровнены строковые значения и мгновенное сохранение в `SettingsScreen.tsx`, отключён фейковый сид внутри Tauri.
 
+### CI-007: Ошибки компиляции `huawei_e173_studio_tauri` v1.5.4 (`serialport`, `UrcEvent`, заимствование `g.modems`) (исправлено в v1.5.4)
+- **Проблема:** При сборке Windows CI (`tauri v2.13.1`) компилятор `rustc` выдал 10 ошибок: (1) `E0433` в `src-tauri/src/core_bridge/scanner.rs` — прямой вызов `serialport::available_ports()` и `SerialPortType` без зависимости `serialport` в `src-tauri/Cargo.toml`; (2) `E0599`/`E0164` в `src-tauri/src/worker.rs` — устаревшие имена вариантов `UrcEvent::NewSms`, `UrcEvent::IncomingCall` и кортежный паттерн `UrcEvent::UssdResponse(text)` вместо фактических вариантов `IncomingSms`, `CallerId` и `UssdResponse { status, text, dcs }` из `src/core/events.rs`; (3) `E0502` в `src-tauri/src/worker.rs:321-328` — чтение `g.modems` внутри мутабельного вызова `g.activity.record(...)`.
+- **Решение (исправлено):** Добавлен `serialport = "4.6"` в `src-tauri/Cargo.toml` (синхронно с корневым `Cargo.toml`), в `src-tauri/src/worker.rs` обновлены паттерны `UrcEvent` и вынесены `modem_count` / `scan_level` до вызова `g.activity.record(...)`. Аудит `src-tauri/src/` подтвердил отсутствие других отсутствующих внешних крейтов и аналогичных конфликтов `E0502`.
+
 
 
 

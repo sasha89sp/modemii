@@ -8,7 +8,7 @@ build_targets:
   mobile: aarch64-linux-android (Tauri v2 from 360px)
   planned: x86_64-unknown-linux-gnu, aarch64-apple-darwin
 
-current_task: "Исправлены проблемы после Windows-теста v1.5.3 (быстрый запуск без блокировок и Google Fonts/PowerShell, 1 .exe в ZIP, фоновый USB Hotplug/URC/автовыгрузка SMS, системный трей и [X] в трей, Single Instance + автозапуск, расширенная Отладка с паспортом среды и таблицей портов) и добавлен модуль «Пресеты задач» (Звонки, USSD, SMS, Контакты)."
+current_task: "Исправлены проблемы после Windows-теста v1.5.3 (быстрый запуск без блокировок и Google Fonts/PowerShell, 1 .exe в ZIP, фоновый USB Hotplug/URC/автовыгрузка SMS, системный трей и [X] в трей, Single Instance + автозапуск, расширенная Отладка с паспортом среды и таблицей портов), добавлен модуль «Пресеты задач» (Звонки, USSD, SMS, Контакты) и устранены ошибки компиляции CI-007 (serialport, UrcEvent, заимствование g.modems)."
 last_green_commit: "1c317c3 (GitHub Actions Success — Slint v1.5.0)"
 
 known_issues:
