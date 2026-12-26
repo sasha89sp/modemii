@@ -202,6 +202,14 @@ impl AppState {
             "не настроен".to_string()
         };
 
+        let active_scenario_idx = settings
+            .extra
+            .get("activeScenarioIdx")
+            .and_then(|v| v.as_u64())
+            .map(|v| v as usize)
+            .filter(|&i| i < settings.scenarios.len())
+            .unwrap_or(0);
+
         Self {
             inner: Arc::new(Mutex::new(AppInnerState {
                 storage,
@@ -240,7 +248,7 @@ impl AppState {
                 ussd_log: Vec::new(),
                 excel_preset: "Полный".into(),
                 source_port_by_imei: HashMap::new(),
-                active_scenario_idx: 0,
+                active_scenario_idx,
                 webdav_status,
                 last_scan_diagnostics: Vec::new(),
                 last_scan_at: "Ещё не выполнялось".into(),

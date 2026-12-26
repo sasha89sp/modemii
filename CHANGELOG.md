@@ -1,5 +1,13 @@
 # CHANGELOG.md — История версий Huawei E173 Studio
 
+## [1.7.0] — 2026-12-27 (Лёгкий popup_get_theme, debounce сохранения сценариев/Excel, лимит WAV и память активного сценария)
+### Исправлено и улучшено
+- **Лёгкая тема для уведомлений (`src-tauri/src/commands/settings_backup.rs`, `lib.rs`, `src/api/tauriBridge.ts`, `src/components/PopupOverlayApp.tsx`):** добавлена команда `popup_get_theme` — окно прозрачного уведомления больше не вызывает тяжёлый `appBootstrap()` (вся БД SQLite + метрики + changelog) ради чтения темы.
+- **Debounce сохранения (`src/screens/ScenariosScreen.tsx`):** поля «Название сценария», «Оператор автозапуска» и заголовки колонок Excel сохраняются с задержкой `400 мс` и мгновенным сбросом на `onBlur` / `Ок` вместо перезаписи `settings.json` на каждую букву.
+- **Импорт CSV и переключение пресетов (`src/screens/TaskPresetsScreen.tsx`):** исправлен баг с `delaySec = 0` (`Number(cols[3]) || 2` → проверка `Number.isFinite`), добавлена очистка черновых полей ввода при смене вкладки пресета.
+- **Лимит WAV перед IPC (`src/App.tsx`):** добавлена проверка `5 МБ` до `Array.from(new Uint8Array(buf))`, чтобы не раздувать JSON-пакеты в Tauri IPC.
+- **Память выбранного сценария (`src-tauri/src/commands/scenarios_excel.rs`, `src-tauri/src/state.rs`):** `active_scenario_idx` сохраняется в `settings.extra.activeScenarioIdx` и восстанавливается при старте.
+
 ## [1.6.9] — 2026-12-27 (Авторазмер уведомлений без обрезки заголовка, баланс *100# и полировка «Модем и сеть»)
 ### Исправлено и добавлено
 - **Уведомления без обрезки заголовка (`UI-012`, `src-tauri/src/popups.rs`, `commands/settings_backup.rs`, `lib.rs`, `src/components/PopupOverlayApp.tsx`, `src/api/tauriBridge.ts`, `src/index.css`):** увеличен стартовый расчёт высоты карточки (`148px + доп. строки`), добавлена команда `popup_resize` — окно прозрачного оверлея автоматически подгоняется под фактический `scrollHeight` (с `flex-shrink: 0` и прокруткой длинных SMS), а также подхватывается светлая/тёмная тема приложения.

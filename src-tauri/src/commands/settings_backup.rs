@@ -393,6 +393,12 @@ pub fn popup_get_all(state: State<'_, AppState>) -> Result<ApiResult<Vec<PopupAl
 }
 
 #[tauri::command]
+pub fn popup_get_theme(state: State<'_, AppState>) -> Result<ApiResult<String>, String> {
+    let g = state.inner.lock().map_err(|_| "State lock poisoned".to_string())?;
+    Ok(ApiResult::ok(g.settings.theme_mode.clone(), "OK", 0))
+}
+
+#[tauri::command]
 pub fn popup_resize(
     app: AppHandle,
     state: State<'_, AppState>,

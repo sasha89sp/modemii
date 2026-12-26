@@ -10,8 +10,8 @@ export function PopupOverlayApp() {
     document.documentElement.classList.add('popup-overlay-mode');
     document.body.classList.add('popup-overlay-mode');
 
-    void tauriBridge.appBootstrap().then((res) => {
-      const mode = res?.data?.settings?.theme;
+    void tauriBridge.popupGetTheme().then((res) => {
+      const mode = res?.data;
       const light =
         mode === 'light' ||
         (mode === 'system' && window.matchMedia('(prefers-color-scheme: light)').matches);

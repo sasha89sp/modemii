@@ -408,13 +408,14 @@ export function TaskPresetsScreen({
         }
         const target = (cols[0] ?? '').trim();
         if (!target) continue;
+        const parsedDelay = cols[3] !== undefined && cols[3].trim() !== '' ? Number(cols[3]) : NaN;
         imported.push({
           id: `tr_${Date.now()}_${i}_${Math.random().toString(36).slice(2, 6)}`,
           checked: true,
           target,
           paramA: (cols[1] ?? '').trim(),
           paramB: (cols[2] ?? '').trim(),
-          delaySec: Math.max(0, Number(cols[3]) || 2),
+          delaySec: Number.isFinite(parsedDelay) ? Math.max(0, parsedDelay) : 2,
           note: (cols[4] ?? '').trim(),
           status: 'idle',
           lastResult: '',
@@ -452,7 +453,13 @@ export function TaskPresetsScreen({
                 <button
                   key={p.id}
                   className={`seg-btn ${p.id === activeProfile.id ? 'active' : ''}`}
-                  onClick={() => onSaveStore({ ...store, activePresetId: p.id })}
+                  onClick={() => {
+                    onSaveStore({ ...store, activePresetId: p.id });
+                    setDraftTarget('');
+                    setDraftA('');
+                    setDraftB('');
+                    setDraftNote('');
+                  }}
                 >
                   {p.name} <span className="mono" style={{ opacity: 0.7 }}>({p.rows.length})</span>
                 </button>

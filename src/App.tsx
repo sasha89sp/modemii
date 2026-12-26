@@ -1077,6 +1077,10 @@ export default function App() {
               }
             }}
             onImportWav={async (file) => {
+              if (file.size > 5 * 1024 * 1024) {
+                notify('Файл WAV превышает 5 МБ (используйте короткие фразы 8 кГц моно)', 'amber');
+                return;
+              }
               try {
                 const buf = await file.arrayBuffer();
                 const bytes = Array.from(new Uint8Array(buf));

@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type {
   ExcelColumnDto,
   ScenarioItemDto,
@@ -183,6 +183,60 @@ export function ScenariosScreen({
   const [editingStepId, setEditingStepId] = useState<string | null>(null);
   const [newScenarioName, setNewScenarioName] = useState('');
   const [newPreset, setNewPreset] = useState('');
+  const [draftName, setDraftName] = useState(name);
+  const [draftOp, setDraftOp] = useState(opFilter);
+  const headerTimerRef = useRef<number | null>(null);
+  const [draftTitles, setDraftTitles] = useState<Record<string, string>>({});
+  const titleTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    setDraftName(name);
+    setDraftOp(opFilter);
+  }, [activeScenarioIdx, name, opFilter]);
+
+  useEffect(() => {
+    const next: Record<string, string> = {};
+    excelCols.forEach((c) => {
+      next[c.key] = c.title;
+    });
+    setDraftTitles(next);
+  }, [excelPreset, excelCols]);
+
+  useEffect(() => {
+    return () => {
+      if (headerTimerRef.current !== null) window.clearTimeout(headerTimerRef.current);
+      if (titleTimerRef.current !== null) window.clearTimeout(titleTimerRef.current);
+    };
+  }, []);
+
+  const scheduleHeaderSave = (nextName: string, nextOp: string) => {
+    if (headerTimerRef.current !== null) window.clearTimeout(headerTimerRef.current);
+    headerTimerRef.current = window.setTimeout(() => {
+      headerTimerRef.current = null;
+      onSaveHeader(nextName, nextOp, autoStart, continueOnErr);
+    }, 400);
+  };
+
+  const flushHeaderSave = (nextName = draftName, nextOp = draftOp) => {
+    if (headerTimerRef.current !== null) {
+      window.clearTimeout(headerTimerRef.current);
+      headerTimerRef.current = null;
+    }
+    if (nextName !== name || nextOp !== opFilter) {
+      onSaveHeader(nextName, nextOp, autoStart, continueOnErr);
+    }
+  };
+
+  const scheduleExcelTitlesSave = (nextCols: ExcelColumnDto[]) => {
+    if (titleTimerRef.current !== null) window.clearTimeout(titleTimerRef.current);
+    titleTimerRef.current = window.setTimeout(() => {
+      titleTimerRef.current = null;
+      onSaveExcel(excelPreset, excelPresets, nextCols);
+    }, 400);
+  };
+
+  const buildColsWithDraft = () =>
+    excelCols.map((c) => ({ ...c, title: draftTitles[c.key] ?? c.title }));
 
   const stepDrag = usePointerReorder('scenario-steps', steps, onSaveSteps);
   const colDrag = usePointerReorder('excel-cols', excelCols, (next) =>
@@ -314,8 +368,13 @@ export function ScenariosScreen({
                   <div className="ctrl-box">
                     <input
                       className="input"
-                      value={name}
-                      onChange={(e) => onSaveHeader(e.target.value, opFilter, autoStart, continueOnErr)}
+                      value={draftName}
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        setDraftName(v);
+                        scheduleHeaderSave(v, draftOp);
+                      }}
+                      onBlur={() => flushHeaderSave()}
                     />
                   </div>
                 </td>
@@ -326,8 +385,13 @@ export function ScenariosScreen({
                   <div className="ctrl-box">
                     <input
                       className="input"
-                      value={opFilter}
-                      onChange={(e) => onSaveHeader(name, e.target.value, autoStart, continueOnErr)}
+                      value={draftOp}
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        setDraftOp(v);
+                        scheduleHeaderSave(draftName, v);
+                      }}
+                      onBlur={() => flushHeaderSave()}
                       placeholder="МТС / пусто = любой"
                     />
                   </div>
@@ -341,7 +405,7 @@ export function ScenariosScreen({
                 <td className="p-ctrl">
                   <button
                     className={`switch ${autoStart ? 'on' : ''}`}
-                    onClick={() => onSaveHeader(name, opFilter, !autoStart, continueOnErr)}
+                    onClick={() => onSaveHeader(draftName, draftOp, !autoStart, continueOnErr)}
                     aria-label="Автозапуск при регистрации SIM"
                   />
                 </td>
@@ -351,7 +415,7 @@ export function ScenariosScreen({
                 <td className="p-ctrl">
                   <button
                     className={`switch ${continueOnErr ? 'on' : ''}`}
-                    onClick={() => onSaveHeader(name, opFilter, autoStart, !continueOnErr)}
+                    onClick={() => onSaveHeader(draftName, draftOp, autoStart, !continueOnErr)}
                     aria-label="Продолжать при ошибке шага"
                   />
                 </td>
@@ -578,10 +642,21 @@ export function ScenariosScreen({
                     <input
                       className="input"
                       style={{ width: '100%' }}
-                      value={c.title}
+                      value={draftTitles[c.key] ?? c.title}
                       onChange={(e) => {
-                        const copy = excelCols.map((x, idx) => (idx === i ? { ...x, title: e.target.value } : x));
-                        onSaveExcel(excelPreset, excelPresets, copy);
+                        const v = e.target.value;
+                        setDraftTitles((prev) => ({ ...prev, [c.key]: v }));
+                        const copy = excelCols.map((x, idx) =>
+                          idx === i ? { ...x, title: v } : { ...x, title: draftTitles[x.key] ?? x.title },
+                        );
+                        scheduleExcelTitlesSave(copy);
+                      }}
+                      onBlur={() => {
+                        if (titleTimerRef.current !== null) {
+                          window.clearTimeout(titleTimerRef.current);
+                          titleTimerRef.current = null;
+                        }
+                        onSaveExcel(excelPreset, excelPresets, buildColsWithDraft());
                       }}
                     />
                   </td>
@@ -589,7 +664,11 @@ export function ScenariosScreen({
                     <button
                       className="btn btn-xs"
                       onClick={() => {
-                        onSaveExcel(excelPreset, excelPresets, excelCols);
+                        if (titleTimerRef.current !== null) {
+                          window.clearTimeout(titleTimerRef.current);
+                          titleTimerRef.current = null;
+                        }
+                        onSaveExcel(excelPreset, excelPresets, buildColsWithDraft());
                         onNotify(`Заголовок ${c.key} сохранён`, 'emerald');
                       }}
                     >

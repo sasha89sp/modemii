@@ -42,6 +42,13 @@ fn list_state(g: &mut crate::state::AppInnerState) -> ScenarioListStateDto {
     }
 }
 
+fn persist_active_scenario_idx(g: &mut crate::state::AppInnerState) {
+    g.settings.extra.insert(
+        "activeScenarioIdx".into(),
+        serde_json::json!(g.active_scenario_idx),
+    );
+}
+
 #[tauri::command]
 pub fn scenario_select(
     state: State<'_, AppState>,
@@ -53,6 +60,8 @@ pub fn scenario_select(
         return Err("Сценарий не найден".into());
     }
     g.active_scenario_idx = index;
+    persist_active_scenario_idx(&mut g);
+    let _ = save_settings_checked(&g.storage, &g.settings);
     let payload = list_state(&mut g);
     let name = payload
         .items
@@ -89,6 +98,7 @@ pub fn scenario_create(
         steps: Vec::new(),
     });
     g.active_scenario_idx = g.settings.scenarios.len() - 1;
+    persist_active_scenario_idx(&mut g);
     g.settings.settings_revision = g.settings.settings_revision.saturating_add(1);
     save_settings_checked(&g.storage, &g.settings)?;
     let elapsed = t0.elapsed().as_millis() as u64;
@@ -128,6 +138,7 @@ pub fn scenario_duplicate(
         ..src
     });
     g.active_scenario_idx = g.settings.scenarios.len() - 1;
+    persist_active_scenario_idx(&mut g);
     g.settings.settings_revision = g.settings.settings_revision.saturating_add(1);
     save_settings_checked(&g.storage, &g.settings)?;
     let elapsed = t0.elapsed().as_millis() as u64;
@@ -164,6 +175,7 @@ pub fn scenario_delete(
     if g.active_scenario_idx >= g.settings.scenarios.len() {
         g.active_scenario_idx = g.settings.scenarios.len() - 1;
     }
+    persist_active_scenario_idx(&mut g);
     g.settings.settings_revision = g.settings.settings_revision.saturating_add(1);
     save_settings_checked(&g.storage, &g.settings)?;
     let elapsed = t0.elapsed().as_millis() as u64;
