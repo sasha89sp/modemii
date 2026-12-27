@@ -220,12 +220,12 @@ fn parse_single_branch(raw: &str) -> Vec<CallTimelineAction> {
                 let payload = payload_raw.trim();
                 if payload.to_ascii_lowercase().ends_with(".wav") {
                     actions.push(CallTimelineAction::PlayWav {
-                        at_sec: at_sec.min(120),
+                        at_sec: at_sec.min(1800),
                         file_name: payload.to_string(),
                     });
                 } else if !payload.is_empty() {
                     actions.push(CallTimelineAction::SendDtmf {
-                        at_sec: at_sec.min(120),
+                        at_sec: at_sec.min(1800),
                         digits: payload.to_string(),
                     });
                 }

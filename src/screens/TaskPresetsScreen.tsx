@@ -31,7 +31,7 @@ const FIELD_META: Record<
   calls: {
     targetLabel: 'Номер телефона',
     targetPh: '0890',
-    aLabel: 'Длит. (с, ≤120)',
+    aLabel: 'Длит. (с, ≤1800)',
     aPh: '90',
     bLabel: 'DTMF / WAV / VAD',
     bPh: '12:mob.wav,28:da.wav или vad:da.wav',
@@ -713,7 +713,7 @@ export function TaskPresetsScreen({
                 </>
               )}
               <span className="card-sub" style={{ flexBasis: '100%' }}>
-                До 120 с с контролем отбоя. Тайминги: <span className="mono">12:mob.wav,28:da.wav</span> · после тишины бота: <span className="mono">vad:da.wav</span> · автоповтор без SMS: <span className="mono">|| sms:35 | ...</span>
+                До 1800 с (30 мин) с контролем отбоя. Тайминги: <span className="mono">12:mob.wav,28:da.wav</span> · после тишины бота: <span className="mono">vad:da.wav</span> · автоповтор без SMS: <span className="mono">|| sms:35 | ...</span>
               </span>
             </div>
           )}

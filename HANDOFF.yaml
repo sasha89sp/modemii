@@ -1,5 +1,5 @@
 project: Huawei E173 Studio
-version: "1.7.9"
+version: "1.8.1"
 versioning_rule: "На любой пуш с правками обязательно увеличивать версию на +0.01 синхронно во всех манифестах (src-tauri/Cargo.toml, tauri.conf.json, tauri.android.conf.json, dto.rs, models.ts, CHANGELOG.md, HANDOFF.yaml)."
 license: "MIT (Slint rollback branch v1.5.0 frozen)"
 stack:
@@ -9,7 +9,7 @@ build_targets:
   mobile: aarch64-linux-android (Tauri v2 from 360px)
   planned: x86_64-unknown-linux-gnu, aarch64-apple-darwin
 
-current_task: "Завершена v1.7.9: мульти-WAV таймлайн в Сценариях и Пресетах задач (call_run_voice_preset), лимит 120 с с контролем отбоя (^CEND:/AT+CLCC), lock-free VAD (отправка фразы после паузы бота) и автоповтор ветки 2 при отсутствии подтверждающей SMS."
+current_task: "Завершена v1.8.1: исправлена ошибка Rust CI E0283 (CI-012) в src-tauri/src/commands/calls.rs (call_run_voice_preset)."
 last_green_commit: "1c317c3 (GitHub Actions Success — Slint v1.5.0)"
 
 known_issues:
@@ -65,5 +65,5 @@ modules:
   sim_pin_puk_unlock_modal: implemented
   voice_call_multi_wav_vad_sms_fallback: implemented
 
-next_step: "Дождаться зелёного прогона GitHub Actions CI для v1.7.9 и протестировать на реальном Huawei E173 звонок на 0890 с записанными WAV (ветка 1 по тишине, автоповтор ветки 2 без SMS, ранний отбой)."
+next_step: "Дождаться зелёного прогона GitHub Actions CI для v1.8.1 и протестировать на реальном Huawei E173 цепочку Баланс → Пауза → Звонок (180 с+) → Баланс и разблокировку 0890 с записанными WAV."
 entry_point: "src-tauri/src/lib.rs::run() + src/main.tsx"

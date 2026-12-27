@@ -7,7 +7,7 @@ use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-pub const MAX_VOICE_CALL_SEC: u32 = 120;
+pub const MAX_VOICE_CALL_SEC: u32 = 1800;
 const ANSWER_WAIT_SEC: u64 = 25;
 const DEFAULT_UNLOCK_KEYWORDS: &[&str] = &[
     "разблок",

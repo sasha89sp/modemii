@@ -55,7 +55,7 @@ const STEP_HINTS: Record<string, [string, string, string]> = {
   'Пауза (с)': ['Секунды (напр. 2)', '—', '—'],
   'Звонок+WAV/DTMF': [
     'Номер абонента (напр. 0890)',
-    'Длит. (1–120 с)',
+    'Длит. (1–1800 с, 180 = 3 мин)',
     '12:mob.wav,28:da.wav или vad:da.wav || vad:mob.wav,vad:da.wav',
   ],
   'DTMF': ['Цифры DTMF (напр. 12#)', '—', '—'],
@@ -441,7 +441,27 @@ export function ScenariosScreen({
       <div className="card">
         <div className="card-hdr">
           <span className="card-title">Шаги сценария ({steps.length} · 7 типов)</span>
-          <span className="card-sub">Перетащите строку за ⋮⋮ для смены порядка</span>
+          <div className="row wrap" style={{ gap: 6 }}>
+            <button
+              type="button"
+              className="btn btn-xs"
+              title="Добавить цепочку: Баланс *100# → Пауза 2 с → Звонок 0890 (180 с) → Баланс *100#"
+              onClick={() => {
+                const ts = Date.now();
+                const chain: ScenarioStepDto[] = [
+                  { id: `st_${ts}_1`, stepType: 'Баланс', param1: '*100#', param2: '', param3: '' },
+                  { id: `st_${ts}_2`, stepType: 'Пауза (с)', param1: '2', param2: '', param3: '' },
+                  { id: `st_${ts}_3`, stepType: 'Звонок+WAV/DTMF', param1: '0890', param2: '180', param3: '' },
+                  { id: `st_${ts}_4`, stepType: 'Баланс', param1: '*100#', param2: '', param3: '' },
+                ];
+                onSaveSteps([...steps, ...chain]);
+                onNotify('Добавлен шаблон: Баланс → Пауза → Звонок (180 с) → Баланс', 'emerald');
+              }}
+            >
+              + Шаблон: Баланс → Пауза → Звонок → Баланс
+            </button>
+            <span className="card-sub">Перетащите строку за ⋮⋮ для смены порядка</span>
+          </div>
         </div>
         <div className="table-wrap">
           <table className="data-table resp-table">
@@ -606,7 +626,7 @@ export function ScenariosScreen({
                 </>
               )}
               <span className="card-sub" style={{ flexBasis: '100%' }}>
-                Формат: <span className="mono">12:mob.wav,28:da.wav</span> (по сек) · <span className="mono">vad:файл.wav</span> (после паузы бота) · <span className="mono">vad:1500:файл.wav</span> (пауза мс) · <span className="mono">|| sms:35 | ...</span> (автоповтор если нет SMS). Лимит: 120 с, контроль отбоя включён.
+                Формат: <span className="mono">12:mob.wav,28:da.wav</span> (по сек) · <span className="mono">vad:файл.wav</span> (после паузы бота) · <span className="mono">vad:1500:файл.wav</span> (пауза мс) · <span className="mono">|| sms:35 | ...</span> (автоповтор если нет SMS). Лимит: 1800 с (30 мин), контроль отбоя включён.
               </span>
             </div>
           )}

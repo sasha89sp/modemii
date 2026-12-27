@@ -1510,7 +1510,7 @@ export default function App() {
             }}
             onExecuteRow={async (kind: TaskPresetKind, row: TaskPresetRow) => {
               if (kind === 'calls') {
-                const dur = Math.max(1, Math.min(120, Number(row.paramA) || 15));
+                const dur = Math.max(1, Math.min(1800, Number(row.paramA) || 15));
                 const spec = row.paramB.trim();
                 const res = await activityLogger.track(
                   'TaskPreset',

@@ -733,7 +733,7 @@ pub async fn call_run_voice_preset(
     let stop_flag = state.scenario_stop_flag.clone();
     stop_flag.store(false, Ordering::SeqCst);
 
-    let res = tauri::async_runtime::spawn_blocking(move || {
+    let res = tauri::async_runtime::spawn_blocking(move || -> Result<ApiResult<String>, String> {
         let _com_guard = acquire_com_lock(
             &com_mutex,
             &com_owner,
@@ -757,7 +757,7 @@ pub async fn call_run_voice_preset(
             )
         };
         if modem_snap.port_at.is_empty() || modem_snap.port_at == "—" {
-            return Err("Нет активного COM-порта для голосового вызова".into());
+            return Err("Нет активного COM-порта для голосового вызова".to_string());
         }
         let _pg = port_locks.acquire(
             &modem_snap.port_at,

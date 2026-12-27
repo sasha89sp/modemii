@@ -62,7 +62,7 @@
 | `src/core/modem_manager.rs` | `ModemManager`, `ModemInstance`, 4-уровневое энергосбережение (`compute_poll_interval`) и диффинг снимков (`sync_snapshots`) для пропуска лишних UI-обновлений и публикации событий в `EventBus` |
 | `src/core/pdu.rs` | Полный PDU-кодек (GSM-7, UCS-2, 8-bit, UDH multipart склейка, многочастный SMS-SUBMIT UCS-2 `>70` симв. с суррогатными парами, USSD DCS 15/72) |
 | `src/core/scenarios.rs` | Структуры 7 типов шагов сценариев (`CallTimelineAction` с `PlayWavAfterSilence` и `FallbackIfNoSms`), `ScenarioRunResult`, `AutoRunGuard` |
-| `src/core/scenario_runner.rs` / `scenario_parsers.rs` / `voice_call_exec.rs` | Исполнитель сценариев с IMSI-кэшем, `sender_filter`, живым прогрессом, отменой (`stop_flag`), парсером мульти-WAV/VAD/SMS-автоповтора (`parse_call_timeline_spec` / `format_call_timeline_spec`), голосовым исполнителем `voice_call_exec.rs` (до 120 с, контроль отбоя `^CEND:`/`AT+CLCC`, ожидание паузы бота VAD, автоповтор ветки 2 без SMS) и автоэкспортом Excel |
+| `src/core/scenario_runner.rs` / `scenario_parsers.rs` / `voice_call_exec.rs` | Исполнитель сценариев с IMSI-кэшем, `sender_filter`, честным `balance_start`, прерываемым сном (пауза до 600 с, SMS-ожидание до 60 с), живым прогрессом, отменой (`stop_flag`), парсером мульти-WAV/VAD/SMS-автоповтора (`parse_call_timeline_spec` / `format_call_timeline_spec`), голосовым исполнителем `voice_call_exec.rs` (до 1800 с, контроль отбоя `^CEND:`/`AT+CLCC`, ожидание паузы бота VAD, автоповтор ветки 2 без SMS) и автоэкспортом Excel |
 | `src/core/db.rs` / `db_migrations.rs` | Слой SQLite (`rusqlite` bundled, без `.unwrap()`/`.expect()` в рабочем коде): `WAL`, `foreign_keys=ON`, `busy_timeout`, транзакционные миграции `PRAGMA user_version`, read-only `mode=ro&immutable=1`, `wal_checkpoint(TRUNCATE)`, `VACUUM INTO` снапшоты, CRUD SMS/звонков/контактов/сценариев/логов и `count_system_log_issues` |
 | `src/core/excel.rs` | Генератор `UserData/Excel/scenario_results.xlsx` (`rust_xlsxwriter`), конструктор колонок и пресеты, защита от блокировки Excel |
 | `src/core/audio_bridge.rs` | Параметры PCM 8 кГц 16-бит моно (320 байт/20 мс), атомарные `speaker_gain_pct`/`mic_gain_pct`, lock-free VAD (`rx_rms`, `rx_speech_active`, `last_rx_voice_ms`), мягкий лимитер `apply_soft_gain` и ресэмплинг WAV (`hound`) |
@@ -130,7 +130,7 @@
 | Файл | Назначение |
 | --- | --- |
 | `src/styles/tokens.css` / `src/index.css` | Цветовые токены Dark/Light/System, `.prop-table`, `.data-table`, мини-окна Конструктора (`@container miniwin`), адаптив `@container appstage` (`<1180px` / `<768px` / `390px` / `360px`) и рамка предпросмотра ПК/Планшет/Телефон |
-| `src/types/models.ts` | TypeScript DTO (`APP_VERSION_FALLBACK = '1.7.9'`, `ViewportMode`, `DebugTelemetryDto`, `StateSyncEventDto`, `TaskPresetsStore`, `AppUpdateCheckResult`) |
+| `src/types/models.ts` | TypeScript DTO (`APP_VERSION_FALLBACK = '1.8.1'`, `ViewportMode`, `DebugTelemetryDto`, `StateSyncEventDto`, `TaskPresetsStore`, `AppUpdateCheckResult`) |
 | `src/utils/sanitize.ts` / `src/utils/otp.ts` | Клиентский санитизатор секретов (`sanitizeClientLogText`), нормализация номеров и выделение OTP-кодов (4–8 цифр) для SMS-уведомлений |
 | `src/api/activityLogger.ts` | Единый клиентский логгер действий (без фейкового сида внутри Tauri) и экспорт `.txt` |
 | `src/api/snapshot.ts` | Нормализация `BootstrapSnapshotDto` (`normalizeBootstrapSnapshot`, сохранение `taskPresets`) и безопасный `resolveActiveModem` |

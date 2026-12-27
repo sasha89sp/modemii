@@ -1,5 +1,20 @@
 # CHANGELOG.md — История версий Huawei E173 Studio
 
+## [1.8.1] — 2026-12-27 (Фикс сборки Rust CI `CI-012`)
+### Исправлено
+- **Ошибка компиляции `E0283` в `src-tauri/src/commands/calls.rs:760` (`CI-012`):**
+  - В `call_run_voice_preset` добавлена явная аннотация типа возвращаемого значения замыкания `spawn_blocking` (`-> Result<ApiResult<String>, String>`) и `.into()` заменён на `.to_string()`.
+
+## [1.8.0] — 2026-12-27 (Лимит звонка 1800 с, честный стартовый баланс, прерываемые паузы 600 с / SMS 60 с и шаблон цепочки)
+### Добавлено и улучшено
+- **Лимит длительности голосового вызова поднят до 1800 с (30 мин):**
+  - Обновлены `MAX_VOICE_CALL_SEC` (`src/core/voice_call_exec.rs`), ограничение таймстемпов в `parse_single_branch` (`src/core/scenario_parsers.rs`), `clamp(1, 1800)` в `src-tauri/src/core_bridge/mod.rs`, `src/api/tauriBridge.ts`, `src/App.tsx` и подсказки в `ScenariosScreen.tsx` / `TaskPresetsScreen.tsx`.
+- **Честный стартовый баланс и прерываемые задержки (`src/core/scenario_runner.rs`):**
+  - Добавлен флаг `balance_start_from_step`: первый явный шаг `CheckBalance` (или `DetectOwnNumber` с `parse_balance_too`) гарантированно перезаписывает кэшированный `modem.balance` в `balance_start`, сохраняя точный расчёт дельты баланса до/после звонка.
+  - Введён помощник `sleep_interruptible` (проверка `stop_flag` каждые 500 мс); лимит шага `Pause` увеличен с `30` до `600 с`, ожидание SMS в `CheckBalance` — с `10` до `60 с`.
+- **Шаблон цепочки в 1 клик (`src/screens/ScenariosScreen.tsx`):**
+  - В заголовке шагов сценария добавлена кнопка `+ Шаблон: Баланс → Пауза → Звонок → Баланс`, добавляющая готовую связку `*100#` → `2 с` → `0890` (`180 с`) → `*100#`.
+
 ## [1.7.9] — 2026-12-27 (Мульти-WAV таймлайн, VAD-триггер тишины бота, лимит 120 с, контроль отбоя и автоповтор ветки 2 по SMS)
 ### Добавлено и улучшено
 - **Мульти-таймлайн `сек:файл.wav` и лимит 120 с с контролем отбоя (`src/core/voice_call_exec.rs`, `src/core/scenario_parsers.rs`, `src/core/scenario_runner.rs`, `src-tauri/src/core_bridge/mod.rs`):**

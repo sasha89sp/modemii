@@ -650,7 +650,7 @@ export const tauriBridge = {
       'call_run_voice_preset',
       { number, durationSec, timelineSpec },
       () => {
-        const dur = Math.max(1, Math.min(120, Math.round(durationSec) || 15));
+        const dur = Math.max(1, Math.min(1800, Math.round(durationSec) || 15));
         const spec = timelineSpec.trim() || '—';
         return {
           ok: true,

@@ -387,7 +387,7 @@ pub fn dto_to_scenario_steps(dtos: &[ScenarioStepDto]) -> Vec<ScenarioStep> {
             },
             "Звонок+WAV/DTMF" | "Звонок" => ScenarioStep::VoiceCall {
                 number: d.param1.trim().to_string(),
-                duration_sec: d.param2.trim().parse::<u32>().unwrap_or(15).clamp(1, 120),
+                duration_sec: d.param2.trim().parse::<u32>().unwrap_or(15).clamp(1, 1800),
                 timeline: parse_call_timeline_spec(&d.param3),
             },
             _ => ScenarioStep::SendDtmf {

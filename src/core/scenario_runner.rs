@@ -18,6 +18,20 @@ use std::time::Duration;
 
 pub type ProgressCallback = Arc<dyn Fn(&str, u8, &str) + Send + Sync>;
 
+fn sleep_interruptible(total_sec: u32, stop_flag: &AtomicBool) -> bool {
+    let total_ms = u64::from(total_sec) * 1000;
+    let mut elapsed_ms = 0u64;
+    while elapsed_ms < total_ms {
+        if stop_flag.load(Ordering::SeqCst) {
+            return false;
+        }
+        let chunk = (total_ms - elapsed_ms).min(500);
+        std::thread::sleep(Duration::from_millis(chunk));
+        elapsed_ms += chunk;
+    }
+    !stop_flag.load(Ordering::SeqCst)
+}
+
 pub fn run_scenario_for_modem(
     modem: &ModemSnapshot,
     scenario: &Scenario,
@@ -30,6 +44,7 @@ pub fn run_scenario_for_modem(
 ) -> ScenarioRunResult {
     let mut own_number = String::new();
     let mut balance_start: Option<f64> = modem.balance.as_deref().and_then(extract_balance_value);
+    let mut balance_start_from_step = false;
     let mut balance_end: Option<f64> = balance_start;
 
     let mut session = SerialSession::open(&modem.port_at, baud).ok();
@@ -56,7 +71,7 @@ pub fn run_scenario_for_modem(
                 } => {
                     if let Some(cached) = db.get_cached_own_number(&modem.imsi) {
                         own_number = cached.clone();
-                        if !*parse_balance_too || balance_start.is_some() {
+                        if !*parse_balance_too || balance_start_from_step {
                             return Ok(format!("Номер из кэша IMSI: {cached}"));
                         }
                     }
@@ -68,8 +83,9 @@ pub fn run_scenario_for_modem(
                         }
                         if *parse_balance_too {
                             if let Some(bal) = extract_balance_value(&reply) {
-                                if balance_start.is_none() {
+                                if !balance_start_from_step {
                                     balance_start = Some(bal);
+                                    balance_start_from_step = true;
                                 }
                                 balance_end = Some(bal);
                             }
@@ -98,28 +114,31 @@ pub fn run_scenario_for_modem(
                         let mut parsed = extract_balance_value(&reply);
                         if parsed.is_none() {
                             if let Some(wait_s) = wait_sms_timeout_sec {
-                                std::thread::sleep(Duration::from_secs((*wait_s).min(10) as u64));
-                                if let Ok(sms_list) = s.sync_sms_cmgl() {
-                                    let filter_lc = sender_filter
-                                        .as_deref()
-                                        .map(|f| f.trim().to_lowercase())
-                                        .filter(|f| !f.is_empty());
-                                    let matched_sms = match filter_lc {
-                                        Some(ref f) => sms_list
-                                            .iter()
-                                            .rev()
-                                            .find(|(_, p)| p.sender.to_lowercase().contains(f)),
-                                        None => sms_list.last(),
-                                    };
-                                    if let Some((_, newest)) = matched_sms {
-                                        parsed = extract_balance_value(&newest.body);
+                                let completed = sleep_interruptible((*wait_s).min(60), stop_flag);
+                                if completed {
+                                    if let Ok(sms_list) = s.sync_sms_cmgl() {
+                                        let filter_lc = sender_filter
+                                            .as_deref()
+                                            .map(|f| f.trim().to_lowercase())
+                                            .filter(|f| !f.is_empty());
+                                        let matched_sms = match filter_lc {
+                                            Some(ref f) => sms_list
+                                                .iter()
+                                                .rev()
+                                                .find(|(_, p)| p.sender.to_lowercase().contains(f)),
+                                            None => sms_list.last(),
+                                        };
+                                        if let Some((_, newest)) = matched_sms {
+                                            parsed = extract_balance_value(&newest.body);
+                                        }
                                     }
                                 }
                             }
                         }
                         if let Some(val) = parsed {
-                            if balance_start.is_none() {
+                            if !balance_start_from_step {
                                 balance_start = Some(val);
+                                balance_start_from_step = true;
                             }
                             balance_end = Some(val);
                         }
@@ -152,8 +171,11 @@ pub fn run_scenario_for_modem(
                     }
                 }
                 ScenarioStep::Pause { duration_sec } => {
-                    std::thread::sleep(Duration::from_secs((*duration_sec).min(30) as u64));
-                    Ok(format!("Пауза {} сек", duration_sec))
+                    let capped = (*duration_sec).min(600);
+                    if !sleep_interruptible(capped, stop_flag) {
+                        return Ok("Пауза прервана пользователем".into());
+                    }
+                    Ok(format!("Пауза {} сек", capped))
                 }
                 ScenarioStep::VoiceCall {
                     number,
