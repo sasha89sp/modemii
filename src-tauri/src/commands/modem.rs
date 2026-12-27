@@ -1019,7 +1019,16 @@ pub async fn multimodem_run_batch(
                         m.progress_pct = pct;
                         m.progress_note = text.to_string();
                     }
-                    g.activity.record("DIAG", "MultiModem", modem_id, "", text, None, None);
+                    let (level, clean_text) = if let Some(rest) = text.strip_prefix("ERR: ") {
+                        ("ERR", rest)
+                    } else if let Some(rest) = text.strip_prefix("WARN: ") {
+                        ("WARN", rest)
+                    } else if let Some(rest) = text.strip_prefix("INFO: ") {
+                        ("INFO", rest)
+                    } else {
+                        ("DIAG", text)
+                    };
+                    g.activity.record(level, "MultiModem", modem_id, "", clean_text, None, None);
                 }
             });
 

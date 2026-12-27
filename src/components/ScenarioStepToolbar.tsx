@@ -66,7 +66,7 @@ export function ScenarioStepToolbar({
           <button
             type="button"
             className="btn btn-xs"
-            title="Добавить цепочку: Баланс *100# → Пауза 2 с → Звонок 15 с → Пауза 3 с → Баланс *100#"
+            title="Добавить цепочку: Баланс *100# (SMS до 20 с) → Пауза 2 с → Звонок 15 с → Пауза 3 с → Баланс *100# (SMS до 20 с)"
             onClick={onAddBalanceCallTemplate}
           >
             + Шаблон: Баланс → Звонок → Баланс

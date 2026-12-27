@@ -253,6 +253,8 @@ pub fn scenario_run_to_dto(run: &ScenarioRunResult) -> ScenarioRunDto {
         bal_end: format!("{:.2} ₽", run.balance_end),
         status: if run.balance_matched {
             "СОВПАЛ".into()
+        } else if run.balance_start == 0.0 && run.balance_end == 0.0 {
+            "НЕТ ДАННЫХ".into()
         } else {
             "НЕ СОВПАЛ".into()
         },

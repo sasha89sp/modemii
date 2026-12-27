@@ -421,6 +421,8 @@ fn run_scan_and_sync(app: &AppHandle<Wry>, st: &AppState, forced: bool) -> bool 
                     st_off.read_count, st_off.added_count, st_off.cleared_count
                 );
                 g.sms_counters.last_offload_summary = summary.clone();
+                g.sms_counters.db_total = AppState::load_all_sms_dtos(&g).len() as u32;
+                g.sms_counters.tombstones_count = g.db.tombstone_count().max(0) as u32;
                 g.activity.record(
                     "INFO",
                     "SMS_AutoOffload",
@@ -806,13 +808,17 @@ fn poll_single_modem_urc(
                     stats.added_count, stats.cleared_count
                 );
             }
+            let mut total_db_sms = 0u32;
             for folder in ["inbox", "sent", "trash"] {
                 if let Ok(rows) = g.db.list_sms(folder) {
+                    total_db_sms += rows.len() as u32;
                     for r in rows {
                         g.sms_hashes.insert(r.id.to_string(), r.pdu_hash);
                     }
                 }
             }
+            g.sms_counters.db_total = total_db_sms;
+            g.sms_counters.tombstones_count = g.db.tombstone_count().max(0) as u32;
             let forward_batch =
                 crate::automation_outbox::collect_modem_sms_for_forwarding(&mut g, &stats);
             (

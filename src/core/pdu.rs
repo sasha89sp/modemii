@@ -144,12 +144,13 @@ pub fn decode_sms_deliver_pdu(raw_hex: &str) -> Option<DecodedSmsPart> {
     let ts_raw = decode_semi_octet(scts);
     let timestamp = if ts_raw.len() >= 12 {
         format!(
-            "20{}-{}-{} {}:{}",
+            "20{}-{}-{} {}:{}:{}",
             &ts_raw[0..2],
             &ts_raw[2..4],
             &ts_raw[4..6],
             &ts_raw[6..8],
-            &ts_raw[8..10]
+            &ts_raw[8..10],
+            &ts_raw[10..12]
         )
     } else {
         "now".into()

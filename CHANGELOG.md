@@ -1,5 +1,21 @@
 # CHANGELOG.md — История версий Huawei E173 Studio
 
+## [1.8.9] — 2026-12-27 (Секунды в SMS, умное ожидание баланса по SMS 20 с, полный лог сценариев и честный статус «НЕТ ДАННЫХ»)
+### Добавлено и исправлено
+- **Секунды в метке времени SMS (`src/core/pdu.rs`):**
+  - В парсинге PDU `SCTS` сохраняются секунды (`&ts_raw[10..12]`): формат `YYYY-MM-DD HH:MM:SS` вместо `YYYY-MM-DD HH:MM`. Миграция БД и пересчёт `pdu_hash` не требуются.
+- **Умное ожидание баланса по SMS (`src/core/scenario_runner.rs`, `src/screens/ScenariosScreen.tsx`, `src/components/ScenarioStepToolbar.tsx`, `src/utils/scenarioHelpers.ts`):**
+  - В шаблоне `+ Шаблон: Баланс → Звонок → Баланс` для обоих шагов `Баланс` по умолчанию подставляется редактируемое ожидание SMS **`20 с`** (`param2: '20'`).
+  - Если ответ на `*100#` не содержит сумму и упоминает SMS/СМС (как у МТС), `CheckBalance` автоматически ждёт новую SMS до `20 с` (либо заданного `wait_sms_timeout_sec`; `0` — отключить ожидание).
+  - Реализован `poll_balance_from_new_sms`: перед отправкой USSD фиксируются `baseline_id` и `baseline_hashes` из SQLite `inbox`; опрос идёт каждые `1.5 с` с сохранением новых SMS в БД, проверкой по `baseline_id`/`pdu_hash` (устойчиво к расхождению часов оператора и ПК) и мгновенным выходом при получении баланса с выводом точного времени `SCTS` и секунд ожидания.
+- **Честная оценка баланса и фикс `Номер USSD` (`src/core/scenario_runner.rs`, `src-tauri/src/core_bridge/mod.rs`):**
+  - Если ни один шаг не получил баланс (`balance_start == None`), итог больше не помечается ложным `СОВПАЛ` при `0.00 ₽ → 0.00 ₽`: выводится статус **`НЕТ ДАННЫХ`** (`Готово (баланс не получен)`).
+  - В `DetectOwnNumber` (`Номер USSD`) при `parse_balance_too = true` повторный запрос USSD больше не глушится кэшем IMSI.
+- **Полная диагностика сценариев и звонков в Едином журнале (`src/core/scenario_runner.rs`, `src/core/voice_call_exec.rs`, `src-tauri/src/commands/scenarios_excel.rs`, `src-tauri/src/commands/modem.rs`):**
+  - Все шаги (`USSD -> ответ`, старт ожидания SMS, `OK`/`ERR` каждого шага, пропуск по порогу, ответ на звонок и секунды дозвона, `mute_mic`, периодический `VAD`, отказ по SMS, `пик RMS`) теперь передаются через `on_progress` / `on_status` в `g.activity.record` с уровнями `INFO` / `DIAG` / `WARN` / `ERR` — всё видно в «Копир. сессию».
+- **Синхронизация счётчика SMS (`src-tauri/src/worker.rs`):**
+  - После периодической автовыгрузки и `URC +CMTI` обновляются `g.sms_counters.db_total` и `g.sms_counters.tombstones_count`, чтобы в отчёте всегда совпадали `SQLite: SMS=...` и `SMS_COUNTERS: DB=...`.
+
 ## [1.8.8] — 2026-12-27 (Автосохранение настроек без кнопок «Сохранить»)
 ### Изменено
 - **Мгновенное и отложенное автосохранение настроек (`src/App.tsx`, `src/screens/SettingsScreen.tsx`, `src/components/AutomationSettingsCard.tsx`, `src/components/DesktopForwardCard.tsx`, `src/components/ScenarioVadBar.tsx`):**

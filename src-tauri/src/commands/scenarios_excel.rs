@@ -342,8 +342,17 @@ pub async fn scenario_run(
             };
             let _ = app_cb.emit("asrx://scenario-progress", &ev);
             if let Ok(mut g) = inner_cb.lock() {
+                let (level, clean_text) = if let Some(rest) = text.strip_prefix("ERR: ") {
+                    ("ERR", rest)
+                } else if let Some(rest) = text.strip_prefix("WARN: ") {
+                    ("WARN", rest)
+                } else if let Some(rest) = text.strip_prefix("INFO: ") {
+                    ("INFO", rest)
+                } else {
+                    ("DIAG", text)
+                };
                 g.activity
-                    .record("DIAG", "Scenario", &port_cb, &port_cb, text, None, None);
+                    .record(level, "Scenario", &port_cb, &port_cb, clean_text, None, None);
             }
         });
 

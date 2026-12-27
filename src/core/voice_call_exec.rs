@@ -128,9 +128,9 @@ fn check_confirmation_sms(
     session: &mut SerialSession,
     db: &Database,
     modem_imei: &str,
-    modem_label: &str,
     baseline_id: i64,
     keyword: &str,
+    on_status: &mut dyn FnMut(&str),
 ) -> Option<String> {
     if let Ok(parts) = session.sync_sms_cmgl() {
         for (_indices, p) in parts {
@@ -165,14 +165,10 @@ fn check_confirmation_sms(
             if has_pos {
                 if let Some(neg) = DEFAULT_REJECT_KEYWORDS.iter().find(|t| haystack.contains(**t)) {
                     let short_body: String = sms.body.chars().take(72).collect();
-                    db.log_system(
-                        "DIAG",
-                        modem_label,
-                        &format!(
-                            "SMS отклонена как отказ (маркер «{neg}»): {}: {short_body}",
-                            sms.sender
-                        ),
-                    );
+                    on_status(&format!(
+                        "WARN: SMS отклонена как отказ (маркер «{neg}»): {}: {short_body}",
+                        sms.sender
+                    ));
                     false
                 } else {
                     true
@@ -194,7 +190,6 @@ fn wait_for_confirmation_sms(
     session: &mut SerialSession,
     db: &Database,
     modem_imei: &str,
-    modem_label: &str,
     baseline_id: i64,
     wait_sec: u32,
     keyword: &str,
@@ -207,7 +202,7 @@ fn wait_for_confirmation_sms(
             return None;
         }
         if let Some(found) =
-            check_confirmation_sms(session, db, modem_imei, modem_label, baseline_id, keyword)
+            check_confirmation_sms(session, db, modem_imei, baseline_id, keyword, on_status)
         {
             return Some(found);
         }
@@ -215,7 +210,7 @@ fn wait_for_confirmation_sms(
         on_status(&format!("Ожидание SMS подтверждения ({left}с)..."));
         std::thread::sleep(Duration::from_millis(2000));
     }
-    check_confirmation_sms(session, db, modem_imei, modem_label, baseline_id, keyword)
+    check_confirmation_sms(session, db, modem_imei, baseline_id, keyword, on_status)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -300,15 +295,21 @@ fn run_single_voice_attempt(
         });
     }
 
+    let ring_sec = wait_start.elapsed().as_secs();
+    on_status(&format!(
+        "{branch_label}: ответ подтверждён за {ring_sec}с (clcc={})",
+        last_clcc_state
+            .map(|s| s.to_string())
+            .unwrap_or_else(|| "URC".into())
+    ));
+
     let vad_thr = opts.vad_threshold.clamp(80, 5000);
     voice.state.set_vad_threshold(vad_thr);
     let _mic_guard = if opts.mute_mic_during_call && actions_have_wav(actions) {
         let prev = voice.set_mute_mic(true);
-        db.log_system(
-            "DIAG",
-            &modem.label,
-            &format!("{branch_label}: микрофон ПК заглушен на время WAV-сценария (порог VAD={vad_thr})"),
-        );
+        on_status(&format!(
+            "{branch_label}: микрофон ПК заглушен на время WAV-сценария (порог VAD={vad_thr})"
+        ));
         Some(MicMuteGuard { voice, prev })
     } else {
         None
@@ -370,7 +371,9 @@ fn run_single_voice_attempt(
         if hangup_detected {
             remote_dropped = true;
             let s = talk_start.elapsed().as_secs();
-            events.push(format!("{branch_label}: абонент завершил вызов на {s}с"));
+            let msg = format!("{branch_label}: абонент завершил вызов на {s}с");
+            on_status(&msg);
+            events.push(msg);
             break;
         }
 
@@ -435,13 +438,9 @@ fn run_single_voice_attempt(
                 if tick > 0 && tick % 20 == 0 && !silence_ok && !timeout_ok {
                     let cur_rms = voice.state.rx_rms.load(Ordering::Relaxed);
                     let peak_rms = voice.state.rx_peak_rms();
-                    db.log_system(
-                        "DIAG",
-                        &modem.label,
-                        &format!(
-                            "{branch_label}: VAD ожидание [{elapsed_sec}с] файл={file_name} речь={vad_saw_speech} rms={cur_rms} пик={peak_rms} порог={vad_thr}"
-                        ),
-                    );
+                    on_status(&format!(
+                        "{branch_label}: VAD ожидание [{elapsed_sec}с] файл={file_name} речь={vad_saw_speech} rms={cur_rms} пик={peak_rms} порог={vad_thr}"
+                    ));
                 }
 
                 if silence_ok || timeout_ok {
@@ -489,9 +488,11 @@ fn run_single_voice_attempt(
     voice.stop_bridge();
     let _ = session.send_at("AT+CHUP", Duration::from_secs(2));
     let _ = db.insert_call(&modem.imei, &modem.label, number, "Исходящий", elapsed_talk);
-    events.push(format!(
-        "{branch_label}: пик RMS за звонок = {call_peak_rms} (порог {vad_thr})"
-    ));
+    let rms_msg = format!(
+        "{branch_label}: завершён ({elapsed_talk}с), пик RMS за звонок = {call_peak_rms} (порог {vad_thr})"
+    );
+    on_status(&rms_msg);
+    events.push(rms_msg);
 
     Ok(VoiceAttemptResult {
         answered,
@@ -582,7 +583,6 @@ pub fn execute_voice_call_with_opts(
                 session,
                 db,
                 &modem.imei,
-                &modem.label,
                 baseline_sms_id,
                 wait_sec,
                 &keyword,
@@ -622,7 +622,6 @@ pub fn execute_voice_call_with_opts(
                         session,
                         db,
                         &modem.imei,
-                        &modem.label,
                         baseline2,
                         wait_sec.min(25),
                         &keyword,

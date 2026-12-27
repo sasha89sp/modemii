@@ -18,7 +18,7 @@ export const SCENARIO_STEP_TYPES = [
 export const SCENARIO_STEP_HINTS: Record<string, [string, string, string]> = {
   'Номер USSD': ['USSD-код (*111*0887#)', 'DCS (DCS 15 / DCS 72)', '—'],
   'Произв. USSD': ['USSD-код (*100#)', 'DCS (DCS 15 / DCS 72)', '—'],
-  'Баланс': ['USSD-код (*100#)', 'Ожидание SMS (с, напр. 3)', 'Фильтр отправителя (опц.)'],
+  'Баланс': ['USSD-код (*100#)', 'Ожидание SMS (с, авто 20)', 'Фильтр отправителя (опц.)'],
   'Отпр. SMS': ['Номер получателя (+7...)', 'Текст SMS', 'Мин. баланс (₽, опц.)'],
   'Пауза (с)': ['Секунды (1–600, напр. 2)', '—', '—'],
   'Звонок+WAV/DTMF': [
@@ -54,7 +54,10 @@ export function formatStepShortLabel(step: ScenarioStepDto): string {
   if (step.stepType === 'Контакт') return `Контакт: ${p1 || '—'}`;
   if (step.stepType === 'Звонок+WAV/DTMF') return `Звонок ${p1 || '—'}`;
   if (step.stepType === 'Отпр. SMS') return `SMS ${p1 || '—'}`;
-  if (step.stepType === 'Баланс') return `Баланс ${p1 || '*100#'}`;
+  if (step.stepType === 'Баланс') {
+    const p2 = step.param2?.trim();
+    return p2 ? `Баланс ${p1 || '*100#'} (≤${p2}с)` : `Баланс ${p1 || '*100#'}`;
+  }
   return p1 ? `${step.stepType} ${p1}` : step.stepType;
 }
 

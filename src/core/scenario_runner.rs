@@ -11,15 +11,17 @@ use crate::core::serial_session::SerialSession;
 use crate::core::voice_call_exec::{execute_voice_call_with_opts, VoiceCallOptions};
 use crate::core::voice_service::VoiceService;
 use chrono::Local;
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 pub type ProgressCallback = Arc<dyn Fn(&str, u8, &str) + Send + Sync>;
 
-fn sleep_interruptible(total_sec: u32, stop_flag: &AtomicBool) -> bool {
-    let total_ms = u64::from(total_sec) * 1000;
+const DEFAULT_BALANCE_SMS_WAIT_SEC: u32 = 20;
+
+fn sleep_interruptible_ms(total_ms: u64, stop_flag: &AtomicBool) -> bool {
     let mut elapsed_ms = 0u64;
     while elapsed_ms < total_ms {
         if stop_flag.load(Ordering::SeqCst) {
@@ -30,6 +32,121 @@ fn sleep_interruptible(total_sec: u32, stop_flag: &AtomicBool) -> bool {
         elapsed_ms += chunk;
     }
     !stop_flag.load(Ordering::SeqCst)
+}
+
+fn sleep_interruptible(total_sec: u32, stop_flag: &AtomicBool) -> bool {
+    sleep_interruptible_ms(u64::from(total_sec) * 1000, stop_flag)
+}
+
+fn inbox_baseline(db: &Database) -> (i64, HashSet<String>) {
+    let mut max_id = 0i64;
+    let mut hashes = HashSet::new();
+    if let Ok(list) = db.list_sms("inbox") {
+        for sms in list {
+            if sms.id > max_id {
+                max_id = sms.id;
+            }
+            if !sms.pdu_hash.is_empty() {
+                hashes.insert(sms.pdu_hash);
+            }
+        }
+    }
+    (max_id, hashes)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn poll_balance_from_new_sms(
+    session: &mut SerialSession,
+    db: &Database,
+    modem_imei: &str,
+    modem_id: &str,
+    pct: u8,
+    wait_sec: u32,
+    sender_filter: Option<&str>,
+    baseline_id: i64,
+    baseline_hashes: &HashSet<String>,
+    stop_flag: &AtomicBool,
+    on_progress: Option<&ProgressCallback>,
+) -> Option<(f64, String)> {
+    let filter_lc = sender_filter
+        .map(|f| f.trim().to_lowercase())
+        .filter(|f| !f.is_empty());
+    let wait_start = Instant::now();
+    let deadline = wait_start + Duration::from_secs(u64::from(wait_sec));
+
+    if !sleep_interruptible_ms(1000, stop_flag) {
+        return None;
+    }
+
+    loop {
+        if stop_flag.load(Ordering::SeqCst) {
+            return None;
+        }
+        if let Ok(sms_list) = session.sync_sms_cmgl() {
+            for (_indices, p) in &sms_list {
+                let _ = db.insert_sms_if_new(
+                    modem_imei,
+                    "inbox",
+                    &p.sender,
+                    &p.body,
+                    &p.timestamp,
+                    true,
+                    &p.pdu_hash,
+                );
+                let is_new = p.pdu_hash.is_empty() || !baseline_hashes.contains(&p.pdu_hash);
+                let sender_ok = filter_lc
+                    .as_ref()
+                    .map(|f| p.sender.to_lowercase().contains(f))
+                    .unwrap_or(true);
+                if is_new && sender_ok {
+                    if let Some(val) = extract_balance_value(&p.body) {
+                        let elapsed = wait_start.elapsed().as_secs_f32();
+                        let short: String = p.body.chars().take(72).collect();
+                        return Some((
+                            val,
+                            format!("из SMS от {} [{}] за {elapsed:.1}с: {short}", p.sender, p.timestamp),
+                        ));
+                    }
+                }
+            }
+        }
+        // Also check SQLite inbox (newest first) in case worker already offloaded the SMS.
+        if let Ok(rows) = db.list_sms("inbox") {
+            for sms in rows {
+                let is_new = sms.id > baseline_id
+                    || (!sms.pdu_hash.is_empty() && !baseline_hashes.contains(&sms.pdu_hash));
+                if !is_new {
+                    continue;
+                }
+                let sender_ok = filter_lc
+                    .as_ref()
+                    .map(|f| sms.sender.to_lowercase().contains(f))
+                    .unwrap_or(true);
+                if !sender_ok {
+                    continue;
+                }
+                if let Some(val) = extract_balance_value(&sms.body) {
+                    let elapsed = wait_start.elapsed().as_secs_f32();
+                    let short: String = sms.body.chars().take(72).collect();
+                    return Some((
+                        val,
+                        format!("из SMS от {} [{}] за {elapsed:.1}с: {short}", sms.sender, sms.timestamp),
+                    ));
+                }
+            }
+        }
+
+        if Instant::now() >= deadline {
+            return None;
+        }
+        let left = deadline.saturating_duration_since(Instant::now()).as_secs();
+        if let Some(cb) = on_progress {
+            cb(modem_id, pct, &format!("Ожидание SMS баланса (осталось {left}с)..."));
+        }
+        if !sleep_interruptible_ms(1500, stop_flag) {
+            return None;
+        }
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -80,7 +197,7 @@ pub fn run_scenario_for_modem_with_opts(
     for (idx, step) in scenario.steps.iter().enumerate() {
         if stop_flag.load(Ordering::SeqCst) {
             if let Some(cb) = on_progress {
-                cb(&modem.modem_id, 0, "Остановлено");
+                cb(&modem.modem_id, 0, "WARN: Остановлено пользователем");
             }
             break;
         }
@@ -98,7 +215,7 @@ pub fn run_scenario_for_modem_with_opts(
                 } => {
                     if let Some(cached) = db.get_cached_own_number(&modem.imsi) {
                         own_number = cached.clone();
-                        if !*parse_balance_too || balance_start_from_step {
+                        if !*parse_balance_too {
                             return Ok(format!("Номер из кэша IMSI: {cached}"));
                         }
                     }
@@ -115,6 +232,7 @@ pub fn run_scenario_for_modem_with_opts(
                                     balance_start_from_step = true;
                                 }
                                 balance_end = Some(bal);
+                                return Ok(format!("{bal:.2} ₽ ({reply})"));
                             }
                         }
                         Ok(reply)
@@ -137,42 +255,58 @@ pub fn run_scenario_for_modem_with_opts(
                     sender_filter,
                 } => {
                     if let Some(ref mut s) = session {
+                        let (baseline_sms_id, baseline_hashes) = inbox_baseline(db);
+                        let sent_at = Local::now().format("%H:%M:%S").to_string();
                         let (reply, _raw) = s.send_ussd(ussd_code, 15)?;
-                        let mut parsed = extract_balance_value(&reply);
+                        if let Some(cb) = on_progress {
+                            cb(&modem.modem_id, pct, &format!("USSD {ussd_code} [{sent_at}] -> {reply}"));
+                        }
+                        let mut parsed = extract_balance_value(&reply).map(|v| (v, reply.clone()));
                         if parsed.is_none() {
-                            if let Some(wait_s) = wait_sms_timeout_sec {
-                                let completed = sleep_interruptible((*wait_s).min(60), stop_flag);
-                                if completed {
-                                    if let Ok(sms_list) = s.sync_sms_cmgl() {
-                                        let filter_lc = sender_filter
-                                            .as_deref()
-                                            .map(|f| f.trim().to_lowercase())
-                                            .filter(|f| !f.is_empty());
-                                        let matched_sms = match filter_lc {
-                                            Some(ref f) => sms_list
-                                                .iter()
-                                                .rev()
-                                                .find(|(_, p)| p.sender.to_lowercase().contains(f)),
-                                            None => sms_list.last(),
-                                        };
-                                        if let Some((_, newest)) = matched_sms {
-                                            parsed = extract_balance_value(&newest.body);
-                                        }
-                                    }
+                            let reply_lc = reply.to_lowercase();
+                            let reply_hints_sms = reply_lc.contains("sms") || reply_lc.contains("смс");
+                            let eff_wait_sec = match wait_sms_timeout_sec {
+                                Some(0) => 0,
+                                Some(w) => (*w).clamp(1, 120),
+                                None if reply_hints_sms => DEFAULT_BALANCE_SMS_WAIT_SEC,
+                                None => 0,
+                            };
+                            if eff_wait_sec > 0 {
+                                if let Some(cb) = on_progress {
+                                    cb(
+                                        &modem.modem_id,
+                                        pct,
+                                        &format!(
+                                            "Баланс не в USSD, ждём новую SMS до {eff_wait_sec}с (baseline_id={baseline_sms_id})..."
+                                        ),
+                                    );
                                 }
+                                parsed = poll_balance_from_new_sms(
+                                    s,
+                                    db,
+                                    &modem.imei,
+                                    &modem.modem_id,
+                                    pct,
+                                    eff_wait_sec,
+                                    sender_filter.as_deref(),
+                                    baseline_sms_id,
+                                    &baseline_hashes,
+                                    stop_flag,
+                                    on_progress,
+                                );
                             }
                         }
-                        if let Some(val) = parsed {
+                        if let Some((val, detail)) = parsed {
                             if !balance_start_from_step {
                                 balance_start = Some(val);
                                 balance_start_from_step = true;
                             }
                             balance_end = Some(val);
-                            Ok(format!("{val:.2} ₽ ({reply})"))
+                            Ok(format!("{val:.2} ₽ ({detail})"))
                         } else {
                             balance_checks_failed = balance_checks_failed.saturating_add(1);
                             Err(anyhow::anyhow!(
-                                "Не удалось распознать сумму баланса в ответе: {reply}"
+                                "Не удалось распознать сумму баланса (USSD: {reply})"
                             ))
                         }
                     } else {
@@ -187,11 +321,13 @@ pub fn run_scenario_for_modem_with_opts(
                     if let Some(min_bal) = min_balance_threshold {
                         if let Some(cur) = balance_end {
                             if cur < *min_bal {
-                                db.log_system(
-                                    "WARN",
-                                    &modem.label,
-                                    &format!("Шаг {step_num}: баланс {cur:.2} < порога {min_bal:.2}, SMS пропущено"),
+                                let warn_msg = format!(
+                                    "Шаг {step_num}: баланс {cur:.2} < порога {min_bal:.2}, SMS пропущено"
                                 );
+                                db.log_system("WARN", &modem.label, &warn_msg);
+                                if let Some(cb) = on_progress {
+                                    cb(&modem.modem_id, pct, &format!("WARN: {warn_msg}"));
+                                }
                                 return Ok("Пропущено по порогу баланса".into());
                             }
                         }
@@ -288,9 +424,15 @@ pub fn run_scenario_for_modem_with_opts(
         match outcome {
             Ok(msg) => {
                 db.log_system("INFO", &modem.label, &format!("Сценарий шаг {step_num}: OK ({msg})"));
+                if let Some(cb) = on_progress {
+                    cb(&modem.modem_id, pct, &format!("INFO: Шаг {step_num}/{total_steps} OK — {msg}"));
+                }
             }
             Err(e) => {
                 db.log_system("ERR", &modem.label, &format!("Сценарий шаг {step_num}: {e}"));
+                if let Some(cb) = on_progress {
+                    cb(&modem.modem_id, pct, &format!("ERR: Шаг {step_num}/{total_steps} — {e}"));
+                }
                 if matches!(scenario.error_policy, ErrorPolicy::Stop) {
                     break;
                 }
@@ -298,23 +440,23 @@ pub fn run_scenario_for_modem_with_opts(
         }
     }
 
+    let has_any_balance = balance_start.is_some();
     let start_v = balance_start.unwrap_or(0.0);
     let end_v = balance_end.unwrap_or(start_v);
     let (diff, raw_matched) = ScenarioRunResult::evaluate_balance(start_v, end_v);
-    let matched = raw_matched && balance_checks_failed == 0;
+    let matched = has_any_balance && raw_matched && balance_checks_failed == 0;
 
     if let Some(cb) = on_progress {
-        cb(
-            &modem.modem_id,
-            100,
-            if balance_checks_failed > 0 {
-                "Готово (баланс не распознан)"
-            } else if matched {
-                "Готово (СОВПАЛ)"
-            } else {
-                "Готово (НЕ СОВПАЛ)"
-            },
-        );
+        let final_msg = if balance_checks_failed > 0 {
+            "WARN: Готово (баланс не распознан)".to_string()
+        } else if !has_any_balance {
+            "WARN: Готово (баланс не получен)".to_string()
+        } else if matched {
+            format!("INFO: Готово (СОВПАЛ: {start_v:.2} ₽ → {end_v:.2} ₽)")
+        } else {
+            format!("WARN: Готово (НЕ СОВПАЛ: {start_v:.2} ₽ → {end_v:.2} ₽, Δ {diff:+.2} ₽)")
+        };
+        cb(&modem.modem_id, 100, &final_msg);
     }
 
     let res = ScenarioRunResult {
@@ -331,11 +473,14 @@ pub fn run_scenario_for_modem_with_opts(
     };
 
     let _ = db.insert_scenario_run(&res);
-    db.log_operation(
-        &modem.label,
-        &format!("Сценарий: {}", scenario.name),
-        if matched { "СОВПАЛ" } else { "НЕ СОВПАЛ" },
-    );
+    let op_status = if matched {
+        "СОВПАЛ"
+    } else if !has_any_balance {
+        "НЕТ ДАННЫХ"
+    } else {
+        "НЕ СОВПАЛ"
+    };
+    db.log_operation(&modem.label, &format!("Сценарий: {}", scenario.name), op_status);
     res
 }
 

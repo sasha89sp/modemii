@@ -545,14 +545,14 @@ export function ScenariosScreen({
           onAddBalanceCallTemplate={() => {
             const ts = Date.now();
             const chain: ScenarioStepDto[] = [
-              { id: `st_${ts}_1`, stepType: 'Баланс', param1: '*100#', param2: '', param3: '', enabled: true, note: 'Баланс до' },
+              { id: `st_${ts}_1`, stepType: 'Баланс', param1: '*100#', param2: '20', param3: '', enabled: true, note: 'Баланс до' },
               { id: `st_${ts}_2`, stepType: 'Пауза (с)', param1: '2', param2: '', param3: '', enabled: true, note: '' },
               { id: `st_${ts}_3`, stepType: 'Звонок+WAV/DTMF', param1: '0890', param2: '15', param3: '', enabled: true, note: 'Тест. звонок' },
               { id: `st_${ts}_4`, stepType: 'Пауза (с)', param1: '3', param2: '', param3: '', enabled: true, note: '' },
-              { id: `st_${ts}_5`, stepType: 'Баланс', param1: '*100#', param2: '', param3: '', enabled: true, note: 'Баланс после' },
+              { id: `st_${ts}_5`, stepType: 'Баланс', param1: '*100#', param2: '20', param3: '', enabled: true, note: 'Баланс после' },
             ];
             onSaveSteps([...steps, ...chain]);
-            onNotify('Добавлен шаблон: Баланс → Пауза 2 с → Звонок (15 с) → Пауза 3 с → Баланс', 'emerald');
+            onNotify('Добавлен шаблон: Баланс (SMS до 20 с) → Пауза 2 с → Звонок (15 с) → Пауза 3 с → Баланс (SMS до 20 с)', 'emerald');
           }}
           onAddUnlockTemplate={() => {
             const ts = Date.now();
