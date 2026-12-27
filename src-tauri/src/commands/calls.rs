@@ -1,13 +1,16 @@
 use crate::com_guard::acquire_com_lock;
-use crate::core_bridge::{call_record_to_dto, scan_wav_files};
+use crate::core_bridge::{call_record_to_dto, dto_to_modem_snapshot, scan_wav_files};
 use crate::dto::{ApiResult, AudioDevicesDto, CallHistoryDto, CallStateDto, WavFileDto};
 use crate::state::{AppInnerState, AppState};
 use chrono::Local;
+use huawei_e173_studio::core::scenario_parsers::parse_call_timeline_spec;
 use huawei_e173_studio::core::serial_session::SerialSession;
+use huawei_e173_studio::core::voice_call_exec::{execute_voice_call, MAX_VOICE_CALL_SEC};
 use huawei_e173_studio::core::voice_service::VoiceService;
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
-use tauri::State;
+use tauri::{AppHandle, Emitter, State};
 
 fn active_call_ctx_inner(
     inner: &Arc<Mutex<AppInnerState>>,
@@ -705,4 +708,118 @@ pub fn call_wav_inject(
         format!("В линию поставлен WAV: {name}"),
         elapsed,
     ))
+}
+
+#[tauri::command]
+pub async fn call_run_voice_preset(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    number: String,
+    duration_sec: u32,
+    timeline_spec: String,
+) -> Result<ApiResult<String>, String> {
+    let t0 = Instant::now();
+    let num = number.trim().to_string();
+    if num.is_empty() {
+        return Err("Введите номер для голосового вызова".into());
+    }
+    let dur = duration_sec.clamp(1, MAX_VOICE_CALL_SEC);
+    let timeline = parse_call_timeline_spec(&timeline_spec);
+
+    let inner = state.inner.clone();
+    let com_mutex = state.com_mutex.clone();
+    let com_owner = state.com_owner.clone();
+    let port_locks = state.port_locks.clone();
+    let stop_flag = state.scenario_stop_flag.clone();
+    stop_flag.store(false, Ordering::SeqCst);
+
+    let res = tauri::async_runtime::spawn_blocking(move || {
+        let _com_guard = acquire_com_lock(
+            &com_mutex,
+            &com_owner,
+            "call_run_voice_preset",
+            Duration::from_secs(12),
+        )?;
+        let (modem_snap, baud, sounds_dir, voice, db) = {
+            let g = inner.lock().map_err(|_| "State lock poisoned".to_string())?;
+            let active = g
+                .modems
+                .iter()
+                .find(|m| m.id == g.active_modem_id)
+                .cloned()
+                .ok_or_else(|| "Нет активного модема для голосового вызова".to_string())?;
+            (
+                dto_to_modem_snapshot(&active),
+                g.settings.baud_rate.max(9600),
+                g.storage.sounds_dir(),
+                g.voice.clone(),
+                g.db.clone(),
+            )
+        };
+        if modem_snap.port_at.is_empty() || modem_snap.port_at == "—" {
+            return Err("Нет активного COM-порта для голосового вызова".into());
+        }
+        let _pg = port_locks.acquire(
+            &modem_snap.port_at,
+            "call_run_voice_preset",
+            Duration::from_secs(10),
+        )?;
+        let mut session = SerialSession::open(&modem_snap.port_at, baud)
+            .map_err(|e| format!("Ошибка открытия {}: {e}", modem_snap.port_at))?;
+
+        let port_for_log = modem_snap.port_at.clone();
+        let mut on_status = |msg: &str| {
+            if let Ok(mut g) = inner.lock() {
+                g.activity
+                    .record("INFO", "VoicePreset", &port_for_log, "", msg, None, None);
+            }
+        };
+
+        let outcome = execute_voice_call(
+            &mut session,
+            &modem_snap,
+            &num,
+            dur,
+            &timeline,
+            baud,
+            &sounds_dir,
+            &voice,
+            &db,
+            &stop_flag,
+            &mut on_status,
+        )
+        .map_err(|e| format!("Ошибка голосового пресета {num}: {e}"))?;
+
+        let elapsed = t0.elapsed().as_millis() as u64;
+        if let Ok(mut g) = inner.lock() {
+            let detail = if outcome.events.is_empty() {
+                outcome.summary.clone()
+            } else {
+                format!("{} | шаги: {}", outcome.summary, outcome.events.join(" ; "))
+            };
+            g.activity.record(
+                if outcome.used_fallback && outcome.sms_confirmed.is_none() {
+                    "WARN"
+                } else {
+                    "TX"
+                },
+                "VoicePreset",
+                &port_for_log,
+                "",
+                &detail,
+                Some(elapsed),
+                None,
+            );
+        }
+        Ok(ApiResult::ok(
+            outcome.summary.clone(),
+            outcome.summary,
+            elapsed,
+        ))
+    })
+    .await
+    .map_err(|e| format!("Ошибка потока: {e}"))??;
+
+    let _ = app.emit("asrx://state-sync-requested", ());
+    Ok(res)
 }

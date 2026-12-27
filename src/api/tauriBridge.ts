@@ -645,6 +645,22 @@ export const tauriBridge = {
       ok: true, data: 16000, message: `В линию поставлен WAV: ${name}`, durationMs: 6,
     })),
 
+  callRunVoicePreset: (number: string, durationSec: number, timelineSpec: string) =>
+    invokeOrFallback<string>(
+      'call_run_voice_preset',
+      { number, durationSec, timelineSpec },
+      () => {
+        const dur = Math.max(1, Math.min(120, Math.round(durationSec) || 15));
+        const spec = timelineSpec.trim() || '—';
+        return {
+          ok: true,
+          data: `Звонок ${number} (${dur}с, превью: ${spec})`,
+          message: `Предпросмотр голосового пресета ${number} (${dur}с)`,
+          durationMs: 120,
+        };
+      },
+    ),
+
   callWavRecord: (name: string) =>
     invokeOrFallback<WavFileDto>('call_wav_record', { name }, () => {
       const clean = (name.trim().replace(/\.wav$/i, '') || 'phrase') + '.wav';

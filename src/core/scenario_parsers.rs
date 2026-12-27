@@ -141,6 +141,24 @@ pub fn step_to_editor_fields(step: &ScenarioStep) -> (&'static str, String, Stri
                     CallTimelineAction::PlayWav { at_sec, file_name } => {
                         wav_parts.push(format!("{at_sec}:{file_name}"));
                     }
+                    CallTimelineAction::PlayWavAfterSilence {
+                        file_name,
+                        silence_ms,
+                        ..
+                    } => {
+                        if *silence_ms != 1200 {
+                            wav_parts.push(format!("vad:{silence_ms}:{file_name}"));
+                        } else {
+                            wav_parts.push(format!("vad:{file_name}"));
+                        }
+                    }
+                    CallTimelineAction::FallbackIfNoSms { wait_sec, keyword } => {
+                        if keyword.trim().is_empty() {
+                            wav_parts.push(format!("||sms:{wait_sec}"));
+                        } else {
+                            wav_parts.push(format!("||sms:{wait_sec}:{keyword}"));
+                        }
+                    }
                 }
             }
             (
@@ -159,4 +177,168 @@ pub fn step_to_editor_fields(step: &ScenarioStep) -> (&'static str, String, Stri
             String::new(),
         ),
     }
+}
+
+fn parse_single_branch(raw: &str) -> Vec<CallTimelineAction> {
+    let mut actions = Vec::new();
+    for token in raw.split(',').map(str::trim).filter(|t| !t.is_empty()) {
+        let low = token.to_lowercase();
+        if let Some(rest) = low
+            .strip_prefix("vad:")
+            .or_else(|| low.strip_prefix("silence:"))
+            .or_else(|| low.strip_prefix("тишина:"))
+            .or_else(|| low.strip_prefix("пауза:"))
+        {
+            let orig_rest = &token[token.len() - rest.len()..];
+            let mut parts = orig_rest.splitn(2, ':');
+            let first = parts.next().unwrap_or("").trim();
+            if let Some(second) = parts.next() {
+                if let Ok(ms) = first.parse::<u32>() {
+                    let fname = second.trim();
+                    if !fname.is_empty() {
+                        actions.push(CallTimelineAction::PlayWavAfterSilence {
+                            file_name: fname.to_string(),
+                            silence_ms: ms.clamp(400, 5000),
+                            max_wait_sec: 30,
+                        });
+                        continue;
+                    }
+                }
+            }
+            if !orig_rest.trim().is_empty() {
+                actions.push(CallTimelineAction::PlayWavAfterSilence {
+                    file_name: orig_rest.trim().to_string(),
+                    silence_ms: 1200,
+                    max_wait_sec: 30,
+                });
+            }
+            continue;
+        }
+
+        if let Some((sec_raw, payload_raw)) = token.split_once(':') {
+            if let Ok(at_sec) = sec_raw.trim().parse::<u32>() {
+                let payload = payload_raw.trim();
+                if payload.to_ascii_lowercase().ends_with(".wav") {
+                    actions.push(CallTimelineAction::PlayWav {
+                        at_sec: at_sec.min(120),
+                        file_name: payload.to_string(),
+                    });
+                } else if !payload.is_empty() {
+                    actions.push(CallTimelineAction::SendDtmf {
+                        at_sec: at_sec.min(120),
+                        digits: payload.to_string(),
+                    });
+                }
+                continue;
+            }
+        }
+
+        if low.ends_with(".wav") {
+            actions.push(CallTimelineAction::PlayWav {
+                at_sec: 3,
+                file_name: token.to_string(),
+            });
+        } else {
+            actions.push(CallTimelineAction::SendDtmf {
+                at_sec: 3,
+                digits: token.to_string(),
+            });
+        }
+    }
+    actions
+}
+
+/// Parses a human-friendly voice call timeline string into `Vec<CallTimelineAction>`.
+/// Supports:
+/// - legacy DTMF (`1`, `12#`) or single WAV (`da.wav`)
+/// - multi-step timed (`12:mob.wav,28:da.wav`, `3:1,12:mob.wav`)
+/// - VAD wait-for-silence (`vad:da.wav,vad:mob.wav` or `vad:1500:da.wav`)
+/// - optional fallback branch if no confirmation SMS arrives (`vad:da.wav || vad:mob.wav,vad:da.wav` or `... || sms:35:разблок | ...`)
+pub fn parse_call_timeline_spec(spec: &str) -> Vec<CallTimelineAction> {
+    let trimmed = spec.trim();
+    if trimmed.is_empty() {
+        return Vec::new();
+    }
+
+    if let Some((left, right)) = trimmed.split_once("||") {
+        let mut actions = parse_single_branch(left);
+        let mut wait_sec = 35u32;
+        let mut keyword = String::new();
+        let mut fb_raw = right.trim();
+
+        if let Some((cfg, rest)) = right.split_once('|') {
+            let cfg_trim = cfg.trim();
+            if let Some(after) = cfg_trim
+                .strip_prefix("sms:")
+                .or_else(|| cfg_trim.strip_prefix("SMS:"))
+            {
+                let mut parts = after.splitn(2, ':');
+                if let Ok(sec) = parts.next().unwrap_or("").trim().parse::<u32>() {
+                    wait_sec = sec.clamp(5, 90);
+                }
+                if let Some(kw) = parts.next() {
+                    keyword = kw.trim().to_string();
+                }
+                fb_raw = rest.trim();
+            }
+        }
+
+        let fb_actions = parse_single_branch(fb_raw);
+        if !fb_actions.is_empty() {
+            actions.push(CallTimelineAction::FallbackIfNoSms { wait_sec, keyword });
+            actions.extend(fb_actions);
+        }
+        return actions;
+    }
+
+    parse_single_branch(trimmed)
+}
+
+/// Formats `Vec<CallTimelineAction>` back into the compact editable string used by UI tables and DTOs.
+pub fn format_call_timeline_spec(timeline: &[CallTimelineAction]) -> String {
+    let mut primary = Vec::new();
+    let mut fallback = Vec::new();
+    let mut fb_meta: Option<(u32, String)> = None;
+
+    for act in timeline {
+        if let CallTimelineAction::FallbackIfNoSms { wait_sec, keyword } = act {
+            fb_meta = Some((*wait_sec, keyword.clone()));
+            continue;
+        }
+        let formatted = match act {
+            CallTimelineAction::PlayWav { at_sec, file_name } => format!("{at_sec}:{file_name}"),
+            CallTimelineAction::SendDtmf { at_sec, digits } => format!("{at_sec}:{digits}"),
+            CallTimelineAction::PlayWavAfterSilence {
+                file_name,
+                silence_ms,
+                ..
+            } => {
+                if *silence_ms != 1200 {
+                    format!("vad:{silence_ms}:{file_name}")
+                } else {
+                    format!("vad:{file_name}")
+                }
+            }
+            CallTimelineAction::FallbackIfNoSms { .. } => continue,
+        };
+        if fb_meta.is_some() {
+            fallback.push(formatted);
+        } else {
+            primary.push(formatted);
+        }
+    }
+
+    if let Some((wait_sec, keyword)) = fb_meta {
+        if !fallback.is_empty() {
+            let cfg = if keyword.trim().is_empty() && wait_sec == 35 {
+                String::new()
+            } else if keyword.trim().is_empty() {
+                format!("sms:{wait_sec} | ")
+            } else {
+                format!("sms:{wait_sec}:{keyword} | ")
+            };
+            return format!("{} || {}{}", primary.join(","), cfg, fallback.join(","));
+        }
+    }
+    primary.join(",")
 }

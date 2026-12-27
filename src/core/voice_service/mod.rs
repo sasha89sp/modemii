@@ -1,8 +1,8 @@
 mod wav_io;
 
 use crate::core::audio_bridge::{
-    apply_soft_gain, load_and_resample_wav, AudioBridgeState, PCM_FRAME_BYTES, PCM_FRAME_MS,
-    PCM_SAMPLE_RATE,
+    apply_soft_gain, load_and_resample_wav, AudioBridgeState, DEFAULT_VAD_RMS_THRESHOLD,
+    PCM_FRAME_BYTES, PCM_FRAME_MS, PCM_SAMPLE_RATE,
 };
 use anyhow::Result;
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
@@ -205,8 +205,19 @@ impl VoiceService {
         Ok(len)
     }
 
+    pub fn tx_wav_queue_len(&self) -> usize {
+        self.tx_wav_queue.lock().map(|q| q.len()).unwrap_or(0)
+    }
+
+    pub fn clear_tx_wav_queue(&self) {
+        if let Ok(mut q) = self.tx_wav_queue.lock() {
+            q.clear();
+        }
+    }
+
     pub fn stop_bridge(&self) {
         self.state.active.store(false, Ordering::SeqCst);
+        self.state.reset_vad();
     }
 
     /// Starts full-duplex 8 kHz 16-bit mono PCM bridge (320 bytes / 20 ms) with anti-aliased resampling,
@@ -217,6 +228,7 @@ impl VoiceService {
         }
         self.state.tx_bytes.store(0, Ordering::Relaxed);
         self.state.rx_bytes.store(0, Ordering::Relaxed);
+        self.state.reset_vad();
         if let Ok(mut mq) = self.mic_pcm_queue.lock() {
             mq.clear();
         }
@@ -411,6 +423,7 @@ impl VoiceService {
                     if let Ok(n) = port.read(&mut rx_buf) {
                         if n > 0 {
                             state.record_rx(n);
+                            state.record_rx_rms_from_pcm_le(&rx_buf[..n], DEFAULT_VAD_RMS_THRESHOLD);
                             if let Ok(mut sq) = spk_q.lock() {
                                 let mut slice = &rx_buf[..n];
                                 if let Some(prev_b) = rx_pending_byte.take() {

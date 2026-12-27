@@ -1,14 +1,14 @@
 pub use crate::core::scenario_parsers::{
-    describe_step, extract_balance_value, extract_phone_number, step_to_editor_fields,
+    describe_step, extract_balance_value, extract_phone_number, format_call_timeline_spec,
+    parse_call_timeline_spec, step_to_editor_fields,
 };
 
 use crate::core::db::Database;
 use crate::core::events::ModemSnapshot;
 use crate::core::excel::{export_results, ExcelColumnConfig};
-use crate::core::scenarios::{
-    CallTimelineAction, ErrorPolicy, Scenario, ScenarioRunResult, ScenarioStep,
-};
+use crate::core::scenarios::{ErrorPolicy, Scenario, ScenarioRunResult, ScenarioStep};
 use crate::core::serial_session::SerialSession;
+use crate::core::voice_call_exec::execute_voice_call;
 use crate::core::voice_service::VoiceService;
 use chrono::Local;
 use std::path::{Path, PathBuf};
@@ -161,84 +161,28 @@ pub fn run_scenario_for_modem(
                     timeline,
                 } => {
                     if let Some(ref mut s) = session {
-                        let _ = s.send_at(&format!("ATD{number};"), Duration::from_secs(3))?;
-
-                        // Wait up to 25s for answer via ^CONN: URC or AT+CLCC state 0 (Active)
-                        let mut answered = false;
-                        let mut remote_dropped = false;
-                        let wait_start = std::time::Instant::now();
-                        while wait_start.elapsed() < Duration::from_secs(25) {
-                            if stop_flag.load(Ordering::SeqCst) {
-                                break;
+                        let modem_id = modem.modem_id.clone();
+                        let modem_lbl = modem.label.clone();
+                        let mut status_cb = |msg: &str| {
+                            if let Some(cb) = on_progress {
+                                cb(&modem_id, pct, msg);
                             }
-                            for ev in s.poll_urcs() {
-                                match ev {
-                                    crate::core::events::UrcEvent::CallConnected { .. } => {
-                                        answered = true;
-                                    }
-                                    crate::core::events::UrcEvent::CallEnded { .. } => {
-                                        remote_dropped = true;
-                                    }
-                                    _ => {}
-                                }
-                            }
-                            if answered || remote_dropped {
-                                break;
-                            }
-                            match s.query_call_state_clcc() {
-                                Ok(Some((0, _))) => {
-                                    answered = true;
-                                    break;
-                                }
-                                Ok(None) if wait_start.elapsed() > Duration::from_secs(3) => {
-                                    remote_dropped = true;
-                                    break;
-                                }
-                                _ => {}
-                            }
-                            std::thread::sleep(Duration::from_millis(600));
-                        }
-
-                        if stop_flag.load(Ordering::SeqCst) || remote_dropped {
-                            let _ = s.send_at("AT+CHUP", Duration::from_secs(2));
-                            return Ok(format!(
-                                "Звонок {number}: не принят ({})",
-                                if remote_dropped { "отбой/занято" } else { "остановлено" }
-                            ));
-                        }
-
-                        let _ = s.send_at("AT^DDSETEX=2", Duration::from_secs(2));
-                        voice.start_bridge(modem.port_audio.clone(), baud);
-
-                        let total = (*duration_sec).min(60);
-                        let mut elapsed_talk = 0u32;
-                        for sec in 0..total {
-                            if stop_flag.load(Ordering::SeqCst) {
-                                break;
-                            }
-                            for action in timeline {
-                                match action {
-                                    CallTimelineAction::PlayWav { at_sec, file_name } if *at_sec == sec => {
-                                        let _ = voice.queue_wav_phrase(sounds_dir, file_name);
-                                    }
-                                    CallTimelineAction::SendDtmf { at_sec, digits } if *at_sec == sec => {
-                                        for ch in digits.chars() {
-                                            let _ = s.send_at(&format!("AT+VTS={ch}"), Duration::from_millis(400));
-                                        }
-                                    }
-                                    _ => {}
-                                }
-                            }
-                            std::thread::sleep(Duration::from_secs(1));
-                            elapsed_talk = sec + 1;
-                        }
-                        voice.stop_bridge();
-                        let _ = s.send_at("AT+CHUP", Duration::from_secs(2));
-                        let _ = db.insert_call(&modem.imei, &modem.label, number, "Исходящий", elapsed_talk);
-                        Ok(format!(
-                            "Звонок {number} ({elapsed_talk} сек, {})",
-                            if answered { "ответ подтверждён" } else { "таймаут ожидания ответа" }
-                        ))
+                            db.log_system("INFO", &modem_lbl, msg);
+                        };
+                        let res = execute_voice_call(
+                            s,
+                            modem,
+                            number,
+                            *duration_sec,
+                            timeline,
+                            baud,
+                            sounds_dir,
+                            voice,
+                            db,
+                            stop_flag,
+                            &mut status_cb,
+                        )?;
+                        Ok(res.summary)
                     } else {
                         Err(anyhow::anyhow!("COM-порт {} недоступен", modem.port_at))
                     }

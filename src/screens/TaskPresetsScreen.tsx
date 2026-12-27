@@ -5,11 +5,13 @@ import type {
   TaskPresetProfile,
   TaskPresetRow,
   TaskPresetsStore,
+  WavFileDto,
 } from '../types/models';
 
 interface TaskPresetsScreenProps {
   store: TaskPresetsStore;
   activePort: string;
+  wavFiles?: WavFileDto[];
   onSaveStore: (next: TaskPresetsStore) => void;
   onExecuteRow: (kind: TaskPresetKind, row: TaskPresetRow) => Promise<string>;
   onNotify: (msg: string, variant?: 'cyan' | 'emerald' | 'amber' | 'rose') => void;
@@ -28,11 +30,11 @@ const FIELD_META: Record<
 > = {
   calls: {
     targetLabel: 'Номер телефона',
-    targetPh: '+79001234567',
-    aLabel: 'Длит. (с)',
-    aPh: '15',
-    bLabel: 'DTMF',
-    bPh: '1',
+    targetPh: '0890',
+    aLabel: 'Длит. (с, ≤120)',
+    aPh: '90',
+    bLabel: 'DTMF / WAV / VAD',
+    bPh: '12:mob.wav,28:da.wav или vad:da.wav',
   },
   ussd: {
     targetLabel: 'USSD-код',
@@ -225,6 +227,7 @@ export function normalizeTaskPresetsStore(raw: unknown): TaskPresetsStore {
 export function TaskPresetsScreen({
   store,
   activePort,
+  wavFiles = [],
   onSaveStore,
   onExecuteRow,
   onNotify,
@@ -651,6 +654,69 @@ export function TaskPresetsScreen({
               + Добавить строку
             </button>
           </div>
+          {activeProfile.kind === 'calls' && (
+            <div className="row wrap" style={{ gap: 6, marginTop: 8, fontSize: 11 }}>
+              <span className="card-sub">Шаблоны 0890:</span>
+              <button
+                type="button"
+                className="btn btn-xs"
+                onClick={() => {
+                  setDraftTarget('0890');
+                  setDraftA('90');
+                  setDraftB('vad:da.wav');
+                  setDraftNote('0890: 1 шаг (VAD)');
+                }}
+              >
+                1 шаг (по тишине)
+              </button>
+              <button
+                type="button"
+                className="btn btn-xs"
+                onClick={() => {
+                  setDraftTarget('0890');
+                  setDraftA('120');
+                  setDraftB('vad:mob.wav,vad:da.wav');
+                  setDraftNote('0890: 2 шага (VAD)');
+                }}
+              >
+                2 шага (по тишине)
+              </button>
+              <button
+                type="button"
+                className="btn btn-xs"
+                onClick={() => {
+                  setDraftTarget('0890');
+                  setDraftA('120');
+                  setDraftB('vad:da.wav || sms:35 | vad:mob.wav,vad:da.wav');
+                  setDraftNote('0890: ветка 1 → SMS → ветка 2');
+                }}
+              >
+                Авто (1 → SMS → 2)
+              </button>
+              {wavFiles.length > 0 && (
+                <>
+                  <span className="card-sub">WAV:</span>
+                  {wavFiles.slice(0, 8).map((wf) => (
+                    <button
+                      key={wf.name}
+                      type="button"
+                      className="btn btn-xs mono"
+                      title={`Добавить vad:${wf.name}`}
+                      onClick={() => {
+                        const tok = `vad:${wf.name}`;
+                        setDraftB((prev) => (prev.trim() ? `${prev.trim()},${tok}` : tok));
+                      }}
+                    >
+                      +{wf.name}
+                    </button>
+                  ))}
+                </>
+              )}
+              <span className="card-sub" style={{ flexBasis: '100%' }}>
+                До 120 с с контролем отбоя. Тайминги: <span className="mono">12:mob.wav,28:da.wav</span> · после тишины бота: <span className="mono">vad:da.wav</span> · автоповтор без SMS: <span className="mono">|| sms:35 | ...</span>
+              </span>
+            </div>
+          )}
         </div>
 
         <div className="table-wrap" style={{ maxHeight: 420, overflowY: 'auto' }}>

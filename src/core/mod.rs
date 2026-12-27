@@ -18,5 +18,6 @@ pub mod storage;
 pub mod storage_types;
 pub mod sync_provider;
 pub mod updater;
+pub mod voice_call_exec;
 pub mod voice_service;
 pub mod webdav;

@@ -7,10 +7,43 @@ pub enum ErrorPolicy {
     ContinueAndLog,
 }
 
+fn default_silence_ms() -> u32 {
+    1200
+}
+
+fn default_max_wait_sec() -> u32 {
+    30
+}
+
+fn default_sms_wait_sec() -> u32 {
+    35
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum CallTimelineAction {
-    PlayWav { at_sec: u32, file_name: String },
-    SendDtmf { at_sec: u32, digits: String },
+    PlayWav {
+        at_sec: u32,
+        file_name: String,
+    },
+    SendDtmf {
+        at_sec: u32,
+        digits: String,
+    },
+    /// Plays a WAV phrase after the remote party speaks and pauses for `silence_ms`.
+    PlayWavAfterSilence {
+        file_name: String,
+        #[serde(default = "default_silence_ms")]
+        silence_ms: u32,
+        #[serde(default = "default_max_wait_sec")]
+        max_wait_sec: u32,
+    },
+    /// Marks the start of a fallback branch executed only if no confirmation SMS arrives after Branch 1.
+    FallbackIfNoSms {
+        #[serde(default = "default_sms_wait_sec")]
+        wait_sec: u32,
+        #[serde(default)]
+        keyword: String,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

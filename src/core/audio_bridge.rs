@@ -1,11 +1,21 @@
 use anyhow::Result;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 /// Huawei E173 voice audio frame specification: 8 kHz, 16-bit signed LE, mono = 320 bytes / 20 ms.
 pub const PCM_SAMPLE_RATE: u32 = 8000;
 pub const PCM_FRAME_BYTES: usize = 320;
 pub const PCM_FRAME_MS: u64 = 20;
+/// Default RMS speech threshold on signed 16-bit PCM (`0..=32767`) for remote IVR voice detection.
+pub const DEFAULT_VAD_RMS_THRESHOLD: u32 = 380;
+
+fn now_unix_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
+}
 
 pub struct AudioBridgeState {
     pub active: AtomicBool,
@@ -15,6 +25,12 @@ pub struct AudioBridgeState {
     pub mic_gain_pct: AtomicU32,
     pub tx_bytes: AtomicU64,
     pub rx_bytes: AtomicU64,
+    /// Instantaneous RMS level of incoming modem PCM frame (0..=32767).
+    pub rx_rms: AtomicU32,
+    /// Becomes true once remote voice exceeded `DEFAULT_VAD_RMS_THRESHOLD` during the current call/arming.
+    pub rx_speech_active: AtomicBool,
+    /// Unix epoch ms of the last incoming frame exceeding the speech threshold (0 = none yet).
+    pub last_rx_voice_ms: AtomicU64,
 }
 
 impl Default for AudioBridgeState {
@@ -27,6 +43,9 @@ impl Default for AudioBridgeState {
             mic_gain_pct: AtomicU32::new(120),
             tx_bytes: AtomicU64::new(0),
             rx_bytes: AtomicU64::new(0),
+            rx_rms: AtomicU32::new(0),
+            rx_speech_active: AtomicBool::new(false),
+            last_rx_voice_ms: AtomicU64::new(0),
         }
     }
 }
@@ -55,6 +74,45 @@ impl AudioBridgeState {
     pub fn record_rx(&self, bytes: usize) {
         if !self.mute_speaker.load(Ordering::Relaxed) {
             self.rx_bytes.fetch_add(bytes as u64, Ordering::Relaxed);
+        }
+    }
+
+    pub fn reset_vad(&self) {
+        self.rx_rms.store(0, Ordering::Relaxed);
+        self.rx_speech_active.store(false, Ordering::Relaxed);
+        self.last_rx_voice_ms.store(0, Ordering::Relaxed);
+    }
+
+    /// Updates RX RMS energy directly from an 8 kHz signed 16-bit LE PCM slice.
+    pub fn record_rx_rms_from_pcm_le(&self, pcm_bytes: &[u8], threshold: u32) {
+        let mut sum_sq: u64 = 0;
+        let mut count: u64 = 0;
+        for pair in pcm_bytes.chunks_exact(2) {
+            let s = i16::from_le_bytes([pair[0], pair[1]]) as i64;
+            sum_sq = sum_sq.saturating_add((s * s) as u64);
+            count += 1;
+        }
+        if count == 0 {
+            return;
+        }
+        let rms = ((sum_sq as f64 / count as f64).sqrt()).clamp(0.0, i16::MAX as f64) as u32;
+        self.rx_rms.store(rms, Ordering::Relaxed);
+        if rms >= threshold {
+            self.rx_speech_active.store(true, Ordering::Relaxed);
+            self.last_rx_voice_ms.store(now_unix_ms(), Ordering::Relaxed);
+        }
+    }
+
+    pub fn has_rx_speech_started(&self) -> bool {
+        self.rx_speech_active.load(Ordering::Relaxed)
+    }
+
+    pub fn ms_since_last_rx_voice(&self) -> Option<u64> {
+        let last = self.last_rx_voice_ms.load(Ordering::Relaxed);
+        if last == 0 {
+            None
+        } else {
+            Some(now_unix_ms().saturating_sub(last))
         }
     }
 }

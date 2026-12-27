@@ -19,8 +19,11 @@ use crate::dto::{
 use huawei_e173_studio::core::db::{CallHistoryRecord, ContactRecord, SmsRecord};
 use huawei_e173_studio::core::events::ModemSnapshot;
 use huawei_e173_studio::core::excel::ExcelColumnConfig;
+use huawei_e173_studio::core::scenario_parsers::{
+    format_call_timeline_spec, parse_call_timeline_spec,
+};
 use huawei_e173_studio::core::scenarios::{
-    CallTimelineAction, ErrorPolicy, Scenario, ScenarioRunResult, ScenarioStep,
+    ErrorPolicy, Scenario, ScenarioRunResult, ScenarioStep,
 };
 use std::collections::HashMap;
 
@@ -339,22 +342,13 @@ pub fn scenario_steps_to_dto(steps: &[ScenarioStep]) -> Vec<ScenarioStepDto> {
                     number,
                     duration_sec,
                     timeline,
-                } => {
-                    let dtmf = timeline
-                        .iter()
-                        .find_map(|a| match a {
-                            CallTimelineAction::SendDtmf { digits, .. } => Some(digits.clone()),
-                            _ => None,
-                        })
-                        .unwrap_or_default();
-                    ScenarioStepDto {
-                        id,
-                        step_type: "Звонок+WAV/DTMF".into(),
-                        param1: number.clone(),
-                        param2: duration_sec.to_string(),
-                        param3: dtmf,
-                    }
-                }
+                } => ScenarioStepDto {
+                    id,
+                    step_type: "Звонок+WAV/DTMF".into(),
+                    param1: number.clone(),
+                    param2: duration_sec.to_string(),
+                    param3: format_call_timeline_spec(timeline),
+                },
                 ScenarioStep::SendDtmf { digits } => ScenarioStepDto {
                     id,
                     step_type: "DTMF".into(),
@@ -391,26 +385,11 @@ pub fn dto_to_scenario_steps(dtos: &[ScenarioStepDto]) -> Vec<ScenarioStep> {
             "Пауза (с)" => ScenarioStep::Pause {
                 duration_sec: d.param1.trim().parse::<u32>().unwrap_or(2),
             },
-            "Звонок+WAV/DTMF" | "Звонок" => {
-                let mut timeline = Vec::new();
-                let p3 = d.param3.trim();
-                if p3.to_ascii_lowercase().ends_with(".wav") {
-                    timeline.push(CallTimelineAction::PlayWav {
-                        at_sec: 3,
-                        file_name: p3.to_string(),
-                    });
-                } else if !p3.is_empty() {
-                    timeline.push(CallTimelineAction::SendDtmf {
-                        at_sec: 3,
-                        digits: p3.to_string(),
-                    });
-                }
-                ScenarioStep::VoiceCall {
-                    number: d.param1.trim().to_string(),
-                    duration_sec: d.param2.trim().parse::<u32>().unwrap_or(10),
-                    timeline,
-                }
-            }
+            "Звонок+WAV/DTMF" | "Звонок" => ScenarioStep::VoiceCall {
+                number: d.param1.trim().to_string(),
+                duration_sec: d.param2.trim().parse::<u32>().unwrap_or(15).clamp(1, 120),
+                timeline: parse_call_timeline_spec(&d.param3),
+            },
             _ => ScenarioStep::SendDtmf {
                 digits: d.param1.trim().to_string(),
             },

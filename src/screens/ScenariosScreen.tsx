@@ -5,6 +5,7 @@ import type {
   ScenarioProgressEventDto,
   ScenarioRunDto,
   ScenarioStepDto,
+  WavFileDto,
 } from '../types/models';
 
 interface ScenariosScreenProps {
@@ -22,6 +23,7 @@ interface ScenariosScreenProps {
   excelCols: ExcelColumnDto[];
   excelPresetCols?: Record<string, ExcelColumnDto[]>;
   runs: ScenarioRunDto[];
+  wavFiles?: WavFileDto[];
   onSelectScenario: (index: number) => void;
   onCreateScenario: (name: string) => void;
   onDuplicateScenario: (index: number) => void;
@@ -51,7 +53,11 @@ const STEP_HINTS: Record<string, [string, string, string]> = {
   'Баланс': ['USSD-код (*100#)', 'Ожидание SMS (с, напр. 3)', 'Фильтр отправителя (опц.)'],
   'Отпр. SMS': ['Номер получателя (+7...)', 'Текст SMS', 'Мин. баланс (₽, опц.)'],
   'Пауза (с)': ['Секунды (напр. 2)', '—', '—'],
-  'Звонок+WAV/DTMF': ['Номер абонента', 'Длит. разговора (с)', 'DTMF или имя .wav (опц.)'],
+  'Звонок+WAV/DTMF': [
+    'Номер абонента (напр. 0890)',
+    'Длит. (1–120 с)',
+    '12:mob.wav,28:da.wav или vad:da.wav || vad:mob.wav,vad:da.wav',
+  ],
   'DTMF': ['Цифры DTMF (напр. 12#)', '—', '—'],
 };
 
@@ -164,6 +170,7 @@ export function ScenariosScreen({
   excelCols,
   excelPresetCols = {},
   runs,
+  wavFiles = [],
   onSelectScenario,
   onCreateScenario,
   onDuplicateScenario,
@@ -543,6 +550,66 @@ export function ScenariosScreen({
               )}
             </div>
           </div>
+          {stepType === 'Звонок+WAV/DTMF' && (
+            <div className="row wrap" style={{ gap: 6, fontSize: 11 }}>
+              <span className="card-sub">Шаблоны 0890:</span>
+              <button
+                type="button"
+                className="btn btn-xs"
+                onClick={() => {
+                  setP1('0890');
+                  setP2('90');
+                  setP3('vad:da.wav');
+                }}
+              >
+                1 шаг (по тишине)
+              </button>
+              <button
+                type="button"
+                className="btn btn-xs"
+                onClick={() => {
+                  setP1('0890');
+                  setP2('120');
+                  setP3('vad:mob.wav,vad:da.wav');
+                }}
+              >
+                2 шага (по тишине)
+              </button>
+              <button
+                type="button"
+                className="btn btn-xs"
+                onClick={() => {
+                  setP1('0890');
+                  setP2('120');
+                  setP3('vad:da.wav || sms:35 | vad:mob.wav,vad:da.wav');
+                }}
+              >
+                Авто: ветка 1 → SMS → ветка 2
+              </button>
+              {wavFiles.length > 0 && (
+                <>
+                  <span className="card-sub">WAV (+VAD):</span>
+                  {wavFiles.slice(0, 8).map((wf) => (
+                    <button
+                      key={wf.name}
+                      type="button"
+                      className="btn btn-xs mono"
+                      title={`Добавить vad:${wf.name} в конец строки`}
+                      onClick={() => {
+                        const tok = `vad:${wf.name}`;
+                        setP3((prev) => (prev.trim() ? `${prev.trim()},${tok}` : tok));
+                      }}
+                    >
+                      +{wf.name}
+                    </button>
+                  ))}
+                </>
+              )}
+              <span className="card-sub" style={{ flexBasis: '100%' }}>
+                Формат: <span className="mono">12:mob.wav,28:da.wav</span> (по сек) · <span className="mono">vad:файл.wav</span> (после паузы бота) · <span className="mono">vad:1500:файл.wav</span> (пауза мс) · <span className="mono">|| sms:35 | ...</span> (автоповтор если нет SMS). Лимит: 120 с, контроль отбоя включён.
+              </span>
+            </div>
+          )}
         </div>
       </div>
 

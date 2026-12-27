@@ -1364,6 +1364,7 @@ export default function App() {
             excelCols={snap.excelCols}
             excelPresetCols={snap.excelPresetCols}
             runs={snap.scenarioRuns}
+            wavFiles={snap.wavFiles}
             onSelectScenario={async (idx) => {
               try {
                 const res = await tauriBridge.scenarioSelect(idx, currentScenarios);
@@ -1502,26 +1503,22 @@ export default function App() {
           <TaskPresetsScreen
             store={taskPresets}
             activePort={activeModem.activePort}
+            wavFiles={snap.wavFiles}
             onSaveStore={(next) => {
               setTaskPresets(next);
               void tauriBridge.taskPresetsSave(next);
             }}
             onExecuteRow={async (kind: TaskPresetKind, row: TaskPresetRow) => {
               if (kind === 'calls') {
-                const dialRes = await activityLogger.track(
+                const dur = Math.max(1, Math.min(120, Number(row.paramA) || 15));
+                const spec = row.paramB.trim();
+                const res = await activityLogger.track(
                   'TaskPreset',
-                  `Звонок ${row.target}`,
-                  () => tauriBridge.callDial(row.target, activeModem),
+                  `Звонок ${row.target} (${dur}с, ${spec || 'без таймлайна'})`,
+                  () => tauriBridge.callRunVoicePreset(row.target, dur, spec),
                   { activePort: activeModem.activePort, tag: 'TX', backendLogged: true },
                 );
-                setSnap((prev) => ({ ...prev, callHistory: [dialRes.data, ...prev.callHistory] }));
-                if (row.paramB.trim()) {
-                  await tauriBridge.callDtmf(row.paramB.trim());
-                }
-                const dur = Math.max(1, Math.min(30, Number(row.paramA) || 5));
-                await new Promise((res) => window.setTimeout(res, dur * 1000));
-                await tauriBridge.callHangup();
-                return `Звонок ${row.target} (${dur}с завершён)`;
+                return res.data || res.message;
               }
               if (kind === 'ussd') {
                 const dcs = row.paramA.includes('72') ? 'DCS 72' : 'DCS 15';

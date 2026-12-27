@@ -1,5 +1,18 @@
 # CHANGELOG.md — История версий Huawei E173 Studio
 
+## [1.7.9] — 2026-12-27 (Мульти-WAV таймлайн, VAD-триггер тишины бота, лимит 120 с, контроль отбоя и автоповтор ветки 2 по SMS)
+### Добавлено и улучшено
+- **Мульти-таймлайн `сек:файл.wav` и лимит 120 с с контролем отбоя (`src/core/voice_call_exec.rs`, `src/core/scenario_parsers.rs`, `src/core/scenario_runner.rs`, `src-tauri/src/core_bridge/mod.rs`):**
+  - В «Сценариях» восстановлен и расширен формат нескольких действий в одном шаге звонка (`12:mob.wav,28:da.wav`, `3:1,12:mob.wav`); лимит разговора поднят с 60 до `120` секунд.
+  - Во время разговора добавлен контроль раннего отбоя собеседником (`^CEND:` / `NO CARRIER` каждые 250 мс и резервный опрос `AT+CLCC` раз в ~2 с) с мгновенной остановкой аудиомоста.
+- **Детектор паузы/тишины бота (VAD) (`src/core/audio_bridge.rs`, `src/core/voice_service/mod.rs`, `src/core/scenarios.rs`):**
+  - В `AudioBridgeState` добавлены lock-free метрики уровня входящего PCM (`rx_rms`, `rx_speech_active`, `last_rx_voice_ms`), позволяющие отправлять следующую WAV-фразу после того, как бот договорил и замолчал (`vad:da.wav`, `vad:mob.wav,vad:da.wav` или `vad:1500:da.wav`). Пока звучит собственная фраза, VAD удерживается выключенным против эха.
+- **Автоповтор по ветке 2 при отсутствии подтверждающей SMS (`src/core/voice_call_exec.rs`, `src/core/scenarios.rs`):**
+  - Новый маркер `FallbackIfNoSms` (`|| sms:35 | vad:mob.wav,vad:da.wav` или короткий `|| vad:mob.wav,vad:da.wav`) после ветки 1 ожидает новую входящую SMS о снятии блокировки; если SMS не пришла — автоматически запускает ветку 2 с полной записью каждого шага в Единый журнал.
+- **Поддержка WAV/VAD/автоповтора в «Пресетах задач» (`src-tauri/src/commands/calls.rs`, `src-tauri/src/lib.rs`, `src/api/tauriBridge.ts`, `src/screens/TaskPresetsScreen.tsx`, `src/screens/ScenariosScreen.tsx`, `src/App.tsx`):**
+  - Добавлена backend-команда `call_run_voice_preset` на том же общем исполнителе `execute_voice_call` (вместо старого браузерного `setTimeout(30s)`).
+  - В обеих вкладках («Сценарии» и «Пресеты задач → Звонки») добавлены кнопки быстрых шаблонов `0890` (`1 шаг (по тишине)`, `2 шага (по тишине)`, `Авто: ветка 1 → SMS → ветка 2`) и кликабельные чипы записанных WAV-файлов из `UserData/Sounds/`.
+
 ## [1.7.8] — 2026-12-27 (Фикс сборки Rust CI `CI-011`)
 ### Исправлено
 - **Ошибка компиляции `E0382` в `src-tauri/src/commands/modem.rs` (`CI-011`):**
