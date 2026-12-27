@@ -1,5 +1,5 @@
 project: Huawei E173 Studio
-version: "1.8.7"
+version: "1.8.8"
 versioning_rule: "На любой пуш с правками обязательно увеличивать версию на +0.01 синхронно во всех манифестах (src-tauri/Cargo.toml, tauri.conf.json, tauri.android.conf.json, dto.rs, models.ts, CHANGELOG.md, HANDOFF.yaml)."
 license: "MIT (Slint rollback branch v1.5.0 frozen)"
 stack:
@@ -9,7 +9,7 @@ build_targets:
   mobile: aarch64-linux-android (Tauri v2 from 360px)
   planned: x86_64-unknown-linux-gnu, aarch64-apple-darwin
 
-current_task: "Завершена v1.8.7: доработки надёжности сценариев баланса и голосовых ботов (парсер баланса, статус нераспознанного баланса, отбой при отсутствии ответа за 25 с, настраиваемый VAD/макс. ожидание, авто-mute микрофона ПК, фильтр отказов SMS, поддержка Int/Float WAV с валидацией, диагностика пикового RMS, шаблон 0890 и 5-шаговый шаблон Баланс → Пауза → Звонок → Пауза → Баланс)."
+current_task: "Завершена v1.8.8: все настройки (SettingsScreen, AutomationSettingsCard, DesktopForwardCard, ScenarioVadBar) сохраняются автоматически (мгновенно для переключателей/списков/пресетов и с debounce 350–400 мс + onBlur для текстовых/числовых полей). Ручные кнопки сохранения удалены; оставлены только явные кнопки для секретов (PIN, мастер-пароль, Telegram Bot Token)."
 last_green_commit: "1c317c3 (GitHub Actions Success — Slint v1.5.0)"
 
 known_issues:
@@ -68,5 +68,5 @@ modules:
   top_bar_quick_presets: implemented
   unified_scenarios_and_tasks: implemented
 
-next_step: "Дождаться зелёного прогона GitHub Actions CI для v1.8.7, проверить оба сценария на реальном модеме и по логу пикового RMS при необходимости подстроить порог VAD."
+next_step: "Дождаться зелёного прогона GitHub Actions CI для v1.8.8 (синхронизирован APP_VERSION в dto.rs и манифестах), проверить автосохранение настроек и оба сценария на реальном модеме."
 entry_point: "src-tauri/src/lib.rs::run() + src/main.tsx"

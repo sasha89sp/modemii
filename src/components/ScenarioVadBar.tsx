@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 interface ScenarioVadBarProps {
   vadRmsThreshold: number;
@@ -19,6 +19,7 @@ export function ScenarioVadBar({
 }: ScenarioVadBarProps) {
   const [thr, setThr] = useState(String(vadRmsThreshold));
   const [maxWait, setMaxWait] = useState(String(vadMaxWaitSec));
+  const timerRef = useRef<number | null>(null);
 
   useEffect(() => {
     setThr(String(vadRmsThreshold));
@@ -28,9 +29,19 @@ export function ScenarioVadBar({
     setMaxWait(String(vadMaxWaitSec));
   }, [vadMaxWaitSec]);
 
-  const commit = (nextMute = muteMicInScenario) => {
-    const parsedThr = Math.max(80, Math.min(5000, Math.round(Number(thr) || 380)));
-    const parsedWait = Math.max(5, Math.min(300, Math.round(Number(maxWait) || 45)));
+  useEffect(() => {
+    return () => {
+      if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+    };
+  }, []);
+
+  const commit = (nextThr = thr, nextWait = maxWait, nextMute = muteMicInScenario) => {
+    if (timerRef.current !== null) {
+      window.clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+    const parsedThr = Math.max(80, Math.min(5000, Math.round(Number(nextThr) || 380)));
+    const parsedWait = Math.max(5, Math.min(300, Math.round(Number(nextWait) || 45)));
     setThr(String(parsedThr));
     setMaxWait(String(parsedWait));
     onSave({
@@ -38,6 +49,20 @@ export function ScenarioVadBar({
       vadMaxWaitSec: parsedWait,
       muteMicInScenario: nextMute,
     });
+  };
+
+  const scheduleCommit = (nextThr: string, nextWait: string) => {
+    if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+    timerRef.current = window.setTimeout(() => {
+      timerRef.current = null;
+      const parsedThr = Math.max(80, Math.min(5000, Math.round(Number(nextThr) || 380)));
+      const parsedWait = Math.max(5, Math.min(300, Math.round(Number(nextWait) || 45)));
+      onSave({
+        vadRmsThreshold: parsedThr,
+        vadMaxWaitSec: parsedWait,
+        muteMicInScenario,
+      });
+    }, 400);
   };
 
   return (
@@ -64,7 +89,11 @@ export function ScenarioVadBar({
           style={{ width: 74, padding: '2px 6px' }}
           value={thr}
           title="Порог громкости (80–5000). Реальный пик RMS пишется в Единый журнал после звонка"
-          onChange={(e) => setThr(e.target.value)}
+          onChange={(e) => {
+            const v = e.target.value;
+            setThr(v);
+            scheduleCommit(v, maxWait);
+          }}
           onBlur={() => commit()}
         />
       </label>
@@ -79,7 +108,11 @@ export function ScenarioVadBar({
           style={{ width: 64, padding: '2px 6px' }}
           value={maxWait}
           title="Сколько секунд максимум ждать паузы робота, если не задано в vad:мс:макс:файл.wav"
-          onChange={(e) => setMaxWait(e.target.value)}
+          onChange={(e) => {
+            const v = e.target.value;
+            setMaxWait(v);
+            scheduleCommit(thr, v);
+          }}
           onBlur={() => commit()}
         />
       </label>
@@ -87,14 +120,11 @@ export function ScenarioVadBar({
         <input
           type="checkbox"
           checked={muteMicInScenario}
-          onChange={(e) => commit(e.target.checked)}
+          onChange={(e) => commit(thr, maxWait, e.target.checked)}
           style={{ accentColor: 'var(--cyan)' }}
         />
         <span className="card-sub">Глушить микрофон ПК при WAV</span>
       </label>
-      <button type="button" className="btn btn-xs" onClick={() => commit()}>
-        Сохранить VAD
-      </button>
     </div>
   );
 }

@@ -245,6 +245,62 @@ export default function App() {
     [notify],
   );
 
+  const settingsSaveTimerRef = useRef<number | null>(null);
+  const settingsSaveSeqRef = useRef(0);
+
+  const persistSettingsNow = useCallback(
+    (target: AppSettingsDto, seq: number) => {
+      void tauriBridge
+        .settingsSave(target)
+        .then((res) => {
+          if (seq !== settingsSaveSeqRef.current) return;
+          setSnap((prev) => ({
+            ...prev,
+            settings: {
+              ...prev.settings,
+              settingsRevision: res.data.settingsRevision,
+              autostart: res.data.autostart,
+            },
+          }));
+        })
+        .catch((err) => {
+          notify(err instanceof Error ? err.message : 'Ошибка автосохранения настроек', 'rose');
+        });
+    },
+    [notify],
+  );
+
+  const commitSettings = useCallback(
+    (next: AppSettingsDto, immediate = false) => {
+      const seq = settingsSaveSeqRef.current + 1;
+      settingsSaveSeqRef.current = seq;
+      snapRef.current = { ...snapRef.current, settings: next };
+      setSnap((prev) => ({ ...prev, settings: next }));
+      if (settingsSaveTimerRef.current !== null) {
+        window.clearTimeout(settingsSaveTimerRef.current);
+        settingsSaveTimerRef.current = null;
+      }
+      if (immediate) {
+        persistSettingsNow(next, seq);
+      } else {
+        settingsSaveTimerRef.current = window.setTimeout(() => {
+          settingsSaveTimerRef.current = null;
+          persistSettingsNow(snapRef.current.settings, seq);
+        }, 350);
+      }
+    },
+    [persistSettingsNow],
+  );
+
+  useEffect(() => {
+    return () => {
+      if (settingsSaveTimerRef.current !== null) {
+        window.clearTimeout(settingsSaveTimerRef.current);
+        settingsSaveTimerRef.current = null;
+      }
+    };
+  }, []);
+
   const handleToggleTopBarPreset = useCallback(
     (id: string) => {
       const cur = snapRef.current.settings.topBarPresetIds ?? [];
@@ -1947,22 +2003,7 @@ export default function App() {
             settings={snap.settings}
             wavFiles={snap.wavFiles}
             scenarioNames={snap.scenarioNames ?? snap.scenarios?.map((s) => s.name) ?? []}
-            onChange={(next: AppSettingsDto) => setSnap((prev) => ({ ...prev, settings: next }))}
-            onSaveAll={async (overrideSettings?: AppSettingsDto) => {
-              try {
-                const target = overrideSettings ?? snap.settings;
-                const res = await activityLogger.track(
-                  'Settings',
-                  'Сохранение настроек',
-                  () => tauriBridge.settingsSave(target),
-                  { backendLogged: true },
-                );
-                setSnap((prev) => ({ ...prev, settings: res.data }));
-                notify(res.message, 'emerald');
-              } catch (err) {
-                notify(err instanceof Error ? err.message : 'Ошибка сохранения настроек', 'rose');
-              }
-            }}
+            onChange={(next: AppSettingsDto, immediate?: boolean) => commitSettings(next, immediate)}
             onSavePin={async (pin) => {
               try {
                 const res = await activityLogger.track(

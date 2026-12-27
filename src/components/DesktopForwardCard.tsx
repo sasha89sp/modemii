@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { tauriBridge } from '../api/tauriBridge';
 import type { DesktopForwardConfigDto } from '../types/models';
 
@@ -26,10 +26,18 @@ export function DesktopForwardCard({ onNotify }: DesktopForwardCardProps) {
   const [cfg, setCfg] = useState<DesktopForwardConfigDto>(DEFAULT_CFG);
   const [busy, setBusy] = useState(false);
 
+  const cfgRef = useRef<DesktopForwardConfigDto>(DEFAULT_CFG);
+  const timerRef = useRef<number | null>(null);
+  const seqRef = useRef(0);
+
   const refreshConfig = async () => {
     try {
       const res = await tauriBridge.smsForwardGetConfig();
-      if (res.data) setCfg({ ...DEFAULT_CFG, ...res.data });
+      if (res.data) {
+        const loaded = { ...DEFAULT_CFG, ...res.data };
+        cfgRef.current = loaded;
+        setCfg(loaded);
+      }
     } catch {
       // ignore preview/init errors
     }
@@ -37,25 +45,57 @@ export function DesktopForwardCard({ onNotify }: DesktopForwardCardProps) {
 
   useEffect(() => {
     void refreshConfig();
+    return () => {
+      if (timerRef.current !== null) {
+        window.clearTimeout(timerRef.current);
+      }
+    };
   }, []);
 
-  const saveCfg = async (next: DesktopForwardConfigDto = cfg) => {
-    setBusy(true);
+  const persistCfgQuiet = async (next: DesktopForwardConfigDto) => {
+    const seq = ++seqRef.current;
     try {
       const res = await tauriBridge.smsForwardSaveConfig(next);
-      setCfg({ ...DEFAULT_CFG, ...res.data });
-      onNotify(res.message, 'emerald');
+      if (seq === seqRef.current) {
+        const merged = { ...cfgRef.current, lastStatus: res.data.lastStatus };
+        cfgRef.current = merged;
+        setCfg(merged);
+      }
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Ошибка сохранения автопересылки', 'rose');
-    } finally {
-      setBusy(false);
+    }
+  };
+
+  const updateCfg = (next: DesktopForwardConfigDto, immediate = false) => {
+    cfgRef.current = next;
+    setCfg(next);
+    if (timerRef.current !== null) {
+      window.clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+    if (immediate) {
+      void persistCfgQuiet(next);
+    } else {
+      timerRef.current = window.setTimeout(() => {
+        timerRef.current = null;
+        void persistCfgQuiet(cfgRef.current);
+      }, 400);
+    }
+  };
+
+  const flushCfg = () => {
+    if (timerRef.current !== null) {
+      window.clearTimeout(timerRef.current);
+      timerRef.current = null;
+      void persistCfgQuiet(cfgRef.current);
     }
   };
 
   const runTest = async () => {
+    flushCfg();
     setBusy(true);
     try {
-      const res = await tauriBridge.smsForwardTest(cfg);
+      const res = await tauriBridge.smsForwardTest(cfgRef.current);
       onNotify(res.message, 'cyan');
       window.setTimeout(() => {
         void refreshConfig();
@@ -68,14 +108,15 @@ export function DesktopForwardCard({ onNotify }: DesktopForwardCardProps) {
   };
 
   const applyPreset = (exeFilter: string, titleFilter: string, browserTabIndex: number, label: string) => {
-    setCfg((prev) => ({
-      ...prev,
+    const next: DesktopForwardConfigDto = {
+      ...cfgRef.current,
       mode: 'window_match',
       exeFilter,
       titleFilter,
       browserTabIndex,
-    }));
-    onNotify(`Подставлен пресет окна: ${label} — нажмите «Сохранить»`, 'cyan');
+    };
+    updateCfg(next, true);
+    onNotify(`Подставлен и сохранён пресет окна: ${label}`, 'cyan');
   };
 
   const modeReady =
@@ -92,13 +133,11 @@ export function DesktopForwardCard({ onNotify }: DesktopForwardCardProps) {
           <span className={`pill ${modeReady ? 'pill-emerald' : 'pill-slate'}`}>
             {modeReady ? 'Активно' : 'Выкл / не настроено'}
           </span>
+          <span className="pill pill-emerald">Автосохранение</span>
         </div>
         <div className="row wrap" style={{ gap: 6 }}>
           <button className="btn btn-xs" disabled={busy} onClick={() => void runTest()}>
             Тест отправки
-          </button>
-          <button className="btn btn-xs btn-primary" disabled={busy} onClick={() => void saveCfg()}>
-            Сохранить
           </button>
         </div>
       </div>
@@ -116,11 +155,7 @@ export function DesktopForwardCard({ onNotify }: DesktopForwardCardProps) {
               <td className="p-ctrl">
                 <button
                   className={`switch ${cfg.enabled ? 'on' : ''}`}
-                  onClick={() => {
-                    const next = { ...cfg, enabled: !cfg.enabled };
-                    setCfg(next);
-                    void saveCfg(next);
-                  }}
+                  onClick={() => updateCfg({ ...cfg, enabled: !cfg.enabled }, true)}
                   aria-label="Включить автопересылку без бота"
                 />
               </td>
@@ -133,7 +168,7 @@ export function DesktopForwardCard({ onNotify }: DesktopForwardCardProps) {
                   className="select"
                   value={cfg.mode}
                   onChange={(e) =>
-                    setCfg({ ...cfg, mode: e.target.value as DesktopForwardConfigDto['mode'] })
+                    updateCfg({ ...cfg, mode: e.target.value as DesktopForwardConfigDto['mode'] }, true)
                   }
                 >
                   <option value="telegram_deeplink">Telegram Desktop по @username или телефону (tg://)</option>
@@ -153,7 +188,8 @@ export function DesktopForwardCard({ onNotify }: DesktopForwardCardProps) {
                   <input
                     className="input mono"
                     value={cfg.target}
-                    onChange={(e) => setCfg({ ...cfg, target: e.target.value })}
+                    onChange={(e) => updateCfg({ ...cfg, target: e.target.value }, false)}
+                    onBlur={flushCfg}
                     placeholder="@my_chat или +79991234567"
                   />
                 </td>
@@ -204,14 +240,16 @@ export function DesktopForwardCard({ onNotify }: DesktopForwardCardProps) {
                         className="input mono"
                         style={{ flex: '1 1 120px', minWidth: 0 }}
                         value={cfg.exeFilter}
-                        onChange={(e) => setCfg({ ...cfg, exeFilter: e.target.value })}
+                        onChange={(e) => updateCfg({ ...cfg, exeFilter: e.target.value }, false)}
+                        onBlur={flushCfg}
                         placeholder="Telegram.exe"
                       />
                       <input
                         className="input"
                         style={{ flex: '1 1 110px', minWidth: 0 }}
                         value={cfg.titleFilter}
-                        onChange={(e) => setCfg({ ...cfg, titleFilter: e.target.value })}
+                        onChange={(e) => updateCfg({ ...cfg, titleFilter: e.target.value }, false)}
+                        onBlur={flushCfg}
                         placeholder="Заголовок (WhatsApp / MAX)"
                       />
                       <input
@@ -222,11 +260,15 @@ export function DesktopForwardCard({ onNotify }: DesktopForwardCardProps) {
                         style={{ width: 64 }}
                         value={cfg.browserTabIndex}
                         onChange={(e) =>
-                          setCfg({
-                            ...cfg,
-                            browserTabIndex: Math.max(0, Math.min(8, Number(e.target.value) || 0)),
-                          })
+                          updateCfg(
+                            {
+                              ...cfg,
+                              browserTabIndex: Math.max(0, Math.min(8, Number(e.target.value) || 0)),
+                            },
+                            false,
+                          )
                         }
+                        onBlur={flushCfg}
                         title="Номер закреплённой вкладки Firefox (1–8)"
                       />
                     </div>
@@ -245,7 +287,10 @@ export function DesktopForwardCard({ onNotify }: DesktopForwardCardProps) {
                   className="select"
                   value={cfg.contentMode}
                   onChange={(e) =>
-                    setCfg({ ...cfg, contentMode: e.target.value as DesktopForwardConfigDto['contentMode'] })
+                    updateCfg(
+                      { ...cfg, contentMode: e.target.value as DesktopForwardConfigDto['contentMode'] },
+                      true,
+                    )
                   }
                 >
                   <option value="full_text">Весь текст SMS (по шаблону)</option>
@@ -263,7 +308,8 @@ export function DesktopForwardCard({ onNotify }: DesktopForwardCardProps) {
                 <input
                   className="input mono"
                   value={cfg.template}
-                  onChange={(e) => setCfg({ ...cfg, template: e.target.value })}
+                  onChange={(e) => updateCfg({ ...cfg, template: e.target.value }, false)}
+                  onBlur={flushCfg}
                   placeholder="[{modem}] {sender}: {text}"
                 />
               </td>
@@ -281,10 +327,13 @@ export function DesktopForwardCard({ onNotify }: DesktopForwardCardProps) {
                     style={{ flex: '0 1 160px', minWidth: 0 }}
                     value={cfg.senderFilterMode}
                     onChange={(e) =>
-                      setCfg({
-                        ...cfg,
-                        senderFilterMode: e.target.value as DesktopForwardConfigDto['senderFilterMode'],
-                      })
+                      updateCfg(
+                        {
+                          ...cfg,
+                          senderFilterMode: e.target.value as DesktopForwardConfigDto['senderFilterMode'],
+                        },
+                        true,
+                      )
                     }
                   >
                     <option value="ignore">Игнорировать список</option>
@@ -294,7 +343,8 @@ export function DesktopForwardCard({ onNotify }: DesktopForwardCardProps) {
                     className="input"
                     style={{ flex: '1 1 150px', minWidth: 0 }}
                     value={cfg.senderFilterList}
-                    onChange={(e) => setCfg({ ...cfg, senderFilterList: e.target.value })}
+                    onChange={(e) => updateCfg({ ...cfg, senderFilterList: e.target.value }, false)}
+                    onBlur={flushCfg}
                     placeholder="Напр.: 900, MTC, Tinkoff"
                   />
                 </div>
@@ -311,7 +361,7 @@ export function DesktopForwardCard({ onNotify }: DesktopForwardCardProps) {
                   <td className="p-ctrl">
                     <button
                       className={`switch ${cfg.autoSend ? 'on' : ''}`}
-                      onClick={() => setCfg({ ...cfg, autoSend: !cfg.autoSend })}
+                      onClick={() => updateCfg({ ...cfg, autoSend: !cfg.autoSend }, true)}
                       aria-label="Отправлять сразу (Enter)"
                     />
                   </td>
@@ -331,11 +381,15 @@ export function DesktopForwardCard({ onNotify }: DesktopForwardCardProps) {
                       style={{ width: 100 }}
                       value={cfg.delayMs}
                       onChange={(e) =>
-                        setCfg({
-                          ...cfg,
-                          delayMs: Math.max(100, Math.min(5000, Number(e.target.value) || 600)),
-                        })
+                        updateCfg(
+                          {
+                            ...cfg,
+                            delayMs: Math.max(100, Math.min(5000, Number(e.target.value) || 600)),
+                          },
+                          false,
+                        )
                       }
+                      onBlur={flushCfg}
                     />
                   </td>
                 </tr>

@@ -21,8 +21,7 @@ interface SettingsScreenProps {
   settings: AppSettingsDto;
   wavFiles?: WavFileDto[];
   scenarioNames?: string[];
-  onChange: (next: AppSettingsDto) => void;
-  onSaveAll: (overrideSettings?: AppSettingsDto) => void;
+  onChange: (next: AppSettingsDto, immediate?: boolean) => void;
   onSavePin: (pin: string) => void;
   onApplyMasterPassword: (password: string) => void;
   onToggleStatusBarButton: (id: StatusBarButtonId) => void;
@@ -43,7 +42,6 @@ export function SettingsScreen({
   wavFiles = [],
   scenarioNames = [],
   onChange,
-  onSaveAll,
   onSavePin,
   onApplyMasterPassword,
   onToggleStatusBarButton,
@@ -68,7 +66,7 @@ export function SettingsScreen({
       <td className="p-ctrl">
         <button
           className={`switch ${settings[key] ? 'on' : ''}`}
-          onClick={() => onChange({ ...settings, [key]: !settings[key] })}
+          onClick={() => onChange({ ...settings, [key]: !settings[key] }, true)}
           aria-label={label}
         />
       </td>
@@ -80,7 +78,7 @@ export function SettingsScreen({
       <div className="card">
         <div className="card-hdr">
           <span className="card-title">1. Общие настройки (тема, язык, COM-порт, оповещения)</span>
-          <button className="btn btn-xs btn-primary" onClick={() => onSaveAll()}>Сохранить все настройки</button>
+          <span className="pill pill-emerald">Автосохранение</span>
         </div>
         <div className="card-body flush">
           <table className="prop-table">
@@ -93,7 +91,7 @@ export function SettingsScreen({
                       <button
                         key={k}
                         className={`seg-btn ${settings.theme === k ? 'active' : ''}`}
-                        onClick={() => onChange({ ...settings, theme: k })}
+                        onClick={() => onChange({ ...settings, theme: k }, true)}
                       >
                         {l}
                       </button>
@@ -108,10 +106,10 @@ export function SettingsScreen({
                 </td>
                 <td className="p-ctrl">
                   <div className="seg-group">
-                    <button className={`seg-btn ${settings.lang === 'ru' ? 'active' : ''}`} onClick={() => onChange({ ...settings, lang: 'ru' })}>
+                    <button className={`seg-btn ${settings.lang === 'ru' ? 'active' : ''}`} onClick={() => onChange({ ...settings, lang: 'ru' }, true)}>
                       Русский
                     </button>
-                    <button className={`seg-btn ${settings.lang === 'en' ? 'active' : ''}`} onClick={() => onChange({ ...settings, lang: 'en' })}>
+                    <button className={`seg-btn ${settings.lang === 'en' ? 'active' : ''}`} onClick={() => onChange({ ...settings, lang: 'en' }, true)}>
                       English (план)
                     </button>
                   </div>
@@ -128,7 +126,7 @@ export function SettingsScreen({
                       <button
                         key={lvl}
                         className={`seg-btn ${settings.logLevel === lvl ? 'active' : ''}`}
-                        onClick={() => onChange({ ...settings, logLevel: lvl })}
+                        onClick={() => onChange({ ...settings, logLevel: lvl }, true)}
                       >
                         {lvl}
                       </button>
@@ -214,7 +212,7 @@ export function SettingsScreen({
                     className="select"
                     style={{ width: '100%' }}
                     value={settings.smsSoundFile}
-                    onChange={(e) => onChange({ ...settings, smsSoundFile: e.target.value })}
+                    onChange={(e) => onChange({ ...settings, smsSoundFile: e.target.value }, true)}
                   >
                     <option value="Системный звук Windows">Системный звук Windows</option>
                     {wavFiles.map((w) => (
@@ -256,7 +254,7 @@ export function SettingsScreen({
                     className="select"
                     style={{ width: '100%' }}
                     value={settings.ringSoundFile}
-                    onChange={(e) => onChange({ ...settings, ringSoundFile: e.target.value })}
+                    onChange={(e) => onChange({ ...settings, ringSoundFile: e.target.value }, true)}
                   >
                     <option value="Системный звук Windows">Системный звук Windows</option>
                     {wavFiles.map((w) => (
@@ -364,7 +362,7 @@ export function SettingsScreen({
                       <button
                         key={k}
                         className={`seg-btn ${settings.sidebarMode === k ? 'active' : ''}`}
-                        onClick={() => onChange({ ...settings, sidebarMode: k })}
+                        onClick={() => onChange({ ...settings, sidebarMode: k }, true)}
                       >
                         {l}
                       </button>
@@ -384,7 +382,7 @@ export function SettingsScreen({
                       <button
                         key={k}
                         className={`seg-btn ${settings.mobileStatusBarPos === k ? 'active' : ''}`}
-                        onClick={() => onChange({ ...settings, mobileStatusBarPos: k })}
+                        onClick={() => onChange({ ...settings, mobileStatusBarPos: k }, true)}
                       >
                         {l}
                       </button>
@@ -451,7 +449,6 @@ export function SettingsScreen({
       <div className="card">
         <div className="card-hdr">
           <span className="card-title">5. Только Windows (трей, SecretStore, автозапуск)</span>
-          <button className="btn btn-xs btn-primary" onClick={() => onSaveAll()}>Применить и сохранить</button>
         </div>
         <div className="card-body flush">
           <table className="prop-table">
@@ -461,11 +458,7 @@ export function SettingsScreen({
                 <td className="p-ctrl">
                   <button
                     className={`switch ${settings.trayOnClose ? 'on' : ''}`}
-                    onClick={() => {
-                      const next = { ...settings, trayOnClose: !settings.trayOnClose };
-                      onChange(next);
-                      onSaveAll(next);
-                    }}
+                    onClick={() => onChange({ ...settings, trayOnClose: !settings.trayOnClose }, true)}
                     aria-label="Сворачивать в системный трей при закрытии [X]"
                   />
                 </td>
@@ -486,11 +479,7 @@ export function SettingsScreen({
                       <button
                         key={val}
                         className={`seg-btn ${settings.popupCorner === val ? 'active' : ''}`}
-                        onClick={() => {
-                          const next = { ...settings, popupCorner: val };
-                          onChange(next);
-                          onSaveAll(next);
-                        }}
+                        onClick={() => onChange({ ...settings, popupCorner: val }, true)}
                       >
                         {label}
                       </button>
@@ -516,7 +505,6 @@ export function SettingsScreen({
                         })
                       }
                     />
-                    <button className="btn btn-xs" onClick={() => onSaveAll()}>Ок</button>
                   </div>
                 </td>
               </tr>
@@ -528,11 +516,12 @@ export function SettingsScreen({
                 <td className="p-ctrl">
                   <button
                     className={`switch ${settings.rememberLastBuilderPreset ? 'on' : ''}`}
-                    onClick={() => {
-                      const next = { ...settings, rememberLastBuilderPreset: !settings.rememberLastBuilderPreset };
-                      onChange(next);
-                      onSaveAll(next);
-                    }}
+                    onClick={() =>
+                      onChange(
+                        { ...settings, rememberLastBuilderPreset: !settings.rememberLastBuilderPreset },
+                        true,
+                      )
+                    }
                     aria-label="Запоминать последний открытый пресет Конструктора"
                   />
                 </td>
@@ -545,11 +534,9 @@ export function SettingsScreen({
                 <td className="p-ctrl">
                   <button
                     className={`switch ${settings.rememberWindowState ? 'on' : ''}`}
-                    onClick={() => {
-                      const next = { ...settings, rememberWindowState: !settings.rememberWindowState };
-                      onChange(next);
-                      onSaveAll(next);
-                    }}
+                    onClick={() =>
+                      onChange({ ...settings, rememberWindowState: !settings.rememberWindowState }, true)
+                    }
                     aria-label="Запоминать размер, позицию, полный экран и вкладку окна"
                   />
                 </td>
@@ -568,11 +555,7 @@ export function SettingsScreen({
                       <button
                         key={val}
                         className={`seg-btn ${settings.secretMode === val ? 'active' : ''}`}
-                        onClick={() => {
-                          const next = { ...settings, secretMode: val };
-                          onChange(next);
-                          onSaveAll(next);
-                        }}
+                        onClick={() => onChange({ ...settings, secretMode: val }, true)}
                       >
                         {label}
                       </button>
@@ -610,7 +593,7 @@ export function SettingsScreen({
                         }
                         try {
                           const res = await tauriBridge.settingsMigrateSecretsToArgon2(masterPass);
-                          onChange({ ...settings, secretMode: 'Argon2 + ChaCha20' });
+                          onChange({ ...settings, secretMode: 'Argon2 + ChaCha20' }, true);
                           setMasterPass('');
                           onNotify(res.message, 'emerald');
                         } catch (err) {
@@ -638,11 +621,7 @@ export function SettingsScreen({
                       <button
                         key={val}
                         className={`seg-btn ${settings.autostart === val ? 'active' : ''}`}
-                        onClick={() => {
-                          const next = { ...settings, autostart: val };
-                          onChange(next);
-                          onSaveAll(next);
-                        }}
+                        onClick={() => onChange({ ...settings, autostart: val }, true)}
                       >
                         {label}
                       </button>
@@ -675,7 +654,6 @@ export function SettingsScreen({
                       value={settings.backupPeriodHours}
                       onChange={(e) => onChange({ ...settings, backupPeriodHours: Number(e.target.value) || 24 })}
                     />
-                    <button className="btn" onClick={() => onSaveAll()}>Сохранить</button>
                     <button className="btn btn-primary" onClick={onCreateBackup}>Бэкап сейчас</button>
                   </div>
                 </td>
