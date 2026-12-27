@@ -652,10 +652,15 @@ export const tauriBridge = {
       ok: true, data: 16000, message: `В линию поставлен WAV: ${name}`, durationMs: 6,
     })),
 
-  callRunVoicePreset: (number: string, durationSec: number, timelineSpec: string) =>
+  callRunVoicePreset: (
+    number: string,
+    durationSec: number,
+    timelineSpec: string,
+    stepId?: string,
+  ) =>
     invokeOrFallback<string>(
       'call_run_voice_preset',
-      { number, durationSec, timelineSpec },
+      { number, durationSec, timelineSpec, stepId: stepId ?? null },
       () => {
         const dur = Math.max(1, Math.min(1800, Math.round(durationSec) || 15));
         const spec = timelineSpec.trim() || '—';

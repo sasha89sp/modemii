@@ -201,6 +201,28 @@ export function parseCallTimelineChips(spec: string): { items: CallTimelineChip[
   return { items, maxSec };
 }
 
+export function findMissingWavFiles(
+  spec: string,
+  availableFiles: ReadonlyArray<{ name: string }>,
+): string[] {
+  const trimmed = spec.trim();
+  if (!trimmed) return [];
+  const available = new Set(availableFiles.map((f) => f.name.trim().toLowerCase()).filter(Boolean));
+  const { items } = parseCallTimelineChips(trimmed);
+  const missing: string[] = [];
+  const seen = new Set<string>();
+  for (const item of items) {
+    if (!item.file) continue;
+    const clean = item.file.trim();
+    const key = clean.toLowerCase();
+    if (!available.has(key) && !seen.has(key)) {
+      seen.add(key);
+      missing.push(clean);
+    }
+  }
+  return missing;
+}
+
 function sortBranchTokens(tokens: string[]): string[] {
   const parsed = tokens.map((tok, origIdx) => {
     const colonIdx = tok.indexOf(':');

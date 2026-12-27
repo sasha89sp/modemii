@@ -1,4 +1,4 @@
-export const APP_VERSION_FALLBACK = '1.9.4';
+export const APP_VERSION_FALLBACK = '1.9.5';
 
 export type NavTabId =
   | 'modem'

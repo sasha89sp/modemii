@@ -72,6 +72,8 @@ pub struct VoiceCallOutcome {
     pub summary: String,
     pub answered: bool,
     pub used_fallback: bool,
+    pub stopped_by_user: bool,
+    pub wav_errors: usize,
     pub sms_confirmed: Option<String>,
     pub total_talk_sec: u32,
     pub events: Vec<String>,
@@ -643,7 +645,15 @@ pub fn execute_voice_call_with_opts(
         }
     }
 
-    let summary = if let Some(ref sms_info) = sms_confirmed {
+    let stopped_by_user = stop_flag.load(Ordering::SeqCst);
+    let wav_errors = all_events
+        .iter()
+        .filter(|e| e.contains("ошибка WAV") || e.contains("ошибка VAD WAV"))
+        .count();
+
+    let summary = if stopped_by_user {
+        format!("Звонок {number} ({total_talk_sec}с) — остановлено пользователем")
+    } else if let Some(ref sms_info) = sms_confirmed {
         format!(
             "Звонок {number} ({total_talk_sec}с{}) — SMS подтверждена: {sms_info}",
             if used_fallback { ", ветка 2" } else { "" }
@@ -672,6 +682,8 @@ pub fn execute_voice_call_with_opts(
         summary,
         answered: any_answered,
         used_fallback,
+        stopped_by_user,
+        wav_errors,
         sms_confirmed,
         total_talk_sec,
         events: all_events,

@@ -111,6 +111,10 @@ export default function App() {
     updateLabel?: string;
   }>({});
   const [topBarBusyId, setTopBarBusyId] = useState<string | null>(null);
+  const pauseAbortRef = useRef<(() => void) | null>(null);
+  const singleStepCancelRef = useRef(false);
+  const topBarBusyIdRef = useRef<string | null>(null);
+  topBarBusyIdRef.current = topBarBusyId;
 
   const snapRef = useRef(snap);
   snapRef.current = snap;
@@ -444,8 +448,15 @@ export default function App() {
     if (isTauriRuntime()) {
       void listenScenarioProgress((ev) => {
         if (ev.stepId && ev.stepStatus) {
-          const curIdx = snapRef.current.activeScenarioIdx ?? 0;
-          const scId = snapRef.current.scenarios?.[curIdx]?.id ?? 'sc_0';
+          let scId = snapRef.current.scenarios?.[snapRef.current.activeScenarioIdx ?? 0]?.id ?? 'sc_0';
+          const busy = topBarBusyIdRef.current;
+          if (busy && busy.startsWith('step:')) {
+            const rest = busy.slice(5);
+            const sep = rest.indexOf(':');
+            if (sep > 0 && rest.slice(sep + 1) === ev.stepId) {
+              scId = rest.slice(0, sep);
+            }
+          }
           const allowed: StepStatus[] = ['idle', 'running', 'ok', 'warn', 'error', 'skipped'];
           const st: StepStatus = allowed.includes(ev.stepStatus as StepStatus)
             ? (ev.stepStatus as StepStatus)
@@ -651,7 +662,7 @@ export default function App() {
         const res = await activityLogger.track(
           'ScenarioStep',
           `[${scenarioName}] Звонок ${step.param1} (${dur}с, ${spec || 'без таймлайна'})`,
-          () => tauriBridge.callRunVoicePreset(step.param1, dur, spec),
+          () => tauriBridge.callRunVoicePreset(step.param1, dur, spec, step.id),
           { activePort: activeModem.activePort, tag: 'TX', backendLogged: true },
         );
         return res.data || res.message;
@@ -695,8 +706,20 @@ export default function App() {
       }
       if (step.stepType === 'Пауза (с)') {
         const dur = Math.max(1, Math.min(600, Number(step.param1) || 2));
-        await new Promise((resolve) => window.setTimeout(resolve, dur * 1000));
-        return `Пауза ${dur} с`;
+        const aborted = await new Promise<boolean>((resolve) => {
+          const timer = window.setTimeout(() => {
+            pauseAbortRef.current = null;
+            resolve(false);
+          }, dur * 1000);
+          pauseAbortRef.current = () => {
+            window.clearTimeout(timer);
+            pauseAbortRef.current = null;
+            resolve(true);
+          };
+        });
+        return aborted || singleStepCancelRef.current
+          ? 'Пауза отменена пользователем'
+          : `Пауза ${dur} с`;
       }
       const digits = step.param1.trim();
       for (const ch of digits) {
@@ -705,6 +728,119 @@ export default function App() {
       return `DTMF ${digits}`;
     },
     [activeModem],
+  );
+
+  const handleStopExecution = useCallback(async () => {
+    singleStepCancelRef.current = true;
+    pauseAbortRef.current?.();
+    const activeBusy = topBarBusyIdRef.current;
+    activityLogger.log(
+      'WARN',
+      'Scenario',
+      activeBusy
+        ? `Пользователь отменил выполнение (${activeBusy})`
+        : `Пользователь остановил сценарий «${snapRef.current.scenarioName}»`,
+      { activePort: activeModem.activePort },
+    );
+    setScenarioProgress({
+      modemId: activeModem.id,
+      pct: 0,
+      text: 'Остановка по запросу пользователя…',
+    });
+    try {
+      const res = await tauriBridge.scenarioStop();
+      notify(
+        activeBusy ? 'Отмена шага (AT+CHUP)…' : res.message,
+        'amber',
+      );
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Ошибка остановки сценария';
+      activityLogger.log('WARN', 'Scenario', `Ошибка scenarioStop: ${msg}`, {
+        activePort: activeModem.activePort,
+      });
+      notify(msg, 'rose');
+    }
+  }, [activeModem.activePort, activeModem.id, notify]);
+
+  const handleExecuteStepFromScreen = useCallback(
+    async (step: ScenarioStepDto, scenarioName: string): Promise<string> => {
+      if (topBarBusyIdRef.current || scenarioRunning) {
+        const msg = 'Дождитесь завершения текущего шага или нажмите «Отмена»';
+        activityLogger.log('WARN', 'ScenarioStep', msg, {
+          activePort: activeModem.activePort,
+        });
+        notify(msg, 'amber');
+        throw new Error(msg);
+      }
+      const curIdx = snapRef.current.activeScenarioIdx ?? 0;
+      const scId = snapRef.current.scenarios?.[curIdx]?.id ?? 'sc_0';
+      const stepPinId = `step:${scId}:${step.id}`;
+      const cmdLabel = step.param1 ? `${step.stepType}: ${step.param1}` : step.stepType;
+      const t0 = Date.now();
+
+      singleStepCancelRef.current = false;
+      setTopBarBusyId(stepPinId);
+      setScenarioProgress({
+        modemId: activeModem.id,
+        pct: 5,
+        text: `Выполнение: ${formatStepShortLabel(step)}…`,
+      });
+      setStepRunStatesByScenario((prev) => ({
+        ...prev,
+        [scId]: {
+          ...(prev[scId] ?? {}),
+          [step.id]: { status: 'running', command: cmdLabel, text: 'Выполняется…' },
+        },
+      }));
+
+      try {
+        const res = await executeScenarioStep(step, scenarioName);
+        const sec = ((Date.now() - t0) / 1000).toFixed(1);
+        const isWarnText = /остановлено|отменена|ошибка WAV|нет ответа|отбой/i.test(res);
+        setStepRunStatesByScenario((prev) => {
+          const existing = prev[scId]?.[step.id];
+          if (existing && existing.status !== 'running') {
+            return prev;
+          }
+          return {
+            ...prev,
+            [scId]: {
+              ...(prev[scId] ?? {}),
+              [step.id]: {
+                status: isWarnText ? 'warn' : 'ok',
+                command: `${cmdLabel} · ${sec}с`,
+                text: res || 'OK',
+              },
+            },
+          };
+        });
+        setScenarioProgress({
+          modemId: activeModem.id,
+          pct: isWarnText ? 0 : 100,
+          text: res || 'Шаг завершён',
+        });
+        return res;
+      } catch (err) {
+        const sec = ((Date.now() - t0) / 1000).toFixed(1);
+        const msg = err instanceof Error ? err.message : 'Ошибка выполнения шага';
+        setStepRunStatesByScenario((prev) => ({
+          ...prev,
+          [scId]: {
+            ...(prev[scId] ?? {}),
+            [step.id]: { status: 'error', command: `${cmdLabel} · ${sec}с`, text: msg },
+          },
+        }));
+        setScenarioProgress({
+          modemId: activeModem.id,
+          pct: 0,
+          text: `Ошибка: ${msg}`,
+        });
+        throw err;
+      } finally {
+        setTopBarBusyId(null);
+      }
+    },
+    [activeModem.activePort, activeModem.id, executeScenarioStep, notify, scenarioRunning],
   );
 
   const topBarPresets = useMemo<QuickBarPresetItem[]>(() => {
@@ -731,8 +867,8 @@ export default function App() {
 
   const handleExecuteTopBarPreset = useCallback(
     async (id: string) => {
-      if (topBarBusyId) {
-        notify('Дождитесь завершения текущего быстрого запуска', 'amber');
+      if (topBarBusyId || scenarioRunning) {
+        notify('Дождитесь завершения текущего запуска или нажмите Стоп', 'amber');
         return;
       }
       if (id.startsWith('step:')) {
@@ -747,10 +883,12 @@ export default function App() {
           notify('Шаг сценария не найден — возможно, он был удалён', 'amber');
           return;
         }
+        singleStepCancelRef.current = false;
         setTopBarBusyId(id);
         try {
           const summary = await executeScenarioStep(st, sc.name);
-          notify(`${formatStepShortLabel(st)}: ${summary}`, 'emerald');
+          const isWarn = /остановлено|отменена|ошибка WAV|нет ответа|отбой/i.test(summary);
+          notify(`${formatStepShortLabel(st)}: ${summary}`, isWarn ? 'amber' : 'emerald');
         } catch (err) {
           notify(err instanceof Error ? err.message : 'Ошибка выполнения шага', 'rose');
         } finally {
@@ -1788,7 +1926,7 @@ export default function App() {
             }}
             onToggleTopBarPreset={handleToggleTopBarPreset}
             onToggleCustomTemplate={handleToggleCustomStepTemplate}
-            onExecuteStep={executeScenarioStep}
+            onExecuteStep={handleExecuteStepFromScreen}
             onSelectScenario={async (idx) => {
               try {
                 const res = await tauriBridge.scenarioSelect(idx, currentScenarios);
@@ -1904,14 +2042,7 @@ export default function App() {
                 setScenarioRunning(false);
               }
             }}
-            onStop={async () => {
-              try {
-                const res = await tauriBridge.scenarioStop();
-                notify(res.message, 'amber');
-              } catch (err) {
-                notify(err instanceof Error ? err.message : 'Ошибка остановки сценария', 'rose');
-              }
-            }}
+            onStop={handleStopExecution}
             onSaveExcel={async (preset, presets, cols: ExcelColumnDto[]) => {
               try {
                 await tauriBridge.excelSaveColumns(preset, presets, cols);

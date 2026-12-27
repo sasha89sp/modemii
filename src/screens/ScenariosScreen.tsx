@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { activityLogger } from '../api/activityLogger';
 import { ScenarioQuickPickers } from '../components/ScenarioQuickPickers';
 import { ScenarioStepToolbar } from '../components/ScenarioStepToolbar';
 import { ScenarioTabStrip } from '../components/ScenarioTabStrip';
@@ -19,6 +20,7 @@ import {
   appendCallTimelineTokens,
   DEFAULT_STEP_COLUMNS,
   exportStepsToCsv,
+  findMissingWavFiles,
   parseCallTimelineChips,
   parseStepsFromCsv,
   removeCallTimelineToken,
@@ -527,7 +529,16 @@ export function ScenariosScreen({
   );
 
   const handleRunSingleStep = async (st: ScenarioStepDto) => {
-    if (!onExecuteStep || busyStepId) return;
+    if (!onExecuteStep) return;
+    const stepPinId = `step:${activeScenarioId}:${st.id}`;
+    if (busyStepId === stepPinId) {
+      onStop();
+      return;
+    }
+    if (busyStepId || running) {
+      onNotify('Дождитесь завершения текущего запуска или нажмите «Отмена»', 'amber');
+      return;
+    }
     let stepToRun = st;
     if (editingStepId === st.id) {
       stepToRun = {
@@ -540,6 +551,23 @@ export function ScenariosScreen({
       };
       await flushPendingStepSave();
     }
+    if (stepToRun.stepType === 'Звонок+WAV/DTMF') {
+      const missing = findMissingWavFiles(stepToRun.param3, wavFiles);
+      if (missing.length > 0) {
+        const msg = `Не найдены WAV в UserData/Sounds/: ${missing.join(', ')}`;
+        activityLogger.log('WARN', 'Scenario', `[${draftName || name}] Шаг #${stepsRef.current.findIndex((x) => x.id === st.id) + 1}: ${msg}`);
+        setLocalStepResults((prev) => ({
+          ...prev,
+          [stepToRun.id]: {
+            status: 'error',
+            command: `ATD${stepToRun.param1}; (проверка)`,
+            text: `${msg} — выберите существующий файл или удалите отсутствующий`,
+          },
+        }));
+        onNotify(`${msg} — выберите записанный файл или удалите лишние из таймлайна`, 'rose');
+        return;
+      }
+    }
     const t0 = Date.now();
     const cmdLabel = stepToRun.param1 ? `${stepToRun.stepType}: ${stepToRun.param1}` : stepToRun.stepType;
     setLocalStepResults((prev) => ({
@@ -549,9 +577,14 @@ export function ScenariosScreen({
     try {
       const res = await onExecuteStep(stepToRun, draftName || name || 'Сценарий');
       const sec = ((Date.now() - t0) / 1000).toFixed(1);
+      const isWarn = /остановлено|отменена|ошибка WAV|нет ответа|отбой/i.test(res);
       setLocalStepResults((prev) => ({
         ...prev,
-        [stepToRun.id]: { status: 'ok', command: `${cmdLabel} · ${sec}с`, text: res || 'OK' },
+        [stepToRun.id]: {
+          status: isWarn ? 'warn' : 'ok',
+          command: `${cmdLabel} · ${sec}с`,
+          text: res || 'OK',
+        },
       }));
     } catch (err) {
       const sec = ((Date.now() - t0) / 1000).toFixed(1);
@@ -566,6 +599,20 @@ export function ScenariosScreen({
   const handleRunScenarioClick = async () => {
     await flushPendingStepSave();
     flushHeaderSave();
+    const missingItems: string[] = [];
+    stepsRef.current.forEach((st, idx) => {
+      if (st.enabled === false || st.stepType !== 'Звонок+WAV/DTMF') return;
+      const missing = findMissingWavFiles(st.param3, wavFiles);
+      if (missing.length > 0) {
+        missingItems.push(`шаг #${idx + 1}: ${missing.join(', ')}`);
+      }
+    });
+    if (missingItems.length > 0) {
+      const msg = `Не найдены WAV в UserData/Sounds/ (${missingItems.join('; ')})`;
+      activityLogger.log('WARN', 'Scenario', `[${draftName || name}] Отмена старта: ${msg}`);
+      onNotify(`${msg}. Запишите фразу или удалите отсутствующие файлы из шага.`, 'rose');
+      return;
+    }
     onRun();
   };
 
@@ -694,8 +741,8 @@ export function ScenariosScreen({
                 {topBarPresetIds.includes(scenPinId) ? '★ В баре' : '☆ В бар'}
               </button>
             )}
-            {running ? (
-              <button className="btn btn-xs btn-solid-danger" onClick={onStop}>
+            {running || Boolean(busyStepId) ? (
+              <button className="btn btn-xs btn-solid-danger" onClick={onStop} style={{ marginLeft: 'auto' }}>
                 ■ Стоп
               </button>
             ) : (
@@ -706,8 +753,8 @@ export function ScenariosScreen({
           </div>
         </div>
 
-        {(running || progress) && (() => {
-          const pText = progress?.text || (running ? 'Подготовка к запуску сценария...' : 'Готово');
+        {(running || Boolean(busyStepId) || progress) && (() => {
+          const pText = progress?.text || (running || busyStepId ? 'Выполнение…' : 'Готово');
           const isNoData = /НЕТ ДАННЫХ|не распознан|не получен|НЕ СОВПАЛ/i.test(pText);
           const isErr = /Ошибка|ERR:/i.test(pText);
           const textColor = isErr
@@ -888,6 +935,9 @@ export function ScenariosScreen({
                   const isPinnedBar = topBarPresetIds.includes(stepPinId);
                   const isPinnedTpl = customTemplates.some((ct) => ct.id === st.id);
                   const sr = stepResults[st.id];
+                  const isThisStepRunning = busyStepId === stepPinId || sr?.status === 'running';
+                  const missingWavs =
+                    st.stepType === 'Звонок+WAV/DTMF' ? findMissingWavFiles(st.param3, wavFiles) : [];
                   const shownParams = [
                     st.param1,
                     stepCols.param2 ? st.param2 : '',
@@ -903,7 +953,11 @@ export function ScenariosScreen({
                     error: { label: 'Не выполнено', cls: 'pill-rose' },
                     skipped: { label: 'Пропущено', cls: 'pill-muted' },
                   };
-                  const stMeta = sr ? statusMeta[sr.status] : statusMeta.idle;
+                  const stMeta = sr
+                    ? statusMeta[sr.status]
+                    : isThisStepRunning
+                      ? statusMeta.running
+                      : statusMeta.idle;
                   return (
                     <tr
                       key={st.id}
@@ -951,7 +1005,12 @@ export function ScenariosScreen({
                         <span className="pill pill-cyan">{st.stepType}</span>
                       </td>
                       <td data-label="Параметры" className="mono resp-stack" style={{ overflowWrap: 'anywhere' }}>
-                        {shownParams || '—'}
+                        <div>{shownParams || '—'}</div>
+                        {missingWavs.length > 0 && (
+                          <div style={{ fontSize: 10.5, color: 'var(--rose)', marginTop: 2 }}>
+                            ⚠ Нет WAV: {missingWavs.join(', ')}
+                          </div>
+                        )}
                       </td>
                       {stepCols.note && (
                         <td data-label="Заметка" className="resp-stack" style={{ color: 'var(--text-secondary)', overflowWrap: 'anywhere' }}>
@@ -965,8 +1024,23 @@ export function ScenariosScreen({
                       )}
                       {stepCols.status && (
                         <td data-label="Статус" className="resp-stack" style={{ fontSize: 11.2 }}>
-                          {sr ? (
-                            <span className={`pill ${stMeta.cls}`}>{stMeta.label}</span>
+                          {sr || isThisStepRunning ? (
+                            <div className="row wrap" style={{ gap: 4, alignItems: 'center' }}>
+                              <span className={`pill ${stMeta.cls}`}>{stMeta.label}</span>
+                              {isThisStepRunning && (
+                                <button
+                                  type="button"
+                                  className="btn btn-xs btn-solid-danger"
+                                  title="Остановить выполняющийся шаг (AT+CHUP)"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    onStop();
+                                  }}
+                                >
+                                  Отмена
+                                </button>
+                              )}
+                            </div>
                           ) : (
                             <span className="card-sub">—</span>
                           )}
@@ -980,15 +1054,29 @@ export function ScenariosScreen({
                       <td className="act">
                         <div className="row-actions-inline">
                           {onExecuteStep && (
-                            <button
-                              type="button"
-                              className="btn btn-xs btn-primary"
-                              disabled={Boolean(busyStepId) || running}
-                              title="Выполнить только этот шаг"
-                              onClick={() => void handleRunSingleStep(st)}
-                            >
-                              {busyStepId === stepPinId || sr?.status === 'running' ? '…' : '▶'}
-                            </button>
+                            isThisStepRunning ? (
+                              <button
+                                type="button"
+                                className="btn btn-xs btn-solid-danger"
+                                title="Остановить выполнение этого шага (AT+CHUP)"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onStop();
+                                }}
+                              >
+                                ■
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                className="btn btn-xs btn-primary"
+                                disabled={Boolean(busyStepId) || running}
+                                title="Выполнить только этот шаг"
+                                onClick={() => void handleRunSingleStep(st)}
+                              >
+                                ▶
+                              </button>
+                            )
                           )}
                           {onToggleTopBarPreset && (
                             <button
@@ -1019,6 +1107,9 @@ export function ScenariosScreen({
                             className="btn btn-xs btn-solid-danger"
                             title="Удалить шаг"
                             onClick={() => {
+                              if (isThisStepRunning) {
+                                onStop();
+                              }
                               if (editingStepId === st.id) {
                                 if (stepSaveTimerRef.current !== null) {
                                   window.clearTimeout(stepSaveTimerRef.current);
@@ -1226,14 +1317,19 @@ export function ScenariosScreen({
                 )}
               </div>
 
-              {stepType === 'Звонок+WAV/DTMF' && (
+              {stepType === 'Звонок+WAV/DTMF' && (() => {
+                const wav1 = wavFiles[0]?.name || 'da.wav';
+                const wav2 = wavFiles[1]?.name || wav1;
+                const availableWavSet = new Set(wavFiles.map((w) => w.name.trim().toLowerCase()));
+                const missingEditorWavs = findMissingWavFiles(p3, wavFiles);
+                return (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 11, minWidth: 0 }}>
                   <div className="row wrap" style={{ gap: 6 }}>
                     <span className="card-sub">Шаблоны 0890:</span>
                     <button
                       type="button"
                       className="btn btn-xs"
-                      onClick={() => commitStepEdit({ p1: '0890', p2: '90', p3: 'vad:da.wav' }, true)}
+                      onClick={() => commitStepEdit({ p1: '0890', p2: '90', p3: `vad:${wav1}` }, true)}
                     >
                       1 шаг (по тишине)
                     </button>
@@ -1241,7 +1337,7 @@ export function ScenariosScreen({
                       type="button"
                       className="btn btn-xs"
                       onClick={() =>
-                        commitStepEdit({ p1: '0890', p2: '120', p3: 'vad:mob.wav,vad:da.wav' }, true)
+                        commitStepEdit({ p1: '0890', p2: '120', p3: `vad:${wav2},vad:${wav1}` }, true)
                       }
                     >
                       2 шага (по тишине)
@@ -1254,7 +1350,7 @@ export function ScenariosScreen({
                           {
                             p1: '0890',
                             p2: '120',
-                            p3: 'vad:da.wav || sms:35 | vad:mob.wav,vad:da.wav',
+                            p3: `vad:${wav1} || sms:35 | vad:${wav2},vad:${wav1}`,
                           },
                           true,
                         )
@@ -1287,8 +1383,11 @@ export function ScenariosScreen({
                     {timeline.items.length > 0 ? (
                       <div className="row wrap" style={{ gap: 6 }}>
                         {timeline.items.map((chip, cIdx) => {
-                          const pillCls =
-                            chip.kind === 'timedWav'
+                          const isMissingFile =
+                            Boolean(chip.file) && !availableWavSet.has(chip.file!.trim().toLowerCase());
+                          const pillCls = isMissingFile
+                            ? 'pill-rose'
+                            : chip.kind === 'timedWav'
                               ? 'pill-cyan'
                               : chip.kind === 'vadWav'
                                 ? 'pill-emerald'
@@ -1301,7 +1400,10 @@ export function ScenariosScreen({
                               className={`pill ${pillCls} mono`}
                               style={{ display: 'inline-flex', alignItems: 'center', gap: 5, maxWidth: '100%' }}
                             >
-                              <span style={{ overflowWrap: 'anywhere' }}>{chip.label}</span>
+                              <span style={{ overflowWrap: 'anywhere' }}>
+                                {chip.label}
+                                {isMissingFile ? ' (нет файла)' : ''}
+                              </span>
                               <button
                                 type="button"
                                 onClick={() =>
@@ -1331,6 +1433,11 @@ export function ScenariosScreen({
                       <span className="card-sub">
                         Таймлайн пуст — добавьте аудиофразы по секундам или после тишины ниже
                       </span>
+                    )}
+                    {missingEditorWavs.length > 0 && (
+                      <div style={{ color: 'var(--rose)' }}>
+                        ⚠ Файл(ы) не найдены в UserData/Sounds/: <span className="mono">{missingEditorWavs.join(', ')}</span> — удалите их крестиком или выберите записанный WAV ниже.
+                      </div>
                     )}
                     {showDurationWarn && (
                       <div className="row wrap" style={{ gap: 8, color: 'var(--amber)' }}>
@@ -1375,7 +1482,8 @@ export function ScenariosScreen({
                     </div>
                   )}
                 </div>
-              )}
+                );
+              })()}
             </div>
           );
         })() : (

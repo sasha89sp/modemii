@@ -493,8 +493,17 @@ pub fn run_scenario_for_modem_tracked(
                             vad_opts,
                             &mut status_cb,
                         )?;
+                        if res.stopped_by_user {
+                            return Ok(res.summary);
+                        }
                         if !res.answered {
                             Err(anyhow::anyhow!("{}", res.summary))
+                        } else if res.wav_errors > 0 {
+                            Err(anyhow::anyhow!(
+                                "{} (ошибок WAV: {})",
+                                res.summary,
+                                res.wav_errors
+                            ))
                         } else {
                             Ok(res.summary)
                         }

@@ -1,6 +1,8 @@
 use crate::com_guard::acquire_com_lock;
 use crate::core_bridge::{call_record_to_dto, dto_to_modem_snapshot, scan_wav_files};
-use crate::dto::{ApiResult, AudioDevicesDto, CallHistoryDto, CallStateDto, WavFileDto};
+use crate::dto::{
+    ApiResult, AudioDevicesDto, CallHistoryDto, CallStateDto, ScenarioProgressEventDto, WavFileDto,
+};
 use crate::state::{AppInnerState, AppState};
 use chrono::Local;
 use huawei_e173_studio::core::scenario_parsers::parse_call_timeline_spec;
@@ -856,6 +858,19 @@ pub fn call_wav_inject(
     ))
 }
 
+fn parse_voice_talk_progress(msg: &str) -> Option<(u32, u32)> {
+    let (_, tail) = msg.split_once("разговор ")?;
+    let (el_s, rest) = tail.split_once('/')?;
+    let tot_s = rest.split('с').next()?;
+    let el = el_s.trim().parse::<u32>().ok()?;
+    let tot = tot_s.trim().parse::<u32>().ok()?;
+    Some((el, tot))
+}
+
+fn fmt_voice_mm_ss(sec: u32) -> String {
+    format!("{}:{:02}", sec / 60, sec % 60)
+}
+
 #[tauri::command]
 pub async fn call_run_voice_preset(
     app: AppHandle,
@@ -863,6 +878,7 @@ pub async fn call_run_voice_preset(
     number: String,
     duration_sec: u32,
     timeline_spec: String,
+    step_id: Option<String>,
 ) -> Result<ApiResult<String>, String> {
     let t0 = Instant::now();
     let num = number.trim().to_string();
@@ -879,13 +895,35 @@ pub async fn call_run_voice_preset(
     let stop_flag = state.scenario_stop_flag.clone();
     stop_flag.store(false, Ordering::SeqCst);
 
+    let app_exec = app.clone();
+    let step_id_exec = step_id.clone();
+
     let res = tauri::async_runtime::spawn_blocking(move || -> Result<ApiResult<String>, String> {
-        let _com_guard = acquire_com_lock(
+        let emit_step = |modem_id: &str, pct: u8, st: &str, cmd: &str, result: &str| {
+            let ev = ScenarioProgressEventDto {
+                modem_id: modem_id.to_string(),
+                pct,
+                text: result.to_string(),
+                step_id: step_id_exec.clone(),
+                step_status: step_id_exec.as_ref().map(|_| st.to_string()),
+                step_command: step_id_exec.as_ref().map(|_| cmd.to_string()),
+                step_result: step_id_exec.as_ref().map(|_| result.to_string()),
+            };
+            let _ = app_exec.emit("asrx://scenario-progress", &ev);
+        };
+
+        let _com_guard = match acquire_com_lock(
             &com_mutex,
             &com_owner,
             "call_run_voice_preset",
             Duration::from_secs(12),
-        )?;
+        ) {
+            Ok(g) => g,
+            Err(e) => {
+                emit_step("", 0, "error", &format!("ATD{num};"), &e);
+                return Err(e);
+            }
+        };
         let (modem_snap, baud, sounds_dir, voice, db, vad_opts) = {
             let g = inner.lock().map_err(|_| "State lock poisoned".to_string())?;
             let active = g
@@ -909,25 +947,74 @@ pub async fn call_run_voice_preset(
             )
         };
         if modem_snap.port_at.is_empty() || modem_snap.port_at == "—" {
-            return Err("Нет активного COM-порта для голосового вызова".to_string());
+            let msg = "Нет активного COM-порта для голосового вызова".to_string();
+            emit_step(&modem_snap.modem_id, 0, "error", &format!("ATD{num};"), &msg);
+            return Err(msg);
         }
-        let _pg = port_locks.acquire(
+        let _pg = match port_locks.acquire(
             &modem_snap.port_at,
             "call_run_voice_preset",
             Duration::from_secs(10),
-        )?;
-        let mut session = SerialSession::open(&modem_snap.port_at, baud)
-            .map_err(|e| format!("Ошибка открытия {}: {e}", modem_snap.port_at))?;
-
-        let port_for_log = modem_snap.port_at.clone();
-        let mut on_status = |msg: &str| {
-            if let Ok(mut g) = inner.lock() {
-                g.activity
-                    .record("INFO", "VoicePreset", &port_for_log, "", msg, None, None);
+        ) {
+            Ok(pg) => pg,
+            Err(e) => {
+                emit_step(&modem_snap.modem_id, 0, "error", &format!("ATD{num};"), &e);
+                return Err(e);
+            }
+        };
+        let mut session = match SerialSession::open(&modem_snap.port_at, baud) {
+            Ok(s) => s,
+            Err(e) => {
+                let msg = format!("Ошибка открытия {}: {e}", modem_snap.port_at);
+                emit_step(&modem_snap.modem_id, 0, "error", &format!("ATD{num};"), &msg);
+                return Err(msg);
             }
         };
 
-        let outcome = execute_voice_call_with_opts(
+        emit_step(
+            &modem_snap.modem_id,
+            5,
+            "running",
+            &format!("ATD{num}; (дозвон)"),
+            &format!("Дозвон на {num}..."),
+        );
+
+        let port_for_log = modem_snap.port_at.clone();
+        let modem_id_cb = modem_snap.modem_id.clone();
+        let num_cb = num.clone();
+        let mut on_status = |msg: &str| {
+            let is_wav_err = msg.contains("ошибка WAV") || msg.contains("ошибка VAD WAV");
+            let is_warn = is_wav_err || msg.starts_with("WARN:");
+            if let Ok(mut g) = inner.lock() {
+                g.activity.record(
+                    if is_warn { "WARN" } else { "INFO" },
+                    "VoicePreset",
+                    &port_for_log,
+                    "",
+                    msg,
+                    None,
+                    None,
+                );
+            }
+            let (pct, cmd_live) = if let Some((el, tot)) = parse_voice_talk_progress(msg) {
+                let frac = ((el as f32 / tot.max(1) as f32) * 70.0).clamp(5.0, 75.0) as u8;
+                (
+                    15 + frac,
+                    format!(
+                        "ATD{num_cb}; · разг. {} / {}",
+                        fmt_voice_mm_ss(el),
+                        fmt_voice_mm_ss(tot)
+                    ),
+                )
+            } else if msg.contains("Ожидание SMS") || msg.contains("Проверка SMS") {
+                (90, format!("ATD{num_cb}; · ожидание SMS"))
+            } else {
+                (15, format!("ATD{num_cb};"))
+            };
+            emit_step(&modem_id_cb, pct, "running", &cmd_live, msg);
+        };
+
+        let outcome = match execute_voice_call_with_opts(
             &mut session,
             &modem_snap,
             &num,
@@ -940,10 +1027,37 @@ pub async fn call_run_voice_preset(
             &stop_flag,
             &vad_opts,
             &mut on_status,
-        )
-        .map_err(|e| format!("Ошибка голосового пресета {num}: {e}"))?;
+        ) {
+            Ok(o) => o,
+            Err(e) => {
+                let msg = format!("Ошибка голосового пресета {num}: {e}");
+                emit_step(&modem_snap.modem_id, 0, "error", &format!("ATD{num};"), &msg);
+                return Err(msg);
+            }
+        };
 
         let elapsed = t0.elapsed().as_millis() as u64;
+        let final_status = if outcome.stopped_by_user
+            || outcome.wav_errors > 0
+            || !outcome.answered
+            || (outcome.used_fallback && outcome.sms_confirmed.is_none())
+        {
+            "warn"
+        } else {
+            "ok"
+        };
+        let final_cmd = format!(
+            "ATD{num}; · разг. {}",
+            fmt_voice_mm_ss(outcome.total_talk_sec)
+        );
+        emit_step(
+            &modem_snap.modem_id,
+            if outcome.stopped_by_user { 0 } else { 100 },
+            final_status,
+            &final_cmd,
+            &outcome.summary,
+        );
+
         if let Ok(mut g) = inner.lock() {
             let detail = if outcome.events.is_empty() {
                 outcome.summary.clone()
@@ -951,7 +1065,10 @@ pub async fn call_run_voice_preset(
                 format!("{} | шаги: {}", outcome.summary, outcome.events.join(" ; "))
             };
             g.activity.record(
-                if outcome.used_fallback && outcome.sms_confirmed.is_none() {
+                if outcome.stopped_by_user
+                    || outcome.wav_errors > 0
+                    || (outcome.used_fallback && outcome.sms_confirmed.is_none())
+                {
                     "WARN"
                 } else {
                     "TX"
