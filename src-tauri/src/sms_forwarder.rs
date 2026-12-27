@@ -9,7 +9,7 @@ use huawei_e173_studio::core::sms_format::{
 };
 use huawei_e173_studio::platform::{execute_desktop_forward, DesktopForwardRequest};
 use serde_json::json;
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 use tauri::Manager;
 use tokio::sync::mpsc;
@@ -190,7 +190,7 @@ fn record_activity(
     }
 }
 
-fn db_from_app(app: &tauri::AppHandle) -> Option<Database> {
+fn db_from_app(app: &tauri::AppHandle) -> Option<Arc<Database>> {
     let st = app.try_state::<AppState>()?;
     let g = st.inner.lock().ok()?;
     Some(g.db.clone())

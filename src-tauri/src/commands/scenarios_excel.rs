@@ -1,5 +1,7 @@
 use crate::core_bridge::{
-    dto_to_excel_cols, dto_to_modem_snapshot, dto_to_scenario_steps, scenario_run_to_dto,
+    apply_step_meta_to_scenarios, copy_scenario_step_meta, dto_to_excel_cols,
+    dto_to_modem_snapshot, dto_to_scenario_steps, filter_enabled_steps,
+    remove_scenario_step_meta, save_scenario_step_meta, scenario_run_to_dto,
     scenarios_list_to_dto,
 };
 use crate::dto::{
@@ -35,9 +37,11 @@ fn ensure_active_scenario(g: &mut crate::state::AppInnerState) -> usize {
 
 fn list_state(g: &mut crate::state::AppInnerState) -> ScenarioListStateDto {
     let idx = ensure_active_scenario(g);
+    let mut items = scenarios_list_to_dto(&g.settings.scenarios);
+    apply_step_meta_to_scenarios(&g.settings.extra, &mut items);
     ScenarioListStateDto {
         active_index: idx,
-        items: scenarios_list_to_dto(&g.settings.scenarios),
+        items,
     }
 }
 
@@ -131,8 +135,10 @@ pub fn scenario_duplicate(
         .cloned()
         .ok_or_else(|| "Сценарий не найден".to_string())?;
     let new_name = format!("{} (копия)", src.name);
+    let new_id = format!("sc_{}", chrono::Local::now().timestamp_millis());
+    copy_scenario_step_meta(&mut g.settings.extra, &src.id, &new_id);
     g.settings.scenarios.push(Scenario {
-        id: format!("sc_{}", chrono::Local::now().timestamp_millis()),
+        id: new_id,
         name: new_name.clone(),
         ..src
     });
@@ -171,6 +177,7 @@ pub fn scenario_delete(
         return Err("Сценарий не найден".into());
     }
     let removed = g.settings.scenarios.remove(index);
+    remove_scenario_step_meta(&mut g.settings.extra, &removed.id);
     if g.active_scenario_idx >= g.settings.scenarios.len() {
         g.active_scenario_idx = g.settings.scenarios.len() - 1;
     }
@@ -240,8 +247,12 @@ pub fn scenario_save_steps(
     let t0 = Instant::now();
     let mut g = state.inner.lock().map_err(|_| "State lock poisoned".to_string())?;
     let idx = ensure_active_scenario(&mut g);
+    let sc_id = g.settings.scenarios.get(idx).map(|s| s.id.clone());
     if let Some(sc) = g.settings.scenarios.get_mut(idx) {
         sc.steps = dto_to_scenario_steps(&steps);
+    }
+    if let Some(ref sid) = sc_id {
+        save_scenario_step_meta(&mut g.settings.extra, sid, &steps);
     }
     g.settings.settings_revision = g.settings.settings_revision.saturating_add(1);
     save_settings_checked(&g.storage, &g.settings)?;
@@ -283,13 +294,13 @@ pub async fn scenario_run(
                 .cloned()
                 .ok_or_else(|| "Нет активного модема для запуска сценария".to_string())?;
             let idx = ensure_active_scenario(&mut g);
-            let sc = g.settings.scenarios[idx].clone();
+            let sc = filter_enabled_steps(&g.settings.scenarios[idx], &g.settings.extra);
             g.activity.record(
                 "INFO",
                 "Scenario",
                 &active.active_port,
                 &active.active_port,
-                &format!("Старт сценария «{}» ({} шагов)", sc.name, sc.steps.len()),
+                &format!("Старт сценария «{}» ({} активных шагов)", sc.name, sc.steps.len()),
                 None,
                 None,
             );

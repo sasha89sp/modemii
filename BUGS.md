@@ -218,4 +218,9 @@
 - **Проблема:** В `src-tauri/src/commands/calls.rs:760` внутри `spawn_blocking(move || { ... })` возвращался `Err("Нет активного COM-порта для голосового вызова".into())`, при этом тип ошибки замыкания не был задан явно, и `rustc` не мог выбрать целевой тип `From<&str>` из-за конфликта реализаций в `bytes`/`reqwest`.
 - **Решение (исправлено в v1.8.1):** Указан явный тип возвращаемого значения замыкания `-> Result<ApiResult<String>, String>` и `.into()` заменён на `.to_string()`.
 
+### CI-013: Ошибка компиляции Rust `E0308` в `sms_forwarder.rs` (`Option<Database>` вместо `Option<Arc<Database>>`) (исправлено в v1.8.5)
+- **Проблема:** На Windows CI при сборке `v1.8.3` функция `db_from_app` (`src-tauri/src/sms_forwarder.rs:196`) возвращала `Some(g.db.clone())` при объявленном типе `Option<Database>`, хотя `g.db` имеет тип `Arc<Database>`.
+- **Решение (исправлено в v1.8.5):** Импортирован `std::sync::Arc`, возвращаемый тип `db_from_app` изменён на `Option<Arc<Database>>`. Заодно в `src-tauri/src/core_bridge/scenario_meta.rs` вынесен `fallback_id` для исключения временного заимствования `&p_idx.to_string()`.
+
+
 

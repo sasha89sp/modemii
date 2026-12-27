@@ -1,10 +1,16 @@
 mod scanner;
+mod scenario_meta;
 mod settings;
 
 pub use scanner::{
     delete_sms_raw_slots, offload_sms_from_port, scan_huawei_ports, scan_huawei_ports_fast,
     scan_huawei_ports_fast_with_locks, scan_huawei_ports_with_locks, AutoOffloadStats,
     OffloadedSmsItem,
+};
+pub use scenario_meta::{
+    apply_step_meta_to_scenarios, apply_step_meta_to_steps, copy_scenario_step_meta,
+    filter_enabled_steps, migrate_legacy_task_presets, remove_scenario_step_meta,
+    save_scenario_step_meta,
 };
 pub use settings::{
     app_settings_to_dto, apply_dto_to_app_settings, constructor_state_from_settings,
@@ -301,6 +307,8 @@ pub fn scenario_steps_to_dto(steps: &[ScenarioStep]) -> Vec<ScenarioStepDto> {
                     param1: ussd_code.clone(),
                     param2: "DCS 15".into(),
                     param3: String::new(),
+                    enabled: true,
+                    note: String::new(),
                 },
                 ScenarioStep::UssdQuery { ussd_code, dcs } => ScenarioStepDto {
                     id,
@@ -308,6 +316,8 @@ pub fn scenario_steps_to_dto(steps: &[ScenarioStep]) -> Vec<ScenarioStepDto> {
                     param1: ussd_code.clone(),
                     param2: format!("DCS {dcs}"),
                     param3: String::new(),
+                    enabled: true,
+                    note: String::new(),
                 },
                 ScenarioStep::CheckBalance {
                     ussd_code,
@@ -319,6 +329,8 @@ pub fn scenario_steps_to_dto(steps: &[ScenarioStep]) -> Vec<ScenarioStepDto> {
                     param1: ussd_code.clone(),
                     param2: wait_sms_timeout_sec.map(|v| v.to_string()).unwrap_or_default(),
                     param3: sender_filter.clone().unwrap_or_default(),
+                    enabled: true,
+                    note: String::new(),
                 },
                 ScenarioStep::SendSms {
                     recipient,
@@ -330,6 +342,8 @@ pub fn scenario_steps_to_dto(steps: &[ScenarioStep]) -> Vec<ScenarioStepDto> {
                     param1: recipient.clone(),
                     param2: text.clone(),
                     param3: min_balance_threshold.map(|v| v.to_string()).unwrap_or_default(),
+                    enabled: true,
+                    note: String::new(),
                 },
                 ScenarioStep::Pause { duration_sec } => ScenarioStepDto {
                     id,
@@ -337,6 +351,8 @@ pub fn scenario_steps_to_dto(steps: &[ScenarioStep]) -> Vec<ScenarioStepDto> {
                     param1: duration_sec.to_string(),
                     param2: String::new(),
                     param3: String::new(),
+                    enabled: true,
+                    note: String::new(),
                 },
                 ScenarioStep::VoiceCall {
                     number,
@@ -348,6 +364,8 @@ pub fn scenario_steps_to_dto(steps: &[ScenarioStep]) -> Vec<ScenarioStepDto> {
                     param1: number.clone(),
                     param2: duration_sec.to_string(),
                     param3: format_call_timeline_spec(timeline),
+                    enabled: true,
+                    note: String::new(),
                 },
                 ScenarioStep::SendDtmf { digits } => ScenarioStepDto {
                     id,
@@ -355,6 +373,21 @@ pub fn scenario_steps_to_dto(steps: &[ScenarioStep]) -> Vec<ScenarioStepDto> {
                     param1: digits.clone(),
                     param2: String::new(),
                     param3: String::new(),
+                    enabled: true,
+                    note: String::new(),
+                },
+                ScenarioStep::AddContact { name, number, storage } => ScenarioStepDto {
+                    id,
+                    step_type: "Контакт".into(),
+                    param1: name.clone(),
+                    param2: number.clone(),
+                    param3: if storage.eq_ignore_ascii_case("SIM") {
+                        "SIM".into()
+                    } else {
+                        "SQLite".into()
+                    },
+                    enabled: true,
+                    note: String::new(),
                 },
             }
         })
@@ -389,6 +422,15 @@ pub fn dto_to_scenario_steps(dtos: &[ScenarioStepDto]) -> Vec<ScenarioStep> {
                 number: d.param1.trim().to_string(),
                 duration_sec: d.param2.trim().parse::<u32>().unwrap_or(15).clamp(1, 1800),
                 timeline: parse_call_timeline_spec(&d.param3),
+            },
+            "Контакт" | "AddContact" => ScenarioStep::AddContact {
+                name: d.param1.trim().to_string(),
+                number: d.param2.trim().to_string(),
+                storage: if d.param3.to_ascii_uppercase().contains("SIM") {
+                    "SIM".into()
+                } else {
+                    "SQLite".into()
+                },
             },
             _ => ScenarioStep::SendDtmf {
                 digits: d.param1.trim().to_string(),

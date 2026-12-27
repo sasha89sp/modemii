@@ -77,6 +77,12 @@ pub enum ScenarioStep {
     SendDtmf {
         digits: String,
     },
+    AddContact {
+        name: String,
+        number: String,
+        #[serde(default)]
+        storage: String,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

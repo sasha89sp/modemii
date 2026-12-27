@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ScenarioStepToolbar } from '../components/ScenarioStepToolbar';
 import type {
   ExcelColumnDto,
   ScenarioItemDto,
@@ -7,6 +8,15 @@ import type {
   ScenarioStepDto,
   WavFileDto,
 } from '../types/models';
+import {
+  DEFAULT_STEP_COLUMNS,
+  exportStepsToCsv,
+  parseStepsFromCsv,
+  SCENARIO_STEP_HINTS,
+  SCENARIO_STEP_TYPES,
+  type StepColumnPrefs,
+  type StepStatus,
+} from '../utils/scenarioHelpers';
 
 interface ScenariosScreenProps {
   scenarios: ScenarioItemDto[];
@@ -24,6 +34,10 @@ interface ScenariosScreenProps {
   excelPresetCols?: Record<string, ExcelColumnDto[]>;
   runs: ScenarioRunDto[];
   wavFiles?: WavFileDto[];
+  topBarPresetIds?: string[];
+  busyStepId?: string | null;
+  onToggleTopBarPreset?: (id: string) => void;
+  onExecuteStep?: (step: ScenarioStepDto, scenarioName: string) => Promise<string>;
   onSelectScenario: (index: number) => void;
   onCreateScenario: (name: string) => void;
   onDuplicateScenario: (index: number) => void;
@@ -36,30 +50,6 @@ interface ScenariosScreenProps {
   onRebuildExcel: () => void;
   onNotify: (msg: string, variant?: 'cyan' | 'emerald' | 'amber' | 'rose') => void;
 }
-
-const STEP_TYPES = [
-  'Номер USSD',
-  'Произв. USSD',
-  'Баланс',
-  'Отпр. SMS',
-  'Пауза (с)',
-  'Звонок+WAV/DTMF',
-  'DTMF',
-];
-
-const STEP_HINTS: Record<string, [string, string, string]> = {
-  'Номер USSD': ['USSD-код (*111*0887#)', 'DCS (DCS 15 / DCS 72)', '—'],
-  'Произв. USSD': ['USSD-код (*100#)', 'DCS (DCS 15 / DCS 72)', '—'],
-  'Баланс': ['USSD-код (*100#)', 'Ожидание SMS (с, напр. 3)', 'Фильтр отправителя (опц.)'],
-  'Отпр. SMS': ['Номер получателя (+7...)', 'Текст SMS', 'Мин. баланс (₽, опц.)'],
-  'Пауза (с)': ['Секунды (напр. 2)', '—', '—'],
-  'Звонок+WAV/DTMF': [
-    'Номер абонента (напр. 0890)',
-    'Длит. (1–1800 с, 180 = 3 мин)',
-    '12:mob.wav,28:da.wav или vad:da.wav || vad:mob.wav,vad:da.wav',
-  ],
-  'DTMF': ['Цифры DTMF (напр. 12#)', '—', '—'],
-};
 
 function usePointerReorder<T>(listKey: string, items: T[], onReorder: (next: T[]) => void) {
   const [dragState, setDragState] = useState<{ from: number; over: number } | null>(null);
@@ -171,6 +161,10 @@ export function ScenariosScreen({
   excelPresetCols = {},
   runs,
   wavFiles = [],
+  topBarPresetIds = [],
+  busyStepId = null,
+  onToggleTopBarPreset,
+  onExecuteStep,
   onSelectScenario,
   onCreateScenario,
   onDuplicateScenario,
@@ -187,7 +181,11 @@ export function ScenariosScreen({
   const [p1, setP1] = useState('*100#');
   const [p2, setP2] = useState('');
   const [p3, setP3] = useState('');
+  const [noteInput, setNoteInput] = useState('');
   const [editingStepId, setEditingStepId] = useState<string | null>(null);
+  const [stepSearch, setStepSearch] = useState('');
+  const [stepCols, setStepCols] = useState<StepColumnPrefs>(DEFAULT_STEP_COLUMNS);
+  const [stepResults, setStepResults] = useState<Record<string, { status: StepStatus; text: string }>>({});
   const [newScenarioName, setNewScenarioName] = useState('');
   const [newPreset, setNewPreset] = useState('');
   const [draftName, setDraftName] = useState(name);
@@ -195,6 +193,8 @@ export function ScenariosScreen({
   const headerTimerRef = useRef<number | null>(null);
   const [draftTitles, setDraftTitles] = useState<Record<string, string>>({});
   const titleTimerRef = useRef<number | null>(null);
+  const activeScenarioId = scenarios[activeScenarioIdx]?.id ?? 'sc_0';
+  const scenPinId = `scen:${activeScenarioId}`;
 
   useEffect(() => {
     setDraftName(name);
@@ -249,30 +249,96 @@ export function ScenariosScreen({
   const colDrag = usePointerReorder('excel-cols', excelCols, (next) =>
     onSaveExcel(excelPreset, excelPresets, next),
   );
-  const hints = STEP_HINTS[stepType] ?? ['Параметр 1', 'Параметр 2', 'Параметр 3'];
+  const hints = SCENARIO_STEP_HINTS[stepType] ?? ['Параметр 1', 'Параметр 2', 'Параметр 3'];
+  const enabledCount = useMemo(() => steps.filter((s) => s.enabled !== false).length, [steps]);
+  const filteredSteps = useMemo(() => {
+    const q = stepSearch.trim().toLowerCase();
+    return steps
+      .map((step, index) => ({ step, index }))
+      .filter(({ step }) => {
+        if (!q) return true;
+        return [step.stepType, step.param1, step.param2, step.param3, step.note ?? '']
+          .join(' ')
+          .toLowerCase()
+          .includes(q);
+      });
+  }, [steps, stepSearch]);
 
   const resetStepForm = () => {
     setEditingStepId(null);
     setP1('*100#');
     setP2('');
     setP3('');
+    setNoteInput('');
   };
 
   const handleSubmitStep = () => {
-    const val1 = p1.trim() || (stepType === 'Пауза (с)' ? '2' : '*100#');
+    const val1 =
+      p1.trim() ||
+      (stepType === 'Пауза (с)' ? '2' : stepType === 'Контакт' ? 'Контакт' : '*100#');
+    const val3 = stepType === 'Контакт' && !p3.trim() ? 'SQLite' : p3;
     if (editingStepId) {
       const updated = steps.map((s) =>
-        s.id === editingStepId ? { ...s, stepType, param1: val1, param2: p2, param3: p3 } : s,
+        s.id === editingStepId
+          ? { ...s, stepType, param1: val1, param2: p2, param3: val3, note: noteInput.trim() }
+          : s,
       );
       onSaveSteps(updated);
       resetStepForm();
       onNotify('Шаг обновлён', 'emerald');
     } else {
-      onSaveSteps([...steps, { id: `st_${Date.now()}`, stepType, param1: val1, param2: p2, param3: p3 }]);
+      onSaveSteps([
+        ...steps,
+        {
+          id: `st_${Date.now()}`,
+          stepType,
+          param1: val1,
+          param2: p2,
+          param3: val3,
+          enabled: true,
+          note: noteInput.trim(),
+        },
+      ]);
       setP2('');
       setP3('');
+      setNoteInput('');
       onNotify('Шаг добавлен', 'emerald');
     }
+  };
+
+  const handleRunSingleStep = async (st: ScenarioStepDto) => {
+    if (!onExecuteStep || busyStepId) return;
+    setStepResults((prev) => ({ ...prev, [st.id]: { status: 'running', text: 'Выполняется...' } }));
+    try {
+      const res = await onExecuteStep(st, draftName || name || 'Сценарий');
+      setStepResults((prev) => ({ ...prev, [st.id]: { status: 'ok', text: res || 'OK' } }));
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Ошибка выполнения шага';
+      setStepResults((prev) => ({ ...prev, [st.id]: { status: 'error', text: msg } }));
+    }
+  };
+
+  const handleExportCsv = () => {
+    const csv = exportStepsToCsv(steps);
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    const safeName = (draftName || name || 'scenario').replace(/[^a-zA-Z0-9а-яА-Я_-]+/g, '_');
+    a.download = `${safeName}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    onNotify(`Экспортировано шагов: ${steps.length}`, 'emerald');
+  };
+
+  const handleImportCsv = (text: string) => {
+    const imported = parseStepsFromCsv(text);
+    if (imported.length === 0) {
+      onNotify('CSV пустой или не распознан', 'amber');
+      return;
+    }
+    onSaveSteps([...steps, ...imported]);
+    onNotify(`Импортировано шагов из CSV: ${imported.length}`, 'emerald');
   };
 
   return (
@@ -330,6 +396,16 @@ export function ScenariosScreen({
             >
               Удалить
             </button>
+            {onToggleTopBarPreset && (
+              <button
+                type="button"
+                className={`btn btn-xs ${topBarPresetIds.includes(scenPinId) ? 'btn-active' : ''}`}
+                title="Закрепить этот сценарий в верхнем баре быстрых кнопок"
+                onClick={() => onToggleTopBarPreset(scenPinId)}
+              >
+                {topBarPresetIds.includes(scenPinId) ? '★ В баре' : '☆ В бар'}
+              </button>
+            )}
             {running ? (
               <button className="btn btn-xs btn-solid-danger" onClick={onStop}>
                 ■ Стоп
@@ -440,97 +516,181 @@ export function ScenariosScreen({
 
       <div className="card">
         <div className="card-hdr">
-          <span className="card-title">Шаги сценария ({steps.length} · 7 типов)</span>
-          <div className="row wrap" style={{ gap: 6 }}>
-            <button
-              type="button"
-              className="btn btn-xs"
-              title="Добавить цепочку: Баланс *100# → Пауза 2 с → Звонок 0890 (180 с) → Баланс *100#"
-              onClick={() => {
-                const ts = Date.now();
-                const chain: ScenarioStepDto[] = [
-                  { id: `st_${ts}_1`, stepType: 'Баланс', param1: '*100#', param2: '', param3: '' },
-                  { id: `st_${ts}_2`, stepType: 'Пауза (с)', param1: '2', param2: '', param3: '' },
-                  { id: `st_${ts}_3`, stepType: 'Звонок+WAV/DTMF', param1: '0890', param2: '180', param3: '' },
-                  { id: `st_${ts}_4`, stepType: 'Баланс', param1: '*100#', param2: '', param3: '' },
-                ];
-                onSaveSteps([...steps, ...chain]);
-                onNotify('Добавлен шаблон: Баланс → Пауза → Звонок (180 с) → Баланс', 'emerald');
-              }}
-            >
-              + Шаблон: Баланс → Пауза → Звонок → Баланс
-            </button>
-            <span className="card-sub">Перетащите строку за ⋮⋮ для смены порядка</span>
-          </div>
+          <span className="card-title">Шаги и задачи ({enabledCount}/{steps.length} вкл. · {SCENARIO_STEP_TYPES.length} типов)</span>
+          <span className="card-sub">Перетащите строку за ⋮⋮ для смены порядка</span>
         </div>
+        <ScenarioStepToolbar
+          totalSteps={steps.length}
+          enabledSteps={enabledCount}
+          search={stepSearch}
+          onSearchChange={setStepSearch}
+          columns={stepCols}
+          onToggleColumn={(k) => setStepCols((prev) => ({ ...prev, [k]: !prev[k] }))}
+          onToggleAllEnabled={(val) => onSaveSteps(steps.map((s) => ({ ...s, enabled: val })))}
+          onImportCsv={handleImportCsv}
+          onExportCsv={handleExportCsv}
+          onAddBalanceCallTemplate={() => {
+            const ts = Date.now();
+            const chain: ScenarioStepDto[] = [
+              { id: `st_${ts}_1`, stepType: 'Баланс', param1: '*100#', param2: '', param3: '', enabled: true, note: 'Баланс до' },
+              { id: `st_${ts}_2`, stepType: 'Пауза (с)', param1: '2', param2: '', param3: '', enabled: true, note: '' },
+              { id: `st_${ts}_3`, stepType: 'Звонок+WAV/DTMF', param1: '0890', param2: '180', param3: '', enabled: true, note: 'Звонок 3 мин' },
+              { id: `st_${ts}_4`, stepType: 'Баланс', param1: '*100#', param2: '', param3: '', enabled: true, note: 'Баланс после' },
+            ];
+            onSaveSteps([...steps, ...chain]);
+            onNotify('Добавлен шаблон: Баланс → Пауза → Звонок (180 с) → Баланс', 'emerald');
+          }}
+        />
         <div className="table-wrap">
           <table className="data-table resp-table">
             <thead>
               <tr>
-                <th style={{ width: 32 }} />
-                <th style={{ width: 36 }}>#</th>
-                <th style={{ width: 158 }}>Тип</th>
+                <th style={{ width: 28 }} />
+                <th style={{ width: 34 }}>Вкл</th>
+                <th style={{ width: 32 }}>#</th>
+                <th style={{ width: 140 }}>Тип</th>
                 <th>Параметры</th>
-                <th className="act" style={{ width: 112 }}>Управление</th>
+                {stepCols.note && <th style={{ width: 150 }}>Заметка</th>}
+                {stepCols.result && <th style={{ width: 150 }}>Результат</th>}
+                <th className="act" style={{ width: 148 }}>Управление</th>
               </tr>
             </thead>
             <tbody>
-              {steps.length ? (
-                steps.map((st, i) => (
-                  <tr
-                    key={st.id}
-                    data-drag-list="scenario-steps"
-                    className={`${stepDrag.rowClass(i)} ${editingStepId === st.id ? 'row-active' : ''}`}
-                    onPointerDown={(e) => stepDrag.startDrag(i, e, false)}
-                  >
-                    <td className="drag-handle-cell resp-check-cell">
-                      <span
-                        className="drag-handle"
-                        title="Перетащите, чтобы изменить порядок"
-                        onPointerDown={(e) => {
-                          e.stopPropagation();
-                          stepDrag.startDrag(i, e, true);
-                        }}
-                      >
-                        ⋮⋮
-                      </span>
-                    </td>
-                    <td className="mono card-sub resp-check-cell">{i + 1}</td>
-                    <td className="resp-title-cell"><span className="pill pill-cyan">{st.stepType}</span></td>
-                    <td data-label="Параметры" className="mono resp-stack" style={{ overflowWrap: 'anywhere' }}>
-                      {[st.param1, st.param2, st.param3].filter(Boolean).join(' · ') || '—'}
-                    </td>
-                    <td className="act">
-                      <div className="row-actions-inline">
-                        <button
-                          className="btn btn-xs"
-                          onClick={() => {
-                            setEditingStepId(st.id);
-                            setStepType(st.stepType);
-                            setP1(st.param1);
-                            setP2(st.param2);
-                            setP3(st.param3);
+              {filteredSteps.length ? (
+                filteredSteps.map(({ step: st, index: i }) => {
+                  const isEnabled = st.enabled !== false;
+                  const stepPinId = `step:${activeScenarioId}:${st.id}`;
+                  const isPinned = topBarPresetIds.includes(stepPinId);
+                  const sr = stepResults[st.id];
+                  const shownParams = [
+                    st.param1,
+                    stepCols.param2 ? st.param2 : '',
+                    stepCols.param3 ? st.param3 : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' · ');
+                  return (
+                    <tr
+                      key={st.id}
+                      data-drag-list="scenario-steps"
+                      style={{ opacity: isEnabled ? 1 : 0.55 }}
+                      className={`${stepDrag.rowClass(i)} ${editingStepId === st.id ? 'row-active' : ''}`}
+                      onPointerDown={(e) => stepDrag.startDrag(i, e, false)}
+                    >
+                      <td className="drag-handle-cell resp-check-cell">
+                        <span
+                          className="drag-handle"
+                          title="Перетащите, чтобы изменить порядок"
+                          onPointerDown={(e) => {
+                            e.stopPropagation();
+                            stepDrag.startDrag(i, e, true);
                           }}
                         >
-                          Ред.
-                        </button>
-                        <button
-                          className="btn btn-xs btn-solid-danger"
-                          onClick={() => {
-                            if (editingStepId === st.id) resetStepForm();
-                            onSaveSteps(steps.filter((x) => x.id !== st.id));
-                          }}
-                        >
-                          ×
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))
+                          ⋮⋮
+                        </span>
+                      </td>
+                      <td className="resp-check-cell">
+                        <input
+                          type="checkbox"
+                          checked={isEnabled}
+                          onChange={() =>
+                            onSaveSteps(
+                              steps.map((x) => (x.id === st.id ? { ...x, enabled: !isEnabled } : x)),
+                            )
+                          }
+                          title="Включать шаг в запуск сценария"
+                          style={{ accentColor: 'var(--cyan)' }}
+                        />
+                      </td>
+                      <td className="mono card-sub resp-check-cell">{i + 1}</td>
+                      <td className="resp-title-cell">
+                        <span className="pill pill-cyan">{st.stepType}</span>
+                      </td>
+                      <td data-label="Параметры" className="mono resp-stack" style={{ overflowWrap: 'anywhere' }}>
+                        {shownParams || '—'}
+                      </td>
+                      {stepCols.note && (
+                        <td data-label="Заметка" className="resp-stack" style={{ color: 'var(--text-secondary)', overflowWrap: 'anywhere' }}>
+                          {st.note?.trim() || '—'}
+                        </td>
+                      )}
+                      {stepCols.result && (
+                        <td data-label="Результат" className="resp-stack" style={{ fontSize: 11.5, overflowWrap: 'anywhere' }}>
+                          {sr ? (
+                            <span
+                              className={`pill ${
+                                sr.status === 'ok'
+                                  ? 'pill-emerald'
+                                  : sr.status === 'error'
+                                    ? 'pill-rose'
+                                    : 'pill-amber'
+                              }`}
+                            >
+                              {sr.text}
+                            </span>
+                          ) : (
+                            <span className="card-sub">—</span>
+                          )}
+                        </td>
+                      )}
+                      <td className="act">
+                        <div className="row-actions-inline">
+                          {onExecuteStep && (
+                            <button
+                              type="button"
+                              className="btn btn-xs btn-primary"
+                              disabled={Boolean(busyStepId) || running}
+                              title="Выполнить только этот шаг"
+                              onClick={() => void handleRunSingleStep(st)}
+                            >
+                              {busyStepId === stepPinId || sr?.status === 'running' ? '…' : '▶'}
+                            </button>
+                          )}
+                          {onToggleTopBarPreset && (
+                            <button
+                              type="button"
+                              className={`btn btn-xs ${isPinned ? 'btn-active' : ''}`}
+                              title="Закрепить этот шаг в верхнем баре"
+                              onClick={() => onToggleTopBarPreset(stepPinId)}
+                            >
+                              {isPinned ? '★' : '☆'}
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            className="btn btn-xs"
+                            onClick={() => {
+                              setEditingStepId(st.id);
+                              setStepType(st.stepType);
+                              setP1(st.param1);
+                              setP2(st.param2);
+                              setP3(st.param3);
+                              setNoteInput(st.note ?? '');
+                            }}
+                          >
+                            Ред.
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-xs btn-solid-danger"
+                            onClick={() => {
+                              if (editingStepId === st.id) resetStepForm();
+                              onSaveSteps(steps.filter((x) => x.id !== st.id));
+                            }}
+                          >
+                            ×
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
               ) : (
                 <tr>
-                  <td colSpan={5} className="table-empty-cell">
-                    В сценарии пока нет шагов — выберите тип и добавьте ниже
+                  <td colSpan={6 + (stepCols.note ? 1 : 0) + (stepCols.result ? 1 : 0)} className="table-empty-cell">
+                    {stepSearch.trim()
+                      ? 'По фильтру ничего не найдено'
+                      : 'В сценарии пока нет шагов — выберите тип и добавьте ниже или импортируйте CSV'}
                   </td>
                 </tr>
               )}
@@ -539,7 +699,7 @@ export function ScenariosScreen({
         </div>
         <div className="card-body" style={{ borderTop: '1px solid var(--border-card)', gap: 8 }}>
           <div className="seg-group seg-wrap">
-            {STEP_TYPES.map((t) => (
+            {SCENARIO_STEP_TYPES.map((t) => (
               <button key={t} className={`seg-btn ${stepType === t ? 'active' : ''}`} onClick={() => setStepType(t)}>
                 {t}
               </button>
@@ -561,14 +721,31 @@ export function ScenariosScreen({
               placeholder={hints[2]}
               disabled={hints[2] === '—'}
             />
-            <div className="row" style={{ gap: 6 }}>
-              <button className="btn btn-primary" style={{ flex: 1 }} onClick={handleSubmitStep}>
-                {editingStepId ? 'Сохранить шаг' : '+ Добавить шаг'}
-              </button>
-              {editingStepId && (
-                <button className="btn" onClick={resetStepForm}>Отм.</button>
-              )}
-            </div>
+            <input
+              className="input"
+              value={noteInput}
+              onChange={(e) => setNoteInput(e.target.value)}
+              placeholder="Заметка / подпись в баре (опц.)"
+            />
+          </div>
+          <div className="row wrap" style={{ gap: 6 }}>
+            <button className="btn btn-primary" onClick={handleSubmitStep}>
+              {editingStepId ? 'Сохранить шаг' : '+ Добавить шаг'}
+            </button>
+            {editingStepId && (
+              <button className="btn" onClick={resetStepForm}>Отм.</button>
+            )}
+            {stepType === 'Контакт' && (
+              <>
+                <span className="card-sub">Хранилище:</span>
+                <button type="button" className={`btn btn-xs ${p3.toUpperCase() === 'SQLITE' || !p3 ? 'btn-active' : ''}`} onClick={() => setP3('SQLite')}>
+                  SQLite
+                </button>
+                <button type="button" className={`btn btn-xs ${p3.toUpperCase() === 'SIM' ? 'btn-active' : ''}`} onClick={() => setP3('SIM')}>
+                  SIM
+                </button>
+              </>
+            )}
           </div>
           {stepType === 'Звонок+WAV/DTMF' && (
             <div className="row wrap" style={{ gap: 6, fontSize: 11 }}>

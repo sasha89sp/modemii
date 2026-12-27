@@ -219,6 +219,32 @@ pub fn run_scenario_for_modem(
                         Err(anyhow::anyhow!("COM-порт {} недоступен", modem.port_at))
                     }
                 }
+                ScenarioStep::AddContact { name, number, storage } => {
+                    let clean_name = name.trim();
+                    let clean_num = number.trim();
+                    if clean_name.is_empty() || clean_num.is_empty() {
+                        return Err(anyhow::anyhow!("Укажите имя и номер контакта"));
+                    }
+                    let target_storage = if storage.eq_ignore_ascii_case("SIM") {
+                        "SIM"
+                    } else {
+                        "SQLite"
+                    };
+                    let mut sim_note = String::new();
+                    if target_storage == "SIM" {
+                        if let Some(ref mut s) = session {
+                            match s.write_sim_contact(clean_name, clean_num) {
+                                Ok(_) => sim_note = " (SIM + SQLite)".into(),
+                                Err(e) => sim_note = format!(" (только SQLite, ошибка SIM: {e})"),
+                            }
+                        } else {
+                            sim_note = " (только SQLite, COM недоступен)".into();
+                        }
+                    }
+                    db.upsert_contact(clean_name, clean_num, target_storage)
+                        .map_err(|e| anyhow::anyhow!("Ошибка сохранения контакта: {e}"))?;
+                    Ok(format!("Контакт сохранён: {clean_name} / {clean_num}{sim_note}"))
+                }
             }
         })();
 

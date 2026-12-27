@@ -22,7 +22,6 @@ const MODULE_META: Array<{ id: ConstructorModuleId; label: string }> = [
   { id: 'calls', label: 'Звонки' },
   { id: 'multimodem', label: 'Мультимодем' },
   { id: 'scenarios', label: 'Сценарии и Excel' },
-  { id: 'tasks', label: 'Пресеты задач' },
   { id: 'contacts', label: 'Контакты' },
   { id: 'at', label: 'AT-терминал' },
   { id: 'debug', label: 'Отладка' },
@@ -30,9 +29,10 @@ const MODULE_META: Array<{ id: ConstructorModuleId; label: string }> = [
   { id: 'settings', label: 'Настройки' },
 ];
 
-const MODULE_LABEL: Record<string, string> = Object.fromEntries(
-  MODULE_META.map((m) => [m.id, m.label]),
-);
+const MODULE_LABEL: Record<string, string> = {
+  ...Object.fromEntries(MODULE_META.map((m) => [m.id, m.label])),
+  tasks: 'Сценарии и Excel',
+};
 
 const snap16 = (v: number, min: number) => Math.max(min, Math.round(v / 16) * 16);
 

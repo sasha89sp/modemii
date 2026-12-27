@@ -79,16 +79,20 @@ impl AppStateRefSnapshot {
             .or_else(|| g.settings.scenarios.first());
         let (scenario_name, scenario_op, scenario_auto_start, scenario_continue_on_err, scenario_steps) =
             match sc {
-                Some(s) => (
-                    s.name.clone(),
-                    s.operator_filter.clone().unwrap_or_default(),
-                    s.auto_run_on_register,
-                    !matches!(
-                        s.error_policy,
-                        huawei_e173_studio::core::scenarios::ErrorPolicy::Stop
-                    ),
-                    crate::core_bridge::scenario_steps_to_dto(&s.steps),
-                ),
+                Some(s) => {
+                    let mut st_dtos = crate::core_bridge::scenario_steps_to_dto(&s.steps);
+                    crate::core_bridge::apply_step_meta_to_steps(&g.settings.extra, &s.id, &mut st_dtos);
+                    (
+                        s.name.clone(),
+                        s.operator_filter.clone().unwrap_or_default(),
+                        s.auto_run_on_register,
+                        !matches!(
+                            s.error_policy,
+                            huawei_e173_studio::core::scenarios::ErrorPolicy::Stop
+                        ),
+                        st_dtos,
+                    )
+                }
                 None => (String::new(), String::new(), false, true, Vec::new()),
             };
         let excel_presets: Vec<String> = g
@@ -128,7 +132,8 @@ impl AppStateRefSnapshot {
             .map(|s| s.name.clone())
             .collect();
 
-        let scenarios = crate::core_bridge::scenarios_list_to_dto(&g.settings.scenarios);
+        let mut scenarios = crate::core_bridge::scenarios_list_to_dto(&g.settings.scenarios);
+        crate::core_bridge::apply_step_meta_to_scenarios(&g.settings.extra, &mut scenarios);
         let active_scenario_idx = if g.active_scenario_idx < scenarios.len() {
             g.active_scenario_idx
         } else {

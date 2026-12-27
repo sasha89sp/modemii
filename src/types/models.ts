@@ -1,4 +1,4 @@
-export const APP_VERSION_FALLBACK = '1.8.3';
+export const APP_VERSION_FALLBACK = '1.8.5';
 
 export type NavTabId =
   | 'modem'
@@ -189,6 +189,8 @@ export interface ScenarioStepDto {
   param1: string;
   param2: string;
   param3: string;
+  enabled?: boolean;
+  note?: string;
 }
 
 export interface ScenarioItemDto {
@@ -620,7 +622,7 @@ export interface QuickBarPresetItem {
   id: string;
   label: string;
   hint: string;
-  kind: 'calls' | 'ussd' | 'sms' | 'contacts' | 'scenario';
+  kind: 'scenario' | 'step' | 'calls' | 'ussd' | 'sms' | 'contacts';
 }
 
 export interface SchedulerConfigDto {

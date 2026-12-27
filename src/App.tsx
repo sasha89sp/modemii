@@ -25,13 +25,13 @@ import { MultimodemScreen } from './screens/MultimodemScreen';
 import { ScenariosScreen } from './screens/ScenariosScreen';
 import { SettingsScreen } from './screens/SettingsScreen';
 import { SmsScreen } from './screens/SmsScreen';
-import {
-  createDefaultTaskPresetsStore,
-  normalizeTaskPresetsStore,
-  TaskPresetsScreen,
-} from './screens/TaskPresetsScreen';
 import { UssdScreen } from './screens/UssdScreen';
 import { WebDavScreen } from './screens/WebDavScreen';
+import {
+  formatStepHint,
+  formatStepShortLabel,
+  migrateLegacyTaskPresetsToScenarios,
+} from './utils/scenarioHelpers';
 import type {
   ActivityPageDto,
   AppSettingsDto,
@@ -48,9 +48,6 @@ import type {
   ScenarioProgressEventDto,
   ScenarioStepDto,
   StatusBarButtonId,
-  TaskPresetKind,
-  TaskPresetRow,
-  TaskPresetsStore,
   ThemeMode,
   ToastItem,
   WebDavConfigDto,
@@ -107,15 +104,6 @@ export default function App() {
     updateLabel?: string;
   }>({});
   const [topBarBusyId, setTopBarBusyId] = useState<string | null>(null);
-  const [taskPresets, setTaskPresets] = useState<TaskPresetsStore>(() => {
-    try {
-      const saved = localStorage.getItem('e173_task_presets_v1');
-      if (saved) return normalizeTaskPresetsStore(JSON.parse(saved));
-    } catch {
-      // ignore localStorage read failure
-    }
-    return createDefaultTaskPresetsStore();
-  });
 
   const snapRef = useRef(snap);
   snapRef.current = snap;
@@ -410,24 +398,44 @@ export default function App() {
       try {
         const res = await tauriBridge.appBootstrap();
         const normalized = normalizeBootstrapSnapshot(res?.data, createInitialPreviewSnapshot());
-        setSnap(normalized);
-        if (normalized.scenarioNames?.length) {
+        let finalSnap = normalized;
+        if (!isTauriRuntime()) {
+          try {
+            const rawLegacy = localStorage.getItem('e173_task_presets_v1');
+            if (rawLegacy) {
+              const parsed = JSON.parse(rawLegacy);
+              const existing = normalized.scenarios ?? [];
+              const existingIds = new Set(existing.map((s) => s.id));
+              const migrated = migrateLegacyTaskPresetsToScenarios(parsed, existingIds);
+              if (migrated.length > 0) {
+                const nextScenarios = [...existing, ...migrated];
+                finalSnap = {
+                  ...normalized,
+                  scenarios: nextScenarios,
+                  scenarioNames: nextScenarios.map((s) => s.name),
+                };
+              }
+            }
+          } catch {
+            // ignore broken legacy localStorage
+          }
+        }
+        setSnap(finalSnap);
+        if (finalSnap.scenarioNames?.length) {
           setMultiScenario((cur) =>
-            normalized.scenarioNames!.includes(cur) ? cur : normalized.scenarioNames![0],
+            finalSnap.scenarioNames!.includes(cur) ? cur : finalSnap.scenarioNames![0],
           );
         }
-        if (normalized.taskPresets) {
-          setTaskPresets(normalizeTaskPresetsStore(normalized.taskPresets));
-        }
-        activityLogger.setSessionId(normalized.sessionId);
-        applyTheme(normalized.settings.theme);
-        if (normalized.settings.rememberWindowState && normalized.settings.lastActiveTab) {
+        activityLogger.setSessionId(finalSnap.sessionId);
+        applyTheme(finalSnap.settings.theme);
+        if (finalSnap.settings.rememberWindowState && finalSnap.settings.lastActiveTab) {
           const validTabs = new Set<string>([
             'modem', 'multimodem', 'sms', 'ussd', 'calls', 'scenarios',
             'tasks', 'contacts', 'at', 'debug', 'webdav', 'settings', 'constructor',
           ]);
-          if (validTabs.has(normalized.settings.lastActiveTab)) {
-            setActiveTab(normalized.settings.lastActiveTab as NavTabId);
+          if (validTabs.has(finalSnap.settings.lastActiveTab)) {
+            const restored = finalSnap.settings.lastActiveTab === 'tasks' ? 'scenarios' : finalSnap.settings.lastActiveTab;
+            setActiveTab(restored as NavTabId);
           }
         }
         await refreshActivity('session', 'ALL', 500);
@@ -502,35 +510,36 @@ export default function App() {
     [snap.smsMessages],
   );
 
-  const executeTaskPresetRow = useCallback(
-    async (kind: TaskPresetKind, row: TaskPresetRow) => {
-      if (kind === 'calls') {
-        const dur = Math.max(1, Math.min(1800, Number(row.paramA) || 15));
-        const spec = row.paramB.trim();
+  const executeScenarioStep = useCallback(
+    async (step: ScenarioStepDto, scenarioName: string): Promise<string> => {
+      const label = formatStepShortLabel(step);
+      if (step.stepType === 'Звонок+WAV/DTMF' || step.stepType === 'Звонок') {
+        const dur = Math.max(1, Math.min(1800, Number(step.param2) || 15));
+        const spec = step.param3.trim();
         const res = await activityLogger.track(
-          'TaskPreset',
-          `Звонок ${row.target} (${dur}с, ${spec || 'без таймлайна'})`,
-          () => tauriBridge.callRunVoicePreset(row.target, dur, spec),
+          'ScenarioStep',
+          `[${scenarioName}] Звонок ${step.param1} (${dur}с, ${spec || 'без таймлайна'})`,
+          () => tauriBridge.callRunVoicePreset(step.param1, dur, spec),
           { activePort: activeModem.activePort, tag: 'TX', backendLogged: true },
         );
         return res.data || res.message;
       }
-      if (kind === 'ussd') {
-        const dcs = row.paramA.includes('72') ? 'DCS 72' : 'DCS 15';
+      if (step.stepType === 'Номер USSD' || step.stepType === 'Произв. USSD' || step.stepType === 'Баланс') {
+        const dcs = step.param2.includes('72') ? 'DCS 72' : 'DCS 15';
         const res = await activityLogger.track(
-          'TaskPreset',
-          `USSD ${row.target}`,
-          () => tauriBridge.ussdSend(row.target, dcs, activeModem.activePort),
+          'ScenarioStep',
+          `[${scenarioName}] ${label}`,
+          () => tauriBridge.ussdSend(step.param1, dcs, activeModem.activePort),
           { activePort: activeModem.activePort, tag: 'RX', backendLogged: true },
         );
         setSnap((prev) => ({ ...prev, ussdLog: [res.data, ...prev.ussdLog].slice(0, 220) }));
         return res.data.resp;
       }
-      if (kind === 'sms') {
+      if (step.stepType === 'Отпр. SMS') {
         const res = await activityLogger.track(
-          'TaskPreset',
-          `SMS -> ${row.target}`,
-          () => tauriBridge.smsSend(row.target, row.paramA, activeModem),
+          'ScenarioStep',
+          `[${scenarioName}] SMS -> ${step.param1}`,
+          () => tauriBridge.smsSend(step.param1, step.param2, activeModem),
           { activePort: activeModem.activePort, tag: 'TX', backendLogged: true },
         );
         setSnap((prev) => ({
@@ -540,69 +549,81 @@ export default function App() {
         }));
         return res.message;
       }
-      const targetStorage = row.paramB.toUpperCase().includes('SIM') ? 'sim' : 'sqlite';
-      const simCount = snapRef.current.contacts.filter((c) => c.source === 'SIM').length;
-      const res = await activityLogger.track(
-        'TaskPreset',
-        `Контакт ${row.target} (${targetStorage})`,
-        () => tauriBridge.contactsAdd(row.target, row.paramA, targetStorage, simCount),
-        { backendLogged: true },
-      );
-      setSnap((prev) => ({ ...prev, contacts: [res.data, ...prev.contacts] }));
-      return `${res.data.name} (${res.data.slot})`;
+      if (step.stepType === 'Контакт') {
+        const targetStorage = step.param3.toUpperCase().includes('SIM') ? 'sim' : 'sqlite';
+        const simCount = snapRef.current.contacts.filter((c) => c.source === 'SIM').length;
+        const res = await activityLogger.track(
+          'ScenarioStep',
+          `[${scenarioName}] Контакт ${step.param1} (${targetStorage})`,
+          () => tauriBridge.contactsAdd(step.param1, step.param2, targetStorage, simCount),
+          { backendLogged: true },
+        );
+        setSnap((prev) => ({ ...prev, contacts: [res.data, ...prev.contacts] }));
+        return `${res.data.name} (${res.data.slot})`;
+      }
+      if (step.stepType === 'Пауза (с)') {
+        const dur = Math.max(1, Math.min(600, Number(step.param1) || 2));
+        await new Promise((resolve) => window.setTimeout(resolve, dur * 1000));
+        return `Пауза ${dur} с`;
+      }
+      const digits = step.param1.trim();
+      for (const ch of digits) {
+        await tauriBridge.atSendCommand(`AT+VTS=${ch}`, activeModem);
+      }
+      return `DTMF ${digits}`;
     },
     [activeModem],
   );
 
   const topBarPresets = useMemo<QuickBarPresetItem[]>(() => {
     const items: QuickBarPresetItem[] = [];
-    for (const profile of taskPresets.profiles) {
-      for (const row of profile.rows) {
-        const label = row.note?.trim() || row.target;
-        items.push({
-          id: `task:${row.id}`,
-          label,
-          hint: `${profile.name}: ${row.target}${row.paramA ? ` · ${row.paramA}` : ''}`,
-          kind: profile.kind,
-        });
-      }
-    }
     const scList = snap.scenarios ?? [];
     for (const sc of scList) {
       items.push({
         id: `scen:${sc.id}`,
         label: sc.name,
-        hint: `Сценарий: ${sc.name}`,
+        hint: `Сценарий: ${sc.name} (${sc.steps.length} шагов)`,
         kind: 'scenario',
       });
+      for (const st of sc.steps) {
+        items.push({
+          id: `step:${sc.id}:${st.id}`,
+          label: formatStepShortLabel(st),
+          hint: formatStepHint(sc.name, st),
+          kind: 'step',
+        });
+      }
     }
     return items;
-  }, [taskPresets.profiles, snap.scenarios]);
+  }, [snap.scenarios]);
 
   const handleExecuteTopBarPreset = useCallback(
     async (id: string) => {
       if (topBarBusyId) {
-        notify('Дождитесь завершения текущего быстрого пресета', 'amber');
+        notify('Дождитесь завершения текущего быстрого запуска', 'amber');
         return;
       }
-      if (id.startsWith('task:')) {
-        const rowId = id.slice(5);
-        for (const profile of taskPresets.profiles) {
-          const row = profile.rows.find((r) => r.id === rowId);
-          if (row) {
-            setTopBarBusyId(id);
-            try {
-              const summary = await executeTaskPresetRow(profile.kind, row);
-              notify(`${row.note?.trim() || row.target}: ${summary}`, 'emerald');
-            } catch (err) {
-              notify(err instanceof Error ? err.message : 'Ошибка выполнения пресета', 'rose');
-            } finally {
-              setTopBarBusyId(null);
-            }
-            return;
-          }
+      if (id.startsWith('step:')) {
+        const rest = id.slice(5);
+        const sep = rest.indexOf(':');
+        if (sep < 0) return;
+        const scenId = rest.slice(0, sep);
+        const stepId = rest.slice(sep + 1);
+        const sc = (snapRef.current.scenarios ?? []).find((s) => s.id === scenId);
+        const st = sc?.steps.find((x) => x.id === stepId);
+        if (!sc || !st) {
+          notify('Шаг сценария не найден — возможно, он был удалён', 'amber');
+          return;
         }
-        notify('Пресет задачи не найден — возможно, он был удалён', 'amber');
+        setTopBarBusyId(id);
+        try {
+          const summary = await executeScenarioStep(st, sc.name);
+          notify(`${formatStepShortLabel(st)}: ${summary}`, 'emerald');
+        } catch (err) {
+          notify(err instanceof Error ? err.message : 'Ошибка выполнения шага', 'rose');
+        } finally {
+          setTopBarBusyId(null);
+        }
         return;
       }
       if (id.startsWith('scen:')) {
@@ -657,7 +678,7 @@ export default function App() {
         }
       }
     },
-    [activeModem, executeTaskPresetRow, notify, scenarioRunning, taskPresets.profiles, topBarBusyId],
+    [activeModem, executeScenarioStep, notify, scenarioRunning, topBarBusyId],
   );
 
   const markF8 = useCallback(async () => {
@@ -1541,6 +1562,10 @@ export default function App() {
             excelPresetCols={snap.excelPresetCols}
             runs={snap.scenarioRuns}
             wavFiles={snap.wavFiles}
+            topBarPresetIds={snap.settings.topBarPresetIds ?? []}
+            busyStepId={topBarBusyId}
+            onToggleTopBarPreset={handleToggleTopBarPreset}
+            onExecuteStep={executeScenarioStep}
             onSelectScenario={async (idx) => {
               try {
                 const res = await tauriBridge.scenarioSelect(idx, currentScenarios);
@@ -1675,19 +1700,7 @@ export default function App() {
         );
       }
       case 'tasks':
-        return (
-          <TaskPresetsScreen
-            store={taskPresets}
-            activePort={activeModem.activePort}
-            wavFiles={snap.wavFiles}
-            onSaveStore={(next) => {
-              setTaskPresets(next);
-              void tauriBridge.taskPresetsSave(next);
-            }}
-            onExecuteRow={executeTaskPresetRow}
-            onNotify={notify}
-          />
-        );
+        return renderModuleScreen('scenarios');
       case 'contacts':
         return (
           <ContactsScreen

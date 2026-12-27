@@ -418,7 +418,7 @@ export function SettingsScreen({
               <tr>
                 <td className="p-label">
                   Быстрые пресеты в верхнем баре
-                  <span className="p-hint">Запуск частых задач и сценариев в 1 клик (также настраивается через «⚙ Пресеты» сверху)</span>
+                  <span className="p-hint">Запуск сценариев целиком и отдельных шагов в 1 клик (также через «⚙ Пресеты» сверху или ★ в «Сценариях»)</span>
                 </td>
                 <td className="p-ctrl">
                   {topBarPresets.length > 0 && onToggleTopBarPreset ? (
@@ -433,7 +433,7 @@ export function SettingsScreen({
                             onClick={() => onToggleTopBarPreset(item.id)}
                             title={item.hint}
                           >
-                            {active ? '✓ ' : '+ '}{item.label}
+                            {active ? '✓ ' : '+ '}[{item.kind === 'scenario' ? 'СЦ' : 'ШАГ'}] {item.label}
                           </button>
                         );
                       })}

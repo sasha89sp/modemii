@@ -25,7 +25,6 @@ const NAV_ITEMS: NavEntry[] = [
   { id: 'ussd', label: 'USSD' },
   { id: 'calls', label: 'Звонки' },
   { id: 'scenarios', label: 'Сценарии и Excel' },
-  { id: 'tasks', label: 'Пресеты задач' },
   { id: 'contacts', label: 'Контакты' },
   { id: 'at', label: 'АТ-терминал' },
   { id: 'debug', label: 'Отладка' },
@@ -325,14 +324,23 @@ export function AppShell({
                         onChange={() => onToggleTopBarPreset(item.id)}
                         style={{ accentColor: 'var(--cyan)' }}
                       />
-                      <span style={{ color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      <span
+                        className={`pill ${item.kind === 'scenario' ? 'pill-cyan' : 'pill-muted'}`}
+                        style={{ fontSize: 9.5, padding: '1px 5px', flexShrink: 0 }}
+                      >
+                        {item.kind === 'scenario' ? 'СЦ' : 'ШАГ'}
+                      </span>
+                      <span
+                        title={item.hint}
+                        style={{ color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+                      >
                         {item.label}
                       </span>
                     </label>
                   ))
                 ) : (
                   <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                    Добавьте строки в «Пресеты задач» или сценарии.
+                    Добавьте сценарии или шаги в разделе «Сценарии и Excel».
                   </span>
                 )}
               </div>

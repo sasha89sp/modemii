@@ -77,6 +77,10 @@ pub fn describe_step(step: &ScenarioStep) -> String {
             format!("Звонок {number} ({duration_sec}с, действий: {})", timeline.len())
         }
         ScenarioStep::SendDtmf { digits } => format!("DTMF: {digits}"),
+        ScenarioStep::AddContact { name, number, storage } => {
+            let st = if storage.eq_ignore_ascii_case("SIM") { "SIM" } else { "SQLite" };
+            format!("Контакт: {name} ({number}, {st})")
+        }
     }
 }
 
@@ -174,6 +178,13 @@ pub fn step_to_editor_fields(step: &ScenarioStep) -> (&'static str, String, Stri
             digits.clone(),
             String::new(),
             String::new(),
+            String::new(),
+        ),
+        ScenarioStep::AddContact { name, number, storage } => (
+            "contact",
+            name.clone(),
+            number.clone(),
+            storage.clone(),
             String::new(),
         ),
     }
