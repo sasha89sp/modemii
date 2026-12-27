@@ -233,6 +233,15 @@ pub fn run_scenario_for_modem_with_opts(
                                 }
                                 balance_end = Some(bal);
                                 return Ok(format!("{bal:.2} ₽ ({reply})"));
+                            } else if let Some(cb) = on_progress {
+                                let snippet: String = reply.chars().take(120).collect();
+                                cb(
+                                    &modem.modem_id,
+                                    pct,
+                                    &format!(
+                                        "WARN: Баланс не распознан из ответа USSD ({ussd_code}): {snippet}"
+                                    ),
+                                );
                             }
                         }
                         Ok(reply)

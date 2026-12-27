@@ -54,9 +54,12 @@ pub fn extract_balance_value(text: &str) -> Option<f64> {
                 i += 1;
             }
             let end = i;
-            // Skip dates (e.g. 27.12.26 / .2026) and times (e.g. 14:35).
-            let is_time_part = (end < chars.len() && chars[end] == ':')
-                || (start > 0 && chars[start - 1] == ':');
+            // Skip dates (e.g. 27.12.26 / .2026) and times (e.g. 14:35),
+            // while keeping amounts right after a label colon (e.g. "Баланс:35,43р").
+            let is_time_part = (end + 1 < chars.len()
+                && chars[end] == ':'
+                && chars[end + 1].is_ascii_digit())
+                || (start >= 2 && chars[start - 1] == ':' && chars[start - 2].is_ascii_digit());
             let is_date_part = (end < chars.len()
                 && chars[end] == '.'
                 && end + 1 < chars.len()
@@ -90,11 +93,11 @@ pub fn extract_balance_value(text: &str) -> Option<f64> {
                 || suffix_trim.starts_with("руб")
                 || suffix_trim.starts_with("rub")
                 || suffix_trim.starts_with("rur")
-                || suffix_trim.starts_with("р.")
-                || suffix_trim.starts_with("р ")
-                || suffix_trim.starts_with("р,")
-                || suffix_trim.starts_with("р)")
-                || suffix_trim == "р"
+                || {
+                    let mut sc = suffix_trim.chars();
+                    matches!(sc.next(), Some('р'))
+                        && !matches!(sc.next(), Some(ch) if ch.is_alphabetic())
+                }
                 || prefix.trim_end().ends_with('₽')
             {
                 score += 10;
@@ -441,4 +444,22 @@ pub fn format_call_timeline_spec(timeline: &[CallTimelineAction]) -> String {
         }
     }
     primary.join(",")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::extract_balance_value;
+
+    #[test]
+    fn parses_label_colon_without_space_and_skips_times() {
+        assert_eq!(extract_balance_value("Баланс:35,43р"), Some(35.43));
+        assert_eq!(extract_balance_value("Баланс:8,84р"), Some(8.84));
+        assert_eq!(extract_balance_value("Баланс:-12,50р\nТариф"), Some(-12.50));
+        assert_eq!(extract_balance_value("Баланс: 35,43 руб."), Some(35.43));
+        assert_eq!(
+            extract_balance_value("На 27.12.26 14:35 Баланс:35,43р"),
+            Some(35.43)
+        );
+        assert_eq!(extract_balance_value("Время 14:35:09"), None);
+    }
 }

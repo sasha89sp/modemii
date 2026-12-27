@@ -1738,6 +1738,12 @@ export default function App() {
               }
             }}
             onSaveSteps={async (steps: ScenarioStepDto[]) => {
+              const curIdx = snapRef.current.activeScenarioIdx ?? 0;
+              const curSteps =
+                snapRef.current.scenarios?.[curIdx]?.steps ?? snapRef.current.scenarioSteps;
+              if (JSON.stringify(curSteps) === JSON.stringify(steps)) {
+                return;
+              }
               try {
                 await tauriBridge.scenarioSaveSteps(steps);
                 setSnap((prev) => {

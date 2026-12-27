@@ -491,8 +491,9 @@ pub async fn sms_clear_sim(
             g.sms_counters.modem_used = u;
             g.sms_counters.modem_total = t;
         }
+        let level = if deleted == 0 { "INFO" } else { "WARN" };
         g.activity.record(
-            "WARN",
+            level,
             "SMS",
             &port,
             "",

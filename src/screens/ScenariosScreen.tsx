@@ -70,6 +70,7 @@ interface ScenariosScreenProps {
 function usePointerReorder<T>(listKey: string, items: T[], onReorder: (next: T[]) => void) {
   const [dragState, setDragState] = useState<{ from: number; over: number } | null>(null);
   const stateRef = useRef<{ from: number; over: number } | null>(null);
+  const cleanupRef = useRef<(() => void) | null>(null);
   const itemsRef = useRef(items);
   const onReorderRef = useRef(onReorder);
   itemsRef.current = items;
@@ -95,6 +96,7 @@ function usePointerReorder<T>(listKey: string, items: T[], onReorder: (next: T[]
         const target = e.target as HTMLElement | null;
         if (target?.closest('button, input, select, textarea, a, label')) return;
       }
+      cleanupRef.current?.();
       const startY = e.clientY;
       let started = fromHandle;
 
@@ -126,11 +128,16 @@ function usePointerReorder<T>(listKey: string, items: T[], onReorder: (next: T[]
         }
       };
 
-      const finish = () => {
+      const cleanup = () => {
         window.removeEventListener('pointermove', onMove);
         window.removeEventListener('pointerup', finish);
         window.removeEventListener('pointercancel', finish);
         document.body.style.userSelect = '';
+        if (cleanupRef.current === cleanup) cleanupRef.current = null;
+      };
+
+      const finish = () => {
+        cleanup();
         const cur = stateRef.current;
         stateRef.current = null;
         setDragState(null);
@@ -142,6 +149,7 @@ function usePointerReorder<T>(listKey: string, items: T[], onReorder: (next: T[]
         }
       };
 
+      cleanupRef.current = cleanup;
       window.addEventListener('pointermove', onMove);
       window.addEventListener('pointerup', finish);
       window.addEventListener('pointercancel', finish);

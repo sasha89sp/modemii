@@ -44,9 +44,10 @@ if (!isPopupOverlay) {
         'button, [role="tab"], .nav-item, .seg-btn',
       ) as HTMLElement | null;
       if (!el) return;
-      const aria = el.getAttribute('aria-label') || el.getAttribute('title') || '';
+      const aria = el.getAttribute('aria-label') || '';
+      const title = el.getAttribute('title') || '';
       const rawText = (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
-      const label = (aria || rawText || el.tagName.toLowerCase()).slice(0, 60);
+      const label = (aria || rawText || title || el.tagName.toLowerCase()).slice(0, 60);
       const isTab = el.matches('[role="tab"], .nav-item');
       const tab = document.body.dataset.activeTab || 'unknown';
       activityLogger.log('UI', isTab ? 'Tab' : 'Button', `${isTab ? 'Вкладка' : 'Кнопка'}: "${label}" [экран=${tab}]`);
