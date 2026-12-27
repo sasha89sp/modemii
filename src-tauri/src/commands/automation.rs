@@ -273,3 +273,55 @@ pub async fn automation_detect_telegram_chat_id(
         elapsed,
     ))
 }
+
+#[tauri::command]
+pub fn sms_forward_get_config(
+    state: State<'_, AppState>,
+) -> Result<ApiResult<crate::dto::DesktopForwardConfigDto>, String> {
+    let g = state.inner.lock().map_err(|_| "State lock poisoned".to_string())?;
+    Ok(ApiResult::ok(
+        crate::sms_forwarder::read_desktop_forward_config(&g),
+        "OK",
+        0,
+    ))
+}
+
+#[tauri::command]
+pub fn sms_forward_save_config(
+    state: State<'_, AppState>,
+    config: crate::dto::DesktopForwardConfigDto,
+) -> Result<ApiResult<crate::dto::DesktopForwardConfigDto>, String> {
+    let t0 = Instant::now();
+    let mut g = state.inner.lock().map_err(|_| "State lock poisoned".to_string())?;
+    let out = crate::sms_forwarder::save_desktop_forward_config(&mut g, config)?;
+    let elapsed = t0.elapsed().as_millis() as u64;
+    g.activity.record(
+        "INFO",
+        "DesktopForward",
+        "",
+        "",
+        &format!(
+            "Настройки автопересылки сохранены (enabled={}, mode={}, content={}, auto_send={}, delay={}мс)",
+            out.enabled, out.mode, out.content_mode, out.auto_send, out.delay_ms
+        ),
+        Some(elapsed),
+        None,
+    );
+    Ok(ApiResult::ok(
+        out,
+        "Настройки автопересылки (буфер / Telegram / окно) сохранены",
+        elapsed,
+    ))
+}
+
+#[tauri::command]
+pub fn sms_forward_test(
+    state: State<'_, AppState>,
+    config: Option<crate::dto::DesktopForwardConfigDto>,
+) -> Result<ApiResult<String>, String> {
+    let t0 = Instant::now();
+    let g = state.inner.lock().map_err(|_| "State lock poisoned".to_string())?;
+    let msg = crate::sms_forwarder::enqueue_test_message(&g, config)?;
+    let elapsed = t0.elapsed().as_millis() as u64;
+    Ok(ApiResult::ok(msg.clone(), msg, elapsed))
+}

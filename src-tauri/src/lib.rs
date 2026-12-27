@@ -6,6 +6,7 @@ pub mod core_bridge;
 pub mod diagnostics;
 pub mod dto;
 pub mod popups;
+pub mod sms_forwarder;
 pub mod sound;
 pub mod state;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
@@ -165,6 +166,7 @@ pub fn run() {
                 }
             }
 
+            sms_forwarder::init_worker(app.handle().clone());
             worker::spawn_background_worker(app.handle().clone());
             Ok(())
         })
@@ -357,6 +359,9 @@ pub fn run() {
             commands::automation::automation_test_send,
             commands::automation::automation_detect_telegram_chat_id,
             commands::automation::scheduler_save_config,
+            commands::automation::sms_forward_get_config,
+            commands::automation::sms_forward_save_config,
+            commands::automation::sms_forward_test,
             commands::updater::check_app_update,
             commands::updater::download_and_install_app_update,
             commands::updater::open_updates_folder,

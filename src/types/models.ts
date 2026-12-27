@@ -1,4 +1,4 @@
-export const APP_VERSION_FALLBACK = '1.8.1';
+export const APP_VERSION_FALLBACK = '1.8.2';
 
 export type NavTabId =
   | 'modem'
@@ -597,6 +597,22 @@ export interface AutomationConfigDto {
   senderFilter: string;
   smsForwardMode?: 'new_only' | 'all_unread' | string;
   gatewayUseProxyFallback?: boolean;
+}
+
+export interface DesktopForwardConfigDto {
+  enabled: boolean;
+  mode: 'clipboard_only' | 'telegram_deeplink' | 'window_match';
+  target: string;
+  exeFilter: string;
+  titleFilter: string;
+  browserTabIndex: number;
+  autoSend: boolean;
+  template: string;
+  contentMode: 'full_text' | 'otp_only';
+  senderFilterMode: 'ignore' | 'only';
+  senderFilterList: string;
+  delayMs: number;
+  lastStatus: string;
 }
 
 export interface SchedulerConfigDto {

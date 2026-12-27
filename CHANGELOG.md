@@ -1,5 +1,20 @@
 # CHANGELOG.md — История версий Huawei E173 Studio
 
+## [1.8.2] — 2026-12-27 (Автопересылка SMS без бота: Буфер обмена, Telegram Desktop `tg://` и закреплённые вкладки Firefox WhatsApp/MAX)
+### Добавлено
+- **Постоянная дедупликация `sms_forward_log` в SQLite (`src/core/db_migrations.rs`, `src/core/db.rs`):**
+  - Миграция БД `v3 → v4`: таблица `sms_forward_log (sms_id, channel, target, status, sent_at)` с композитным `PRIMARY KEY (sms_id, channel)`. Старые и уже обработанные SMS не отправляются повторно после перезапуска ПК или ресинка SIM.
+- **Форматтер и фильтр отправителей (`src/core/sms_format.rs`):**
+  - Шаблон сообщения (по умолчанию `[{modem}] {sender}: {text}`, переменные `{modem}`, `{sender}`, `{text}`, `{time}`), выбор содержимого (**«Весь текст SMS» по умолчанию** или **«Только код (4–8 цифр)»** с откатом на полный текст при отсутствии кода) и белый/чёрный список отправителей.
+- **Win32-доставка с проверками безопасности (`src/platform/windows/desktop_forward.rs`, `src/platform/mod.rs`):**
+  - Режимы: `clipboard_only`, `telegram_deeplink` (`ShellExecuteW` `tg://resolve?domain=...` / `phone=...`) и `window_match` (поиск окна по `.exe` / заголовку и опциональное переключение закреплённой вкладки Firefox `Ctrl+1..8`).
+  - Проверка блокировки экрана (`OpenInputDesktop`), обязательная проверка совпадения активного окна (`GetForegroundWindow()`) перед `Ctrl+V` и `Enter`, вставка строго по virtual key (`VK_CONTROL` + `0x56`) для корректной работы на RU и EN раскладке, резервное копирование и восстановление буфера обмена.
+- **Асинхронная FIFO-очередь и IPC (`src-tauri/src/sms_forwarder.rs`, `src-tauri/src/commands/automation.rs`, `src-tauri/src/worker.rs`, `src-tauri/src/lib.rs`, `src-tauri/src/core_bridge/scanner.rs`):**
+  - Очередь `tokio::sync::mpsc` с интервалом `1000 мс`, логированием всех событий и ошибок (`SMS_FORWARD_ERR`) с `duration_ms` в Единый журнал. Триггер срабатывает после записи новых SMS в SQLite (и на автовыгрузке, и на `+CMTI`).
+  - Добавлены команды `sms_forward_get_config`, `sms_forward_save_config`, `sms_forward_test`; настройки сохраняются в `UserData/settings.json` (`extra.desktopSmsForward`).
+- **UI-карточка (`src/components/DesktopForwardCard.tsx`, `src/components/AutomationSettingsCard.tsx`):**
+  - Адаптивная секция `8б. Автопересылка без бота (Буфер / Telegram Desktop / Firefox)` на базе `.prop-table` с быстрыми пресетами **`Telegram.exe`**, **`WhatsApp · Firefox`** (вкладка 1), **`MAX · Firefox`** (вкладка 2), `autoSend` (выкл. по умолчанию), задержкой `600 мс`, кнопкой «Тест отправки» и строкой последнего статуса.
+
 ## [1.8.1] — 2026-12-27 (Фикс сборки Rust CI `CI-012`)
 ### Исправлено
 - **Ошибка компиляции `E0283` в `src-tauri/src/commands/calls.rs:760` (`CI-012`):**

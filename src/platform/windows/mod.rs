@@ -1,5 +1,6 @@
 pub mod alerts;
 pub mod autostart;
+pub mod desktop_forward;
 pub mod hotplug;
 pub mod metrics;
 pub mod monitors;

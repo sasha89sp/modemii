@@ -296,7 +296,7 @@ fn run_scan_and_sync(app: &AppHandle<Wry>, st: &AppState, forced: bool) -> bool 
         }
     }
 
-    let (sync_payload_opt, total_sms_added_outer, sms_to_forward, popup_items) = {
+    let (sync_payload_opt, total_sms_added_outer, sms_to_forward, desktop_sms_batches, popup_items) = {
         let Ok(mut g) = st.inner.lock() else {
             return false;
         };
@@ -383,6 +383,8 @@ fn run_scan_and_sync(app: &AppHandle<Wry>, st: &AppState, forced: bool) -> bool 
         let mut total_sms_cleared = 0u32;
         let any_offload_done = !offloads.is_empty();
         let mut sms_to_forward = Vec::new();
+        let mut desktop_sms_batches: Vec<(String, String, Vec<crate::core_bridge::OffloadedSmsItem>)> =
+            Vec::new();
         let mut popup_items: Vec<(String, String, String)> = Vec::new();
         for st_off in offloads {
             total_sms_added += st_off.added_count;
@@ -435,6 +437,13 @@ fn run_scan_and_sync(app: &AppHandle<Wry>, st: &AppState, forced: bool) -> bool 
                 sms_to_forward.extend(crate::automation_outbox::collect_modem_sms_for_forwarding(
                     &mut g, &st_off,
                 ));
+                if !st_off.newly_added_sms.is_empty() {
+                    desktop_sms_batches.push((
+                        st_off.imei.clone(),
+                        st_off.port.clone(),
+                        st_off.newly_added_sms.clone(),
+                    ));
+                }
             }
         }
 
@@ -505,11 +514,14 @@ fn run_scan_and_sync(app: &AppHandle<Wry>, st: &AppState, forced: bool) -> bool 
         } else {
             None
         };
-        (sync_ev, total_sms_added, sms_to_forward, popup_items)
+        (sync_ev, total_sms_added, sms_to_forward, desktop_sms_batches, popup_items)
     };
 
     if !sms_to_forward.is_empty() {
         crate::automation_outbox::dispatch_sms_batch_async(st, sms_to_forward);
+    }
+    for (imei_b, port_b, items_b) in desktop_sms_batches {
+        crate::sms_forwarder::enqueue_sms_batch(st, &imei_b, &port_b, &items_b);
     }
 
     if let Some(payload) = sync_payload_opt {
@@ -812,6 +824,9 @@ fn poll_single_modem_urc(
         };
         if !sms_to_forward.is_empty() {
             crate::automation_outbox::dispatch_sms_batch_async(st, sms_to_forward);
+        }
+        if !stats.newly_added_sms.is_empty() {
+            crate::sms_forwarder::enqueue_sms_batch(st, imei, port, &stats.newly_added_sms);
         }
         if let Some(payload) = cmti_payload {
             if stats.added_count > 0 {

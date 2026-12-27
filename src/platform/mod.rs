@@ -192,3 +192,27 @@ pub fn restart_huawei_usb_device(com_port: Option<&str>) -> anyhow::Result<Strin
         Err(anyhow::anyhow!("Сброс USB через PnP доступен в сборке Windows"))
     }
 }
+
+#[derive(Debug, Clone)]
+pub struct DesktopForwardRequest {
+    pub mode: String,
+    pub target: String,
+    pub exe_filter: String,
+    pub title_filter: String,
+    pub browser_tab_index: u8,
+    pub auto_send: bool,
+    pub delay_ms: u32,
+    pub text: String,
+}
+
+pub fn execute_desktop_forward(req: &DesktopForwardRequest) -> anyhow::Result<String> {
+    #[cfg(target_os = "windows")]
+    {
+        windows::desktop_forward::execute_desktop_forward(req)
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = req;
+        Err(anyhow::anyhow!("Автопересылка через буфер/окна (SendInput) доступна в сборке Windows"))
+    }
+}

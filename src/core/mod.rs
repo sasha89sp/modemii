@@ -14,6 +14,7 @@ pub mod scenario_runner;
 pub mod scenarios;
 pub mod secrets;
 pub mod serial_session;
+pub mod sms_format;
 pub mod storage;
 pub mod storage_types;
 pub mod sync_provider;

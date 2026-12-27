@@ -575,4 +575,52 @@ impl Database {
         conn.execute("DELETE FROM system_log", [])?;
         Ok(())
     }
+
+    // ---- SMS Forward Log (persistent deduplication) ----
+    pub fn get_sms_id_by_hash(&self, pdu_hash: &str) -> Option<i64> {
+        if pdu_hash.trim().is_empty() {
+            return None;
+        }
+        let conn = self.lock_conn();
+        conn.query_row(
+            "SELECT id FROM sms_messages WHERE pdu_hash = ?1 LIMIT 1",
+            params![pdu_hash],
+            |r| r.get(0),
+        )
+        .ok()
+    }
+
+    pub fn is_sms_forwarded(&self, sms_id: i64, channel: &str) -> bool {
+        if sms_id <= 0 {
+            return false;
+        }
+        let conn = self.lock_conn();
+        let cnt: i64 = conn
+            .query_row(
+                "SELECT COUNT(1) FROM sms_forward_log WHERE sms_id = ?1 AND channel = ?2 AND status IN ('ok', 'skipped')",
+                params![sms_id, channel],
+                |r| r.get(0),
+            )
+            .unwrap_or(0);
+        cnt > 0
+    }
+
+    pub fn record_sms_forward(
+        &self,
+        sms_id: i64,
+        channel: &str,
+        target: &str,
+        status: &str,
+    ) -> Result<()> {
+        if sms_id <= 0 {
+            return Ok(());
+        }
+        let conn = self.lock_conn();
+        conn.execute(
+            "INSERT OR REPLACE INTO sms_forward_log(sms_id, channel, target, status, sent_at)
+             VALUES (?1, ?2, ?3, ?4, datetime('now'))",
+            params![sms_id, channel, target, status],
+        )?;
+        Ok(())
+    }
 }

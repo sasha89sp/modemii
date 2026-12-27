@@ -2,7 +2,7 @@ use anyhow::{anyhow, Result};
 use rusqlite::{Connection, OpenFlags};
 use std::path::Path;
 
-pub const CURRENT_DB_VERSION: i32 = 3;
+pub const CURRENT_DB_VERSION: i32 = 4;
 
 /// Opens SQLite in writable WAL mode with transactional `PRAGMA user_version` migrations,
 /// or safely in `mode=ro&immutable=1` read-only mode when data directory is unwritable or newer.
@@ -144,6 +144,25 @@ pub fn open_and_migrate_connection(
         tx.commit()?;
     }
 
+    if user_version < 4 {
+        let tx = conn.transaction()?;
+        tx.execute_batch(
+            "
+            CREATE TABLE IF NOT EXISTS sms_forward_log (
+                sms_id INTEGER NOT NULL,
+                channel TEXT NOT NULL,
+                target TEXT NOT NULL,
+                status TEXT NOT NULL,
+                sent_at TEXT NOT NULL,
+                PRIMARY KEY (sms_id, channel)
+            );
+            INSERT OR IGNORE INTO schema_meta(version, applied_at) VALUES (4, datetime('now'));
+            PRAGMA user_version = 4;
+            ",
+        )?;
+        tx.commit()?;
+    }
+
     Ok((conn, false, None))
 }
 
@@ -175,6 +194,7 @@ fn init_in_memory_schema(conn: Connection) -> Result<(Connection, bool, Option<S
         CREATE TABLE IF NOT EXISTS operation_log (id INTEGER PRIMARY KEY, timestamp TEXT, modem_label TEXT, action TEXT, result TEXT);
         CREATE TABLE IF NOT EXISTS system_log (id INTEGER PRIMARY KEY, timestamp TEXT, level TEXT, modem_label TEXT, message TEXT);
         CREATE TABLE IF NOT EXISTS imsi_number_cache (imsi TEXT PRIMARY KEY, phone_number TEXT, updated_at TEXT);
+        CREATE TABLE IF NOT EXISTS sms_forward_log (sms_id INTEGER NOT NULL, channel TEXT NOT NULL, target TEXT NOT NULL, status TEXT NOT NULL, sent_at TEXT NOT NULL, PRIMARY KEY (sms_id, channel));
         ",
     )?;
     Ok((conn, true, None))

@@ -7,6 +7,7 @@ import {
   type AppUpdateCheckResult,
   type AudioDevicesDto,
   type AutomationConfigDto,
+  type DesktopForwardConfigDto,
   type BackupEntryDto,
   type BootstrapSnapshotDto,
   type CallHistoryDto,
@@ -1311,6 +1312,44 @@ export const tauriBridge = {
   schedulerSaveConfig: (config: SchedulerConfigDto) =>
     invokeOrFallback<SchedulerConfigDto>('scheduler_save_config', { config }, () => ({
       ok: true, data: config, message: 'Расписание сохранено', durationMs: 4,
+    })),
+
+  smsForwardGetConfig: () =>
+    invokeOrFallback<DesktopForwardConfigDto>('sms_forward_get_config', {}, () => ({
+      ok: true,
+      data: {
+        enabled: false,
+        mode: 'telegram_deeplink',
+        target: '',
+        exeFilter: 'Telegram.exe',
+        titleFilter: '',
+        browserTabIndex: 0,
+        autoSend: false,
+        template: '[{modem}] {sender}: {text}',
+        contentMode: 'full_text',
+        senderFilterMode: 'ignore',
+        senderFilterList: '',
+        delayMs: 600,
+        lastStatus: '',
+      },
+      message: 'OK',
+      durationMs: 1,
+    })),
+
+  smsForwardSaveConfig: (config: DesktopForwardConfigDto) =>
+    invokeOrFallback<DesktopForwardConfigDto>('sms_forward_save_config', { config }, () => ({
+      ok: true,
+      data: config,
+      message: 'Настройки автопересылки (буфер / Telegram / окно) сохранены',
+      durationMs: 3,
+    })),
+
+  smsForwardTest: (config?: DesktopForwardConfigDto) =>
+    invokeOrFallback<string>('sms_forward_test', { config: config ?? null }, () => ({
+      ok: true,
+      data: 'Тестовое сообщение поставлено в очередь (preview)',
+      message: 'Тестовое сообщение поставлено в очередь (preview)',
+      durationMs: 5,
     })),
 
   taskPresetsSave: (presets: TaskPresetsStore) =>

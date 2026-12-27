@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
-pub const APP_VERSION: &str = "1.8.1";
+pub const APP_VERSION: &str = "1.8.2";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -536,6 +536,56 @@ pub struct AutomationConfigDto {
     pub sms_forward_mode: String,
     #[serde(default = "default_true")]
     pub gateway_use_proxy_fallback: bool,
+}
+
+fn default_desktop_mode() -> String {
+    "telegram_deeplink".to_string()
+}
+
+fn default_desktop_template() -> String {
+    "[{modem}] {sender}: {text}".to_string()
+}
+
+fn default_desktop_content_mode() -> String {
+    "full_text".to_string()
+}
+
+fn default_desktop_filter_mode() -> String {
+    "ignore".to_string()
+}
+
+fn default_desktop_delay_ms() -> u32 {
+    600
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DesktopForwardConfigDto {
+    pub enabled: bool,
+    #[serde(default = "default_desktop_mode")]
+    pub mode: String,
+    #[serde(default)]
+    pub target: String,
+    #[serde(default)]
+    pub exe_filter: String,
+    #[serde(default)]
+    pub title_filter: String,
+    #[serde(default)]
+    pub browser_tab_index: u8,
+    #[serde(default)]
+    pub auto_send: bool,
+    #[serde(default = "default_desktop_template")]
+    pub template: String,
+    #[serde(default = "default_desktop_content_mode")]
+    pub content_mode: String,
+    #[serde(default = "default_desktop_filter_mode")]
+    pub sender_filter_mode: String,
+    #[serde(default)]
+    pub sender_filter_list: String,
+    #[serde(default = "default_desktop_delay_ms")]
+    pub delay_ms: u32,
+    #[serde(default)]
+    pub last_status: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

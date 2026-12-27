@@ -18,6 +18,7 @@ pub struct ScanOutput {
 
 #[derive(Debug, Clone)]
 pub struct OffloadedSmsItem {
+    pub sms_id: Option<i64>,
     pub sender: String,
     pub body: String,
     pub timestamp: String,
@@ -533,6 +534,7 @@ pub fn offload_sms_from_port(
                     Ok(true) => {
                         stats.added_count += 1;
                         stats.newly_added_sms.push(OffloadedSmsItem {
+                            sms_id: db.get_sms_id_by_hash(&part.pdu_hash),
                             sender: part.sender.clone(),
                             body: part.body.clone(),
                             timestamp: part.timestamp.clone(),

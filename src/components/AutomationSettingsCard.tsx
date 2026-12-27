@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { tauriBridge } from '../api/tauriBridge';
 import type { AutomationConfigDto, SchedulerConfigDto } from '../types/models';
+import { DesktopForwardCard } from './DesktopForwardCard';
 
 interface AutomationSettingsCardProps {
   scenarioNames: string[];
@@ -287,6 +288,8 @@ export function AutomationSettingsCard({ scenarioNames, onNotify }: AutomationSe
           </table>
         </div>
       </div>
+
+      <DesktopForwardCard onNotify={onNotify} />
 
       <div className="card">
         <div className="card-hdr">
