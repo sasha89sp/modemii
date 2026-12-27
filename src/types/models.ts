@@ -1,4 +1,4 @@
-export const APP_VERSION_FALLBACK = '1.8.2';
+export const APP_VERSION_FALLBACK = '1.8.3';
 
 export type NavTabId =
   | 'modem'
@@ -411,6 +411,7 @@ export interface AppSettingsDto {
   mobileBottomBar: boolean;
   mobileStatusBarPos: StatusBarPos;
   statusBarButtons: StatusBarButtonId[];
+  topBarPresetIds?: string[];
   trayOnClose: boolean;
   secretMode: string;
   popupCorner: PopupCorner;
@@ -613,6 +614,13 @@ export interface DesktopForwardConfigDto {
   senderFilterList: string;
   delayMs: number;
   lastStatus: string;
+}
+
+export interface QuickBarPresetItem {
+  id: string;
+  label: string;
+  hint: string;
+  kind: 'calls' | 'ussd' | 'sms' | 'contacts' | 'scenario';
 }
 
 export interface SchedulerConfigDto {

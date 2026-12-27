@@ -3,6 +3,7 @@ import {
   STATUS_BAR_BUTTON_META,
   type ModemDto,
   type NavTabId,
+  type QuickBarPresetItem,
   type ResourceMetricsDto,
   type SidebarMode,
   type StatusBarButtonId,
@@ -47,8 +48,13 @@ interface AppShellProps {
   mobileBottomBar: boolean;
   mobileStatusBarPos: StatusBarPos;
   statusBarButtons: StatusBarButtonId[];
+  topBarPresets: QuickBarPresetItem[];
+  topBarPresetIds: string[];
+  topBarBusyId?: string | null;
   statusBarBusy?: { modemReset?: boolean; updating?: boolean; updateLabel?: string };
   onToggleStatusBarButton: (id: StatusBarButtonId) => void;
+  onToggleTopBarPreset: (id: string) => void;
+  onExecuteTopBarPreset: (id: string) => void;
   onStatusModemReset: () => void;
   onStatusAppRestart: () => void;
   onStatusCopySession: () => void;
@@ -77,8 +83,13 @@ export function AppShell({
   mobileBottomBar,
   mobileStatusBarPos,
   statusBarButtons,
+  topBarPresets,
+  topBarPresetIds,
+  topBarBusyId,
   statusBarBusy,
   onToggleStatusBarButton,
+  onToggleTopBarPreset,
+  onExecuteTopBarPreset,
   onStatusModemReset,
   onStatusAppRestart,
   onStatusCopySession,
@@ -92,7 +103,9 @@ export function AppShell({
   children,
 }: AppShellProps) {
   const [sbConfigOpen, setSbConfigOpen] = useState(false);
+  const [qbConfigOpen, setQbConfigOpen] = useState(false);
   const [viewportMode, setViewportMode] = useState<ViewportMode>('desktop');
+  const pinnedPresets = topBarPresets.filter((item) => topBarPresetIds.includes(item.id));
   const sbClasses = ['app-sidebar'];
   if (sidebarMode === 'icons') sbClasses.push('sidebar-icons');
   if (sidebarMode === 'hidden') sbClasses.push('sidebar-hidden');
@@ -258,6 +271,75 @@ export function AppShell({
           </button>
         </div>
       </header>
+
+      <div className="app-quickbar" aria-label="Быстрые пресеты">
+        <div className="qb-scroll">
+          {pinnedPresets.length > 0 ? (
+            pinnedPresets.map((item) => {
+              const busy = topBarBusyId === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  className={`sb-btn qb-chip ${busy ? 'sb-btn-accent' : ''}`}
+                  disabled={Boolean(topBarBusyId)}
+                  onClick={() => onExecuteTopBarPreset(item.id)}
+                  title={item.hint}
+                >
+                  {busy ? '↻ ' : '▶ '}
+                  {item.label}
+                </button>
+              );
+            })
+          ) : (
+            <span className="qb-empty">
+              Закрепите частые пресеты через ⚙ справа или в Настройках
+            </span>
+          )}
+        </div>
+        <div className="qb-right">
+          <button
+            type="button"
+            className={`sb-btn ${qbConfigOpen ? 'sb-btn-accent' : ''}`}
+            onClick={() => setQbConfigOpen((v) => !v)}
+            title="Настроить быстрые пресеты верхнего бара"
+            aria-label="Настроить быстрые пресеты верхнего бара"
+          >
+            ⚙ Пресеты
+          </button>
+          {qbConfigOpen && (
+            <div className="qb-popover">
+              <div className="row-between" style={{ marginBottom: 6 }}>
+                <span style={{ fontWeight: 600, fontSize: 11.5, color: 'var(--text-primary)' }}>
+                  Быстрые пресеты (верхний бар)
+                </span>
+                <button type="button" className="btn btn-xs" onClick={() => setQbConfigOpen(false)}>×</button>
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 5, maxHeight: 240, overflowY: 'auto' }}>
+                {topBarPresets.length > 0 ? (
+                  topBarPresets.map((item) => (
+                    <label key={item.id} className="row" style={{ cursor: 'pointer', fontSize: 11.5, gap: 6 }}>
+                      <input
+                        type="checkbox"
+                        checked={topBarPresetIds.includes(item.id)}
+                        onChange={() => onToggleTopBarPreset(item.id)}
+                        style={{ accentColor: 'var(--cyan)' }}
+                      />
+                      <span style={{ color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {item.label}
+                      </span>
+                    </label>
+                  ))
+                ) : (
+                  <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                    Добавьте строки в «Пресеты задач» или сценарии.
+                  </span>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
 
       {mobileStatusBarPos === 'top' && statusBarEl}
 

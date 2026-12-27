@@ -97,6 +97,9 @@ export function normalizeBootstrapSnapshot(
       statusBarButtons: Array.isArray(rawSettings.statusBarButtons)
         ? rawSettings.statusBarButtons
         : fallback.settings.statusBarButtons,
+      topBarPresetIds: Array.isArray(rawSettings.topBarPresetIds)
+        ? rawSettings.topBarPresetIds
+        : (fallback.settings.topBarPresetIds ?? []),
     },
     constructorState: {
       activePreset,

@@ -1,5 +1,5 @@
 project: Huawei E173 Studio
-version: "1.8.2"
+version: "1.8.3"
 versioning_rule: "На любой пуш с правками обязательно увеличивать версию на +0.01 синхронно во всех манифестах (src-tauri/Cargo.toml, tauri.conf.json, tauri.android.conf.json, dto.rs, models.ts, CHANGELOG.md, HANDOFF.yaml)."
 license: "MIT (Slint rollback branch v1.5.0 frozen)"
 stack:
@@ -9,7 +9,7 @@ build_targets:
   mobile: aarch64-linux-android (Tauri v2 from 360px)
   planned: x86_64-unknown-linux-gnu, aarch64-apple-darwin
 
-current_task: "Завершена v1.8.2: универсальная автопересылка SMS без бота (Буфер обмена, Telegram Desktop по tg://, окно приложения и закреплённые вкладки Firefox для WhatsApp/MAX) с SQLite-дедупликацией sms_forward_log (v4), шаблоном, выбором «Весь текст / Только код», проверкой активного окна и FIFO-очередью."
+current_task: "Завершена v1.8.3: настраиваемый верхний бар быстрых пресетов и сценариев (.app-quickbar) с настройкой через поповер ⚙ Пресеты и экран Настроек, сохранением в settings.json (top_bar_preset_ids) и запуском в 1 клик."
 last_green_commit: "1c317c3 (GitHub Actions Success — Slint v1.5.0)"
 
 known_issues:
@@ -65,6 +65,7 @@ modules:
   sim_pin_puk_unlock_modal: implemented
   voice_call_multi_wav_vad_sms_fallback: implemented
   desktop_sms_forwarder_clipboard_tg_firefox: implemented
+  top_bar_quick_presets: implemented
 
-next_step: "Дождаться зелёного прогона GitHub Actions CI для v1.8.2 и проверить на Windows: тест отправки в Telegram Desktop (@username и открытое окно) на русской раскладке, а также переключение закреплённых вкладок Firefox (WhatsApp/MAX)."
+next_step: "Дождаться зелёного прогона GitHub Actions CI для v1.8.3 и проверить на Windows: запуск закреплённых пресетов задач/сценариев из верхнего бара, а также тест автопересылки SMS в Telegram Desktop (RU/EN раскладка) и закреплённые вкладки Firefox (WhatsApp/MAX)."
 entry_point: "src-tauri/src/lib.rs::run() + src/main.tsx"

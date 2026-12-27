@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
-pub const APP_VERSION: &str = "1.8.2";
+pub const APP_VERSION: &str = "1.8.3";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -325,6 +325,8 @@ pub struct AppSettingsDto {
     pub mobile_status_bar_pos: String,
     #[serde(default)]
     pub status_bar_buttons: Vec<String>,
+    #[serde(default)]
+    pub top_bar_preset_ids: Vec<String>,
     pub tray_on_close: bool,
     pub secret_mode: String,
     #[serde(default)]

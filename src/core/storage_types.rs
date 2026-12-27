@@ -225,6 +225,8 @@ pub struct AppSettings {
     pub mobile_status_bar_pos: String,
     #[serde(default = "default_status_bar_buttons")]
     pub status_bar_buttons: Vec<String>,
+    #[serde(default)]
+    pub top_bar_preset_ids: Vec<String>,
     pub language: String,
     pub secret_mode: String,
     pub popup_corner: String,
@@ -380,6 +382,7 @@ impl Default for AppSettings {
             mobile_bottom_bar: true,
             mobile_status_bar_pos: "bottom".to_string(),
             status_bar_buttons: default_status_bar_buttons(),
+            top_bar_preset_ids: Vec::new(),
             language: "ru".to_string(),
             secret_mode: "dpapi".to_string(),
             popup_corner: "bottom-right".to_string(),

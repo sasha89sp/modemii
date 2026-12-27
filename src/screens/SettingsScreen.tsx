@@ -7,6 +7,7 @@ import {
   STATUS_BAR_BUTTON_META,
   type AppSettingsDto,
   type PopupCorner,
+  type QuickBarPresetItem,
   type SidebarMode,
   type StatusBarButtonId,
   type StatusBarPos,
@@ -25,6 +26,8 @@ interface SettingsScreenProps {
   onSavePin: (pin: string) => void;
   onApplyMasterPassword: (password: string) => void;
   onToggleStatusBarButton: (id: StatusBarButtonId) => void;
+  topBarPresets?: QuickBarPresetItem[];
+  onToggleTopBarPreset?: (id: string) => void;
   onQuickUpdateRc: () => void;
   onSpawnSmsPopup: () => void;
   onSpawnCallPopup: () => void;
@@ -44,6 +47,8 @@ export function SettingsScreen({
   onSavePin,
   onApplyMasterPassword,
   onToggleStatusBarButton,
+  topBarPresets = [],
+  onToggleTopBarPreset,
   onQuickUpdateRc,
   onSpawnSmsPopup,
   onSpawnCallPopup,
@@ -408,6 +413,34 @@ export function SettingsScreen({
                       );
                     })}
                   </div>
+                </td>
+              </tr>
+              <tr>
+                <td className="p-label">
+                  Быстрые пресеты в верхнем баре
+                  <span className="p-hint">Запуск частых задач и сценариев в 1 клик (также настраивается через «⚙ Пресеты» сверху)</span>
+                </td>
+                <td className="p-ctrl">
+                  {topBarPresets.length > 0 && onToggleTopBarPreset ? (
+                    <div className="ctrl-pills-wrap">
+                      {topBarPresets.map((item) => {
+                        const active = (settings.topBarPresetIds ?? []).includes(item.id);
+                        return (
+                          <button
+                            key={item.id}
+                            type="button"
+                            className={`btn btn-xs ${active ? 'btn-active' : ''}`}
+                            onClick={() => onToggleTopBarPreset(item.id)}
+                            title={item.hint}
+                          >
+                            {active ? '✓ ' : '+ '}{item.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <span className="card-sub">Нет доступных пресетов задач или сценариев</span>
+                  )}
                 </td>
               </tr>
             </tbody>

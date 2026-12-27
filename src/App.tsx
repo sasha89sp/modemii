@@ -42,6 +42,7 @@ import type {
   LogTag,
   NavTabId,
   PopupAlert,
+  QuickBarPresetItem,
   RasConfigDto,
   ScenarioListStateDto,
   ScenarioProgressEventDto,
@@ -105,6 +106,7 @@ export default function App() {
     updating?: boolean;
     updateLabel?: string;
   }>({});
+  const [topBarBusyId, setTopBarBusyId] = useState<string | null>(null);
   const [taskPresets, setTaskPresets] = useState<TaskPresetsStore>(() => {
     try {
       const saved = localStorage.getItem('e173_task_presets_v1');
@@ -250,6 +252,22 @@ export default function App() {
       setSnap((prev) => ({ ...prev, settings: nextSettings }));
       void tauriBridge.settingsSave(nextSettings).catch((err) => {
         notify(err instanceof Error ? err.message : 'Ошибка сохранения статус-бара', 'rose');
+      });
+    },
+    [notify],
+  );
+
+  const handleToggleTopBarPreset = useCallback(
+    (id: string) => {
+      const cur = snapRef.current.settings.topBarPresetIds ?? [];
+      const nextIds = cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id];
+      const nextSettings: AppSettingsDto = {
+        ...snapRef.current.settings,
+        topBarPresetIds: nextIds,
+      };
+      setSnap((prev) => ({ ...prev, settings: nextSettings }));
+      void tauriBridge.settingsSave(nextSettings).catch((err) => {
+        notify(err instanceof Error ? err.message : 'Ошибка сохранения быстрого бара', 'rose');
       });
     },
     [notify],
@@ -482,6 +500,164 @@ export default function App() {
   const unreadSms = useMemo(
     () => snap.smsMessages.filter((s) => s.folder === 'inbox' && s.unread).length,
     [snap.smsMessages],
+  );
+
+  const executeTaskPresetRow = useCallback(
+    async (kind: TaskPresetKind, row: TaskPresetRow) => {
+      if (kind === 'calls') {
+        const dur = Math.max(1, Math.min(1800, Number(row.paramA) || 15));
+        const spec = row.paramB.trim();
+        const res = await activityLogger.track(
+          'TaskPreset',
+          `Звонок ${row.target} (${dur}с, ${spec || 'без таймлайна'})`,
+          () => tauriBridge.callRunVoicePreset(row.target, dur, spec),
+          { activePort: activeModem.activePort, tag: 'TX', backendLogged: true },
+        );
+        return res.data || res.message;
+      }
+      if (kind === 'ussd') {
+        const dcs = row.paramA.includes('72') ? 'DCS 72' : 'DCS 15';
+        const res = await activityLogger.track(
+          'TaskPreset',
+          `USSD ${row.target}`,
+          () => tauriBridge.ussdSend(row.target, dcs, activeModem.activePort),
+          { activePort: activeModem.activePort, tag: 'RX', backendLogged: true },
+        );
+        setSnap((prev) => ({ ...prev, ussdLog: [res.data, ...prev.ussdLog].slice(0, 220) }));
+        return res.data.resp;
+      }
+      if (kind === 'sms') {
+        const res = await activityLogger.track(
+          'TaskPreset',
+          `SMS -> ${row.target}`,
+          () => tauriBridge.smsSend(row.target, row.paramA, activeModem),
+          { activePort: activeModem.activePort, tag: 'TX', backendLogged: true },
+        );
+        setSnap((prev) => ({
+          ...prev,
+          smsMessages: [res.data, ...prev.smsMessages],
+          smsCounters: { ...prev.smsCounters, dbTotal: prev.smsMessages.length + 1 },
+        }));
+        return res.message;
+      }
+      const targetStorage = row.paramB.toUpperCase().includes('SIM') ? 'sim' : 'sqlite';
+      const simCount = snapRef.current.contacts.filter((c) => c.source === 'SIM').length;
+      const res = await activityLogger.track(
+        'TaskPreset',
+        `Контакт ${row.target} (${targetStorage})`,
+        () => tauriBridge.contactsAdd(row.target, row.paramA, targetStorage, simCount),
+        { backendLogged: true },
+      );
+      setSnap((prev) => ({ ...prev, contacts: [res.data, ...prev.contacts] }));
+      return `${res.data.name} (${res.data.slot})`;
+    },
+    [activeModem],
+  );
+
+  const topBarPresets = useMemo<QuickBarPresetItem[]>(() => {
+    const items: QuickBarPresetItem[] = [];
+    for (const profile of taskPresets.profiles) {
+      for (const row of profile.rows) {
+        const label = row.note?.trim() || row.target;
+        items.push({
+          id: `task:${row.id}`,
+          label,
+          hint: `${profile.name}: ${row.target}${row.paramA ? ` · ${row.paramA}` : ''}`,
+          kind: profile.kind,
+        });
+      }
+    }
+    const scList = snap.scenarios ?? [];
+    for (const sc of scList) {
+      items.push({
+        id: `scen:${sc.id}`,
+        label: sc.name,
+        hint: `Сценарий: ${sc.name}`,
+        kind: 'scenario',
+      });
+    }
+    return items;
+  }, [taskPresets.profiles, snap.scenarios]);
+
+  const handleExecuteTopBarPreset = useCallback(
+    async (id: string) => {
+      if (topBarBusyId) {
+        notify('Дождитесь завершения текущего быстрого пресета', 'amber');
+        return;
+      }
+      if (id.startsWith('task:')) {
+        const rowId = id.slice(5);
+        for (const profile of taskPresets.profiles) {
+          const row = profile.rows.find((r) => r.id === rowId);
+          if (row) {
+            setTopBarBusyId(id);
+            try {
+              const summary = await executeTaskPresetRow(profile.kind, row);
+              notify(`${row.note?.trim() || row.target}: ${summary}`, 'emerald');
+            } catch (err) {
+              notify(err instanceof Error ? err.message : 'Ошибка выполнения пресета', 'rose');
+            } finally {
+              setTopBarBusyId(null);
+            }
+            return;
+          }
+        }
+        notify('Пресет задачи не найден — возможно, он был удалён', 'amber');
+        return;
+      }
+      if (id.startsWith('scen:')) {
+        const scenId = id.slice(5);
+        if (scenarioRunning) {
+          notify('Сценарий уже выполняется', 'amber');
+          return;
+        }
+        const currentScenarios = snapRef.current.scenarios ?? [];
+        const idx = currentScenarios.findIndex((s) => s.id === scenId);
+        if (idx < 0) {
+          notify('Сценарий не найден — возможно, он был удалён', 'amber');
+          return;
+        }
+        const targetSc = currentScenarios[idx];
+        setTopBarBusyId(id);
+        setScenarioRunning(true);
+        setScenarioProgress({ modemId: activeModem.id, pct: 2, text: `Запуск «${targetSc.name}»...` });
+        try {
+          if (idx !== (snapRef.current.activeScenarioIdx ?? 0)) {
+            const selRes = await tauriBridge.scenarioSelect(idx, currentScenarios);
+            const st = selRes.data;
+            const active = st.items[st.activeIndex] ?? st.items[0];
+            setSnap((prev) => ({
+              ...prev,
+              scenarios: st.items,
+              activeScenarioIdx: st.activeIndex,
+              scenarioNames: st.items.map((x) => x.name),
+              scenarioName: active?.name ?? prev.scenarioName,
+              scenarioOp: active?.opFilter ?? '',
+              scenarioAutoStart: active?.autoStart ?? false,
+              scenarioContinueOnErr: active?.continueOnErr ?? true,
+              scenarioSteps: active?.steps ?? [],
+            }));
+          }
+          const res = await activityLogger.track(
+            'Scenario',
+            `Быстрый запуск «${targetSc.name}»`,
+            () => tauriBridge.scenarioRun(activeModem),
+            { backendLogged: true },
+          );
+          setSnap((prev) => ({ ...prev, scenarioRuns: [res.data, ...prev.scenarioRuns] }));
+          setScenarioProgress({ modemId: activeModem.id, pct: 100, text: res.message });
+          notify(res.message, 'emerald');
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : 'Ошибка выполнения сценария';
+          setScenarioProgress({ modemId: activeModem.id, pct: 0, text: `Ошибка: ${msg}` });
+          notify(msg, 'rose');
+        } finally {
+          setScenarioRunning(false);
+          setTopBarBusyId(null);
+        }
+      }
+    },
+    [activeModem, executeTaskPresetRow, notify, scenarioRunning, taskPresets.profiles, topBarBusyId],
   );
 
   const markF8 = useCallback(async () => {
@@ -1508,54 +1684,7 @@ export default function App() {
               setTaskPresets(next);
               void tauriBridge.taskPresetsSave(next);
             }}
-            onExecuteRow={async (kind: TaskPresetKind, row: TaskPresetRow) => {
-              if (kind === 'calls') {
-                const dur = Math.max(1, Math.min(1800, Number(row.paramA) || 15));
-                const spec = row.paramB.trim();
-                const res = await activityLogger.track(
-                  'TaskPreset',
-                  `Звонок ${row.target} (${dur}с, ${spec || 'без таймлайна'})`,
-                  () => tauriBridge.callRunVoicePreset(row.target, dur, spec),
-                  { activePort: activeModem.activePort, tag: 'TX', backendLogged: true },
-                );
-                return res.data || res.message;
-              }
-              if (kind === 'ussd') {
-                const dcs = row.paramA.includes('72') ? 'DCS 72' : 'DCS 15';
-                const res = await activityLogger.track(
-                  'TaskPreset',
-                  `USSD ${row.target}`,
-                  () => tauriBridge.ussdSend(row.target, dcs, activeModem.activePort),
-                  { activePort: activeModem.activePort, tag: 'RX', backendLogged: true },
-                );
-                setSnap((prev) => ({ ...prev, ussdLog: [res.data, ...prev.ussdLog].slice(0, 220) }));
-                return res.data.resp;
-              }
-              if (kind === 'sms') {
-                const res = await activityLogger.track(
-                  'TaskPreset',
-                  `SMS -> ${row.target}`,
-                  () => tauriBridge.smsSend(row.target, row.paramA, activeModem),
-                  { activePort: activeModem.activePort, tag: 'TX', backendLogged: true },
-                );
-                setSnap((prev) => ({
-                  ...prev,
-                  smsMessages: [res.data, ...prev.smsMessages],
-                  smsCounters: { ...prev.smsCounters, dbTotal: prev.smsMessages.length + 1 },
-                }));
-                return res.message;
-              }
-              const targetStorage = row.paramB.toUpperCase().includes('SIM') ? 'sim' : 'sqlite';
-              const simCount = snap.contacts.filter((c) => c.source === 'SIM').length;
-              const res = await activityLogger.track(
-                'TaskPreset',
-                `Контакт ${row.target} (${targetStorage})`,
-                () => tauriBridge.contactsAdd(row.target, row.paramA, targetStorage, simCount),
-                { backendLogged: true },
-              );
-              setSnap((prev) => ({ ...prev, contacts: [res.data, ...prev.contacts] }));
-              return `${res.data.name} (${res.data.slot})`;
-            }}
+            onExecuteRow={executeTaskPresetRow}
             onNotify={notify}
           />
         );
@@ -1828,6 +1957,8 @@ export default function App() {
               }
             }}
             onToggleStatusBarButton={handleToggleStatusBarButton}
+            topBarPresets={topBarPresets}
+            onToggleTopBarPreset={handleToggleTopBarPreset}
             onQuickUpdateRc={() => void handleStatusAutoUpdateRc()}
             onSpawnSmsPopup={spawnSmsPopup}
             onSpawnCallPopup={spawnCallPopup}
@@ -1868,8 +1999,13 @@ export default function App() {
         mobileBottomBar={snap.settings.mobileBottomBar}
         mobileStatusBarPos={snap.settings.mobileStatusBarPos}
         statusBarButtons={snap.settings.statusBarButtons}
+        topBarPresets={topBarPresets}
+        topBarPresetIds={snap.settings.topBarPresetIds ?? []}
+        topBarBusyId={topBarBusyId}
         statusBarBusy={statusBarBusy}
         onToggleStatusBarButton={handleToggleStatusBarButton}
+        onToggleTopBarPreset={handleToggleTopBarPreset}
+        onExecuteTopBarPreset={(id) => void handleExecuteTopBarPreset(id)}
         onStatusModemReset={() => void handleStatusModemReset()}
         onStatusAppRestart={() => void handleRestartApp()}
         onStatusCopySession={() => void handleCopyFullSession()}
