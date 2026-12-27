@@ -1,5 +1,5 @@
 project: Huawei E173 Studio
-version: "1.8.9"
+version: "1.9.0"
 versioning_rule: "На любой пуш с правками обязательно увеличивать версию на +0.01 синхронно во всех манифестах (src-tauri/Cargo.toml, tauri.conf.json, tauri.android.conf.json, dto.rs, models.ts, CHANGELOG.md, HANDOFF.yaml)."
 license: "MIT (Slint rollback branch v1.5.0 frozen)"
 stack:
@@ -9,7 +9,7 @@ build_targets:
   mobile: aarch64-linux-android (Tauri v2 from 360px)
   planned: x86_64-unknown-linux-gnu, aarch64-apple-darwin
 
-current_task: "Завершена v1.8.9: добавлены секунды (:SS) в парсинг SCTS SMS, умное ожидание баланса по новым SMS (20 с по умолчанию, baseline_id + pdu_hash, мгновенный выход), полный проброс шагов сценариев и звонков в Единый журнал (INFO/DIAG/WARN/ERR), честный статус НЕТ ДАННЫХ вместо ложного СОВПАЛ при 0.00→0.00, фикс кэша DetectOwnNumber при parse_balance_too и синхронизация sms_counters.db_total."
+current_task: "Завершена v1.9.0: добавлено перетаскивание вкладок сценариев мышкой/тачем (scenario_move с сохранением порядка и active_scenario_idx по id), кнопка ✎ и двойной клик для быстрого переименования, компактные выпадающие списки подстановки из USSD и Контактов в редакторе шага (ScenarioTabStrip.tsx, ScenarioQuickPickers.tsx). Кнопка Дублировать по-прежнему добавляет копию в конец."
 last_green_commit: "1c317c3 (GitHub Actions Success — Slint v1.5.0)"
 
 known_issues:
@@ -68,5 +68,5 @@ modules:
   top_bar_quick_presets: implemented
   unified_scenarios_and_tasks: implemented
 
-next_step: "Дождаться зелёного прогона GitHub Actions CI для v1.8.9 и проверить на реальном модеме МТС шаблон «Баланс → Пауза 2 с → Звонок 15 с → Пауза 3 с → Баланс» (должны появиться секунды в SMS, ожидание ~8 с до SMS и полный лог в Копир. сессию)."
+next_step: "Дождаться зелёного прогона GitHub Actions CI для v1.9.0 и проверить перетаскивание/переименование сценариев, подстановку USSD/Контактов и оба тестовых сценария на реальном модеме."
 entry_point: "src-tauri/src/lib.rs::run() + src/main.tsx"

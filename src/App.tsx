@@ -1618,6 +1618,8 @@ export default function App() {
             excelPresetCols={snap.excelPresetCols}
             runs={snap.scenarioRuns}
             wavFiles={snap.wavFiles}
+            ussdPresets={snap.ussdPresets}
+            contacts={snap.contacts}
             topBarPresetIds={snap.settings.topBarPresetIds ?? []}
             busyStepId={topBarBusyId}
             vadRmsThreshold={snap.settings.vadRmsThreshold ?? 380}
@@ -1662,6 +1664,20 @@ export default function App() {
                 notify(res.message, 'emerald');
               } catch (err) {
                 notify(err instanceof Error ? err.message : 'Ошибка дублирования сценария', 'rose');
+              }
+            }}
+            onMoveScenario={async (fromIdx, toIdx) => {
+              try {
+                const res = await tauriBridge.scenarioMove(
+                  fromIdx,
+                  toIdx,
+                  currentScenarios,
+                  currentIdx,
+                );
+                applyListState(res.data);
+                notify(res.message, 'cyan');
+              } catch (err) {
+                notify(err instanceof Error ? err.message : 'Ошибка перемещения сценария', 'rose');
               }
             }}
             onDeleteScenario={async (idx) => {

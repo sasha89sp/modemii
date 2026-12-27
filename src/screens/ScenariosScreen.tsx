@@ -1,12 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ScenarioQuickPickers } from '../components/ScenarioQuickPickers';
 import { ScenarioStepToolbar } from '../components/ScenarioStepToolbar';
+import { ScenarioTabStrip } from '../components/ScenarioTabStrip';
 import { ScenarioVadBar } from '../components/ScenarioVadBar';
 import type {
+  ContactDto,
   ExcelColumnDto,
   ScenarioItemDto,
   ScenarioProgressEventDto,
   ScenarioRunDto,
   ScenarioStepDto,
+  UssdPresetDto,
   WavFileDto,
 } from '../types/models';
 import {
@@ -35,6 +39,8 @@ interface ScenariosScreenProps {
   excelPresetCols?: Record<string, ExcelColumnDto[]>;
   runs: ScenarioRunDto[];
   wavFiles?: WavFileDto[];
+  ussdPresets?: UssdPresetDto[];
+  contacts?: ContactDto[];
   topBarPresetIds?: string[];
   busyStepId?: string | null;
   vadRmsThreshold?: number;
@@ -50,6 +56,7 @@ interface ScenariosScreenProps {
   onSelectScenario: (index: number) => void;
   onCreateScenario: (name: string) => void;
   onDuplicateScenario: (index: number) => void;
+  onMoveScenario?: (fromIndex: number, toIndex: number) => void;
   onDeleteScenario: (index: number) => void;
   onSaveHeader: (name: string, opFilter: string, autoStart: boolean, continueOnErr: boolean) => void;
   onSaveSteps: (steps: ScenarioStepDto[]) => void;
@@ -170,6 +177,8 @@ export function ScenariosScreen({
   excelPresetCols = {},
   runs,
   wavFiles = [],
+  ussdPresets = [],
+  contacts = [],
   topBarPresetIds = [],
   busyStepId = null,
   vadRmsThreshold = 380,
@@ -181,6 +190,7 @@ export function ScenariosScreen({
   onSelectScenario,
   onCreateScenario,
   onDuplicateScenario,
+  onMoveScenario,
   onDeleteScenario,
   onSaveHeader,
   onSaveSteps,
@@ -204,10 +214,22 @@ export function ScenariosScreen({
   const [draftName, setDraftName] = useState(name);
   const [draftOp, setDraftOp] = useState(opFilter);
   const headerTimerRef = useRef<number | null>(null);
+  const nameInputRef = useRef<HTMLInputElement | null>(null);
   const [draftTitles, setDraftTitles] = useState<Record<string, string>>({});
   const titleTimerRef = useRef<number | null>(null);
   const activeScenarioId = scenarios[activeScenarioIdx]?.id ?? 'sc_0';
   const scenPinId = `scen:${activeScenarioId}`;
+
+  const focusRenameInput = useCallback(() => {
+    window.setTimeout(() => {
+      const el = nameInputRef.current;
+      if (el) {
+        el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        el.focus();
+        el.select();
+      }
+    }, 30);
+  }, []);
 
   useEffect(() => {
     setDraftName(name);
@@ -360,23 +382,28 @@ export function ScenariosScreen({
         <div className="card-hdr">
           <div className="row wrap">
             <span className="card-title">Сценарии ({scenarios.length || 1})</span>
-            <div className="seg-group seg-wrap">
-              {(scenarios.length
-                ? scenarios
-                : [{ id: 'sc_0', name: name || 'Основной', opFilter, autoStart, continueOnErr, steps }]
-              ).map((sc, idx) => (
-                <button
-                  key={sc.id}
-                  className={`seg-btn ${idx === activeScenarioIdx ? 'active' : ''}`}
-                  onClick={() => {
-                    resetStepForm();
-                    onSelectScenario(idx);
-                  }}
-                >
-                  {sc.name || `Сценарий #${idx + 1}`}
-                </button>
-              ))}
-            </div>
+            <ScenarioTabStrip
+              items={
+                scenarios.length
+                  ? scenarios
+                  : [{ id: 'sc_0', name: name || 'Основной', opFilter, autoStart, continueOnErr, steps }]
+              }
+              activeIndex={activeScenarioIdx}
+              onSelect={(idx) => {
+                resetStepForm();
+                onSelectScenario(idx);
+              }}
+              onMove={(from, to) => {
+                onMoveScenario?.(from, to);
+              }}
+              onRenameRequest={(idx) => {
+                if (idx !== activeScenarioIdx) {
+                  resetStepForm();
+                  onSelectScenario(idx);
+                }
+                focusRenameInput();
+              }}
+            />
           </div>
           <div className="row wrap">
             <input
@@ -395,6 +422,14 @@ export function ScenariosScreen({
               }}
             >
               + Новый
+            </button>
+            <button
+              type="button"
+              className="btn btn-xs"
+              title="Переименовать текущий сценарий"
+              onClick={focusRenameInput}
+            >
+              ✎
             </button>
             <button className="btn btn-xs" onClick={() => onDuplicateScenario(activeScenarioIdx)}>
               Дублировать
@@ -463,6 +498,7 @@ export function ScenariosScreen({
                 <td className="p-ctrl">
                   <div className="ctrl-box">
                     <input
+                      ref={nameInputRef}
                       className="input"
                       value={draftName}
                       onChange={(e) => {
@@ -763,6 +799,34 @@ export function ScenariosScreen({
             {editingStepId && (
               <button className="btn" onClick={resetStepForm}>Отм.</button>
             )}
+            <ScenarioQuickPickers
+              stepType={stepType}
+              ussdPresets={ussdPresets}
+              contacts={contacts}
+              onPickUssd={(preset) => {
+                setP1(preset.code);
+                if (stepType === 'Баланс') {
+                  if (!p2.trim()) setP2('20');
+                } else {
+                  setP2(preset.dcs || 'DCS 15');
+                }
+                if (!noteInput.trim() && preset.title) {
+                  setNoteInput(preset.title);
+                }
+              }}
+              onPickContact={(contact) => {
+                if (stepType === 'Контакт') {
+                  setP1(contact.name);
+                  setP2(contact.phone);
+                  setP3(contact.source === 'SIM' ? 'SIM' : 'SQLite');
+                } else {
+                  setP1(contact.phone);
+                  if (!noteInput.trim() && contact.name) {
+                    setNoteInput(contact.name);
+                  }
+                }
+              }}
+            />
             {stepType === 'Контакт' && (
               <>
                 <span className="card-sub">Хранилище:</span>

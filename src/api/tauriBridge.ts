@@ -728,6 +728,24 @@ export const tauriBridge = {
       };
     }),
 
+  scenarioMove: (fromIndex: number, toIndex: number, current: ScenarioItemDto[] = [], activeIndex = 0) =>
+    invokeOrFallback<ScenarioListStateDto>('scenario_move', { fromIndex, toIndex }, () => {
+      if (fromIndex < 0 || toIndex < 0 || fromIndex >= current.length || toIndex >= current.length) {
+        throw new Error('Некорректный индекс сценария');
+      }
+      const activeId = current[activeIndex]?.id;
+      const items = [...current];
+      const [moved] = items.splice(fromIndex, 1);
+      items.splice(toIndex, 0, moved);
+      const nextActive = activeId ? Math.max(0, items.findIndex((s) => s.id === activeId)) : activeIndex;
+      return {
+        ok: true,
+        data: { activeIndex: nextActive, items },
+        message: `«${moved.name}» перемещён на позицию #${toIndex + 1}`,
+        durationMs: 2,
+      };
+    }),
+
   scenarioDelete: (index: number, current: ScenarioItemDto[] = []) =>
     invokeOrFallback<ScenarioListStateDto>('scenario_delete', { index }, () => {
       if (current.length <= 1) throw new Error('Нельзя удалить последний сценарий');

@@ -165,6 +165,58 @@ pub fn scenario_duplicate(
 }
 
 #[tauri::command]
+pub fn scenario_move(
+    state: State<'_, AppState>,
+    from_index: usize,
+    to_index: usize,
+) -> Result<ApiResult<ScenarioListStateDto>, String> {
+    let t0 = Instant::now();
+    let mut g = state.inner.lock().map_err(|_| "State lock poisoned".to_string())?;
+    let len = g.settings.scenarios.len();
+    if from_index >= len || to_index >= len {
+        return Err("Некорректный индекс сценария".into());
+    }
+    if from_index == to_index {
+        return Ok(ApiResult::ok(list_state(&mut g), "Порядок не изменился", 0));
+    }
+    let active_id = g
+        .settings
+        .scenarios
+        .get(g.active_scenario_idx)
+        .map(|s| s.id.clone());
+    let moved = g.settings.scenarios.remove(from_index);
+    let moved_name = moved.name.clone();
+    g.settings.scenarios.insert(to_index, moved);
+    if let Some(aid) = active_id {
+        if let Some(new_active) = g.settings.scenarios.iter().position(|s| s.id == aid) {
+            g.active_scenario_idx = new_active;
+        }
+    }
+    persist_active_scenario_idx(&mut g);
+    g.settings.settings_revision = g.settings.settings_revision.saturating_add(1);
+    save_settings_checked(&g.storage, &g.settings)?;
+    let elapsed = t0.elapsed().as_millis() as u64;
+    g.activity.record(
+        "INFO",
+        "Scenario",
+        "",
+        "",
+        &format!(
+            "Перемещён сценарий «{moved_name}»: #{} → #{}",
+            from_index + 1,
+            to_index + 1
+        ),
+        Some(elapsed),
+        None,
+    );
+    Ok(ApiResult::ok(
+        list_state(&mut g),
+        format!("«{moved_name}» перемещён на позицию #{}", to_index + 1),
+        elapsed,
+    ))
+}
+
+#[tauri::command]
 pub fn scenario_delete(
     state: State<'_, AppState>,
     index: usize,

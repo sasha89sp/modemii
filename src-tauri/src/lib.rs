@@ -313,6 +313,7 @@ pub fn run() {
             commands::scenarios_excel::scenario_select,
             commands::scenarios_excel::scenario_create,
             commands::scenarios_excel::scenario_duplicate,
+            commands::scenarios_excel::scenario_move,
             commands::scenarios_excel::scenario_delete,
             commands::scenarios_excel::scenario_stop,
             commands::scenarios_excel::scenario_save_header,
