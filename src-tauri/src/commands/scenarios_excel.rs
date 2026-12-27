@@ -10,9 +10,10 @@ use crate::dto::{
 };
 use crate::state::{save_settings_checked, AppState};
 use huawei_e173_studio::core::excel::export_results;
-use huawei_e173_studio::core::scenario_runner::{run_scenario_for_modem, ProgressCallback};
+use huawei_e173_studio::core::scenario_runner::{run_scenario_for_modem_with_opts, ProgressCallback};
 use huawei_e173_studio::core::scenarios::{ErrorPolicy, Scenario};
 use huawei_e173_studio::core::storage::ExcelPresetConfig;
+use huawei_e173_studio::core::voice_call_exec::VoiceCallOptions;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::Instant;
@@ -285,7 +286,7 @@ pub async fn scenario_run(
     stop_flag.store(false, Ordering::SeqCst);
 
     tauri::async_runtime::spawn_blocking(move || {
-        let (snap, sc, baud, sounds_dir, excel_path, cols, voice, db) = {
+        let (snap, sc, baud, sounds_dir, excel_path, cols, voice, db, vad_opts) = {
             let mut g = inner.lock().map_err(|_| "State lock poisoned".to_string())?;
             let active = g
                 .modems
@@ -295,12 +296,24 @@ pub async fn scenario_run(
                 .ok_or_else(|| "Нет активного модема для запуска сценария".to_string())?;
             let idx = ensure_active_scenario(&mut g);
             let sc = filter_enabled_steps(&g.settings.scenarios[idx], &g.settings.extra);
+            let vad_opts = VoiceCallOptions {
+                vad_threshold: g.settings.vad_rms_threshold.clamp(80, 5000),
+                default_vad_max_wait_sec: g.settings.vad_max_wait_sec.clamp(5, 300),
+                mute_mic_during_call: g.settings.mute_mic_in_scenario,
+            };
             g.activity.record(
                 "INFO",
                 "Scenario",
                 &active.active_port,
                 &active.active_port,
-                &format!("Старт сценария «{}» ({} активных шагов)", sc.name, sc.steps.len()),
+                &format!(
+                    "Старт сценария «{}» ({} активных шагов, VAD порог={}, макс. ожидание={}с, mute_mic={})",
+                    sc.name,
+                    sc.steps.len(),
+                    vad_opts.vad_threshold,
+                    vad_opts.default_vad_max_wait_sec,
+                    vad_opts.mute_mic_during_call
+                ),
                 None,
                 None,
             );
@@ -313,6 +326,7 @@ pub async fn scenario_run(
                 g.settings.excel_columns.clone(),
                 g.voice.clone(),
                 g.db.clone(),
+                vad_opts,
             )
         };
         let _port_guard = port_locks.acquire(&snap.port_at, "scenario_run", std::time::Duration::from_secs(10))?;
@@ -333,7 +347,7 @@ pub async fn scenario_run(
             }
         });
 
-        let res = run_scenario_for_modem(
+        let res = run_scenario_for_modem_with_opts(
             &snap,
             &sc,
             baud,
@@ -341,6 +355,7 @@ pub async fn scenario_run(
             &voice,
             &db,
             &stop_flag,
+            &vad_opts,
             Some(&progress_cb),
         );
         let was_stopped = stop_flag.load(Ordering::SeqCst);

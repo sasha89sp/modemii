@@ -1,4 +1,5 @@
-use anyhow::Result;
+use anyhow::{bail, Result};
+use hound::SampleFormat;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -23,11 +24,14 @@ pub struct AudioBridgeState {
     pub mute_speaker: AtomicBool,
     pub speaker_gain_pct: AtomicU32,
     pub mic_gain_pct: AtomicU32,
+    pub vad_rms_threshold: AtomicU32,
     pub tx_bytes: AtomicU64,
     pub rx_bytes: AtomicU64,
     /// Instantaneous RMS level of incoming modem PCM frame (0..=32767).
     pub rx_rms: AtomicU32,
-    /// Becomes true once remote voice exceeded `DEFAULT_VAD_RMS_THRESHOLD` during the current call/arming.
+    /// Peak RMS level observed since the last `reset_vad()`.
+    pub rx_peak_rms: AtomicU32,
+    /// Becomes true once remote voice exceeded `vad_rms_threshold` during the current call/arming.
     pub rx_speech_active: AtomicBool,
     /// Unix epoch ms of the last incoming frame exceeding the speech threshold (0 = none yet).
     pub last_rx_voice_ms: AtomicU64,
@@ -41,9 +45,11 @@ impl Default for AudioBridgeState {
             mute_speaker: AtomicBool::new(false),
             speaker_gain_pct: AtomicU32::new(160),
             mic_gain_pct: AtomicU32::new(120),
+            vad_rms_threshold: AtomicU32::new(DEFAULT_VAD_RMS_THRESHOLD),
             tx_bytes: AtomicU64::new(0),
             rx_bytes: AtomicU64::new(0),
             rx_rms: AtomicU32::new(0),
+            rx_peak_rms: AtomicU32::new(0),
             rx_speech_active: AtomicBool::new(false),
             last_rx_voice_ms: AtomicU64::new(0),
         }
@@ -77,8 +83,18 @@ impl AudioBridgeState {
         }
     }
 
+    pub fn set_vad_threshold(&self, threshold: u32) {
+        self.vad_rms_threshold
+            .store(threshold.clamp(80, 5000), Ordering::Relaxed);
+    }
+
+    pub fn get_vad_threshold(&self) -> u32 {
+        self.vad_rms_threshold.load(Ordering::Relaxed).clamp(80, 5000)
+    }
+
     pub fn reset_vad(&self) {
         self.rx_rms.store(0, Ordering::Relaxed);
+        self.rx_peak_rms.store(0, Ordering::Relaxed);
         self.rx_speech_active.store(false, Ordering::Relaxed);
         self.last_rx_voice_ms.store(0, Ordering::Relaxed);
     }
@@ -97,6 +113,7 @@ impl AudioBridgeState {
         }
         let rms = ((sum_sq as f64 / count as f64).sqrt()).clamp(0.0, i16::MAX as f64) as u32;
         self.rx_rms.store(rms, Ordering::Relaxed);
+        self.rx_peak_rms.fetch_max(rms, Ordering::Relaxed);
         if rms >= threshold {
             self.rx_speech_active.store(true, Ordering::Relaxed);
             self.last_rx_voice_ms.store(now_unix_ms(), Ordering::Relaxed);
@@ -105,6 +122,10 @@ impl AudioBridgeState {
 
     pub fn has_rx_speech_started(&self) -> bool {
         self.rx_speech_active.load(Ordering::Relaxed)
+    }
+
+    pub fn rx_peak_rms(&self) -> u32 {
+        self.rx_peak_rms.load(Ordering::Relaxed)
     }
 
     pub fn ms_since_last_rx_voice(&self) -> Option<u64> {
@@ -117,13 +138,52 @@ impl AudioBridgeState {
     }
 }
 
-/// Resamples any PCM WAV file into Huawei-compatible 8 kHz, 16-bit mono PCM bytes.
+/// Resamples any supported PCM (8/16/24/32-bit int) or 32-bit float WAV file into
+/// Huawei-compatible 8 kHz, 16-bit mono PCM bytes. Returns an error on unsupported/empty files.
 pub fn load_and_resample_wav(path: &Path) -> Result<Vec<u8>> {
     let mut reader = hound::WavReader::open(path)?;
     let spec = reader.spec();
+    if spec.sample_rate == 0 {
+        bail!("WAV {} имеет нулевую частоту дискретизации", path.display());
+    }
     let channels = spec.channels.max(1) as usize;
 
-    let raw_samples: Vec<i16> = reader.samples::<i16>().filter_map(Result::ok).collect();
+    let raw_samples: Vec<i16> = match (spec.sample_format, spec.bits_per_sample) {
+        (SampleFormat::Int, 8) => reader
+            .samples::<i32>()
+            .filter_map(Result::ok)
+            .map(|s| ((s << 8).clamp(i16::MIN as i32, i16::MAX as i32)) as i16)
+            .collect(),
+        (SampleFormat::Int, 16) => reader.samples::<i16>().filter_map(Result::ok).collect(),
+        (SampleFormat::Int, 24) => reader
+            .samples::<i32>()
+            .filter_map(Result::ok)
+            .map(|s| (s >> 8).clamp(i16::MIN as i32, i16::MAX as i32) as i16)
+            .collect(),
+        (SampleFormat::Int, 32) => reader
+            .samples::<i32>()
+            .filter_map(Result::ok)
+            .map(|s| (s >> 16).clamp(i16::MIN as i32, i16::MAX as i32) as i16)
+            .collect(),
+        (SampleFormat::Float, 32) => reader
+            .samples::<f32>()
+            .filter_map(Result::ok)
+            .map(|s| (s.clamp(-1.0, 1.0) * i16::MAX as f32) as i16)
+            .collect(),
+        (fmt, bits) => bail!(
+            "Неподдерживаемый формат WAV ({fmt:?} {bits}-bit). Сохраните как PCM 16-bit WAV"
+        ),
+    };
+
+    if raw_samples.is_empty() {
+        bail!(
+            "WAV {} пустой (0 сэмплов, формат {:?} {}-bit). Пересохраните в PCM 16-bit WAV",
+            path.display(),
+            spec.sample_format,
+            spec.bits_per_sample
+        );
+    }
+
     let mono: Vec<i16> = raw_samples
         .chunks(channels)
         .map(|ch| {

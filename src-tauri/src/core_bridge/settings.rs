@@ -65,6 +65,9 @@ pub fn app_settings_to_dto(
         mobile_status_bar_pos: s.mobile_status_bar_pos.clone(),
         status_bar_buttons: s.status_bar_buttons.clone(),
         top_bar_preset_ids: s.top_bar_preset_ids.clone(),
+        vad_rms_threshold: s.vad_rms_threshold.clamp(80, 5000),
+        vad_max_wait_sec: s.vad_max_wait_sec.clamp(5, 300),
+        mute_mic_in_scenario: s.mute_mic_in_scenario,
         tray_on_close: s.minimize_to_tray,
         secret_mode,
         popup_corner: if s.popup_corner.is_empty() {
@@ -135,6 +138,9 @@ pub fn apply_dto_to_app_settings(s: &mut AppSettings, dto: &AppSettingsDto) {
     s.mobile_status_bar_pos = dto.mobile_status_bar_pos.clone();
     s.status_bar_buttons = dto.status_bar_buttons.clone();
     s.top_bar_preset_ids = dto.top_bar_preset_ids.clone();
+    s.vad_rms_threshold = dto.vad_rms_threshold.clamp(80, 5000);
+    s.vad_max_wait_sec = dto.vad_max_wait_sec.clamp(5, 300);
+    s.mute_mic_in_scenario = dto.mute_mic_in_scenario;
     s.minimize_to_tray = dto.tray_on_close;
     s.secret_mode = if dto.secret_mode.to_ascii_lowercase().contains("argon")
         || dto.secret_mode.eq_ignore_ascii_case("master_password")

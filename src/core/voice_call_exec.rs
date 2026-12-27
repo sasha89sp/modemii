@@ -1,3 +1,4 @@
+use crate::core::audio_bridge::DEFAULT_VAD_RMS_THRESHOLD;
 use crate::core::db::Database;
 use crate::core::events::{ModemSnapshot, UrcEvent};
 use crate::core::scenarios::CallTimelineAction;
@@ -17,23 +18,77 @@ const DEFAULT_UNLOCK_KEYWORDS: &[&str] = &[
     "активир",
     "открыт",
 ];
+const DEFAULT_REJECT_KEYWORDS: &[&str] = &[
+    "не удал",
+    "невозмож",
+    "огранич",
+    "ошибк",
+    "отказ",
+    "не выполн",
+    "недостат",
+    "недоступ",
+    "заблок",
+    "не найден",
+    "превыш",
+];
+
+#[derive(Debug, Clone)]
+pub struct VoiceCallOptions {
+    pub vad_threshold: u32,
+    pub default_vad_max_wait_sec: u32,
+    pub mute_mic_during_call: bool,
+}
+
+impl Default for VoiceCallOptions {
+    fn default() -> Self {
+        Self {
+            vad_threshold: DEFAULT_VAD_RMS_THRESHOLD,
+            default_vad_max_wait_sec: 45,
+            mute_mic_during_call: true,
+        }
+    }
+}
+
+struct MicMuteGuard<'a> {
+    voice: &'a VoiceService,
+    prev: bool,
+}
+
+impl Drop for MicMuteGuard<'_> {
+    fn drop(&mut self) {
+        let _ = self.voice.set_mute_mic(self.prev);
+    }
+}
 
 pub struct VoiceAttemptResult {
     pub answered: bool,
     pub remote_dropped: bool,
     pub elapsed_talk_sec: u32,
+    pub peak_rms: u32,
     pub events: Vec<String>,
 }
 
 pub struct VoiceCallOutcome {
     pub summary: String,
+    pub answered: bool,
     pub used_fallback: bool,
     pub sms_confirmed: Option<String>,
     pub total_talk_sec: u32,
     pub events: Vec<String>,
 }
 
-fn split_branches(timeline: &[CallTimelineAction]) -> (Vec<CallTimelineAction>, Option<(u32, String, Vec<CallTimelineAction>)>) {
+fn actions_have_wav(actions: &[CallTimelineAction]) -> bool {
+    actions.iter().any(|a| {
+        matches!(
+            a,
+            CallTimelineAction::PlayWav { .. } | CallTimelineAction::PlayWavAfterSilence { .. }
+        )
+    })
+}
+
+fn split_branches(
+    timeline: &[CallTimelineAction],
+) -> (Vec<CallTimelineAction>, Option<(u32, String, Vec<CallTimelineAction>)>) {
     let mut primary = Vec::new();
     let mut fallback = Vec::new();
     let mut fb_cfg: Option<(u32, String)> = None;
@@ -73,12 +128,21 @@ fn check_confirmation_sms(
     session: &mut SerialSession,
     db: &Database,
     modem_imei: &str,
+    modem_label: &str,
     baseline_id: i64,
     keyword: &str,
 ) -> Option<String> {
     if let Ok(parts) = session.sync_sms_cmgl() {
         for (_indices, p) in parts {
-            let _ = db.insert_sms_if_new(modem_imei, "inbox", &p.sender, &p.body, &p.timestamp, true, &p.pdu_hash);
+            let _ = db.insert_sms_if_new(
+                modem_imei,
+                "inbox",
+                &p.sender,
+                &p.body,
+                &p.timestamp,
+                true,
+                &p.pdu_hash,
+            );
         }
     }
     let kw_trim = keyword.trim().to_lowercase();
@@ -97,7 +161,25 @@ fn check_confirmation_sms(
                 .filter(|t| !t.is_empty())
                 .any(|t| haystack.contains(t))
         } else {
-            DEFAULT_UNLOCK_KEYWORDS.iter().any(|t| haystack.contains(t))
+            let has_pos = DEFAULT_UNLOCK_KEYWORDS.iter().any(|t| haystack.contains(t));
+            if has_pos {
+                if let Some(neg) = DEFAULT_REJECT_KEYWORDS.iter().find(|t| haystack.contains(**t)) {
+                    let short_body: String = sms.body.chars().take(72).collect();
+                    db.log_system(
+                        "DIAG",
+                        modem_label,
+                        &format!(
+                            "SMS отклонена как отказ (маркер «{neg}»): {}: {short_body}",
+                            sms.sender
+                        ),
+                    );
+                    false
+                } else {
+                    true
+                }
+            } else {
+                false
+            }
         };
         if matched {
             let short_body: String = sms.body.chars().take(72).collect();
@@ -107,10 +189,12 @@ fn check_confirmation_sms(
     None
 }
 
+#[allow(clippy::too_many_arguments)]
 fn wait_for_confirmation_sms(
     session: &mut SerialSession,
     db: &Database,
     modem_imei: &str,
+    modem_label: &str,
     baseline_id: i64,
     wait_sec: u32,
     keyword: &str,
@@ -122,16 +206,19 @@ fn wait_for_confirmation_sms(
         if stop_flag.load(Ordering::SeqCst) {
             return None;
         }
-        if let Some(found) = check_confirmation_sms(session, db, modem_imei, baseline_id, keyword) {
+        if let Some(found) =
+            check_confirmation_sms(session, db, modem_imei, modem_label, baseline_id, keyword)
+        {
             return Some(found);
         }
         let left = deadline.saturating_duration_since(Instant::now()).as_secs();
         on_status(&format!("Ожидание SMS подтверждения ({left}с)..."));
         std::thread::sleep(Duration::from_millis(2000));
     }
-    check_confirmation_sms(session, db, modem_imei, baseline_id, keyword)
+    check_confirmation_sms(session, db, modem_imei, modem_label, baseline_id, keyword)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn run_single_voice_attempt(
     session: &mut SerialSession,
     modem: &ModemSnapshot,
@@ -143,6 +230,7 @@ fn run_single_voice_attempt(
     voice: &VoiceService,
     db: &Database,
     stop_flag: &AtomicBool,
+    opts: &VoiceCallOptions,
     branch_label: &str,
     on_status: &mut dyn FnMut(&str),
 ) -> anyhow::Result<VoiceAttemptResult> {
@@ -152,6 +240,7 @@ fn run_single_voice_attempt(
 
     let mut answered = false;
     let mut remote_dropped = false;
+    let mut last_clcc_state: Option<u8> = None;
     let wait_start = Instant::now();
     while wait_start.elapsed() < Duration::from_secs(ANSWER_WAIT_SEC) {
         if stop_flag.load(Ordering::SeqCst) {
@@ -168,11 +257,15 @@ fn run_single_voice_attempt(
             break;
         }
         match session.query_call_state_clcc() {
-            Ok(Some((0, _))) => {
-                answered = true;
-                break;
+            Ok(Some((stat, _))) => {
+                last_clcc_state = Some(stat);
+                if stat == 0 {
+                    answered = true;
+                    break;
+                }
             }
             Ok(None) if wait_start.elapsed() > Duration::from_secs(3) => {
+                last_clcc_state = None;
                 remote_dropped = true;
                 break;
             }
@@ -181,23 +274,52 @@ fn run_single_voice_attempt(
         std::thread::sleep(Duration::from_millis(500));
     }
 
-    if stop_flag.load(Ordering::SeqCst) || remote_dropped {
+    if stop_flag.load(Ordering::SeqCst) || remote_dropped || !answered {
         let _ = session.send_at("AT+CHUP", Duration::from_secs(2));
-        let reason = if remote_dropped { "отбой/занято" } else { "остановлено" };
-        events.push(format!("{branch_label}: не принят ({reason})"));
+        let reason = if stop_flag.load(Ordering::SeqCst) {
+            "остановлено".to_string()
+        } else if remote_dropped {
+            "отбой/занято".to_string()
+        } else {
+            format!(
+                "нет ответа за {ANSWER_WAIT_SEC}с (clcc={})",
+                last_clcc_state
+                    .map(|s| s.to_string())
+                    .unwrap_or_else(|| "none".into())
+            )
+        };
+        let msg = format!("{branch_label}: вызов завершён ({reason})");
+        on_status(&msg);
+        events.push(msg);
         return Ok(VoiceAttemptResult {
             answered: false,
             remote_dropped,
             elapsed_talk_sec: 0,
+            peak_rms: 0,
             events,
         });
     }
+
+    let vad_thr = opts.vad_threshold.clamp(80, 5000);
+    voice.state.set_vad_threshold(vad_thr);
+    let _mic_guard = if opts.mute_mic_during_call && actions_have_wav(actions) {
+        let prev = voice.set_mute_mic(true);
+        db.log_system(
+            "DIAG",
+            &modem.label,
+            &format!("{branch_label}: микрофон ПК заглушен на время WAV-сценария (порог VAD={vad_thr})"),
+        );
+        Some(MicMuteGuard { voice, prev })
+    } else {
+        None
+    };
 
     let _ = session.send_at("AT^DDSETEX=2", Duration::from_secs(2));
     voice.clear_tx_wav_queue();
     voice.start_bridge(modem.port_audio.clone(), baud);
 
     let total_dur = duration_sec.clamp(1, MAX_VOICE_CALL_SEC);
+    let default_wait = opts.default_vad_max_wait_sec.clamp(5, 300);
     let mut fired_timed = vec![false; actions.len()];
     let vad_items: Vec<(String, u32, u32)> = actions
         .iter()
@@ -206,11 +328,14 @@ fn run_single_voice_attempt(
                 file_name,
                 silence_ms,
                 max_wait_sec,
-            } => Some((
-                file_name.clone(),
-                (*silence_ms).clamp(400, 5000),
-                (*max_wait_sec).clamp(5, MAX_VOICE_CALL_SEC),
-            )),
+            } => {
+                let eff_wait = if *max_wait_sec == 30 || *max_wait_sec == 45 {
+                    default_wait
+                } else {
+                    (*max_wait_sec).clamp(5, MAX_VOICE_CALL_SEC)
+                };
+                Some((file_name.clone(), (*silence_ms).clamp(400, 5000), eff_wait))
+            }
             _ => None,
         })
         .collect();
@@ -219,6 +344,7 @@ fn run_single_voice_attempt(
     let mut vad_armed_at = Instant::now();
     let mut tx_guard_until = Instant::now() + Duration::from_millis(500);
     let mut vad_saw_speech = false;
+    let mut call_peak_rms: u32 = 0;
     let talk_start = Instant::now();
     let mut tick: u32 = 0;
 
@@ -249,6 +375,7 @@ fn run_single_voice_attempt(
         }
 
         let elapsed_sec = talk_start.elapsed().as_secs() as u32;
+        call_peak_rms = call_peak_rms.max(voice.state.rx_peak_rms());
 
         // 3. Timed WAV / DTMF actions
         for (i, action) in actions.iter().enumerate() {
@@ -260,13 +387,18 @@ fn run_single_voice_attempt(
                     fired_timed[i] = true;
                     match voice.queue_wav_phrase(sounds_dir, file_name) {
                         Ok(bytes) => {
-                            let msg = format!("{branch_label}: [{elapsed_sec}с] WAV {file_name} ({bytes} Б)");
+                            let msg = format!(
+                                "{branch_label}: [{elapsed_sec}с] WAV {file_name} ({bytes} Б)"
+                            );
                             on_status(&msg);
                             events.push(msg);
                             tx_guard_until = Instant::now() + Duration::from_millis(600);
                         }
                         Err(e) => {
-                            let msg = format!("{branch_label}: [{elapsed_sec}с] ошибка WAV {file_name}: {e}");
+                            let msg = format!(
+                                "{branch_label}: [{elapsed_sec}с] ошибка WAV {file_name}: {e}"
+                            );
+                            on_status(&msg);
                             events.push(msg);
                         }
                     }
@@ -300,11 +432,24 @@ fn run_single_voice_attempt(
                         .unwrap_or(false);
                 let timeout_ok = vad_armed_at.elapsed() >= Duration::from_secs(max_wait_sec as u64);
 
+                if tick > 0 && tick % 20 == 0 && !silence_ok && !timeout_ok {
+                    let cur_rms = voice.state.rx_rms.load(Ordering::Relaxed);
+                    let peak_rms = voice.state.rx_peak_rms();
+                    db.log_system(
+                        "DIAG",
+                        &modem.label,
+                        &format!(
+                            "{branch_label}: VAD ожидание [{elapsed_sec}с] файл={file_name} речь={vad_saw_speech} rms={cur_rms} пик={peak_rms} порог={vad_thr}"
+                        ),
+                    );
+                }
+
                 if silence_ok || timeout_ok {
+                    let peak_rms = voice.state.rx_peak_rms();
                     let trigger = if silence_ok {
-                        format!("пауза ≥{silence_ms}мс")
+                        format!("пауза ≥{silence_ms}мс, пик RMS={peak_rms}/{vad_thr}")
                     } else {
-                        format!("таймаут {max_wait_sec}с")
+                        format!("таймаут {max_wait_sec}с, пик RMS={peak_rms}/{vad_thr}")
                     };
                     match voice.queue_wav_phrase(sounds_dir, file_name) {
                         Ok(bytes) => {
@@ -315,7 +460,11 @@ fn run_single_voice_attempt(
                             events.push(msg);
                         }
                         Err(e) => {
-                            events.push(format!("{branch_label}: [{elapsed_sec}с] ошибка VAD WAV {file_name}: {e}"));
+                            let msg = format!(
+                                "{branch_label}: [{elapsed_sec}с] ошибка VAD WAV {file_name}: {e}"
+                            );
+                            on_status(&msg);
+                            events.push(msg);
                         }
                     }
                     vad_idx += 1;
@@ -335,21 +484,26 @@ fn run_single_voice_attempt(
         tick = tick.wrapping_add(1);
     }
 
+    call_peak_rms = call_peak_rms.max(voice.state.rx_peak_rms());
     let elapsed_talk = talk_start.elapsed().as_secs() as u32;
     voice.stop_bridge();
     let _ = session.send_at("AT+CHUP", Duration::from_secs(2));
     let _ = db.insert_call(&modem.imei, &modem.label, number, "Исходящий", elapsed_talk);
+    events.push(format!(
+        "{branch_label}: пик RMS за звонок = {call_peak_rms} (порог {vad_thr})"
+    ));
 
     Ok(VoiceAttemptResult {
         answered,
         remote_dropped,
         elapsed_talk_sec: elapsed_talk,
+        peak_rms: call_peak_rms,
         events,
     })
 }
 
-/// Executes a voice call with timed WAV/DTMF, optional VAD (wait-for-silence), remote hangup detection,
-/// and optional Branch 2 auto-retry if no confirmation SMS arrives after Branch 1.
+/// Executes a voice call with default VAD options (kept for compatibility with existing callers).
+#[allow(clippy::too_many_arguments)]
 pub fn execute_voice_call(
     session: &mut SerialSession,
     modem: &ModemSnapshot,
@@ -361,6 +515,39 @@ pub fn execute_voice_call(
     voice: &VoiceService,
     db: &Database,
     stop_flag: &AtomicBool,
+    on_status: &mut dyn FnMut(&str),
+) -> anyhow::Result<VoiceCallOutcome> {
+    execute_voice_call_with_opts(
+        session,
+        modem,
+        number,
+        duration_sec,
+        timeline,
+        baud,
+        sounds_dir,
+        voice,
+        db,
+        stop_flag,
+        &VoiceCallOptions::default(),
+        on_status,
+    )
+}
+
+/// Executes a voice call with timed WAV/DTMF, configurable VAD (wait-for-silence), auto mic mute,
+/// remote hangup detection, and optional Branch 2 auto-retry if no confirmation SMS arrives.
+#[allow(clippy::too_many_arguments)]
+pub fn execute_voice_call_with_opts(
+    session: &mut SerialSession,
+    modem: &ModemSnapshot,
+    number: &str,
+    duration_sec: u32,
+    timeline: &[CallTimelineAction],
+    baud: u32,
+    sounds_dir: &Path,
+    voice: &VoiceService,
+    db: &Database,
+    stop_flag: &AtomicBool,
+    opts: &VoiceCallOptions,
     on_status: &mut dyn FnMut(&str),
 ) -> anyhow::Result<VoiceCallOutcome> {
     let (primary, fallback_opt) = split_branches(timeline);
@@ -377,12 +564,14 @@ pub fn execute_voice_call(
         voice,
         db,
         stop_flag,
+        opts,
         "Ветка 1",
         on_status,
     )?;
 
     let mut all_events = first.events;
     let mut total_talk_sec = first.elapsed_talk_sec;
+    let mut any_answered = first.answered;
     let mut used_fallback = false;
     let mut sms_confirmed: Option<String> = None;
 
@@ -393,6 +582,7 @@ pub fn execute_voice_call(
                 session,
                 db,
                 &modem.imei,
+                &modem.label,
                 baseline_sms_id,
                 wait_sec,
                 &keyword,
@@ -420,16 +610,19 @@ pub fn execute_voice_call(
                     voice,
                     db,
                     stop_flag,
+                    opts,
                     "Ветка 2",
                     on_status,
                 )?;
+                any_answered = any_answered || second.answered;
                 total_talk_sec = total_talk_sec.saturating_add(second.elapsed_talk_sec);
                 all_events.extend(second.events);
-                if !stop_flag.load(Ordering::SeqCst) {
+                if !stop_flag.load(Ordering::SeqCst) && second.answered {
                     sms_confirmed = wait_for_confirmation_sms(
                         session,
                         db,
                         &modem.imei,
+                        &modem.label,
                         baseline2,
                         wait_sec.min(25),
                         &keyword,
@@ -450,22 +643,28 @@ pub fn execute_voice_call(
             if used_fallback { ", ветка 2" } else { "" }
         )
     } else if used_fallback {
-        format!("Звонок {number} ({total_talk_sec}с) — выполнены ветки 1 и 2, SMS не пришла")
+        format!(
+            "Звонок {number} ({total_talk_sec}с) — выполнены ветки 1 и 2, SMS не пришла"
+        )
     } else {
         format!(
-            "Звонок {number} ({total_talk_sec}с, {})",
-            if first.remote_dropped {
+            "Звонок {number} ({total_talk_sec}с, {}, пик RMS={})",
+            if first.remote_dropped && !first.answered {
+                "отбой/занято"
+            } else if first.remote_dropped {
                 "отбой абонентом"
             } else if first.answered {
                 "ответ подтверждён"
             } else {
-                "таймаут ожидания ответа"
-            }
+                "нет ответа за 25с"
+            },
+            first.peak_rms
         )
     };
 
     Ok(VoiceCallOutcome {
         summary,
+        answered: any_answered,
         used_fallback,
         sms_confirmed,
         total_talk_sec,

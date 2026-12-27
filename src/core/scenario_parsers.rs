@@ -23,14 +23,18 @@ pub fn extract_phone_number(text: &str) -> Option<String> {
     }
 }
 
-/// Extracts the first decimal monetary value (supports `.` and `,` and negative balances).
+/// Extracts the monetary balance value from a USSD/SMS string.
+/// Skips dates (DD.MM.YY), times (HH:MM), and phone numbers, preferring numbers near
+/// currency markers (`₽`, `руб`, `р.`) or balance keywords (`баланс`, `остаток`, `balance`).
 pub fn extract_balance_value(text: &str) -> Option<f64> {
     let chars: Vec<char> = text.chars().collect();
+    let mut best: Option<(i32, f64)> = None;
     let mut i = 0;
     while i < chars.len() {
         if chars[i].is_ascii_digit()
             || (chars[i] == '-' && i + 1 < chars.len() && chars[i + 1].is_ascii_digit())
         {
+            let start = i;
             let mut token = String::new();
             let mut has_sep = false;
             if chars[i] == '-' {
@@ -49,16 +53,84 @@ pub fn extract_balance_value(text: &str) -> Option<f64> {
                 }
                 i += 1;
             }
-            let raw_digits = token.trim_start_matches('-').split('.').next().unwrap_or("");
-            if raw_digits.len() <= 7 {
-                if let Ok(val) = token.parse::<f64>() {
-                    return Some((val * 100.0).round() / 100.0);
-                }
+            let end = i;
+            // Skip dates (e.g. 27.12.26 / .2026) and times (e.g. 14:35).
+            let is_time_part = (end < chars.len() && chars[end] == ':')
+                || (start > 0 && chars[start - 1] == ':');
+            let is_date_part = (end < chars.len()
+                && chars[end] == '.'
+                && end + 1 < chars.len()
+                && chars[end + 1].is_ascii_digit())
+                || (start > 0 && chars[start - 1] == '.' && start >= 2 && chars[start - 2].is_ascii_digit());
+            if is_time_part || is_date_part {
+                continue;
             }
+            let int_part = token.trim_start_matches('-').split('.').next().unwrap_or("");
+            // Skip phone numbers or long IDs (> 7 integer digits).
+            if int_part.is_empty() || int_part.len() > 7 {
+                continue;
+            }
+            let Ok(raw_val) = token.parse::<f64>() else {
+                continue;
+            };
+            let val = (raw_val * 100.0).round() / 100.0;
+
+            let prefix: String = chars[start.saturating_sub(24)..start]
+                .iter()
+                .collect::<String>()
+                .to_lowercase();
+            let suffix: String = chars[end..chars.len().min(end + 12)]
+                .iter()
+                .collect::<String>()
+                .to_lowercase();
+            let suffix_trim = suffix.trim_start();
+
+            let mut score: i32 = 1;
+            if suffix_trim.starts_with('₽')
+                || suffix_trim.starts_with("руб")
+                || suffix_trim.starts_with("rub")
+                || suffix_trim.starts_with("rur")
+                || suffix_trim.starts_with("р.")
+                || suffix_trim.starts_with("р ")
+                || suffix_trim.starts_with("р,")
+                || suffix_trim.starts_with("р)")
+                || suffix_trim == "р"
+                || prefix.trim_end().ends_with('₽')
+            {
+                score += 10;
+            }
+            if suffix_trim.starts_with('%') {
+                score -= 6;
+            }
+            if prefix.contains("баланс")
+                || prefix.contains("остаток")
+                || prefix.contains("счете")
+                || prefix.contains("счёте")
+                || prefix.contains("balance")
+                || prefix.contains("bal")
+                || prefix.contains("доступно")
+            {
+                score += 6;
+            }
+            if prefix.trim_end().ends_with("от")
+                || prefix.trim_end().ends_with("до")
+                || prefix.trim_end().ends_with("№")
+                || prefix.trim_end().ends_with("sms")
+                || prefix.trim_end().ends_with("смс")
+            {
+                score -= 4;
+            }
+            if token.starts_with('-') && score >= 6 {
+                score += 1;
+            }
+            if best.map(|(bs, _)| score > bs).unwrap_or(true) {
+                best = Some((score, val));
+            }
+        } else {
+            i += 1;
         }
-        i += 1;
     }
-    None
+    best.filter(|(s, _)| *s > 0).map(|(_, v)| v)
 }
 
 pub fn describe_step(step: &ScenarioStep) -> String {
@@ -148,9 +220,11 @@ pub fn step_to_editor_fields(step: &ScenarioStep) -> (&'static str, String, Stri
                     CallTimelineAction::PlayWavAfterSilence {
                         file_name,
                         silence_ms,
-                        ..
+                        max_wait_sec,
                     } => {
-                        if *silence_ms != 1200 {
+                        if *max_wait_sec != 45 && *max_wait_sec != 30 {
+                            wav_parts.push(format!("vad:{silence_ms}:{max_wait_sec}:{file_name}"));
+                        } else if *silence_ms != 1200 {
                             wav_parts.push(format!("vad:{silence_ms}:{file_name}"));
                         } else {
                             wav_parts.push(format!("vad:{file_name}"));
@@ -201,16 +275,29 @@ fn parse_single_branch(raw: &str) -> Vec<CallTimelineAction> {
             .or_else(|| low.strip_prefix("пауза:"))
         {
             let orig_rest = &token[token.len() - rest.len()..];
-            let mut parts = orig_rest.splitn(2, ':');
+            let mut parts = orig_rest.splitn(3, ':');
             let first = parts.next().unwrap_or("").trim();
             if let Some(second) = parts.next() {
                 if let Ok(ms) = first.parse::<u32>() {
+                    if let Some(third) = parts.next() {
+                        if let Ok(max_w) = second.trim().parse::<u32>() {
+                            let fname = third.trim();
+                            if !fname.is_empty() {
+                                actions.push(CallTimelineAction::PlayWavAfterSilence {
+                                    file_name: fname.to_string(),
+                                    silence_ms: ms.clamp(400, 5000),
+                                    max_wait_sec: max_w.clamp(5, 300),
+                                });
+                                continue;
+                            }
+                        }
+                    }
                     let fname = second.trim();
                     if !fname.is_empty() {
                         actions.push(CallTimelineAction::PlayWavAfterSilence {
                             file_name: fname.to_string(),
                             silence_ms: ms.clamp(400, 5000),
-                            max_wait_sec: 30,
+                            max_wait_sec: 45,
                         });
                         continue;
                     }
@@ -220,7 +307,7 @@ fn parse_single_branch(raw: &str) -> Vec<CallTimelineAction> {
                 actions.push(CallTimelineAction::PlayWavAfterSilence {
                     file_name: orig_rest.trim().to_string(),
                     silence_ms: 1200,
-                    max_wait_sec: 30,
+                    max_wait_sec: 45,
                 });
             }
             continue;
@@ -322,9 +409,11 @@ pub fn format_call_timeline_spec(timeline: &[CallTimelineAction]) -> String {
             CallTimelineAction::PlayWavAfterSilence {
                 file_name,
                 silence_ms,
-                ..
+                max_wait_sec,
             } => {
-                if *silence_ms != 1200 {
+                if *max_wait_sec != 45 && *max_wait_sec != 30 {
+                    format!("vad:{silence_ms}:{max_wait_sec}:{file_name}")
+                } else if *silence_ms != 1200 {
                     format!("vad:{silence_ms}:{file_name}")
                 } else {
                     format!("vad:{file_name}")

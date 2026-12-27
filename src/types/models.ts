@@ -1,4 +1,4 @@
-export const APP_VERSION_FALLBACK = '1.8.6';
+export const APP_VERSION_FALLBACK = '1.8.7';
 
 export type NavTabId =
   | 'modem'
@@ -414,6 +414,9 @@ export interface AppSettingsDto {
   mobileStatusBarPos: StatusBarPos;
   statusBarButtons: StatusBarButtonId[];
   topBarPresetIds?: string[];
+  vadRmsThreshold?: number;
+  vadMaxWaitSec?: number;
+  muteMicInScenario?: boolean;
   trayOnClose: boolean;
   secretMode: string;
   popupCorner: PopupCorner;

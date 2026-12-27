@@ -11,6 +11,14 @@ fn default_true() -> bool {
     true
 }
 
+fn default_vad_rms_threshold() -> u32 {
+    crate::core::audio_bridge::DEFAULT_VAD_RMS_THRESHOLD
+}
+
+fn default_vad_max_wait_sec() -> u32 {
+    45
+}
+
 pub fn default_status_bar_buttons() -> Vec<String> {
     vec![
         "modem_reset".to_string(),
@@ -227,6 +235,12 @@ pub struct AppSettings {
     pub status_bar_buttons: Vec<String>,
     #[serde(default)]
     pub top_bar_preset_ids: Vec<String>,
+    #[serde(default = "default_vad_rms_threshold")]
+    pub vad_rms_threshold: u32,
+    #[serde(default = "default_vad_max_wait_sec")]
+    pub vad_max_wait_sec: u32,
+    #[serde(default = "default_true")]
+    pub mute_mic_in_scenario: bool,
     pub language: String,
     pub secret_mode: String,
     pub popup_corner: String,
@@ -383,6 +397,9 @@ impl Default for AppSettings {
             mobile_status_bar_pos: "bottom".to_string(),
             status_bar_buttons: default_status_bar_buttons(),
             top_bar_preset_ids: Vec::new(),
+            vad_rms_threshold: default_vad_rms_threshold(),
+            vad_max_wait_sec: default_vad_max_wait_sec(),
+            mute_mic_in_scenario: true,
             language: "ru".to_string(),
             secret_mode: "dpapi".to_string(),
             popup_corner: "bottom-right".to_string(),

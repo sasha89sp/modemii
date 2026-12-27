@@ -5,7 +5,9 @@ use crate::state::{AppInnerState, AppState};
 use chrono::Local;
 use huawei_e173_studio::core::scenario_parsers::parse_call_timeline_spec;
 use huawei_e173_studio::core::serial_session::SerialSession;
-use huawei_e173_studio::core::voice_call_exec::{execute_voice_call, MAX_VOICE_CALL_SEC};
+use huawei_e173_studio::core::voice_call_exec::{
+    execute_voice_call_with_opts, VoiceCallOptions, MAX_VOICE_CALL_SEC,
+};
 use huawei_e173_studio::core::voice_service::VoiceService;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
@@ -740,7 +742,7 @@ pub async fn call_run_voice_preset(
             "call_run_voice_preset",
             Duration::from_secs(12),
         )?;
-        let (modem_snap, baud, sounds_dir, voice, db) = {
+        let (modem_snap, baud, sounds_dir, voice, db, vad_opts) = {
             let g = inner.lock().map_err(|_| "State lock poisoned".to_string())?;
             let active = g
                 .modems
@@ -748,12 +750,18 @@ pub async fn call_run_voice_preset(
                 .find(|m| m.id == g.active_modem_id)
                 .cloned()
                 .ok_or_else(|| "Нет активного модема для голосового вызова".to_string())?;
+            let vad_opts = VoiceCallOptions {
+                vad_threshold: g.settings.vad_rms_threshold.clamp(80, 5000),
+                default_vad_max_wait_sec: g.settings.vad_max_wait_sec.clamp(5, 300),
+                mute_mic_during_call: g.settings.mute_mic_in_scenario,
+            };
             (
                 dto_to_modem_snapshot(&active),
                 g.settings.baud_rate.max(9600),
                 g.storage.sounds_dir(),
                 g.voice.clone(),
                 g.db.clone(),
+                vad_opts,
             )
         };
         if modem_snap.port_at.is_empty() || modem_snap.port_at == "—" {
@@ -775,7 +783,7 @@ pub async fn call_run_voice_preset(
             }
         };
 
-        let outcome = execute_voice_call(
+        let outcome = execute_voice_call_with_opts(
             &mut session,
             &modem_snap,
             &num,
@@ -786,6 +794,7 @@ pub async fn call_run_voice_preset(
             &voice,
             &db,
             &stop_flag,
+            &vad_opts,
             &mut on_status,
         )
         .map_err(|e| format!("Ошибка голосового пресета {num}: {e}"))?;

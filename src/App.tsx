@@ -1564,6 +1564,22 @@ export default function App() {
             wavFiles={snap.wavFiles}
             topBarPresetIds={snap.settings.topBarPresetIds ?? []}
             busyStepId={topBarBusyId}
+            vadRmsThreshold={snap.settings.vadRmsThreshold ?? 380}
+            vadMaxWaitSec={snap.settings.vadMaxWaitSec ?? 45}
+            muteMicInScenario={snap.settings.muteMicInScenario ?? true}
+            onSaveVadSettings={(nextVad) => {
+              const nextSettings = {
+                ...snapRef.current.settings,
+                ...nextVad,
+              };
+              setSnap((prev) => ({ ...prev, settings: nextSettings }));
+              void tauriBridge
+                .settingsSave(nextSettings)
+                .then(() => notify('Настройки VAD сохранены', 'emerald'))
+                .catch((err) =>
+                  notify(err instanceof Error ? err.message : 'Ошибка сохранения VAD', 'rose'),
+                );
+            }}
             onToggleTopBarPreset={handleToggleTopBarPreset}
             onExecuteStep={executeScenarioStep}
             onSelectScenario={async (idx) => {

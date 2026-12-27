@@ -100,6 +100,18 @@ export function normalizeBootstrapSnapshot(
       topBarPresetIds: Array.isArray(rawSettings.topBarPresetIds)
         ? rawSettings.topBarPresetIds
         : (fallback.settings.topBarPresetIds ?? []),
+      vadRmsThreshold:
+        typeof rawSettings.vadRmsThreshold === 'number' && rawSettings.vadRmsThreshold >= 80
+          ? rawSettings.vadRmsThreshold
+          : 380,
+      vadMaxWaitSec:
+        typeof rawSettings.vadMaxWaitSec === 'number' && rawSettings.vadMaxWaitSec >= 5
+          ? rawSettings.vadMaxWaitSec
+          : 45,
+      muteMicInScenario:
+        typeof rawSettings.muteMicInScenario === 'boolean'
+          ? rawSettings.muteMicInScenario
+          : true,
     },
     constructorState: {
       activePreset,

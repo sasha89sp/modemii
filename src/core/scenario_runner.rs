@@ -8,7 +8,7 @@ use crate::core::events::ModemSnapshot;
 use crate::core::excel::{export_results, ExcelColumnConfig};
 use crate::core::scenarios::{ErrorPolicy, Scenario, ScenarioRunResult, ScenarioStep};
 use crate::core::serial_session::SerialSession;
-use crate::core::voice_call_exec::execute_voice_call;
+use crate::core::voice_call_exec::{execute_voice_call_with_opts, VoiceCallOptions};
 use crate::core::voice_service::VoiceService;
 use chrono::Local;
 use std::path::{Path, PathBuf};
@@ -32,6 +32,7 @@ fn sleep_interruptible(total_sec: u32, stop_flag: &AtomicBool) -> bool {
     !stop_flag.load(Ordering::SeqCst)
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn run_scenario_for_modem(
     modem: &ModemSnapshot,
     scenario: &Scenario,
@@ -42,10 +43,36 @@ pub fn run_scenario_for_modem(
     stop_flag: &AtomicBool,
     on_progress: Option<&ProgressCallback>,
 ) -> ScenarioRunResult {
+    run_scenario_for_modem_with_opts(
+        modem,
+        scenario,
+        baud,
+        sounds_dir,
+        voice,
+        db,
+        stop_flag,
+        &VoiceCallOptions::default(),
+        on_progress,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn run_scenario_for_modem_with_opts(
+    modem: &ModemSnapshot,
+    scenario: &Scenario,
+    baud: u32,
+    sounds_dir: &Path,
+    voice: &VoiceService,
+    db: &Database,
+    stop_flag: &AtomicBool,
+    vad_opts: &VoiceCallOptions,
+    on_progress: Option<&ProgressCallback>,
+) -> ScenarioRunResult {
     let mut own_number = String::new();
     let mut balance_start: Option<f64> = modem.balance.as_deref().and_then(extract_balance_value);
     let mut balance_start_from_step = false;
     let mut balance_end: Option<f64> = balance_start;
+    let mut balance_checks_failed: u32 = 0;
 
     let mut session = SerialSession::open(&modem.port_at, baud).ok();
     let total_steps = scenario.steps.len().max(1);
@@ -141,8 +168,13 @@ pub fn run_scenario_for_modem(
                                 balance_start_from_step = true;
                             }
                             balance_end = Some(val);
+                            Ok(format!("{val:.2} ₽ ({reply})"))
+                        } else {
+                            balance_checks_failed = balance_checks_failed.saturating_add(1);
+                            Err(anyhow::anyhow!(
+                                "Не удалось распознать сумму баланса в ответе: {reply}"
+                            ))
                         }
-                        Ok(reply)
                     } else {
                         Err(anyhow::anyhow!("COM-порт {} недоступен", modem.port_at))
                     }
@@ -191,7 +223,7 @@ pub fn run_scenario_for_modem(
                             }
                             db.log_system("INFO", &modem_lbl, msg);
                         };
-                        let res = execute_voice_call(
+                        let res = execute_voice_call_with_opts(
                             s,
                             modem,
                             number,
@@ -202,9 +234,14 @@ pub fn run_scenario_for_modem(
                             voice,
                             db,
                             stop_flag,
+                            vad_opts,
                             &mut status_cb,
                         )?;
-                        Ok(res.summary)
+                        if !res.answered {
+                            Err(anyhow::anyhow!("{}", res.summary))
+                        } else {
+                            Ok(res.summary)
+                        }
                     } else {
                         Err(anyhow::anyhow!("COM-порт {} недоступен", modem.port_at))
                     }
@@ -263,13 +300,20 @@ pub fn run_scenario_for_modem(
 
     let start_v = balance_start.unwrap_or(0.0);
     let end_v = balance_end.unwrap_or(start_v);
-    let (diff, matched) = ScenarioRunResult::evaluate_balance(start_v, end_v);
+    let (diff, raw_matched) = ScenarioRunResult::evaluate_balance(start_v, end_v);
+    let matched = raw_matched && balance_checks_failed == 0;
 
     if let Some(cb) = on_progress {
         cb(
             &modem.modem_id,
             100,
-            if matched { "Готово (СОВПАЛ)" } else { "Готово (НЕ СОВПАЛ)" },
+            if balance_checks_failed > 0 {
+                "Готово (баланс не распознан)"
+            } else if matched {
+                "Готово (СОВПАЛ)"
+            } else {
+                "Готово (НЕ СОВПАЛ)"
+            },
         );
     }
 

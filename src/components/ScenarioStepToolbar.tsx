@@ -12,6 +12,7 @@ interface ScenarioStepToolbarProps {
   onImportCsv: (text: string) => void;
   onExportCsv: () => void;
   onAddBalanceCallTemplate: () => void;
+  onAddUnlockTemplate?: () => void;
 }
 
 const COL_LABELS: Array<{ key: keyof StepColumnPrefs; label: string }> = [
@@ -32,6 +33,7 @@ export function ScenarioStepToolbar({
   onImportCsv,
   onExportCsv,
   onAddBalanceCallTemplate,
+  onAddUnlockTemplate,
 }: ScenarioStepToolbarProps) {
   const [colsOpen, setColsOpen] = useState(false);
   const fileRef = useRef<HTMLInputElement | null>(null);
@@ -64,11 +66,21 @@ export function ScenarioStepToolbar({
           <button
             type="button"
             className="btn btn-xs"
-            title="Добавить цепочку: Баланс *100# → Пауза 2 с → Звонок 0890 (180 с) → Баланс *100#"
+            title="Добавить цепочку: Баланс *100# → Пауза 2 с → Звонок 15 с → Пауза 3 с → Баланс *100#"
             onClick={onAddBalanceCallTemplate}
           >
             + Шаблон: Баланс → Звонок → Баланс
           </button>
+          {onAddUnlockTemplate && (
+            <button
+              type="button"
+              className="btn btn-xs"
+              title="Добавить шаг 0890: ветка 1 (da.wav) → ожидание SMS 35 с → ветка 2 (mob.wav → da.wav)"
+              onClick={onAddUnlockTemplate}
+            >
+              + Шаблон: 0890 Разблок
+            </button>
+          )}
           <button
             type="button"
             className={`btn btn-xs ${colsOpen ? 'btn-active' : ''}`}

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ScenarioStepToolbar } from '../components/ScenarioStepToolbar';
+import { ScenarioVadBar } from '../components/ScenarioVadBar';
 import type {
   ExcelColumnDto,
   ScenarioItemDto,
@@ -36,6 +37,14 @@ interface ScenariosScreenProps {
   wavFiles?: WavFileDto[];
   topBarPresetIds?: string[];
   busyStepId?: string | null;
+  vadRmsThreshold?: number;
+  vadMaxWaitSec?: number;
+  muteMicInScenario?: boolean;
+  onSaveVadSettings?: (next: {
+    vadRmsThreshold: number;
+    vadMaxWaitSec: number;
+    muteMicInScenario: boolean;
+  }) => void;
   onToggleTopBarPreset?: (id: string) => void;
   onExecuteStep?: (step: ScenarioStepDto, scenarioName: string) => Promise<string>;
   onSelectScenario: (index: number) => void;
@@ -163,6 +172,10 @@ export function ScenariosScreen({
   wavFiles = [],
   topBarPresetIds = [],
   busyStepId = null,
+  vadRmsThreshold = 380,
+  vadMaxWaitSec = 45,
+  muteMicInScenario = true,
+  onSaveVadSettings,
   onToggleTopBarPreset,
   onExecuteStep,
   onSelectScenario,
@@ -534,11 +547,26 @@ export function ScenariosScreen({
             const chain: ScenarioStepDto[] = [
               { id: `st_${ts}_1`, stepType: 'Баланс', param1: '*100#', param2: '', param3: '', enabled: true, note: 'Баланс до' },
               { id: `st_${ts}_2`, stepType: 'Пауза (с)', param1: '2', param2: '', param3: '', enabled: true, note: '' },
-              { id: `st_${ts}_3`, stepType: 'Звонок+WAV/DTMF', param1: '0890', param2: '180', param3: '', enabled: true, note: 'Звонок 3 мин' },
-              { id: `st_${ts}_4`, stepType: 'Баланс', param1: '*100#', param2: '', param3: '', enabled: true, note: 'Баланс после' },
+              { id: `st_${ts}_3`, stepType: 'Звонок+WAV/DTMF', param1: '0890', param2: '15', param3: '', enabled: true, note: 'Тест. звонок' },
+              { id: `st_${ts}_4`, stepType: 'Пауза (с)', param1: '3', param2: '', param3: '', enabled: true, note: '' },
+              { id: `st_${ts}_5`, stepType: 'Баланс', param1: '*100#', param2: '', param3: '', enabled: true, note: 'Баланс после' },
             ];
             onSaveSteps([...steps, ...chain]);
-            onNotify('Добавлен шаблон: Баланс → Пауза → Звонок (180 с) → Баланс', 'emerald');
+            onNotify('Добавлен шаблон: Баланс → Пауза 2 с → Звонок (15 с) → Пауза 3 с → Баланс', 'emerald');
+          }}
+          onAddUnlockTemplate={() => {
+            const ts = Date.now();
+            const step: ScenarioStepDto = {
+              id: `st_${ts}_unlock`,
+              stepType: 'Звонок+WAV/DTMF',
+              param1: '0890',
+              param2: '120',
+              param3: 'vad:da.wav || sms:35 | vad:mob.wav,vad:da.wav',
+              enabled: true,
+              note: '0890 авторазблок',
+            };
+            onSaveSteps([...steps, step]);
+            onNotify('Добавлен шаг: 0890 авторазблок (ветка 1 → SMS 35 с → ветка 2)', 'emerald');
           }}
         />
         <div className="table-wrap">
@@ -783,7 +811,7 @@ export function ScenariosScreen({
               >
                 Авто: ветка 1 → SMS → ветка 2
               </button>
-              {wavFiles.length > 0 && (
+              {wavFiles.length > 0 ? (
                 <>
                   <span className="card-sub">WAV (+VAD):</span>
                   {wavFiles.slice(0, 8).map((wf) => (
@@ -801,10 +829,24 @@ export function ScenariosScreen({
                     </button>
                   ))}
                 </>
+              ) : (
+                <span className="card-sub" style={{ color: 'var(--amber)' }}>
+                  В UserData/Sounds/ нет WAV — положите mob.wav и da.wav (PCM 16-bit WAV)
+                </span>
               )}
               <span className="card-sub" style={{ flexBasis: '100%' }}>
-                Формат: <span className="mono">12:mob.wav,28:da.wav</span> (по сек) · <span className="mono">vad:файл.wav</span> (после паузы бота) · <span className="mono">vad:1500:файл.wav</span> (пауза мс) · <span className="mono">|| sms:35 | ...</span> (автоповтор если нет SMS). Лимит: 1800 с (30 мин), контроль отбоя включён.
+                Формат: <span className="mono">12:mob.wav,28:da.wav</span> (по сек) · <span className="mono">vad:файл.wav</span> (после паузы бота) · <span className="mono">vad:1500:60:файл.wav</span> (пауза мс : макс. ожидание с) · <span className="mono">|| sms:35 | ...</span> (автоповтор если нет SMS с фильтром отказов). Лимит: 1800 с, контроль ответа и отбоя включён.
               </span>
+              {onSaveVadSettings && (
+                <div style={{ flexBasis: '100%', minWidth: 0 }}>
+                  <ScenarioVadBar
+                    vadRmsThreshold={vadRmsThreshold}
+                    vadMaxWaitSec={vadMaxWaitSec}
+                    muteMicInScenario={muteMicInScenario}
+                    onSave={onSaveVadSettings}
+                  />
+                </div>
+              )}
             </div>
           )}
         </div>

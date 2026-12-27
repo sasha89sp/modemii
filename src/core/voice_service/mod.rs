@@ -1,8 +1,8 @@
 mod wav_io;
 
 use crate::core::audio_bridge::{
-    apply_soft_gain, load_and_resample_wav, AudioBridgeState, DEFAULT_VAD_RMS_THRESHOLD,
-    PCM_FRAME_BYTES, PCM_FRAME_MS, PCM_SAMPLE_RATE,
+    apply_soft_gain, load_and_resample_wav, AudioBridgeState, PCM_FRAME_BYTES, PCM_FRAME_MS,
+    PCM_SAMPLE_RATE,
 };
 use anyhow::Result;
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
@@ -215,6 +215,10 @@ impl VoiceService {
         }
     }
 
+    pub fn set_mute_mic(&self, muted: bool) -> bool {
+        self.state.mute_mic.swap(muted, Ordering::SeqCst)
+    }
+
     pub fn stop_bridge(&self) {
         self.state.active.store(false, Ordering::SeqCst);
         self.state.reset_vad();
@@ -423,7 +427,8 @@ impl VoiceService {
                     if let Ok(n) = port.read(&mut rx_buf) {
                         if n > 0 {
                             state.record_rx(n);
-                            state.record_rx_rms_from_pcm_le(&rx_buf[..n], DEFAULT_VAD_RMS_THRESHOLD);
+                            let thr = state.get_vad_threshold();
+                            state.record_rx_rms_from_pcm_le(&rx_buf[..n], thr);
                             if let Ok(mut sq) = spk_q.lock() {
                                 let mut slice = &rx_buf[..n];
                                 if let Some(prev_b) = rx_pending_byte.take() {
