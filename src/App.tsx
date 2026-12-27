@@ -31,6 +31,8 @@ import {
   formatStepHint,
   formatStepShortLabel,
   migrateLegacyTaskPresetsToScenarios,
+  type StepRunState,
+  type StepStatus,
 } from './utils/scenarioHelpers';
 import type {
   ActivityPageDto,
@@ -50,6 +52,7 @@ import type {
   StatusBarButtonId,
   ThemeMode,
   ToastItem,
+  WavFileDto,
   WebDavConfigDto,
 } from './types/models';
 
@@ -64,6 +67,9 @@ export default function App() {
   const [multiRunning, setMultiRunning] = useState(false);
   const [scenarioRunning, setScenarioRunning] = useState(false);
   const [scenarioProgress, setScenarioProgress] = useState<ScenarioProgressEventDto | null>(null);
+  const [stepRunStatesByScenario, setStepRunStatesByScenario] = useState<
+    Record<string, Record<string, StepRunState>>
+  >({});
 
   const [smsDraftTo, setSmsDraftTo] = useState('');
   const [smsDraftText, setSmsDraftText] = useState('');
@@ -388,7 +394,28 @@ export default function App() {
 
     if (isTauriRuntime()) {
       void listenScenarioProgress((ev) => {
-        setScenarioProgress(ev);
+        if (ev.stepId && ev.stepStatus) {
+          const curIdx = snapRef.current.activeScenarioIdx ?? 0;
+          const scId = snapRef.current.scenarios?.[curIdx]?.id ?? 'sc_0';
+          const allowed: StepStatus[] = ['idle', 'running', 'ok', 'warn', 'error', 'skipped'];
+          const st: StepStatus = allowed.includes(ev.stepStatus as StepStatus)
+            ? (ev.stepStatus as StepStatus)
+            : 'idle';
+          setStepRunStatesByScenario((prev) => ({
+            ...prev,
+            [scId]: {
+              ...(prev[scId] ?? {}),
+              [ev.stepId!]: {
+                status: st,
+                command: ev.stepCommand ?? prev[scId]?.[ev.stepId!]?.command,
+                text: ev.stepResult ?? prev[scId]?.[ev.stepId!]?.text ?? '',
+              },
+            },
+          }));
+        }
+        if (ev.text) {
+          setScenarioProgress(ev);
+        }
       }).then((fn) => {
         unlistenScenarioProg = fn;
       });
@@ -1544,6 +1571,16 @@ export default function App() {
                 notify(err instanceof Error ? err.message : 'Ошибка записи WAV', 'rose');
               }
             }}
+            onWavRecordStart={async (name) => {
+              const res = await tauriBridge.callWavRecordStart(name);
+              notify(res.message, 'cyan');
+            }}
+            onWavRecordStop={async (): Promise<WavFileDto | null> => {
+              const res = await tauriBridge.callWavRecordStop();
+              setSnap((prev) => ({ ...prev, wavFiles: [...prev.wavFiles.filter((w) => w.name !== res.data.name), res.data] }));
+              notify(res.message, 'emerald');
+              return res.data;
+            }}
             onImportWav={async (file) => {
               if (file.size > 5 * 1024 * 1024) {
                 notify('Файл WAV превышает 5 МБ (используйте короткие фразы 8 кГц моно)', 'amber');
@@ -1650,6 +1687,7 @@ export default function App() {
             vadRmsThreshold={snap.settings.vadRmsThreshold ?? 380}
             vadMaxWaitSec={snap.settings.vadMaxWaitSec ?? 45}
             muteMicInScenario={snap.settings.muteMicInScenario ?? true}
+            stepRunStates={stepRunStatesByScenario[currentScenarios[currentIdx]?.id ?? 'sc_0']}
             onSaveVadSettings={(nextVad) => {
               const nextSettings = {
                 ...snapRef.current.settings,
@@ -1662,6 +1700,41 @@ export default function App() {
                 .catch((err) =>
                   notify(err instanceof Error ? err.message : 'Ошибка сохранения VAD', 'rose'),
                 );
+            }}
+            onWavRecordStart={async (wavStem) => {
+              const res = await tauriBridge.callWavRecordStart(wavStem);
+              notify(res.message, 'cyan');
+            }}
+            onWavRecordStop={async (): Promise<WavFileDto | null> => {
+              const res = await tauriBridge.callWavRecordStop();
+              setSnap((prev) => ({ ...prev, wavFiles: [...prev.wavFiles.filter((w) => w.name !== res.data.name), res.data] }));
+              notify(res.message, 'emerald');
+              return res.data;
+            }}
+            onImportWav={async (file) => {
+              if (file.size > 5 * 1024 * 1024) {
+                notify('Файл WAV превышает 5 МБ (используйте короткие фразы 8 кГц моно)', 'amber');
+                return;
+              }
+              const buf = await file.arrayBuffer();
+              const bytes = Array.from(new Uint8Array(buf));
+              const res = await tauriBridge.callWavImport(file.name, bytes);
+              setSnap((prev) => ({ ...prev, wavFiles: [...prev.wavFiles.filter((w) => w.name !== res.data.name), res.data] }));
+              notify(res.message, 'emerald');
+            }}
+            onRefreshWav={async () => {
+              const res = await tauriBridge.callWavList(snap.wavFiles);
+              setSnap((prev) => ({ ...prev, wavFiles: res.data }));
+              notify(res.message, 'cyan');
+            }}
+            onPlayWav={async (wavName, volume = 80) => {
+              const res = await tauriBridge.callWavPlay(wavName, volume);
+              notify(res.message, 'cyan');
+            }}
+            onDeleteWav={async (wavName) => {
+              await tauriBridge.callWavDelete(wavName);
+              setSnap((prev) => ({ ...prev, wavFiles: prev.wavFiles.filter((w) => w.name !== wavName) }));
+              notify(`Удалено: ${wavName}`);
             }}
             onToggleTopBarPreset={handleToggleTopBarPreset}
             onExecuteStep={executeScenarioStep}
@@ -1758,6 +1831,8 @@ export default function App() {
             }}
             onRun={async () => {
               if (scenarioRunning) return;
+              const runScId = currentScenarios[currentIdx]?.id ?? 'sc_0';
+              setStepRunStatesByScenario((prev) => ({ ...prev, [runScId]: {} }));
               setScenarioRunning(true);
               setScenarioProgress({ modemId: activeModem.id, pct: 2, text: `Запуск «${snap.scenarioName}»...` });
               try {

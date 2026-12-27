@@ -3,6 +3,7 @@ import { ScenarioQuickPickers } from '../components/ScenarioQuickPickers';
 import { ScenarioStepToolbar } from '../components/ScenarioStepToolbar';
 import { ScenarioTabStrip } from '../components/ScenarioTabStrip';
 import { ScenarioVadBar } from '../components/ScenarioVadBar';
+import { WavRecorderPanel } from '../components/WavRecorderPanel';
 import type {
   ContactDto,
   ExcelColumnDto,
@@ -20,8 +21,10 @@ import {
   SCENARIO_STEP_HINTS,
   SCENARIO_STEP_TYPES,
   type StepColumnPrefs,
+  type StepRunState,
   type StepStatus,
 } from '../utils/scenarioHelpers';
+import { buildScenarioTemplateSteps } from '../utils/scenarioTemplates';
 
 interface ScenariosScreenProps {
   scenarios: ScenarioItemDto[];
@@ -46,11 +49,18 @@ interface ScenariosScreenProps {
   vadRmsThreshold?: number;
   vadMaxWaitSec?: number;
   muteMicInScenario?: boolean;
+  stepRunStates?: Record<string, StepRunState>;
   onSaveVadSettings?: (next: {
     vadRmsThreshold: number;
     vadMaxWaitSec: number;
     muteMicInScenario: boolean;
   }) => void;
+  onWavRecordStart?: (name: string) => Promise<void>;
+  onWavRecordStop?: () => Promise<WavFileDto | null>;
+  onImportWav?: (file: File) => Promise<void>;
+  onRefreshWav?: () => Promise<void>;
+  onPlayWav?: (name: string, volume?: number) => Promise<void>;
+  onDeleteWav?: (name: string) => Promise<void>;
   onToggleTopBarPreset?: (id: string) => void;
   onExecuteStep?: (step: ScenarioStepDto, scenarioName: string) => Promise<string>;
   onSelectScenario: (index: number) => void;
@@ -192,7 +202,14 @@ export function ScenariosScreen({
   vadRmsThreshold = 380,
   vadMaxWaitSec = 45,
   muteMicInScenario = true,
+  stepRunStates,
   onSaveVadSettings,
+  onWavRecordStart,
+  onWavRecordStop,
+  onImportWav,
+  onRefreshWav,
+  onPlayWav,
+  onDeleteWav,
   onToggleTopBarPreset,
   onExecuteStep,
   onSelectScenario,
@@ -216,17 +233,22 @@ export function ScenariosScreen({
   const [editingStepId, setEditingStepId] = useState<string | null>(null);
   const [stepSearch, setStepSearch] = useState('');
   const [stepCols, setStepCols] = useState<StepColumnPrefs>(DEFAULT_STEP_COLUMNS);
-  const [stepResults, setStepResults] = useState<Record<string, { status: StepStatus; text: string }>>({});
+  const [localStepResults, setLocalStepResults] = useState<Record<string, StepRunState>>({});
   const [newScenarioName, setNewScenarioName] = useState('');
   const [newPreset, setNewPreset] = useState('');
   const [draftName, setDraftName] = useState(name);
   const [draftOp, setDraftOp] = useState(opFilter);
   const headerTimerRef = useRef<number | null>(null);
   const nameInputRef = useRef<HTMLInputElement | null>(null);
+  const stepP1InputRef = useRef<HTMLInputElement | null>(null);
   const [draftTitles, setDraftTitles] = useState<Record<string, string>>({});
   const titleTimerRef = useRef<number | null>(null);
   const activeScenarioId = scenarios[activeScenarioIdx]?.id ?? 'sc_0';
   const scenPinId = `scen:${activeScenarioId}`;
+  const stepResults = useMemo(
+    () => ({ ...localStepResults, ...(stepRunStates ?? {}) }),
+    [localStepResults, stepRunStates],
+  );
 
   const focusRenameInput = useCallback(() => {
     window.setTimeout(() => {
@@ -351,14 +373,55 @@ export function ScenariosScreen({
 
   const handleRunSingleStep = async (st: ScenarioStepDto) => {
     if (!onExecuteStep || busyStepId) return;
-    setStepResults((prev) => ({ ...prev, [st.id]: { status: 'running', text: 'Выполняется...' } }));
+    const t0 = Date.now();
+    const cmdLabel = st.param1 ? `${st.stepType}: ${st.param1}` : st.stepType;
+    setLocalStepResults((prev) => ({
+      ...prev,
+      [st.id]: { status: 'running', command: cmdLabel, text: 'Выполняется…' },
+    }));
     try {
       const res = await onExecuteStep(st, draftName || name || 'Сценарий');
-      setStepResults((prev) => ({ ...prev, [st.id]: { status: 'ok', text: res || 'OK' } }));
+      const sec = ((Date.now() - t0) / 1000).toFixed(1);
+      setLocalStepResults((prev) => ({
+        ...prev,
+        [st.id]: { status: 'ok', command: `${cmdLabel} · ${sec}с`, text: res || 'OK' },
+      }));
     } catch (err) {
+      const sec = ((Date.now() - t0) / 1000).toFixed(1);
       const msg = err instanceof Error ? err.message : 'Ошибка выполнения шага';
-      setStepResults((prev) => ({ ...prev, [st.id]: { status: 'error', text: msg } }));
+      setLocalStepResults((prev) => ({
+        ...prev,
+        [st.id]: { status: 'error', command: `${cmdLabel} · ${sec}с`, text: msg },
+      }));
     }
+  };
+
+  const handleAddEmptyStep = () => {
+    const newId = `st_${Date.now()}`;
+    const blank: ScenarioStepDto = {
+      id: newId,
+      stepType: 'Произв. USSD',
+      param1: '',
+      param2: 'DCS 15',
+      param3: '',
+      enabled: true,
+      note: '',
+    };
+    onSaveSteps([...steps, blank]);
+    setEditingStepId(newId);
+    setStepType(blank.stepType);
+    setP1('');
+    setP2('DCS 15');
+    setP3('');
+    setNoteInput('');
+    window.setTimeout(() => {
+      const el = stepP1InputRef.current;
+      if (el) {
+        el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        el.focus();
+      }
+    }, 40);
+    onNotify('Добавлен пустой шаг — заполните параметры ниже', 'cyan');
   };
 
   const handleExportCsv = () => {
@@ -413,10 +476,10 @@ export function ScenariosScreen({
               }}
             />
           </div>
-          <div className="row wrap">
+          <div className="row wrap" style={{ flex: '1 1 auto', justifyContent: 'flex-end', minWidth: 0 }}>
             <input
               className="input"
-              style={{ flex: '1 1 130px', minWidth: 0, padding: '3px 7px' }}
+              style={{ flex: '0 1 160px', minWidth: 100, padding: '3px 7px' }}
               value={newScenarioName}
               onChange={(e) => setNewScenarioName(e.target.value)}
               placeholder="Новый сценарий..."
@@ -467,36 +530,51 @@ export function ScenariosScreen({
                 ■ Стоп
               </button>
             ) : (
-              <button className="btn btn-xs btn-primary" onClick={onRun}>
+              <button className="btn btn-xs btn-primary" onClick={onRun} style={{ marginLeft: 'auto' }}>
                 ▶ Запустить
               </button>
             )}
           </div>
         </div>
 
-        {(running || progress) && (
-          <div
-            className="card-body"
-            style={{ padding: '8px 12px', gap: 5, borderBottom: '1px solid var(--border-hairline)' }}
-          >
-            <div className="row-between wrap">
-              <span className="mono" style={{ fontSize: 11.5, color: 'var(--cyan-bright)' }}>
-                {progress?.text || (running ? 'Подготовка к запуску сценария...' : 'Готово')}
-              </span>
-              <span className="mono card-sub">{progress?.pct ?? 0}%</span>
+        {(running || progress) && (() => {
+          const pText = progress?.text || (running ? 'Подготовка к запуску сценария...' : 'Готово');
+          const isNoData = /НЕТ ДАННЫХ|не распознан|не получен|НЕ СОВПАЛ/i.test(pText);
+          const isErr = /Ошибка|ERR:/i.test(pText);
+          const textColor = isErr
+            ? 'var(--rose)'
+            : isNoData
+              ? 'var(--amber-bright, var(--amber))'
+              : 'var(--cyan-bright)';
+          const barBg = isErr
+            ? 'linear-gradient(90deg, #be123c 0%, #fb7185 100%)'
+            : isNoData
+              ? 'linear-gradient(90deg, #b45309 0%, #f59e0b 100%)'
+              : 'linear-gradient(90deg, #0891b2 0%, #22d3ee 100%)';
+          return (
+            <div
+              className="card-body"
+              style={{ padding: '8px 12px', gap: 5, borderBottom: '1px solid var(--border-hairline)' }}
+            >
+              <div className="row-between wrap">
+                <span className="mono" style={{ fontSize: 11.5, color: textColor }}>
+                  {pText}
+                </span>
+                <span className="mono card-sub">{progress?.pct ?? 0}%</span>
+              </div>
+              <div style={{ width: '100%', height: 6, borderRadius: 99, background: 'var(--bg-well)', overflow: 'hidden' }}>
+                <div
+                  style={{
+                    width: `${Math.max(0, Math.min(100, progress?.pct ?? (running ? 5 : 100)))}%`,
+                    height: '100%',
+                    background: barBg,
+                    transition: 'width 0.16s ease',
+                  }}
+                />
+              </div>
             </div>
-            <div style={{ width: '100%', height: 6, borderRadius: 99, background: 'var(--bg-well)', overflow: 'hidden' }}>
-              <div
-                style={{
-                  width: `${Math.max(0, Math.min(100, progress?.pct ?? (running ? 5 : 100)))}%`,
-                  height: '100%',
-                  background: 'linear-gradient(90deg, #0891b2 0%, #22d3ee 100%)',
-                  transition: 'width 0.16s ease',
-                }}
-              />
-            </div>
-          </div>
-        )}
+          );
+        })()}
 
         <div className="card-body flush">
           <table className="prop-table">
@@ -584,34 +662,15 @@ export function ScenariosScreen({
           columns={stepCols}
           onToggleColumn={(k) => setStepCols((prev) => ({ ...prev, [k]: !prev[k] }))}
           onToggleAllEnabled={(val) => onSaveSteps(steps.map((s) => ({ ...s, enabled: val })))}
+          onAddEmptyStep={handleAddEmptyStep}
+          onSelectTemplate={(tplId) => {
+            const tpl = buildScenarioTemplateSteps(tplId);
+            if (!tpl) return;
+            onSaveSteps([...steps, ...tpl.steps]);
+            onNotify(`Добавлен шаблон «${tpl.label}» (${tpl.steps.length} шаг.)`, 'emerald');
+          }}
           onImportCsv={handleImportCsv}
           onExportCsv={handleExportCsv}
-          onAddBalanceCallTemplate={() => {
-            const ts = Date.now();
-            const chain: ScenarioStepDto[] = [
-              { id: `st_${ts}_1`, stepType: 'Баланс', param1: '*100#', param2: '20', param3: '', enabled: true, note: 'Баланс до' },
-              { id: `st_${ts}_2`, stepType: 'Пауза (с)', param1: '2', param2: '', param3: '', enabled: true, note: '' },
-              { id: `st_${ts}_3`, stepType: 'Звонок+WAV/DTMF', param1: '0890', param2: '15', param3: '', enabled: true, note: 'Тест. звонок' },
-              { id: `st_${ts}_4`, stepType: 'Пауза (с)', param1: '3', param2: '', param3: '', enabled: true, note: '' },
-              { id: `st_${ts}_5`, stepType: 'Баланс', param1: '*100#', param2: '20', param3: '', enabled: true, note: 'Баланс после' },
-            ];
-            onSaveSteps([...steps, ...chain]);
-            onNotify('Добавлен шаблон: Баланс (SMS до 20 с) → Пауза 2 с → Звонок (15 с) → Пауза 3 с → Баланс (SMS до 20 с)', 'emerald');
-          }}
-          onAddUnlockTemplate={() => {
-            const ts = Date.now();
-            const step: ScenarioStepDto = {
-              id: `st_${ts}_unlock`,
-              stepType: 'Звонок+WAV/DTMF',
-              param1: '0890',
-              param2: '120',
-              param3: 'vad:da.wav || sms:35 | vad:mob.wav,vad:da.wav',
-              enabled: true,
-              note: '0890 авторазблок',
-            };
-            onSaveSteps([...steps, step]);
-            onNotify('Добавлен шаг: 0890 авторазблок (ветка 1 → SMS 35 с → ветка 2)', 'emerald');
-          }}
         />
         <div className="table-wrap">
           <table className="data-table resp-table">
@@ -620,11 +679,13 @@ export function ScenariosScreen({
                 <th style={{ width: 28 }} />
                 <th style={{ width: 34 }}>Вкл</th>
                 <th style={{ width: 32 }}>#</th>
-                <th style={{ width: 140 }}>Тип</th>
+                <th style={{ width: 132 }}>Тип</th>
                 <th>Параметры</th>
-                {stepCols.note && <th style={{ width: 150 }}>Заметка</th>}
-                {stepCols.result && <th style={{ width: 150 }}>Результат</th>}
-                <th className="act" style={{ width: 148 }}>Управление</th>
+                {stepCols.note && <th style={{ width: 120 }}>Заметка</th>}
+                {stepCols.command && <th style={{ width: 168 }}>Команда / ход</th>}
+                {stepCols.status && <th style={{ width: 126 }}>Статус</th>}
+                {stepCols.result && <th style={{ width: 170 }}>Результат</th>}
+                <th className="act" style={{ width: 142 }}>Управление</th>
               </tr>
             </thead>
             <tbody>
@@ -641,6 +702,15 @@ export function ScenariosScreen({
                   ]
                     .filter(Boolean)
                     .join(' · ');
+                  const statusMeta: Record<StepStatus, { label: string; cls: string }> = {
+                    idle: { label: '—', cls: '' },
+                    running: { label: 'Выполняется…', cls: 'pill-cyan' },
+                    ok: { label: 'Выполнено', cls: 'pill-emerald' },
+                    warn: { label: 'Внимание', cls: 'pill-amber' },
+                    error: { label: 'Не выполнено', cls: 'pill-rose' },
+                    skipped: { label: 'Пропущено', cls: 'pill-muted' },
+                  };
+                  const stMeta = sr ? statusMeta[sr.status] : statusMeta.idle;
                   return (
                     <tr
                       key={st.id}
@@ -686,23 +756,23 @@ export function ScenariosScreen({
                           {st.note?.trim() || '—'}
                         </td>
                       )}
-                      {stepCols.result && (
-                        <td data-label="Результат" className="resp-stack" style={{ fontSize: 11.5, overflowWrap: 'anywhere' }}>
+                      {stepCols.command && (
+                        <td data-label="Команда / ход" className="mono resp-stack" style={{ fontSize: 11.2, color: 'var(--text-secondary)', overflowWrap: 'anywhere' }}>
+                          {sr?.command || '—'}
+                        </td>
+                      )}
+                      {stepCols.status && (
+                        <td data-label="Статус" className="resp-stack" style={{ fontSize: 11.2 }}>
                           {sr ? (
-                            <span
-                              className={`pill ${
-                                sr.status === 'ok'
-                                  ? 'pill-emerald'
-                                  : sr.status === 'error'
-                                    ? 'pill-rose'
-                                    : 'pill-amber'
-                              }`}
-                            >
-                              {sr.text}
-                            </span>
+                            <span className={`pill ${stMeta.cls}`}>{stMeta.label}</span>
                           ) : (
                             <span className="card-sub">—</span>
                           )}
+                        </td>
+                      )}
+                      {stepCols.result && (
+                        <td data-label="Результат" className="resp-stack" style={{ fontSize: 11.2, overflowWrap: 'anywhere' }}>
+                          {sr?.text || <span className="card-sub">—</span>}
                         </td>
                       )}
                       <td className="act">
@@ -759,10 +829,19 @@ export function ScenariosScreen({
                 })
               ) : (
                 <tr>
-                  <td colSpan={6 + (stepCols.note ? 1 : 0) + (stepCols.result ? 1 : 0)} className="table-empty-cell">
+                  <td
+                    colSpan={
+                      6 +
+                      (stepCols.note ? 1 : 0) +
+                      (stepCols.command ? 1 : 0) +
+                      (stepCols.status ? 1 : 0) +
+                      (stepCols.result ? 1 : 0)
+                    }
+                    className="table-empty-cell"
+                  >
                     {stepSearch.trim()
                       ? 'По фильтру ничего не найдено'
-                      : 'В сценарии пока нет шагов — выберите тип и добавьте ниже или импортируйте CSV'}
+                      : 'В сценарии пока нет шагов — нажмите «+ Пустой шаг», выберите шаблон выше или импортируйте CSV'}
                   </td>
                 </tr>
               )}
@@ -778,7 +857,7 @@ export function ScenariosScreen({
             ))}
           </div>
           <div className="argus-grid grid-4" style={{ gap: 8 }}>
-            <input className="input mono" value={p1} onChange={(e) => setP1(e.target.value)} placeholder={hints[0]} />
+            <input ref={stepP1InputRef} className="input mono" value={p1} onChange={(e) => setP1(e.target.value)} placeholder={hints[0]} />
             <input
               className="input"
               value={p2}
@@ -848,69 +927,59 @@ export function ScenariosScreen({
             )}
           </div>
           {stepType === 'Звонок+WAV/DTMF' && (
-            <div className="row wrap" style={{ gap: 6, fontSize: 11 }}>
-              <span className="card-sub">Шаблоны 0890:</span>
-              <button
-                type="button"
-                className="btn btn-xs"
-                onClick={() => {
-                  setP1('0890');
-                  setP2('90');
-                  setP3('vad:da.wav');
-                }}
-              >
-                1 шаг (по тишине)
-              </button>
-              <button
-                type="button"
-                className="btn btn-xs"
-                onClick={() => {
-                  setP1('0890');
-                  setP2('120');
-                  setP3('vad:mob.wav,vad:da.wav');
-                }}
-              >
-                2 шага (по тишине)
-              </button>
-              <button
-                type="button"
-                className="btn btn-xs"
-                onClick={() => {
-                  setP1('0890');
-                  setP2('120');
-                  setP3('vad:da.wav || sms:35 | vad:mob.wav,vad:da.wav');
-                }}
-              >
-                Авто: ветка 1 → SMS → ветка 2
-              </button>
-              {wavFiles.length > 0 ? (
-                <>
-                  <span className="card-sub">WAV (+VAD):</span>
-                  {wavFiles.slice(0, 8).map((wf) => (
-                    <button
-                      key={wf.name}
-                      type="button"
-                      className="btn btn-xs mono"
-                      title={`Добавить vad:${wf.name} в конец строки`}
-                      onClick={() => {
-                        const tok = `vad:${wf.name}`;
-                        setP3((prev) => (prev.trim() ? `${prev.trim()},${tok}` : tok));
-                      }}
-                    >
-                      +{wf.name}
-                    </button>
-                  ))}
-                </>
-              ) : (
-                <span className="card-sub" style={{ color: 'var(--amber)' }}>
-                  В UserData/Sounds/ нет WAV — положите mob.wav и da.wav (PCM 16-bit WAV)
-                </span>
-              )}
-              <span className="card-sub" style={{ flexBasis: '100%' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 11, minWidth: 0 }}>
+              <div className="row wrap" style={{ gap: 6 }}>
+                <span className="card-sub">Шаблоны 0890:</span>
+                <button
+                  type="button"
+                  className="btn btn-xs"
+                  onClick={() => {
+                    setP1('0890');
+                    setP2('90');
+                    setP3('vad:da.wav');
+                  }}
+                >
+                  1 шаг (по тишине)
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-xs"
+                  onClick={() => {
+                    setP1('0890');
+                    setP2('120');
+                    setP3('vad:mob.wav,vad:da.wav');
+                  }}
+                >
+                  2 шага (по тишине)
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-xs"
+                  onClick={() => {
+                    setP1('0890');
+                    setP2('120');
+                    setP3('vad:da.wav || sms:35 | vad:mob.wav,vad:da.wav');
+                  }}
+                >
+                  Авто: ветка 1 → SMS → ветка 2
+                </button>
+              </div>
+              <WavRecorderPanel
+                wavFiles={wavFiles}
+                onRecordStart={onWavRecordStart}
+                onRecordStop={onWavRecordStop}
+                onImportWav={onImportWav}
+                onRefreshWav={onRefreshWav}
+                onPlayWav={onPlayWav}
+                onDeleteWav={onDeleteWav}
+                onAppendWav={(tok) => setP3((prev) => (prev.trim() ? `${prev.trim()},${tok}` : tok))}
+                onNotify={onNotify}
+              />
+              <span className="card-sub">
                 Формат: <span className="mono">12:mob.wav,28:da.wav</span> (по сек) · <span className="mono">vad:файл.wav</span> (после паузы бота) · <span className="mono">vad:1500:60:файл.wav</span> (пауза мс : макс. ожидание с) · <span className="mono">|| sms:35 | ...</span> (автоповтор если нет SMS с фильтром отказов). Лимит: 1800 с, контроль ответа и отбоя включён.
               </span>
               {onSaveVadSettings && (
-                <div style={{ flexBasis: '100%', minWidth: 0 }}>
+                <div style={{ minWidth: 0 }}>
                   <ScenarioVadBar
                     vadRmsThreshold={vadRmsThreshold}
                     vadMaxWaitSec={vadMaxWaitSec}

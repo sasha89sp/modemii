@@ -111,23 +111,41 @@ pub fn apply_step_meta_to_scenarios(extra: &HashMap<String, Value>, items: &mut 
     }
 }
 
+/// Returns a cloned `Scenario` containing only steps with `enabled != false`,
+/// along with each retained step's UI DTO identifier (`meta.id` or `st{n}`).
+pub fn filter_enabled_steps_with_ids(
+    sc: &Scenario,
+    extra: &HashMap<String, Value>,
+) -> (Scenario, Vec<String>) {
+    let metas = get_scenario_step_meta(extra, &sc.id);
+    let mut filtered = Vec::new();
+    let mut ids = Vec::new();
+    for (i, step) in sc.steps.iter().enumerate() {
+        let meta = metas.get(i);
+        let enabled = meta.map(|m| m.enabled).unwrap_or(true);
+        if !enabled {
+            continue;
+        }
+        let id = meta
+            .map(|m| m.id.trim())
+            .filter(|s| !s.is_empty())
+            .map(|s| s.to_string())
+            .unwrap_or_else(|| format!("st{}", i + 1));
+        filtered.push(step.clone());
+        ids.push(id);
+    }
+    (
+        Scenario {
+            steps: filtered,
+            ..sc.clone()
+        },
+        ids,
+    )
+}
+
 /// Returns a cloned `Scenario` containing only steps with `enabled != false`.
 pub fn filter_enabled_steps(sc: &Scenario, extra: &HashMap<String, Value>) -> Scenario {
-    let metas = get_scenario_step_meta(extra, &sc.id);
-    if metas.is_empty() {
-        return sc.clone();
-    }
-    let filtered: Vec<ScenarioStep> = sc
-        .steps
-        .iter()
-        .enumerate()
-        .filter(|(i, _)| metas.get(*i).map(|m| m.enabled).unwrap_or(true))
-        .map(|(_, s)| s.clone())
-        .collect();
-    Scenario {
-        steps: filtered,
-        ..sc.clone()
-    }
+    filter_enabled_steps_with_ids(sc, extra).0
 }
 
 /// One-time lossless migration of legacy `extra.taskPresets` profiles into regular `Scenario` items.

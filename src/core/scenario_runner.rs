@@ -19,6 +19,50 @@ use std::time::{Duration, Instant};
 
 pub type ProgressCallback = Arc<dyn Fn(&str, u8, &str) + Send + Sync>;
 
+/// Live per-step execution update emitted for the React/Tauri step table.
+#[derive(Debug, Clone)]
+pub struct ScenarioStepUpdate {
+    pub step_index: usize,
+    pub status: &'static str,
+    pub command: String,
+    pub result: String,
+}
+
+pub type StepEventCallback = Arc<dyn Fn(ScenarioStepUpdate) + Send + Sync>;
+
+fn format_mm_ss(sec: u64) -> String {
+    format!("{}:{:02}", sec / 60, sec % 60)
+}
+
+pub fn format_step_command(step: &ScenarioStep) -> String {
+    match step {
+        ScenarioStep::DetectOwnNumber { ussd_code, .. } => format!("AT+CUSD ({ussd_code})"),
+        ScenarioStep::UssdQuery { ussd_code, dcs } => format!("AT+CUSD ({ussd_code}, DCS {dcs})"),
+        ScenarioStep::CheckBalance { ussd_code, .. } => format!("AT+CUSD ({ussd_code})"),
+        ScenarioStep::SendSms { recipient, .. } => format!("SMS → {recipient}"),
+        ScenarioStep::Pause { duration_sec } => format!("Пауза {duration_sec}с"),
+        ScenarioStep::VoiceCall {
+            number,
+            duration_sec,
+            ..
+        } => format!("ATD{number}; ({duration_sec}с)"),
+        ScenarioStep::SendDtmf { digits } => format!("AT+VTS={digits}"),
+        ScenarioStep::AddContact { name, number, storage } => {
+            format!("Контакт ({storage}): {name} {number}")
+        }
+    }
+}
+
+fn parse_talk_progress(msg: &str) -> Option<(u64, u64)> {
+    let idx = msg.find("разговор ")?;
+    let tail = &msg[idx + "разговор ".len()..];
+    let num_part = tail.split(|c: char| !c.is_ascii_digit() && c != '/').next()?;
+    let (el_s, tot_s) = num_part.split_once('/')?;
+    let el = el_s.parse::<u64>().ok()?;
+    let tot = tot_s.parse::<u64>().ok()?;
+    Some((el, tot))
+}
+
 const DEFAULT_BALANCE_SMS_WAIT_SEC: u32 = 20;
 
 fn sleep_interruptible_ms(total_ms: u64, stop_flag: &AtomicBool) -> bool {
@@ -185,6 +229,32 @@ pub fn run_scenario_for_modem_with_opts(
     vad_opts: &VoiceCallOptions,
     on_progress: Option<&ProgressCallback>,
 ) -> ScenarioRunResult {
+    run_scenario_for_modem_tracked(
+        modem,
+        scenario,
+        baud,
+        sounds_dir,
+        voice,
+        db,
+        stop_flag,
+        vad_opts,
+        on_progress,
+        None,
+    )
+}
+
+pub fn run_scenario_for_modem_tracked(
+    modem: &ModemSnapshot,
+    scenario: &Scenario,
+    baud: u32,
+    sounds_dir: &Path,
+    voice: &VoiceService,
+    db: &Database,
+    stop_flag: &AtomicBool,
+    vad_opts: &VoiceCallOptions,
+    on_progress: Option<&ProgressCallback>,
+    on_step: Option<&StepEventCallback>,
+) -> ScenarioRunResult {
     let mut own_number = String::new();
     let mut balance_start: Option<f64> = modem.balance.as_deref().and_then(extract_balance_value);
     let mut balance_start_from_step = false;
@@ -199,12 +269,31 @@ pub fn run_scenario_for_modem_with_opts(
             if let Some(cb) = on_progress {
                 cb(&modem.modem_id, 0, "WARN: Остановлено пользователем");
             }
+            if let Some(scb) = on_step {
+                scb(ScenarioStepUpdate {
+                    step_index: idx,
+                    status: "skipped",
+                    command: format_step_command(step),
+                    result: "Остановлено пользователем".into(),
+                });
+            }
             break;
         }
         let step_num = idx + 1;
         let pct = ((idx * 100) / total_steps) as u8;
+        let base_cmd = format_step_command(step);
+        let step_t0 = Instant::now();
+        let mut step_warn = false;
         if let Some(cb) = on_progress {
             cb(&modem.modem_id, pct, &format!("Шаг {step_num}/{total_steps}: {}", describe_step(step)));
+        }
+        if let Some(scb) = on_step {
+            scb(ScenarioStepUpdate {
+                step_index: idx,
+                status: "running",
+                command: base_cmd.clone(),
+                result: "Выполняется…".into(),
+            });
         }
 
         let outcome: anyhow::Result<String> = (|| -> anyhow::Result<String> {
@@ -233,15 +322,18 @@ pub fn run_scenario_for_modem_with_opts(
                                 }
                                 balance_end = Some(bal);
                                 return Ok(format!("{bal:.2} ₽ ({reply})"));
-                            } else if let Some(cb) = on_progress {
-                                let snippet: String = reply.chars().take(120).collect();
-                                cb(
-                                    &modem.modem_id,
-                                    pct,
-                                    &format!(
-                                        "WARN: Баланс не распознан из ответа USSD ({ussd_code}): {snippet}"
-                                    ),
-                                );
+                            } else {
+                                step_warn = true;
+                                if let Some(cb) = on_progress {
+                                    let snippet: String = reply.chars().take(120).collect();
+                                    cb(
+                                        &modem.modem_id,
+                                        pct,
+                                        &format!(
+                                            "WARN: Баланс не распознан из ответа USSD ({ussd_code}): {snippet}"
+                                        ),
+                                    );
+                                }
                             }
                         }
                         Ok(reply)
@@ -337,6 +429,7 @@ pub fn run_scenario_for_modem_with_opts(
                                 if let Some(cb) = on_progress {
                                     cb(&modem.modem_id, pct, &format!("WARN: {warn_msg}"));
                                 }
+                                step_warn = true;
                                 return Ok("Пропущено по порогу баланса".into());
                             }
                         }
@@ -362,9 +455,27 @@ pub fn run_scenario_for_modem_with_opts(
                     if let Some(ref mut s) = session {
                         let modem_id = modem.modem_id.clone();
                         let modem_lbl = modem.label.clone();
+                        let call_num = number.clone();
                         let mut status_cb = |msg: &str| {
                             if let Some(cb) = on_progress {
                                 cb(&modem_id, pct, msg);
+                            }
+                            if let Some(scb) = on_step {
+                                let cmd_live = if let Some((el, tot)) = parse_talk_progress(msg) {
+                                    format!(
+                                        "ATD{call_num}; · разг. {} / {}",
+                                        format_mm_ss(el),
+                                        format_mm_ss(tot)
+                                    )
+                                } else {
+                                    format!("ATD{call_num};")
+                                };
+                                scb(ScenarioStepUpdate {
+                                    step_index: idx,
+                                    status: "running",
+                                    command: cmd_live,
+                                    result: msg.to_string(),
+                                });
                             }
                             db.log_system("INFO", &modem_lbl, msg);
                         };
@@ -430,17 +541,48 @@ pub fn run_scenario_for_modem_with_opts(
             }
         })();
 
+        let step_elapsed_sec = step_t0.elapsed().as_secs_f32();
+        let dur_label = if step_elapsed_sec >= 60.0 {
+            format_mm_ss(step_elapsed_sec.round() as u64)
+        } else {
+            format!("{step_elapsed_sec:.1}с")
+        };
+        let cmd_done = match step {
+            ScenarioStep::VoiceCall { number, .. } => {
+                format!("ATD{number}; · {dur_label}")
+            }
+            _ => format!("{base_cmd} · {dur_label}"),
+        };
+
         match outcome {
             Ok(msg) => {
                 db.log_system("INFO", &modem.label, &format!("Сценарий шаг {step_num}: OK ({msg})"));
                 if let Some(cb) = on_progress {
                     cb(&modem.modem_id, pct, &format!("INFO: Шаг {step_num}/{total_steps} OK — {msg}"));
                 }
+                if let Some(scb) = on_step {
+                    let st = if step_warn { "warn" } else { "ok" };
+                    scb(ScenarioStepUpdate {
+                        step_index: idx,
+                        status: st,
+                        command: cmd_done,
+                        result: msg,
+                    });
+                }
             }
             Err(e) => {
-                db.log_system("ERR", &modem.label, &format!("Сценарий шаг {step_num}: {e}"));
+                let err_s = format!("{e}");
+                db.log_system("ERR", &modem.label, &format!("Сценарий шаг {step_num}: {err_s}"));
                 if let Some(cb) = on_progress {
-                    cb(&modem.modem_id, pct, &format!("ERR: Шаг {step_num}/{total_steps} — {e}"));
+                    cb(&modem.modem_id, pct, &format!("ERR: Шаг {step_num}/{total_steps} — {err_s}"));
+                }
+                if let Some(scb) = on_step {
+                    scb(ScenarioStepUpdate {
+                        step_index: idx,
+                        status: "error",
+                        command: cmd_done,
+                        result: err_s,
+                    });
                 }
                 if matches!(scenario.error_policy, ErrorPolicy::Stop) {
                     break;

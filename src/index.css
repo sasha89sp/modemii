@@ -697,6 +697,12 @@
   border: 1px solid var(--rose-border);
   color: var(--rose-bright);
 }
+.pill-muted,
+.pill-slate {
+  background: var(--bg-well);
+  border: 1px solid var(--border-card);
+  color: var(--text-muted);
+}
 
 .led {
   width: 8px;

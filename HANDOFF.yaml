@@ -1,5 +1,5 @@
 project: Huawei E173 Studio
-version: "1.9.2"
+version: "1.9.3"
 versioning_rule: "На любой пуш с правками обязательно увеличивать версию на +0.01 синхронно во всех манифестах (src-tauri/Cargo.toml, tauri.conf.json, tauri.android.conf.json, dto.rs, models.ts, CHANGELOG.md, HANDOFF.yaml)."
 license: "MIT (Slint rollback branch v1.5.0 frozen)"
 stack:
@@ -9,7 +9,7 @@ build_targets:
   mobile: aarch64-linux-android (Tauri v2 from 360px)
   planned: x86_64-unknown-linux-gnu, aarch64-apple-darwin
 
-current_task: "Завершена v1.9.2: по разбору отчёта v1.9.1 исправлен парсер extract_balance_value (ответы вида «Баланс:35,43р» больше не отбрасываются как время, добавлен unit-test), добавлен WARN при нераспознанном балансе в DetectOwnNumber, исправлен приоритет подписей в логгере кликов main.tsx (название вкладки вместо title), снижен уровень очистки пустой SIM до INFO и убрано двойное сохранение одинаковых шагов сценария."
+current_task: "Завершена v1.9.3: добавлена кнопка «+ Пустой шаг», компактный список из 17 шаблонов, свободная запись WAV (Start/Stop без лимита 5 с) через cpal в ScenariosScreen и CallsScreen, живые колонки «КОМАНДА / ХОД» и «СТАТУС» по каждому шагу с таймером разговора, янтарный баннер «НЕТ ДАННЫХ» и выравнивание «▶ Запустить»."
 last_green_commit: "1c317c3 (GitHub Actions Success — Slint v1.5.0)"
 
 known_issues:
@@ -68,5 +68,5 @@ modules:
   top_bar_quick_presets: implemented
   unified_scenarios_and_tasks: implemented
 
-next_step: "Дождаться зелёного прогона GitHub Actions CI для v1.9.2, перепроверить прогон «Сценарий #8» (ожидается 35.43 -> 35.43 | СОВПАЛ) и протестировать голосовой сценарий с WAV-файлами в UserData/Sounds/."
+next_step: "Дождаться зелёного прогона GitHub Actions CI для v1.9.3, проверить свободную запись WAV в UserData/Sounds/, добавление пустого шага/шаблонов и живые колонки «КОМАНДА / ХОД» + «СТАТУС» при выполнении голосового сценария."
 entry_point: "src-tauri/src/lib.rs::run() + src/main.tsx"

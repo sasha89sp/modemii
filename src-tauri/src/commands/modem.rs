@@ -1012,6 +1012,10 @@ pub async fn multimodem_run_batch(
                     modem_id: modem_id.to_string(),
                     pct,
                     text: text.to_string(),
+                    step_id: None,
+                    step_status: None,
+                    step_command: None,
+                    step_result: None,
                 };
                 let _ = app_cb.emit("asrx://multimodem-progress", &ev);
                 if let Ok(mut g) = inner_cb.lock() {

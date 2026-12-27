@@ -1,4 +1,5 @@
 mod wav_io;
+pub use wav_io::WavRecordSession;
 
 use crate::core::audio_bridge::{
     apply_soft_gain, load_and_resample_wav, AudioBridgeState, PCM_FRAME_BYTES, PCM_FRAME_MS,

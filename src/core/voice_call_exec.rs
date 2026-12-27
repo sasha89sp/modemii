@@ -234,6 +234,7 @@ fn run_single_voice_attempt(
     on_status(&format!("{branch_label}: дозвон на {number}..."));
 
     let mut answered = false;
+    let mut answered_via = "AT+CLCC";
     let mut remote_dropped = false;
     let mut last_clcc_state: Option<u8> = None;
     let wait_start = Instant::now();
@@ -243,7 +244,10 @@ fn run_single_voice_attempt(
         }
         for ev in session.poll_urcs() {
             match ev {
-                UrcEvent::CallConnected { .. } => answered = true,
+                UrcEvent::CallConnected { .. } => {
+                    answered = true;
+                    answered_via = "^CONN";
+                }
                 UrcEvent::CallEnded { .. } => remote_dropped = true,
                 _ => {}
             }
@@ -256,6 +260,7 @@ fn run_single_voice_attempt(
                 last_clcc_state = Some(stat);
                 if stat == 0 {
                     answered = true;
+                    answered_via = "AT+CLCC (stat=0)";
                     break;
                 }
             }
@@ -297,10 +302,7 @@ fn run_single_voice_attempt(
 
     let ring_sec = wait_start.elapsed().as_secs();
     on_status(&format!(
-        "{branch_label}: ответ подтверждён за {ring_sec}с (clcc={})",
-        last_clcc_state
-            .map(|s| s.to_string())
-            .unwrap_or_else(|| "URC".into())
+        "{branch_label}: ответ подтверждён за {ring_sec}с ({answered_via})"
     ));
 
     let vad_thr = opts.vad_threshold.clamp(80, 5000);
@@ -379,6 +381,11 @@ fn run_single_voice_attempt(
 
         let elapsed_sec = talk_start.elapsed().as_secs() as u32;
         call_peak_rms = call_peak_rms.max(voice.state.rx_peak_rms());
+        if tick > 0 && tick % 8 == 0 {
+            on_status(&format!(
+                "{branch_label}: разговор {elapsed_sec}/{total_dur}с (пик RMS={call_peak_rms})"
+            ));
+        }
 
         // 3. Timed WAV / DTMF actions
         for (i, action) in actions.iter().enumerate() {

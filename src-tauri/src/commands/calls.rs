@@ -8,11 +8,17 @@ use huawei_e173_studio::core::serial_session::SerialSession;
 use huawei_e173_studio::core::voice_call_exec::{
     execute_voice_call_with_opts, VoiceCallOptions, MAX_VOICE_CALL_SEC,
 };
-use huawei_e173_studio::core::voice_service::VoiceService;
+use huawei_e173_studio::core::voice_service::{VoiceService, WavRecordSession};
 use std::sync::atomic::Ordering;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, State};
+
+static ACTIVE_WAV_REC: OnceLock<Mutex<Option<WavRecordSession>>> = OnceLock::new();
+
+fn active_wav_rec() -> &'static Mutex<Option<WavRecordSession>> {
+    ACTIVE_WAV_REC.get_or_init(|| Mutex::new(None))
+}
 
 fn active_call_ctx_inner(
     inner: &Arc<Mutex<AppInnerState>>,
@@ -422,6 +428,144 @@ pub async fn call_wav_record(
         g.activity
             .record("INFO", "Voice", "", "", &format!("Записан WAV: {fname}"), Some(elapsed), None);
         Ok(ApiResult::ok(item, format!("Записано: {fname}"), elapsed))
+    })
+    .await
+    .map_err(|e| format!("Ошибка потока: {e}"))?
+}
+
+#[tauri::command]
+pub async fn call_wav_record_start(
+    state: State<'_, AppState>,
+    name: String,
+) -> Result<ApiResult<String>, String> {
+    let t0 = Instant::now();
+    let inner = state.inner.clone();
+
+    tauri::async_runtime::spawn_blocking(move || {
+        {
+            let guard = active_wav_rec()
+                .lock()
+                .map_err(|_| "Блокировка записи WAV повреждена".to_string())?;
+            if guard.is_some() {
+                return Err("Запись WAV уже идёт — сначала остановите текущую запись".into());
+            }
+        }
+        let stem = name.trim().trim_end_matches(".wav").to_string();
+        let (sounds_dir, input_dev) = {
+            let g = inner.lock().map_err(|_| "State lock poisoned".to_string())?;
+            (g.storage.sounds_dir(), g.voice.current_input_device())
+        };
+        let session = match VoiceService::start_mic_recording(&sounds_dir, &stem, &input_dev) {
+            Ok(s) => s,
+            Err(e) => {
+                if let Ok(mut g) = inner.lock() {
+                    g.activity.record(
+                        "ERR",
+                        "Voice",
+                        "",
+                        "",
+                        &format!("Ошибка старта записи WAV ({stem}): {e}"),
+                        Some(t0.elapsed().as_millis() as u64),
+                        None,
+                    );
+                }
+                return Err(format!("{e}"));
+            }
+        };
+        let fname = session.file_name().to_string();
+        {
+            let mut guard = active_wav_rec()
+                .lock()
+                .map_err(|_| "Блокировка записи WAV повреждена".to_string())?;
+            *guard = Some(session);
+        }
+        let elapsed = t0.elapsed().as_millis() as u64;
+        if let Ok(mut g) = inner.lock() {
+            g.activity.record(
+                "INFO",
+                "Voice",
+                "",
+                "",
+                &format!("Старт записи WAV: {fname}"),
+                Some(elapsed),
+                None,
+            );
+        }
+        Ok(ApiResult::ok(
+            fname.clone(),
+            format!("Идёт запись: {fname}"),
+            elapsed,
+        ))
+    })
+    .await
+    .map_err(|e| format!("Ошибка потока: {e}"))?
+}
+
+#[tauri::command]
+pub async fn call_wav_record_stop(
+    state: State<'_, AppState>,
+) -> Result<ApiResult<WavFileDto>, String> {
+    let t0 = Instant::now();
+    let inner = state.inner.clone();
+
+    tauri::async_runtime::spawn_blocking(move || {
+        let session = {
+            let mut guard = active_wav_rec()
+                .lock()
+                .map_err(|_| "Блокировка записи WAV повреждена".to_string())?;
+            guard
+                .take()
+                .ok_or_else(|| "Активная запись WAV не найдена".to_string())?
+        };
+        let planned_name = session.file_name().to_string();
+        let rec_sec = session.elapsed_sec();
+        let path = match session.stop_and_save() {
+            Ok(p) => p,
+            Err(e) => {
+                if let Ok(mut g) = inner.lock() {
+                    g.activity.record(
+                        "ERR",
+                        "Voice",
+                        "",
+                        "",
+                        &format!("Ошибка сохранения WAV ({planned_name}, {rec_sec}с): {e}"),
+                        Some(t0.elapsed().as_millis() as u64),
+                        None,
+                    );
+                }
+                return Err(format!("{e}"));
+            }
+        };
+        let fname = path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("phrase.wav")
+            .to_string();
+        let size_bytes = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
+        let duration_sec = (size_bytes.saturating_sub(44) as f32 / 16_000.0).max(0.0);
+        let item = WavFileDto {
+            name: fname.clone(),
+            meta: format!("8 кГц · 16-бит моно · {duration_sec:.1} с"),
+            duration_sec,
+            size_bytes,
+        };
+        let elapsed = t0.elapsed().as_millis() as u64;
+        if let Ok(mut g) = inner.lock() {
+            g.activity.record(
+                "INFO",
+                "Voice",
+                "",
+                "",
+                &format!("Записан WAV: {fname} ({duration_sec:.1}с, {size_bytes} Б)"),
+                Some(elapsed),
+                None,
+            );
+        }
+        Ok(ApiResult::ok(
+            item,
+            format!("Записано: {fname} ({duration_sec:.1} с)"),
+            elapsed,
+        ))
     })
     .await
     .map_err(|e| format!("Ошибка потока: {e}"))?

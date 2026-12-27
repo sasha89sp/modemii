@@ -1,4 +1,4 @@
-export const APP_VERSION_FALLBACK = '1.9.2';
+export const APP_VERSION_FALLBACK = '1.9.3';
 
 export type NavTabId =
   | 'modem'
@@ -211,6 +211,10 @@ export interface ScenarioProgressEventDto {
   modemId: string;
   pct: number;
   text: string;
+  stepId?: string | null;
+  stepStatus?: string | null;
+  stepCommand?: string | null;
+  stepResult?: string | null;
 }
 
 export interface ExcelColumnDto {

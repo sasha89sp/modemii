@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import type { StepColumnPrefs } from '../utils/scenarioHelpers';
+import { SCENARIO_TEMPLATE_GROUPS } from '../utils/scenarioTemplates';
 
 interface ScenarioStepToolbarProps {
   totalSteps: number;
@@ -9,17 +10,19 @@ interface ScenarioStepToolbarProps {
   columns: StepColumnPrefs;
   onToggleColumn: (key: keyof StepColumnPrefs) => void;
   onToggleAllEnabled: (enabled: boolean) => void;
+  onAddEmptyStep: () => void;
+  onSelectTemplate: (templateId: string) => void;
   onImportCsv: (text: string) => void;
   onExportCsv: () => void;
-  onAddBalanceCallTemplate: () => void;
-  onAddUnlockTemplate?: () => void;
 }
 
 const COL_LABELS: Array<{ key: keyof StepColumnPrefs; label: string }> = [
   { key: 'note', label: 'Заметка / название' },
+  { key: 'command', label: 'Команда / ход' },
+  { key: 'status', label: 'Статус' },
   { key: 'param2', label: 'Параметр 2' },
   { key: 'param3', label: 'Параметр 3' },
-  { key: 'result', label: 'Статус / результат' },
+  { key: 'result', label: 'Результат' },
 ];
 
 export function ScenarioStepToolbar({
@@ -30,10 +33,10 @@ export function ScenarioStepToolbar({
   columns,
   onToggleColumn,
   onToggleAllEnabled,
+  onAddEmptyStep,
+  onSelectTemplate,
   onImportCsv,
   onExportCsv,
-  onAddBalanceCallTemplate,
-  onAddUnlockTemplate,
 }: ScenarioStepToolbarProps) {
   const [colsOpen, setColsOpen] = useState(false);
   const fileRef = useRef<HTMLInputElement | null>(null);
@@ -44,10 +47,18 @@ export function ScenarioStepToolbar({
       style={{ borderBottom: '1px solid var(--border-card)', padding: '8px 12px', gap: 8 }}
     >
       <div className="row-between wrap" style={{ gap: 8 }}>
-        <div className="row wrap" style={{ gap: 6, flex: '1 1 220px', minWidth: 0 }}>
+        <div className="row wrap" style={{ gap: 6, flex: '1 1 240px', minWidth: 0 }}>
+          <button
+            type="button"
+            className="btn btn-xs btn-primary"
+            onClick={onAddEmptyStep}
+            title="Добавить новый пустой шаг в конец списка и открыть его в редакторе"
+          >
+            + Пустой шаг
+          </button>
           <input
             className="input"
-            style={{ flex: '1 1 180px', minWidth: 0, maxWidth: 280 }}
+            style={{ flex: '1 1 160px', minWidth: 0, maxWidth: 260 }}
             value={search}
             onChange={(e) => onSearchChange(e.target.value)}
             placeholder={`Поиск шагов (${enabledSteps}/${totalSteps} вкл.)...`}
@@ -62,25 +73,34 @@ export function ScenarioStepToolbar({
           </button>
         </div>
 
-        <div className="row wrap" style={{ gap: 6, position: 'relative' }}>
-          <button
-            type="button"
-            className="btn btn-xs"
-            title="Добавить цепочку: Баланс *100# (SMS до 20 с) → Пауза 2 с → Звонок 15 с → Пауза 3 с → Баланс *100# (SMS до 20 с)"
-            onClick={onAddBalanceCallTemplate}
+        <div className="row wrap" style={{ gap: 6, position: 'relative', minWidth: 0 }}>
+          <select
+            className="select"
+            aria-label="Добавить шаблон шагов"
+            style={{
+              height: 24,
+              fontSize: 11.5,
+              padding: '0 22px 0 8px',
+              minWidth: 0,
+              maxWidth: 'min(260px, 100%)',
+            }}
+            value=""
+            onChange={(e) => {
+              const id = e.target.value;
+              if (id) onSelectTemplate(id);
+            }}
           >
-            + Шаблон: Баланс → Звонок → Баланс
-          </button>
-          {onAddUnlockTemplate && (
-            <button
-              type="button"
-              className="btn btn-xs"
-              title="Добавить шаг 0890: ветка 1 (da.wav) → ожидание SMS 35 с → ветка 2 (mob.wav → da.wav)"
-              onClick={onAddUnlockTemplate}
-            >
-              + Шаблон: 0890 Разблок
-            </button>
-          )}
+            <option value="">+ Шаблон шага (17)…</option>
+            {SCENARIO_TEMPLATE_GROUPS.map((grp) => (
+              <optgroup key={grp.group} label={grp.group}>
+                {grp.items.map((item) => (
+                  <option key={item.id} value={item.id} title={item.hint}>
+                    {item.label}
+                  </option>
+                ))}
+              </optgroup>
+            ))}
+          </select>
           <button
             type="button"
             className={`btn btn-xs ${colsOpen ? 'btn-active' : ''}`}

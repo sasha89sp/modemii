@@ -1,6 +1,6 @@
 use crate::core_bridge::{
     apply_step_meta_to_scenarios, copy_scenario_step_meta, dto_to_excel_cols,
-    dto_to_modem_snapshot, dto_to_scenario_steps, filter_enabled_steps,
+    dto_to_modem_snapshot, dto_to_scenario_steps, filter_enabled_steps_with_ids,
     remove_scenario_step_meta, save_scenario_step_meta, scenario_run_to_dto,
     scenarios_list_to_dto,
 };
@@ -10,7 +10,9 @@ use crate::dto::{
 };
 use crate::state::{save_settings_checked, AppState};
 use huawei_e173_studio::core::excel::export_results;
-use huawei_e173_studio::core::scenario_runner::{run_scenario_for_modem_with_opts, ProgressCallback};
+use huawei_e173_studio::core::scenario_runner::{
+    run_scenario_for_modem_tracked, ProgressCallback, ScenarioStepUpdate, StepEventCallback,
+};
 use huawei_e173_studio::core::scenarios::{ErrorPolicy, Scenario};
 use huawei_e173_studio::core::storage::ExcelPresetConfig;
 use huawei_e173_studio::core::voice_call_exec::VoiceCallOptions;
@@ -338,7 +340,7 @@ pub async fn scenario_run(
     stop_flag.store(false, Ordering::SeqCst);
 
     tauri::async_runtime::spawn_blocking(move || {
-        let (snap, sc, baud, sounds_dir, excel_path, cols, voice, db, vad_opts) = {
+        let (snap, sc, enabled_step_ids, baud, sounds_dir, excel_path, cols, voice, db, vad_opts) = {
             let mut g = inner.lock().map_err(|_| "State lock poisoned".to_string())?;
             let active = g
                 .modems
@@ -347,7 +349,8 @@ pub async fn scenario_run(
                 .cloned()
                 .ok_or_else(|| "Нет активного модема для запуска сценария".to_string())?;
             let idx = ensure_active_scenario(&mut g);
-            let sc = filter_enabled_steps(&g.settings.scenarios[idx], &g.settings.extra);
+            let (sc, enabled_step_ids) =
+                filter_enabled_steps_with_ids(&g.settings.scenarios[idx], &g.settings.extra);
             let vad_opts = VoiceCallOptions {
                 vad_threshold: g.settings.vad_rms_threshold.clamp(80, 5000),
                 default_vad_max_wait_sec: g.settings.vad_max_wait_sec.clamp(5, 300),
@@ -372,6 +375,7 @@ pub async fn scenario_run(
             (
                 dto_to_modem_snapshot(&active),
                 sc,
+                enabled_step_ids,
                 g.settings.baud_rate.max(9600),
                 g.storage.sounds_dir(),
                 g.storage.excel_path(),
@@ -391,24 +395,60 @@ pub async fn scenario_run(
                 modem_id: modem_id.to_string(),
                 pct,
                 text: text.to_string(),
+                step_id: None,
+                step_status: None,
+                step_command: None,
+                step_result: None,
             };
             let _ = app_cb.emit("asrx://scenario-progress", &ev);
-            if let Ok(mut g) = inner_cb.lock() {
-                let (level, clean_text) = if let Some(rest) = text.strip_prefix("ERR: ") {
-                    ("ERR", rest)
-                } else if let Some(rest) = text.strip_prefix("WARN: ") {
-                    ("WARN", rest)
-                } else if let Some(rest) = text.strip_prefix("INFO: ") {
-                    ("INFO", rest)
-                } else {
-                    ("DIAG", text)
-                };
-                g.activity
-                    .record(level, "Scenario", &port_cb, &port_cb, clean_text, None, None);
+            // Keep UI live ticks every ~2s, but throttle persistent journal entries for ongoing talk timer.
+            let is_talk_tick = text.contains(": разговор ");
+            let log_talk = if is_talk_tick {
+                text.split("разговор ")
+                    .nth(1)
+                    .and_then(|s| s.split('/').next())
+                    .and_then(|s| s.trim().parse::<u64>().ok())
+                    .map(|sec| sec % 10 == 0)
+                    .unwrap_or(false)
+            } else {
+                true
+            };
+            if log_talk {
+                if let Ok(mut g) = inner_cb.lock() {
+                    let (level, clean_text) = if let Some(rest) = text.strip_prefix("ERR: ") {
+                        ("ERR", rest)
+                    } else if let Some(rest) = text.strip_prefix("WARN: ") {
+                        ("WARN", rest)
+                    } else if let Some(rest) = text.strip_prefix("INFO: ") {
+                        ("INFO", rest)
+                    } else {
+                        ("DIAG", text)
+                    };
+                    g.activity
+                        .record(level, "Scenario", &port_cb, &port_cb, clean_text, None, None);
+                }
             }
         });
 
-        let res = run_scenario_for_modem_with_opts(
+        let app_scb = app.clone();
+        let modem_id_scb = snap.modem_id.clone();
+        let total_scb = sc.steps.len().max(1);
+        let step_cb: StepEventCallback = Arc::new(move |upd: ScenarioStepUpdate| {
+            let step_id = enabled_step_ids.get(upd.step_index).cloned();
+            let pct = ((upd.step_index * 100) / total_scb) as u8;
+            let ev = ScenarioProgressEventDto {
+                modem_id: modem_id_scb.clone(),
+                pct,
+                text: String::new(),
+                step_id,
+                step_status: Some(upd.status.to_string()),
+                step_command: Some(upd.command),
+                step_result: Some(upd.result),
+            };
+            let _ = app_scb.emit("asrx://scenario-progress", &ev);
+        });
+
+        let res = run_scenario_for_modem_tracked(
             &snap,
             &sc,
             baud,
@@ -418,6 +458,7 @@ pub async fn scenario_run(
             &stop_flag,
             &vad_opts,
             Some(&progress_cb),
+            Some(&step_cb),
         );
         let was_stopped = stop_flag.load(Ordering::SeqCst);
         let all_rows = db.list_scenario_runs().unwrap_or_else(|_| vec![res.clone()]);

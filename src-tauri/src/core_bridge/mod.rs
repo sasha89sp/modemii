@@ -9,8 +9,8 @@ pub use scanner::{
 };
 pub use scenario_meta::{
     apply_step_meta_to_scenarios, apply_step_meta_to_steps, copy_scenario_step_meta,
-    filter_enabled_steps, migrate_legacy_task_presets, remove_scenario_step_meta,
-    save_scenario_step_meta,
+    filter_enabled_steps, filter_enabled_steps_with_ids, migrate_legacy_task_presets,
+    remove_scenario_step_meta, save_scenario_step_meta,
 };
 pub use settings::{
     app_settings_to_dto, apply_dto_to_app_settings, constructor_state_from_settings,

@@ -1,6 +1,8 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { activityLogger } from '../api/activityLogger';
 import type { CallHistoryDto, ModemDto, WavFileDto } from '../types/models';
 import { sanitizePhoneNumber } from '../utils/sanitize';
+import { formatTalkDuration } from '../utils/scenarioHelpers';
 
 interface CallsScreenProps {
   activeModem: ModemDto;
@@ -26,6 +28,8 @@ interface CallsScreenProps {
   onSelectAudioOutput: (dev: string) => void;
   onQuickAddContact: (num: string) => void;
   onRecordWav: (name: string) => void;
+  onWavRecordStart?: (name: string) => Promise<void>;
+  onWavRecordStop?: () => Promise<WavFileDto | null>;
   onImportWav: (file: File) => void;
   onRefreshWav: () => void;
   onPlayWav: (name: string, volume: number) => void;
@@ -60,6 +64,8 @@ export function CallsScreen({
   onSelectAudioOutput,
   onQuickAddContact,
   onRecordWav,
+  onWavRecordStart,
+  onWavRecordStop,
   onImportWav,
   onRefreshWav,
   onPlayWav,
@@ -72,12 +78,52 @@ export function CallsScreen({
   const [spkVol, setSpkVol] = useState(160);
   const [micVol, setMicVol] = useState(120);
   const [wavName, setWavName] = useState('phrase_1');
+  const [wavRecording, setWavRecording] = useState(false);
+  const [wavRecBusy, setWavRecBusy] = useState(false);
+  const [wavRecSec, setWavRecSec] = useState(0);
   const [histFilter, setHistFilter] = useState<'all' | 'in' | 'missed' | 'out'>('all');
   const [histSearch, setHistSearch] = useState('');
   const [confirmClear, setConfirmClear] = useState(false);
   const [selectedOut, setSelectedOut] = useState('По умолчанию');
   const numInputRef = useRef<HTMLInputElement | null>(null);
   const wavFileRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (!wavRecording) {
+      setWavRecSec(0);
+      return;
+    }
+    const t0 = Date.now();
+    const timer = window.setInterval(() => {
+      setWavRecSec(Math.floor((Date.now() - t0) / 1000));
+    }, 500);
+    return () => window.clearInterval(timer);
+  }, [wavRecording]);
+
+  const handleToggleWavRecord = async () => {
+    if (!onWavRecordStart || !onWavRecordStop) {
+      onRecordWav(wavName);
+      return;
+    }
+    if (wavRecBusy) return;
+    setWavRecBusy(true);
+    try {
+      if (!wavRecording) {
+        await onWavRecordStart(wavName.trim() || `phrase_${wavFiles.length + 1}`);
+        setWavRecording(true);
+      } else {
+        await onWavRecordStop();
+        setWavRecording(false);
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Ошибка записи WAV';
+      activityLogger.log('WARN', 'Voice', `CallsScreen WAV record: ${msg}`);
+      setWavRecording(false);
+      onNotify(msg, 'rose');
+    } finally {
+      setWavRecBusy(false);
+    }
+  };
 
   const histCounts = useMemo(() => {
     let incoming = 0;
@@ -455,9 +501,16 @@ export function CallsScreen({
                 style={{ flex: '1 1 90px', minWidth: 80, padding: '3px 6px' }}
                 value={wavName}
                 onChange={(e) => setWavName(e.target.value)}
+                disabled={wavRecording}
               />
-              <button className="btn btn-xs btn-primary" onClick={() => onRecordWav(wavName)}>
-                ● Записать 5с
+              <button
+                type="button"
+                className={`btn btn-xs ${wavRecording ? 'btn-solid-danger' : 'btn-primary'}`}
+                disabled={wavRecBusy}
+                onClick={() => void handleToggleWavRecord()}
+                title={wavRecording ? 'Остановить запись и сохранить WAV' : 'Начать запись с микрофона ПК (до нажатия Стоп)'}
+              >
+                {wavRecording ? `■ Стоп (${formatTalkDuration(wavRecSec)})` : '● Записать'}
               </button>
               <button className="btn btn-xs" onClick={() => wavFileRef.current?.click()}>
                 Импорт .wav
@@ -511,7 +564,7 @@ export function CallsScreen({
                 ) : (
                   <tr>
                     <td colSpan={3} className="table-empty-cell">
-                      Библиотека WAV пуста — запишите 5с с микрофона или импортируйте .wav
+                      Библиотека WAV пуста — нажмите «● Записать» или импортируйте .wav
                     </td>
                   </tr>
                 )}

@@ -30,10 +30,18 @@ export const SCENARIO_STEP_HINTS: Record<string, [string, string, string]> = {
   'Контакт': ['Имя контакта (напр. Иван МТС)', 'Номер (+79001234567)', 'SIM или SQLite'],
 };
 
-export type StepStatus = 'idle' | 'running' | 'ok' | 'error';
+export type StepStatus = 'idle' | 'running' | 'ok' | 'warn' | 'error' | 'skipped';
+
+export interface StepRunState {
+  status: StepStatus;
+  command?: string;
+  text: string;
+}
 
 export interface StepColumnPrefs {
   note: boolean;
+  command: boolean;
+  status: boolean;
   param2: boolean;
   param3: boolean;
   result: boolean;
@@ -41,10 +49,19 @@ export interface StepColumnPrefs {
 
 export const DEFAULT_STEP_COLUMNS: StepColumnPrefs = {
   note: true,
+  command: true,
+  status: true,
   param2: true,
   param3: true,
   result: true,
 };
+
+export function formatTalkDuration(totalSec: number): string {
+  const s = Math.max(0, Math.floor(totalSec || 0));
+  const m = Math.floor(s / 60);
+  const rem = s % 60;
+  return `${m}:${String(rem).padStart(2, '0')}`;
+}
 
 export function formatStepShortLabel(step: ScenarioStepDto): string {
   const note = step.note?.trim();

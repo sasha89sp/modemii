@@ -304,6 +304,8 @@ pub fn run() {
             commands::calls::call_wav_list,
             commands::calls::call_wav_import,
             commands::calls::call_wav_record,
+            commands::calls::call_wav_record_start,
+            commands::calls::call_wav_record_stop,
             commands::calls::call_wav_play,
             commands::calls::call_wav_inject,
             commands::calls::call_run_voice_preset,

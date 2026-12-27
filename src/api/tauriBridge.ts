@@ -43,6 +43,8 @@ import {
 } from '../types/models';
 import { activityLogger, nowTimeStr } from './activityLogger';
 
+let previewWavRec: { name: string; startedAt: number } | null = null;
+
 interface TauriInternals {
   invoke?: <T>(cmd: string, args?: Record<string, unknown>) => Promise<T>;
 }
@@ -674,6 +676,38 @@ export const tauriBridge = {
         data: { name: clean, meta: '8 кГц · 16-бит моно · 5.0 с', durationSec: 5, sizeBytes: 80044 },
         message: `Записано: ${clean}`,
         durationMs: 50,
+      };
+    }),
+
+  callWavRecordStart: (name: string) =>
+    invokeOrFallback<string>('call_wav_record_start', { name }, () => {
+      const clean = (name.trim().replace(/\.wav$/i, '') || 'phrase') + '.wav';
+      previewWavRec = { name: clean, startedAt: Date.now() };
+      return {
+        ok: true,
+        data: clean,
+        message: `Идёт запись: ${clean}`,
+        durationMs: 12,
+      };
+    }),
+
+  callWavRecordStop: () =>
+    invokeOrFallback<WavFileDto>('call_wav_record_stop', {}, () => {
+      const rec = previewWavRec;
+      previewWavRec = null;
+      const clean = rec?.name ?? 'phrase.wav';
+      const dur = rec ? Math.max(0.5, (Date.now() - rec.startedAt) / 1000) : 2.5;
+      const sizeBytes = Math.round(44 + dur * 16_000);
+      return {
+        ok: true,
+        data: {
+          name: clean,
+          meta: `8 кГц · 16-бит моно · ${dur.toFixed(1)} с`,
+          durationSec: dur,
+          sizeBytes,
+        },
+        message: `Записано: ${clean} (${dur.toFixed(1)} с)`,
+        durationMs: 18,
       };
     }),
 

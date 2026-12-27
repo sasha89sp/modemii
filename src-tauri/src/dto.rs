@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
-pub const APP_VERSION: &str = "1.9.2";
+pub const APP_VERSION: &str = "1.9.3";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -190,6 +190,14 @@ pub struct ScenarioProgressEventDto {
     pub modem_id: String,
     pub pct: u8,
     pub text: String,
+    #[serde(default)]
+    pub step_id: Option<String>,
+    #[serde(default)]
+    pub step_status: Option<String>,
+    #[serde(default)]
+    pub step_command: Option<String>,
+    #[serde(default)]
+    pub step_result: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

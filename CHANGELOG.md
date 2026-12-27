@@ -1,5 +1,22 @@
 # CHANGELOG.md — История версий Huawei E173 Studio
 
+## [1.9.3] — 2026-12-27 (Кнопка «+ Пустой шаг», 17 шаблонов, свободная запись WAV и колонки «Команда / ход» + «Статус»)
+### Добавлено и улучшено
+- **Кнопка `+ Пустой шаг` и каталог из 17 шаблонов (`src/utils/scenarioTemplates.ts`, `src/components/ScenarioStepToolbar.tsx`, `src/screens/ScenariosScreen.tsx`):**
+  - В верхний тулбар шагов добавлена заметная кнопка **`+ Пустой шаг`**, которая сразу добавляет пустой шаг в конец списка, открывает его в редакторе и переводит фокус на поле параметров.
+  - Вместо двух кнопок шаблонов добавлен компактный выпадающий список `<select>` с тремя группами (*Баланс и проверки*, *Звонки / 0890 / IVR*, *SMS, контакты и сервис*) и 17 готовыми шаблонами.
+- **Свободная запись WAV с микрофона ПК без лимита 5 с (`src/core/voice_service/wav_io.rs`, `src/core/voice_service/mod.rs`, `src-tauri/src/commands/calls.rs`, `src/components/WavRecorderPanel.tsx`, `src/screens/ScenariosScreen.tsx`, `src/screens/CallsScreen.tsx`):**
+  - Реализованы `VoiceService::start_mic_recording` + `WavRecordSession` (поток `cpal::Stream` изолирован в отдельном worker-потоке с защитным лимитом 300 с) и IPC-команды `call_wav_record_start` / `call_wav_record_stop` с записью `INFO`/`ERR` в Единый журнал.
+  - Внутрь шага `Звонок+WAV/DTMF` в `ScenariosScreen` встроен адаптивный `WavRecorderPanel`: запись **`● Записать` / `■ Стоп (MM:SS)`**, импорт `.wav`, обновление, прослушивание, удаление и выбор нескольких фраз с переключателем режима вставки (`по тишине (vad:)` / `по секунде`).
+  - В `CallsScreen` кнопка `● Записать 5с` обновлена до свободной записи **`● Записать` / `■ Стоп (MM:SS)`**.
+- **Живые колонки `КОМАНДА / ХОД` и `СТАТУС` по каждому шагу (`src/core/scenario_runner.rs`, `src/core/voice_call_exec.rs`, `src-tauri/src/core_bridge/scenario_meta.rs`, `src-tauri/src/commands/scenarios_excel.rs`, `src-tauri/src/dto.rs`, `src/types/models.ts`, `src/App.tsx`, `src/screens/ScenariosScreen.tsx`):**
+  - В `scenario_runner.rs` добавлены `ScenarioStepUpdate`, `StepEventCallback`, `format_step_command` и `run_scenario_for_modem_tracked` (сигнатура `run_scenario_for_modem_with_opts` для замороженного Slint сохранена).
+  - В таблице шагов добавлены колонки **`КОМАНДА / ХОД`** (отправленная команда, длительность шага и живой таймер разговора `ATD...; · разг. MM:SS / MM:SS`) и **`СТАТУС`** (`Выполнено` / `Не выполнено` / `Внимание` / `Выполняется…` / `Пропущено`). Добавлены стили `.pill-muted, .pill-slate` в `src/index.css`.
+  - В `voice_call_exec.rs` добавлен точный источник ответа (`^CONN` vs `AT+CLCC (stat=0)`) и тики длительности разговора раз в ~2 с (в UI — каждые 2 с, в постоянный журнал — с троттлингом раз в 10 с).
+  - Потоки выполнения шагов привязаны к `scenarioId` в `App.tsx` и сопоставляются с ID шагов UI через `filter_enabled_steps_with_ids`.
+- **Полировка UI по скриншоту `v1.9.2` (`src/screens/ScenariosScreen.tsx`):**
+  - Баннер статуса `НЕТ ДАННЫХ` / `не распознан` / `НЕ СОВПАЛ` переведён в янтарный цвет (`var(--amber-bright)`), кнопка `▶ Запустить` прижата к правому краю шапки.
+
 ## [1.9.2] — 2026-12-27 (Фикс парсинга `Баланс:35,43р`, лог нераспознанного баланса, подписи кнопок и очистка дублей)
 ### Исправлено и улучшено
 - **Парсинг баланса без пробела после двоеточия (`src/core/scenario_parsers.rs`):**
