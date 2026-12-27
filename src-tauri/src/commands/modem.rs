@@ -635,6 +635,105 @@ pub async fn modem_send_nck(
 }
 
 #[tauri::command]
+pub async fn modem_unlock_sim(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    pin: Option<String>,
+    puk: Option<String>,
+    new_pin: Option<String>,
+) -> Result<ApiResult<String>, String> {
+    let t0 = Instant::now();
+    let pin_trimmed = pin.as_deref().map(str::trim).filter(|s| !s.is_empty());
+    let puk_trimmed = puk.as_deref().map(str::trim).filter(|s| !s.is_empty());
+    let new_pin_trimmed = new_pin.as_deref().map(str::trim).filter(|s| !s.is_empty());
+
+    let at_cpin_cmd = if let Some(puk_val) = puk_trimmed {
+        if puk_val.len() != 8 || !puk_val.chars().all(|c| c.is_ascii_digit()) {
+            return Err("PUK-код должен содержать ровно 8 цифр".into());
+        }
+        let Some(np_val) = new_pin_trimmed else {
+            return Err("При вводе PUK необходимо указать новый PIN (4-8 цифр)".into());
+        };
+        if !(4..=8).contains(&np_val.len()) || !np_val.chars().all(|c| c.is_ascii_digit()) {
+            return Err("Новый PIN должен содержать от 4 до 8 цифр".into());
+        }
+        format!("AT+CPIN=\"{puk_val}\",\"{np_val}\"")
+    } else if let Some(pin_val) = pin_trimmed {
+        if !(4..=8).contains(&pin_val.len()) || !pin_val.chars().all(|c| c.is_ascii_digit()) {
+            return Err("PIN должен содержать от 4 до 8 цифр".into());
+        }
+        format!("AT+CPIN=\"{pin_val}\"")
+    } else {
+        return Err("Введите PIN или PUK-код".into());
+    };
+
+    let inner = state.inner.clone();
+    let com_mutex = state.com_mutex.clone();
+    let com_owner = state.com_owner.clone();
+    let port_locks = state.port_locks.clone();
+    let rescan_flag = state.rescan_flag.clone();
+
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        let _com_guard = acquire_com_lock(&com_mutex, &com_owner, "modem_unlock", Duration::from_secs(10))?;
+        let (port, baud, _) = active_port_and_baud_inner(&inner)?;
+        if port.is_empty() {
+            return Err("Нет активного COM-порта".into());
+        }
+        let _pg = port_locks.acquire(&port, "modem_cpin", Duration::from_secs(8))?;
+        let mut s = SerialSession::open(&port, baud).map_err(|e| format!("{e}"))?;
+        let reply = s
+            .send_at(&at_cpin_cmd, Duration::from_secs(4))
+            .map_err(|e| format!("{e}"))?;
+        let elapsed = t0.elapsed().as_millis() as u64;
+
+        let clean_reply = reply.trim().replace(['\r', '\n'], " ");
+        let failed = reply.contains("ERROR");
+
+        if let Ok(mut g) = inner.lock() {
+            g.activity.record(
+                if failed { "WARN" } else { "TX" },
+                "AT",
+                &port,
+                "",
+                &format!("AT+CPIN=*** -> [{clean_reply}]"),
+                Some(elapsed),
+                failed.then(|| "CPIN_ERR".into()),
+            );
+        }
+
+        if failed {
+            if reply.contains("+CME ERROR: 16") {
+                return Err("Неверный пароль PIN/PUK (+CME ERROR: 16)".into());
+            } else if reply.contains("+CME ERROR: 17") {
+                return Err("PIN заблокирован, требуется ввод PUK (+CME ERROR: 17)".into());
+            } else if reply.contains("+CME ERROR: 18") {
+                return Err("SIM-карта окончательно заблокирована (PUK исчерпан) (+CME ERROR: 18)".into());
+            } else {
+                return Err(format!("Ошибка разблокировки: {clean_reply}"));
+            }
+        }
+
+        // Check new CPIN status
+        std::thread::sleep(Duration::from_millis(600));
+        let cpin_check = s.send_at("AT+CPIN?", Duration::from_secs(2)).unwrap_or_default();
+        let status_msg = if cpin_check.contains("READY") {
+            "SIM-карта успешно разблокирована (CPIN: READY)".to_string()
+        } else {
+            format!("Команда принята модемом: {clean_reply}")
+        };
+
+        rescan_flag.store(true, Ordering::SeqCst);
+        Ok(ApiResult::ok(status_msg.clone(), status_msg, elapsed))
+    })
+    .await
+    .map_err(|e| format!("Ошибка потока: {e}"))??;
+
+    rescan_flag.store(true, Ordering::SeqCst);
+    let _ = app.emit("asrx://state-sync-requested", ());
+    Ok(result)
+}
+
+#[tauri::command]
 pub async fn modem_power_action(
     state: State<'_, AppState>,
     action: String,

@@ -73,8 +73,11 @@ export default function App() {
   const [callNumber, setCallNumber] = useState('+78633092360');
   const [callActive, setCallActive] = useState(false);
   const [callSec, setCallSec] = useState(0);
+  const [incomingCall, setIncomingCall] = useState<{ number: string; time: number } | null>(null);
   const callTimerRef = useRef<number | null>(null);
   const handleToggleCallRef = useRef<(overrideNum?: string) => Promise<void>>(async () => {});
+  const handleAnswerCallRef = useRef<(incomingNum?: string) => Promise<void>>(async () => {});
+  const handleRejectCallRef = useRef<(incomingNum?: string) => Promise<void>>(async () => {});
 
   const [atLines, setAtLines] = useState<string[]>([
     '[19:10:02] > ATI',
@@ -350,8 +353,8 @@ export default function App() {
         unlistenSync = fn;
       });
 
-      void listenUrcCall(() => {
-        // Desktop popup & ringtone are triggered directly from Rust worker (works even when main window sleeps in tray).
+      void listenUrcCall((incomingNumber: string) => {
+        setIncomingCall({ number: incomingNumber || 'Неизвестный', time: Date.now() });
       }).then((fn) => {
         unlistenCall = fn;
       });
@@ -360,10 +363,9 @@ export default function App() {
         setPopups((prev) => prev.filter((x) => x.id !== alert.id));
         if (action === 'accept') {
           setActiveTab('calls');
-          void handleToggleCallRef.current(alert.phone);
+          void handleAnswerCallRef.current(alert.phone);
         } else if (action === 'reject') {
-          void tauriBridge.callHangup();
-          notify('Входящий вызов сброшен (AT+CHUP)');
+          void handleRejectCallRef.current(alert.phone);
         } else if (action === 'open') {
           setActiveTab('sms');
         }
@@ -630,6 +632,48 @@ export default function App() {
     }
   };
 
+  const handleAnswerCall = async (incomingNum?: string) => {
+    const targetNum = (incomingNum ?? incomingCall?.number ?? callNumber).trim();
+    setIncomingCall(null);
+    setCallNumber(targetNum);
+    try {
+      const res = await activityLogger.track(
+        'Voice',
+        `ATA (ответ на ${targetNum || 'вызов'})`,
+        () => tauriBridge.callAnswer(targetNum, activeModem),
+        { activePort: activeModem.activePort, tag: 'TX', backendLogged: true },
+      );
+      if (res.data) {
+        setSnap((prev) => ({ ...prev, callHistory: [res.data, ...prev.callHistory] }));
+      }
+      setCallActive(true);
+      setCallSec(0);
+      if (callTimerRef.current !== null) {
+        window.clearInterval(callTimerRef.current);
+      }
+      callTimerRef.current = window.setInterval(() => setCallSec((s) => s + 1), 1000);
+      notify(`Разговор начат: ${targetNum || 'Входящий'}`, 'emerald');
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Ошибка ответа на вызов', 'rose');
+    }
+  };
+
+  const handleRejectCall = async (incomingNum?: string) => {
+    const targetNum = (incomingNum ?? incomingCall?.number ?? '').trim();
+    setIncomingCall(null);
+    try {
+      await activityLogger.track(
+        'Voice',
+        `AT+CHUP (сброс входящего ${targetNum})`,
+        () => tauriBridge.callHangup(targetNum, 0),
+        { activePort: activeModem.activePort, tag: 'TX', backendLogged: true },
+      );
+      notify('Входящий вызов сброшен (AT+CHUP)');
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Ошибка сброса вызова', 'rose');
+    }
+  };
+
   const handleSendUssd = async (code: string) => {
     const trimmed = code.trim();
     if (!trimmed && snap.ussdDcs !== 'CUSD=2') return;
@@ -694,6 +738,8 @@ export default function App() {
     });
   };
   handleToggleCallRef.current = handleToggleCall;
+  handleAnswerCallRef.current = handleAnswerCall;
+  handleRejectCallRef.current = handleRejectCall;
 
   const renderModuleScreen = (modId: ConstructorModuleId) => {
     switch (modId) {
@@ -781,6 +827,21 @@ export default function App() {
             onCheckBalance={() => void handleSendUssd('*100#')}
             onNotify={notify}
             onChangeRas={(next: RasConfigDto) => setSnap((prev) => ({ ...prev, ras: next }))}
+            onUnlockSim={async (pin, puk, newPin) => {
+              try {
+                const res = await activityLogger.track(
+                  'AT',
+                  puk ? 'AT+CPIN=***,***' : 'AT+CPIN=***',
+                  () => tauriBridge.modemUnlockSim(pin, puk, newPin),
+                  { activePort: activeModem.activePort, tag: 'TX', backendLogged: true },
+                );
+                notify(res.message, 'emerald');
+                void refreshTelemetry();
+              } catch (err) {
+                notify(err instanceof Error ? err.message : 'Ошибка разблокировки SIM', 'rose');
+                throw err;
+              }
+            }}
             onToggleRas={async () => {
               try {
                 const res = await activityLogger.track(
@@ -1105,8 +1166,11 @@ export default function App() {
             callHistory={snap.callHistory}
             wavFiles={snap.wavFiles}
             audioOutputs={audioOutputs}
+            incomingCall={incomingCall}
             onChangeNumber={setCallNumber}
             onToggleCall={() => void handleToggleCall()}
+            onAnswerCall={(num) => void handleAnswerCall(num)}
+            onRejectCall={(num) => void handleRejectCall(num)}
             onDialNumber={(num) => void handleToggleCall(num)}
             onSmsNumber={(num) => {
               setSmsDraftTo(num);

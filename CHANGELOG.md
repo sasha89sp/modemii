@@ -1,5 +1,20 @@
 # CHANGELOG.md — История версий Huawei E173 Studio
 
+## [1.7.7] — 2026-12-27 (Диск-очередь OUTBOX, ответ на входящий вызов ATA / пропущенные звонки и диалог PIN/PUK)
+### Добавлено и улучшено
+- **Персистентность очереди `OUTBOX` на диск (`UserData/outbox_queue.json`, `src-tauri/src/automation_outbox.rs`, `src-tauri/src/worker.rs`):**
+  - Очередь недоставленных сообщений Telegram и Webhook сохраняется в файл `UserData/outbox_queue.json` атомарно (`.tmp` → переименование) и восстанавливается при перезапуске приложения.
+  - Сообщения не теряются при отключении интернета, перезагрузке Windows или аварийном завершении процесса; после очистки очереди файл удаляется с диска.
+- **Ответ на входящий голосовой вызов (`ATA`) и автоматический учёт входящих/пропущенных (`src-tauri/src/commands/calls.rs`, `src-tauri/src/worker.rs`, `src-tauri/src/state.rs`, `src/screens/CallsScreen.tsx`, `src/App.tsx`, `src/api/tauriBridge.ts`):**
+  - Реализован ответ на вызов командой `ATA` (`call_answer`) с включением голосового аудиоканала (`AT^DDSETEX=2`, `AT+CLVL=5`) и поднятием PCM аудиомоста 8 кГц.
+  - Входящие вызовы сохраняются в историю SQLite с типом `Входящий`, а неотвеченные вызовы (при сбросе через UI, отбое абонентом `^CEND:` или таймауте 45 с) автоматически регистрируются в SQLite как `Пропущенный`.
+  - В экране «Звонки» добавлен анимированный баннер входящего звонка с кнопками «📞 Ответить (ATA)» и «✕ Отклонить (CHUP)»; ответ на звонок также доступен в один клик из системного всплывающего уведомления (`PopupStack`).
+- **Интерактивный диалог разблокировки SIM PIN / PUK (`src-tauri/src/commands/modem.rs`, `src/components/SimPinPukModal.tsx`, `src/screens/ModemScreen.tsx`, `src/api/tauriBridge.ts`):**
+  - Реализована разблокировка SIM-карты через `AT+CPIN="<pin>"` или `AT+CPIN="<puk>","<new_pin>"` с трансляцией ошибок `+CME ERROR: 16/17/18` и автоматическим переопросом `AT+CPIN?` и статуса регистрации.
+  - Все PIN и PUK коды строго маскируются (`AT+CPIN=***`) в Едином журнале событий и логах.
+  - На экране «Модем и сеть» добавлен заметный янтарный баннер при блокировке SIM и кнопки быстрого вызова модального окна `🔑 PIN / PUK`.
+  - Модальное окно `SimPinPukModal` выполнено по стандартам мобильной адаптивности Argus Studio и корректно работает на экранах от 360 px.
+
 ## [1.7.6] — 2026-12-27 (Режим SMS-шлюза Telegram без участия пользователя и предпросмотр ПК / Планшет / Телефон)
 ### Добавлено и улучшено
 - **Автономный SMS-шлюз Telegram (`src-tauri/src/automation_outbox.rs`, `src-tauri/src/core_bridge/scanner.rs`, `src-tauri/src/commands/automation.rs`, `src-tauri/src/worker.rs`, `src/components/AutomationSettingsCard.tsx`):**

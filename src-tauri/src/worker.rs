@@ -20,6 +20,7 @@ pub fn spawn_background_worker(app: AppHandle<Wry>) {
     };
 
     if let Ok(mut g) = st.inner.lock() {
+        crate::automation_outbox::init_outbox_persistence(g.storage.root_dir());
         g.worker_running = true;
         g.activity.record(
             "INFO",
@@ -608,6 +609,7 @@ fn poll_single_modem_urc(
     }
 
     let mut need_sms_offload = false;
+    let mut need_call_sync = false;
     let mut call_alerts: Vec<String> = Vec::new();
     {
         if let Ok(mut g) = st.inner.lock() {
@@ -636,8 +638,73 @@ fn poll_single_modem_urc(
                             None,
                             None,
                         );
-                        call_alerts.push(number.clone());
-                        let _ = app.emit("asrx://urc-call", number);
+                        let vport = g
+                            .modems
+                            .iter()
+                            .find(|m| m.active_port == port)
+                            .and_then(|m| (m.voice_port != "—" && !m.voice_port.is_empty()).then(|| m.voice_port.clone()));
+                        let is_new = g
+                            .pending_incoming_call
+                            .as_ref()
+                            .map(|p| p.number != *number)
+                            .unwrap_or(true);
+                        if is_new {
+                            g.pending_incoming_call = Some(crate::state::PendingIncomingCall {
+                                started_at: Instant::now(),
+                                imei: imei.to_string(),
+                                number: number.clone(),
+                                port: port.to_string(),
+                                voice_port: vport,
+                                answered: false,
+                            });
+                            call_alerts.push(number.clone());
+                            let _ = app.emit("asrx://urc-call", number);
+                        }
+                    }
+                    UrcEvent::CallConnected { .. } => {
+                        if let Some(ref mut p) = g.pending_incoming_call {
+                            p.answered = true;
+                        }
+                        g.activity.record(
+                            "URC",
+                            "Voice",
+                            port,
+                            port,
+                            "^CONN: соединение установлено (разговор)",
+                            None,
+                            None,
+                        );
+                    }
+                    UrcEvent::CallEnded { duration_sec, .. } => {
+                        if let Some(p) = g.pending_incoming_call.take() {
+                            let label = format!("{} ({port})", modem_tag);
+                            if !p.answered {
+                                let _ = g.db.insert_call(&p.imei, &label, &p.number, "Пропущенный", 0);
+                                g.activity.record(
+                                    "INFO",
+                                    "Voice",
+                                    port,
+                                    port,
+                                    &format!("Входящий вызов пропущен (абонент сбросил: {})", p.number),
+                                    None,
+                                    None,
+                                );
+                                need_call_sync = true;
+                            } else {
+                                let _ = g.db.update_latest_call_duration(&p.number, *duration_sec);
+                                g.voice.stop_bridge();
+                                g.activity.record(
+                                    "INFO",
+                                    "Voice",
+                                    port,
+                                    port,
+                                    &format!("Разговор завершён ({}с)", duration_sec),
+                                    None,
+                                    None,
+                                );
+                                need_call_sync = true;
+                            }
+                        }
                     }
                     UrcEvent::UssdResponse { status, text, dcs } => {
                         g.activity.record(
@@ -653,6 +720,31 @@ fn poll_single_modem_urc(
                     _ => {}
                 }
             }
+
+            if let Some(ref p) = g.pending_incoming_call {
+                if !p.answered && p.started_at.elapsed() > Duration::from_secs(45) {
+                    let p_clone = g.pending_incoming_call.take().unwrap();
+                    let label = format!("{} ({port})", modem_tag);
+                    let _ = g.db.insert_call(&p_clone.imei, &label, &p_clone.number, "Пропущенный", 0);
+                    g.activity.record(
+                        "INFO",
+                        "Voice",
+                        port,
+                        port,
+                        &format!("Входящий вызов пропущен (таймаут 45с: {})", p_clone.number),
+                        None,
+                        None,
+                    );
+                    need_call_sync = true;
+                }
+            }
+        }
+    }
+
+    if need_call_sync {
+        if let Ok(g) = st.inner.lock() {
+            let sync_payload = AppState::build_state_sync_event(&g, "call_ended");
+            let _ = app.emit("asrx://state-sync", &sync_payload);
         }
     }
 

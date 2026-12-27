@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { ModemDto, RasConfigDto } from '../types/models';
 import { RadialSignalGauge, Sparkline } from '../components/SvgGauges';
+import { SimPinPukModal } from '../components/SimPinPukModal';
 
 interface ModemScreenProps {
   modem: ModemDto;
@@ -10,6 +11,7 @@ interface ModemScreenProps {
   onSetNetMode: (mode: string) => void;
   onSetUsbComp: (comp: string) => void;
   onSendNck: (nck: string) => void;
+  onUnlockSim?: (pin?: string, puk?: string, newPin?: string) => Promise<void>;
   onPowerAction: (action: 'cfun' | 'reset' | 'usb_reset') => void;
   onScanPorts: () => void;
   onCheckBalance?: () => void;
@@ -35,6 +37,7 @@ export function ModemScreen({
   onSetNetMode,
   onSetUsbComp,
   onSendNck,
+  onUnlockSim,
   onPowerAction,
   onScanPorts,
   onCheckBalance,
@@ -46,6 +49,13 @@ export function ModemScreen({
   const [nck, setNck] = useState('');
   const [confirmUsbReset, setConfirmUsbReset] = useState(false);
   const [pendingUsbComp, setPendingUsbComp] = useState<string | null>(null);
+  const [pinModalOpen, setPinModalOpen] = useState(false);
+
+  const simNeedsUnlock =
+    modem.simState.toUpperCase().includes('PIN') ||
+    modem.simState.toUpperCase().includes('PUK') ||
+    modem.simState.toLowerCase().includes('требуется pin') ||
+    modem.simState.toLowerCase().includes('заблокирован');
 
   const copyField = async (label: string, val: string) => {
     if (!val || val === '—') return;
@@ -74,6 +84,38 @@ export function ModemScreen({
 
   return (
     <>
+      {simNeedsUnlock && (
+        <div
+          className="card"
+          style={{
+            borderLeft: '4px solid var(--amber)',
+            background: 'rgba(245, 158, 11, 0.09)',
+            marginBottom: 8,
+          }}
+        >
+          <div className="card-body row-between wrap" style={{ gap: 8, padding: '10px 14px' }}>
+            <div className="row" style={{ gap: 10 }}>
+              <span className="dot amber pulse" style={{ width: 10, height: 10 }} />
+              <div>
+                <div style={{ fontWeight: 700, color: 'var(--amber)' }}>
+                  Требуется разблокировка SIM ({modem.simState})
+                </div>
+                <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+                  Для доступа к сети и SMS введите PIN-код или 8-значный PUK
+                </div>
+              </div>
+            </div>
+            <button
+              className="btn btn-primary"
+              style={{ background: 'var(--amber)', color: '#071317', fontWeight: 700 }}
+              onClick={() => setPinModalOpen(true)}
+            >
+              🔑 Ввести PIN / PUK
+            </button>
+          </div>
+        </div>
+      )}
+
       <div className="argus-grid grid-4" style={{ alignItems: 'stretch' }}>
         <div className="card">
           <div className="card-body" style={{ justifyContent: 'space-between', gap: 6 }}>
@@ -92,7 +134,16 @@ export function ModemScreen({
 
         <div className="card">
           <div className="card-body" style={{ justifyContent: 'space-between', gap: 6 }}>
-            <span className="card-sub">Оператор и сеть</span>
+            <div className="row-between">
+              <span className="card-sub">Оператор и сеть</span>
+              <button
+                className={`btn btn-xs ${simNeedsUnlock ? 'btn-solid-danger' : ''}`}
+                onClick={() => setPinModalOpen(true)}
+                title="Ввод PIN / PUK кода SIM-карты"
+              >
+                PIN / PUK
+              </button>
+            </div>
             <div style={{ fontSize: 15, fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
               {modem.operator}
             </div>
@@ -284,6 +335,13 @@ export function ModemScreen({
             </div>
           </div>
           <div className="row wrap" style={{ gap: 6 }}>
+            <button
+              className={`btn btn-xs ${simNeedsUnlock ? 'btn-solid-danger' : ''}`}
+              onClick={() => setPinModalOpen(true)}
+              title="Разблокировка SIM-карты (AT+CPIN)"
+            >
+              🔑 PIN/PUK
+            </button>
             <button className="btn btn-xs" onClick={copyPassport} disabled={modem.id === 'none'}>
               Копировать паспорт
             </button>
@@ -431,6 +489,19 @@ export function ModemScreen({
           </tbody>
         </table>
       </div>
+
+      {pinModalOpen && onUnlockSim && (
+        <SimPinPukModal
+          isOpen={pinModalOpen}
+          simState={modem.simState}
+          activePort={modem.activePort}
+          onClose={() => setPinModalOpen(false)}
+          onUnlock={async (pin, puk, newPin) => {
+            await onUnlockSim(pin, puk, newPin);
+          }}
+          onNotify={onNotify ?? (() => {})}
+        />
+      )}
     </>
   );
 }

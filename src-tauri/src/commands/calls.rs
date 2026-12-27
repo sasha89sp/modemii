@@ -112,6 +112,99 @@ pub async fn call_dial(
 }
 
 #[tauri::command]
+pub async fn call_answer(
+    state: State<'_, AppState>,
+    number: Option<String>,
+) -> Result<ApiResult<CallHistoryDto>, String> {
+    let t0 = Instant::now();
+    let inner = state.inner.clone();
+    let com_mutex = state.com_mutex.clone();
+    let com_owner = state.com_owner.clone();
+    let port_locks = state.port_locks.clone();
+
+    tauri::async_runtime::spawn_blocking(move || {
+        let _com_guard = acquire_com_lock(&com_mutex, &com_owner, "voice_cmd", Duration::from_secs(8))?;
+        let (port, voice_port, baud, imei, label) = active_call_ctx_inner(&inner)?;
+        if port.is_empty() {
+            return Err("Нет активного COM-порта для ответа".into());
+        }
+        let _pg = port_locks.acquire(&port, "voice_answer", Duration::from_secs(8))?;
+        let mut s = SerialSession::open(&port, baud).map_err(|e| format!("{e:#}"))?;
+        let answer_reply = s
+            .send_at("ATA", Duration::from_secs(4))
+            .map_err(|e| format!("{e:#}"))?;
+        let clean = answer_reply.trim().replace(['\r', '\n'], " ");
+        let answer_failed = answer_reply.contains("ERROR") || answer_reply.contains("NO CARRIER");
+        if answer_failed {
+            let elapsed = t0.elapsed().as_millis() as u64;
+            if let Ok(mut g) = inner.lock() {
+                g.activity.record(
+                    "WARN",
+                    "Voice",
+                    &port,
+                    &port,
+                    &format!("ATA отклонено модемом -> [{clean}]"),
+                    Some(elapsed),
+                    Some("ATA_ERR".into()),
+                );
+            }
+            return Err(format!("Ошибка ответа на звонок (ATA): {clean}"));
+        }
+
+        let _ = s.send_at("AT^DDSETEX=2", Duration::from_secs(2));
+        let _ = s.send_at("AT+CLVL=5", Duration::from_secs(1));
+
+        let num = number.filter(|s| !s.trim().is_empty()).unwrap_or_else(|| {
+            inner
+                .lock()
+                .ok()
+                .and_then(|g| g.pending_incoming_call.as_ref().map(|p| p.number.clone()))
+                .unwrap_or_else(|| "Входящий".into())
+        });
+
+        let mut g = inner.lock().map_err(|_| "State lock poisoned".to_string())?;
+        if let Some(ref mut p) = g.pending_incoming_call {
+            p.answered = true;
+        }
+        g.voice.start_bridge(voice_port, baud);
+        let _ = g.db.insert_call(&imei, &label, &num, "Входящий", 0);
+        let entry = g
+            .db
+            .list_calls()
+            .ok()
+            .and_then(|rows| rows.first().cloned())
+            .map(|r| {
+                let in_c = g.db.lookup_contact_name(&r.number).is_some();
+                call_record_to_dto(&r, in_c)
+            })
+            .unwrap_or_else(|| CallHistoryDto {
+                id: format!("ch_{}", Local::now().timestamp_millis()),
+                number: num.clone(),
+                label: String::new(),
+                call_type: "Входящий".into(),
+                dur: "00:00".into(),
+                cached_label: label,
+                source_port: port.clone(),
+                date: Local::now().format("%Y-%m-%d %H:%M:%S").to_string(),
+                in_contacts: false,
+            });
+        let elapsed = t0.elapsed().as_millis() as u64;
+        g.activity.record(
+            "TX",
+            "Voice",
+            &port,
+            &port,
+            &format!("ATA: ответ на входящий звонок от {num}"),
+            Some(elapsed),
+            None,
+        );
+        Ok(ApiResult::ok(entry, format!("Разговор начат: {num}"), elapsed))
+    })
+    .await
+    .map_err(|e| format!("Ошибка потока: {e}"))?
+}
+
+#[tauri::command]
 pub async fn call_hangup(
     state: State<'_, AppState>,
     number: Option<String>,
@@ -122,7 +215,7 @@ pub async fn call_hangup(
     let port_locks = state.port_locks.clone();
 
     tauri::async_runtime::spawn_blocking(move || {
-        let (port, _, baud, _, _) = active_call_ctx_inner(&inner)?;
+        let (port, _, baud, _, label) = active_call_ctx_inner(&inner)?;
         let _port_guard = port_locks.acquire(&port, "voice_hangup", Duration::from_secs(8))?;
         {
             let g = inner.lock().map_err(|_| "State lock poisoned".to_string())?;
@@ -135,6 +228,22 @@ pub async fn call_hangup(
         }
         let elapsed = t0.elapsed().as_millis() as u64;
         let mut g = inner.lock().map_err(|_| "State lock poisoned".to_string())?;
+        
+        if let Some(pending) = g.pending_incoming_call.take() {
+            if !pending.answered {
+                let _ = g.db.insert_call(&pending.imei, &label, &pending.number, "Пропущенный", 0);
+                g.activity.record(
+                    "INFO",
+                    "Voice",
+                    &port,
+                    "",
+                    &format!("Входящий вызов от {} отклонён (Пропущенный)", pending.number),
+                    Some(elapsed),
+                    None,
+                );
+            }
+        }
+
         if let Some(dur) = duration_sec {
             let num_ref = number.as_deref().unwrap_or("");
             let _ = g.db.update_latest_call_duration(num_ref, dur);

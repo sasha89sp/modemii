@@ -370,6 +370,21 @@ export const tauriBridge = {
       return { ok: true, data: 'OK', message: 'NCK-код отправлен (маскирован в логах)', durationMs: 24 };
     }),
 
+  modemUnlockSim: (pin?: string, puk?: string, newPin?: string) =>
+    invokeOrFallback<string>(
+      'modem_unlock_sim',
+      { pin: pin ?? null, puk: puk ?? null, newPin: newPin ?? null },
+      () => {
+        if (puk?.trim()) {
+          if (!/^\d{8}$/.test(puk.trim())) throw new Error('PUK-код должен содержать ровно 8 цифр');
+          if (!newPin?.trim() || !/^\d{4,8}$/.test(newPin.trim())) throw new Error('Новый PIN должен содержать 4-8 цифр');
+          return { ok: true, data: 'SIM-карта успешно разблокирована (CPIN: READY)', message: 'Разблокировка по PUK выполнена', durationMs: 40 };
+        }
+        if (!pin?.trim() || !/^\d{4,8}$/.test(pin.trim())) throw new Error('PIN должен содержать от 4 до 8 цифр');
+        return { ok: true, data: 'SIM-карта успешно разблокирована (CPIN: READY)', message: 'Разблокировка по PIN выполнена', durationMs: 30 };
+      },
+    ),
+
   modemPowerAction: (action: 'cfun' | 'reset' | 'usb_reset') =>
     invokeOrFallback<string>('modem_power_action', { action }, () => ({
       ok: true,
@@ -536,6 +551,28 @@ export const tauriBridge = {
       message: `Вызов: ${number}`,
       durationMs: 20,
     })),
+
+  callAnswer: (number?: string, activeModem?: ModemDto) =>
+    invokeOrFallback<CallHistoryDto>(
+      'call_answer',
+      { number: number ?? null },
+      () => ({
+        ok: true,
+        data: {
+          id: `ch_${Date.now()}`,
+          number: number ?? 'Входящий',
+          label: '',
+          callType: 'Входящий',
+          dur: '00:00',
+          cachedLabel: activeModem ? `${activeModem.name} (${activeModem.activePort})` : 'COM',
+          sourcePort: activeModem?.activePort ?? '',
+          date: `2026-12-26 ${nowTimeStr()}`,
+          inContacts: false,
+        },
+        message: `Разговор начат: ${number ?? ''}`,
+        durationMs: 15,
+      }),
+    ),
 
   callHangup: (number?: string, durationSec?: number) =>
     invokeOrFallback<string>(

@@ -1,5 +1,5 @@
 project: Huawei E173 Studio
-version: "1.7.6"
+version: "1.7.7"
 versioning_rule: "На любой пуш с правками обязательно увеличивать версию на +0.01 синхронно во всех манифестах (src-tauri/Cargo.toml, tauri.conf.json, tauri.android.conf.json, dto.rs, models.ts, CHANGELOG.md, HANDOFF.yaml)."
 license: "MIT (Slint rollback branch v1.5.0 frozen)"
 stack:
@@ -9,7 +9,7 @@ build_targets:
   mobile: aarch64-linux-android (Tauri v2 from 360px)
   planned: x86_64-unknown-linux-gnu, aarch64-apple-darwin
 
-current_task: "Завершены правки v1.7.6: автономный Telegram SMS-шлюз, переключатель ПК/Планшет/Телефон, фикс COM-002 (PortLockRegistry + тихий RSSI/FastPoll/дедупликация логов), самодиагностика в Едином журнале и полная контейнерная адаптация всех экранов/таблиц/статус-бара под Телефон (360–390px), Планшет (820px) и мини-окна Конструктора с фиксацией стандарта в AGENTS.md (п. 2.6)."
+current_task: "Завершены 3 критических пункта v1.7.7: (1) персистентность очереди повторов OUTBOX (Telegram/Webhook) на диск в UserData/outbox_queue.json с атомарной записью и восстановлением при старте; (2) голосовой ответ на входящий вызов ATA (call_answer) с запуском PCM аудиомоста 8 кГц и гарантированной регистрацией входящих ('Входящий') и пропущенных ('Пропущенный') звонков в SQLite при сбросе через UI, отбое абонентом ^CEND: или таймауте 45 с; (3) интерактивный диалог разблокировки SIM PIN / PUK (AT+CPIN) с маскировкой секретов AT+CPIN=*** в логах, автоопросом статуса SIM и пересканированием."
 last_green_commit: "1c317c3 (GitHub Actions Success — Slint v1.5.0)"
 
 known_issues:
@@ -60,6 +60,9 @@ modules:
   telegram_sms_gateway_outbox_proxy_fallback: implemented
   statusbar_viewport_switcher_desktop_tablet_phone: implemented
   responsive_container_cards_all_screens: implemented
+  outbox_queue_disk_persistence: implemented
+  call_answer_and_missed_calls_sqlite: implemented
+  sim_pin_puk_unlock_modal: implemented
 
-next_step: "Дождаться зелёного прогона GitHub Actions CI для v1.7.6 и проверить на Windows: автопересылку новых SMS при подключении модема в Telegram (и Найти Chat ID), а также все экраны в режимах ПК / Планшет / Телефон."
+next_step: "Протестировать v1.7.7 на Windows с реальным модемом Huawei E173: (1) входящий звонок с ответом ATA и сбросом в SQLite, (2) очередь OUTBOX при старте без сети и (3) ввод PIN/PUK на заблокированной SIM."
 entry_point: "src-tauri/src/lib.rs::run() + src/main.tsx"

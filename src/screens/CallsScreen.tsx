@@ -10,8 +10,11 @@ interface CallsScreenProps {
   callHistory: CallHistoryDto[];
   wavFiles: WavFileDto[];
   audioOutputs?: string[];
+  incomingCall?: { number: string; time: number } | null;
   onChangeNumber: (val: string) => void;
   onToggleCall: () => void;
+  onAnswerCall?: (num: string) => void;
+  onRejectCall?: (num: string) => void;
   onDialNumber: (num: string) => void;
   onSmsNumber: (num: string) => void;
   onDeleteCall: (id: string) => void;
@@ -41,8 +44,11 @@ export function CallsScreen({
   callHistory,
   wavFiles,
   audioOutputs = ['По умолчанию'],
+  incomingCall,
   onChangeNumber,
   onToggleCall,
+  onAnswerCall,
+  onRejectCall,
   onDialNumber,
   onSmsNumber,
   onDeleteCall,
@@ -130,6 +136,48 @@ export function CallsScreen({
 
   return (
     <div className="argus-grid grid-calls" style={{ alignItems: 'start' }}>
+      {incomingCall && (
+        <div
+          className="card"
+          style={{
+            gridColumn: '1 / -1',
+            borderLeft: '4px solid var(--emerald-bright)',
+            background: 'rgba(52, 211, 153, 0.1)',
+            marginBottom: 4,
+          }}
+        >
+          <div className="card-body row-between wrap" style={{ gap: 8, padding: '10px 14px' }}>
+            <div className="row" style={{ gap: 10 }}>
+              <span className="dot emerald pulse" style={{ width: 12, height: 12 }} />
+              <div>
+                <div style={{ fontSize: 11, color: 'var(--emerald-bright)', textTransform: 'uppercase', fontWeight: 700 }}>
+                  Входящий вызов...
+                </div>
+                <div className="mono" style={{ fontSize: 18, fontWeight: 700, color: 'var(--text-primary)' }}>
+                  {incomingCall.number}
+                </div>
+              </div>
+            </div>
+            <div className="row wrap" style={{ gap: 8 }}>
+              <button
+                className="btn btn-primary"
+                style={{ background: 'var(--emerald-bright)', color: '#071317', fontWeight: 700, padding: '0 14px' }}
+                onClick={() => onAnswerCall?.(incomingCall.number)}
+              >
+                📞 Ответить (ATA)
+              </button>
+              <button
+                className="btn btn-solid-danger"
+                style={{ padding: '0 14px' }}
+                onClick={() => onRejectCall?.(incomingCall.number)}
+              >
+                ✕ Отклонить (CHUP)
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       <div className="card">
         <div className="card-hdr">
           <span className="card-title">Голосовой вызов и аудиомост (8 кГц PCM)</span>
@@ -147,7 +195,7 @@ export function CallsScreen({
               <tr>
                 <td className="p-label">Линия / CVOICE</td>
                 <td className="p-ctrl mono" style={{ color: 'var(--cyan-bright)' }}>
-                  {callActive ? `Активный ${fmt(callSec)}` : 'Ожидание (AT+CHUP)'} · {activeModem.online ? '0' : '—'}
+                  {callActive ? `Активный ${fmt(callSec)}` : incomingCall ? 'Входящий звонок...' : 'Ожидание (AT+CHUP)'} · {activeModem.online ? '0' : '—'}
                 </td>
               </tr>
             </tbody>
@@ -181,11 +229,22 @@ export function CallsScreen({
                 ×
               </button>
               <button
-                className={`btn btn-xs ${callActive ? 'btn-solid-danger' : 'btn-primary'}`}
-                style={{ flex: 1 }}
-                onClick={onToggleCall}
+                className={`btn btn-xs ${callActive ? 'btn-solid-danger' : incomingCall ? 'btn-primary' : 'btn-primary'}`}
+                style={{
+                  flex: 1,
+                  background: incomingCall && !callActive ? 'var(--emerald-bright)' : undefined,
+                  color: incomingCall && !callActive ? '#071317' : undefined,
+                  fontWeight: incomingCall ? 700 : undefined,
+                }}
+                onClick={() => {
+                  if (incomingCall && !callActive) {
+                    onAnswerCall?.(incomingCall.number);
+                  } else {
+                    onToggleCall();
+                  }
+                }}
               >
-                {callActive ? 'Сброс' : 'Позвонить'}
+                {callActive ? 'Сброс' : incomingCall ? '📞 Ответить' : 'Позвонить'}
               </button>
             </div>
           </div>

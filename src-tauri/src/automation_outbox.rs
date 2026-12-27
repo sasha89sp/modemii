@@ -3,8 +3,10 @@ use crate::state::AppInnerState;
 use crate::state::AppState;
 use huawei_e173_studio::core::secrets::unprotect_secret;
 use reqwest::{Client, Proxy, StatusCode};
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::VecDeque;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
@@ -32,6 +34,16 @@ pub struct AutomationDispatchPayload {
     pub body: String,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PersistentOutboxItem {
+    pub kind: String,
+    pub modem_tag: String,
+    pub sender: String,
+    pub body: String,
+    pub attempts: u32,
+    pub enqueued_at: String,
+}
+
 #[derive(Clone)]
 struct PendingOutboxItem {
     kind: String,
@@ -40,7 +52,10 @@ struct PendingOutboxItem {
     body: String,
     attempts: u32,
     next_retry_at: Instant,
+    enqueued_at: String,
 }
+
+static OUTBOX_FILE_PATH: OnceLock<PathBuf> = OnceLock::new();
 
 #[derive(Debug, Clone, Default)]
 pub struct OutboxTelemetrySnapshot {
@@ -320,6 +335,70 @@ pub async fn send_payload(p: AutomationDispatchPayload) -> Result<String, String
     Ok(notes.join(", "))
 }
 
+pub fn init_outbox_persistence(root_dir: &Path) {
+    let outbox_path = root_dir.join("outbox_queue.json");
+    let _ = OUTBOX_FILE_PATH.set(outbox_path.clone());
+
+    if outbox_path.exists() {
+        if let Ok(bytes) = std::fs::read(&outbox_path) {
+            if let Ok(items) = serde_json::from_slice::<Vec<PersistentOutboxItem>>(&bytes) {
+                let count = items.len();
+                if let Ok(mut q) = outbox_queue().lock() {
+                    let now = Instant::now();
+                    for it in items {
+                        if q.len() < MAX_OUTBOX_LEN {
+                            q.push_back(PendingOutboxItem {
+                                kind: it.kind,
+                                modem_tag: it.modem_tag,
+                                sender: it.sender,
+                                body: it.body,
+                                attempts: it.attempts,
+                                next_retry_at: now + Duration::from_secs(3),
+                                enqueued_at: it.enqueued_at,
+                            });
+                        }
+                    }
+                }
+                if count > 0 {
+                    if let Ok(mut s) = outbox_stats().lock() {
+                        s.retry_enqueued = s.retry_enqueued.saturating_add(count as u64);
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn sync_outbox_to_disk(q: &VecDeque<PendingOutboxItem>) {
+    let Some(path) = OUTBOX_FILE_PATH.get() else {
+        return;
+    };
+    if q.is_empty() {
+        if path.exists() {
+            let _ = std::fs::remove_file(path);
+        }
+        return;
+    }
+    let persistent: Vec<PersistentOutboxItem> = q
+        .iter()
+        .map(|it| PersistentOutboxItem {
+            kind: it.kind.clone(),
+            modem_tag: it.modem_tag.clone(),
+            sender: it.sender.clone(),
+            body: it.body.clone(),
+            attempts: it.attempts,
+            enqueued_at: it.enqueued_at.clone(),
+        })
+        .collect();
+
+    if let Ok(json_data) = serde_json::to_vec_pretty(&persistent) {
+        let tmp = path.with_extension("tmp");
+        if std::fs::write(&tmp, json_data).is_ok() {
+            let _ = std::fs::rename(tmp, path);
+        }
+    }
+}
+
 fn enqueue_outbox(item: PendingOutboxItem) {
     if item.attempts >= MAX_RETRY_ATTEMPTS {
         return;
@@ -337,6 +416,7 @@ fn enqueue_outbox(item: PendingOutboxItem) {
             }
             q.push_back(item);
         }
+        sync_outbox_to_disk(&q);
     }
 }
 
@@ -482,6 +562,7 @@ pub fn dispatch_sms_batch_async(st: &AppState, items: Vec<ForwardSmsItem>) {
                         body: item.body,
                         attempts: 1,
                         next_retry_at: Instant::now() + Duration::from_secs(15),
+                        enqueued_at: chrono::Local::now().to_rfc3339(),
                     });
                     if let Ok(mut g) = inner.lock() {
                         g.activity.record(
@@ -543,6 +624,7 @@ pub fn dispatch_single_async(st: &AppState, kind: &str, modem_tag: &str, sender:
                     body: b,
                     attempts: 1,
                     next_retry_at: Instant::now() + Duration::from_secs(15),
+                    enqueued_at: chrono::Local::now().to_rfc3339(),
                 });
                 if let Ok(mut g) = inner.lock() {
                     g.activity.record(
@@ -573,6 +655,7 @@ pub fn flush_outbox_if_due(st: &AppState) {
             }
         }
         *q = keep;
+        sync_outbox_to_disk(&q);
     }
     if due_items.is_empty() {
         return;
@@ -641,6 +724,9 @@ pub fn flush_outbox_if_due(st: &AppState) {
             }
         }
         FLUSH_IN_PROGRESS.store(false, Ordering::SeqCst);
+        if let Ok(q) = outbox_queue().lock() {
+            sync_outbox_to_disk(&q);
+        }
     });
 }
 

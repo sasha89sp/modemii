@@ -63,6 +63,17 @@ pub struct AppInnerState {
     pub launch_args: String,
     pub has_custom_data_dir: bool,
     pub popups: Vec<PopupAlertDto>,
+    pub pending_incoming_call: Option<PendingIncomingCall>,
+}
+
+#[derive(Clone, Debug)]
+pub struct PendingIncomingCall {
+    pub started_at: std::time::Instant,
+    pub imei: String,
+    pub number: String,
+    pub port: String,
+    pub voice_port: Option<String>,
+    pub answered: bool,
 }
 
 pub struct AppState {
@@ -263,6 +274,7 @@ impl AppState {
                 launch_args: args_joined,
                 has_custom_data_dir,
                 popups: Vec::new(),
+                pending_incoming_call: None,
             })),
             com_mutex: Arc::new(Mutex::new(())),
             com_owner: Arc::new(Mutex::new(None)),
