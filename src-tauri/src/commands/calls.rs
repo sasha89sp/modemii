@@ -937,6 +937,9 @@ pub async fn call_run_voice_preset(
                 default_vad_max_wait_sec: g.settings.vad_max_wait_sec.clamp(5, 300),
                 mute_mic_during_call: g.settings.mute_mic_in_scenario,
                 delayed_balance_sms_wait_sec: g.settings.delayed_balance_sms_wait_sec.min(600),
+                balance_cusd_reset_before: g.settings.balance_cusd_reset_before,
+                balance_ussd_retry_sec: g.settings.balance_ussd_retry_sec.min(60),
+                balance_post_call_cooldown_sec: g.settings.balance_post_call_cooldown_sec.min(60),
             };
             (
                 dto_to_modem_snapshot(&active),

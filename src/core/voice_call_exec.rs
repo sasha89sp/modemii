@@ -38,6 +38,9 @@ pub struct VoiceCallOptions {
     pub default_vad_max_wait_sec: u32,
     pub mute_mic_during_call: bool,
     pub delayed_balance_sms_wait_sec: u32,
+    pub balance_cusd_reset_before: bool,
+    pub balance_ussd_retry_sec: u32,
+    pub balance_post_call_cooldown_sec: u32,
 }
 
 impl Default for VoiceCallOptions {
@@ -47,6 +50,9 @@ impl Default for VoiceCallOptions {
             default_vad_max_wait_sec: 45,
             mute_mic_during_call: true,
             delayed_balance_sms_wait_sec: 120,
+            balance_cusd_reset_before: false,
+            balance_ussd_retry_sec: 0,
+            balance_post_call_cooldown_sec: 0,
         }
     }
 }

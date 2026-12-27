@@ -196,6 +196,70 @@ fn poll_balance_from_new_sms(
 }
 
 #[allow(clippy::too_many_arguments)]
+fn prepare_balance_ussd_safeguards(
+    session: &mut SerialSession,
+    modem: &ModemSnapshot,
+    pct: u8,
+    ussd_code: &str,
+    vad_opts: &VoiceCallOptions,
+    last_voice_call_ended_at: Option<Instant>,
+    stop_flag: &AtomicBool,
+    on_progress: Option<&ProgressCallback>,
+) -> bool {
+    if vad_opts.balance_post_call_cooldown_sec > 0 {
+        if let Some(ended_at) = last_voice_call_ended_at {
+            let target_ms = u64::from(vad_opts.balance_post_call_cooldown_sec.min(60)) * 1000;
+            let elapsed_ms = ended_at.elapsed().as_millis() as u64;
+            if elapsed_ms < target_ms {
+                let wait_ms = target_ms - elapsed_ms;
+                if let Some(cb) = on_progress {
+                    cb(
+                        &modem.modem_id,
+                        pct,
+                        &format!(
+                            "DIAG: POST_CALL_COOLDOWN — после звонка прошло {:.1}с, добираем {:.1}с перед {ussd_code}",
+                            elapsed_ms as f64 / 1000.0,
+                            wait_ms as f64 / 1000.0
+                        ),
+                    );
+                }
+                if !sleep_interruptible_ms(wait_ms, stop_flag) {
+                    return false;
+                }
+            }
+        }
+    }
+    if vad_opts.balance_cusd_reset_before {
+        match session.send_at("AT+CUSD=2", Duration::from_millis(1200)) {
+            Ok(resp) => {
+                let clean: String = resp.split_whitespace().collect::<Vec<_>>().join(" ");
+                let short: String = clean.chars().take(60).collect();
+                if let Some(cb) = on_progress {
+                    cb(
+                        &modem.modem_id,
+                        pct,
+                        &format!("DIAG: USSD_RESET перед {ussd_code}: AT+CUSD=2 -> {short}"),
+                    );
+                }
+            }
+            Err(e) => {
+                if let Some(cb) = on_progress {
+                    cb(
+                        &modem.modem_id,
+                        pct,
+                        &format!("WARN: USSD_RESET перед {ussd_code}: ошибка AT+CUSD=2 ({e:#})"),
+                    );
+                }
+            }
+        }
+        if !sleep_interruptible_ms(150, stop_flag) {
+            return false;
+        }
+    }
+    true
+}
+
+#[allow(clippy::too_many_arguments)]
 pub fn run_scenario_for_modem(
     modem: &ModemSnapshot,
     scenario: &Scenario,
@@ -269,6 +333,7 @@ pub fn run_scenario_for_modem_tracked(
     let mut own_number = String::new();
     let mut last_known_balance: Option<f64> = modem.balance.as_deref().and_then(extract_balance_value);
     let mut checkpoints: Vec<BalanceCheckpoint> = Vec::new();
+    let mut last_voice_call_ended_at: Option<Instant> = None;
 
     let mut session = SerialSession::open(&modem.port_at, baud).ok();
     let total_steps = scenario.steps.len().max(1);
@@ -318,6 +383,20 @@ pub fn run_scenario_for_modem_tracked(
                         }
                     }
                     if let Some(ref mut s) = session {
+                        if *parse_balance_too
+                            && !prepare_balance_ussd_safeguards(
+                                s,
+                                modem,
+                                pct,
+                                ussd_code,
+                                vad_opts,
+                                last_voice_call_ended_at,
+                                stop_flag,
+                                on_progress,
+                            )
+                        {
+                            return Err(anyhow::anyhow!("Остановлено пользователем"));
+                        }
                         let (baseline_sms_id, _) = inbox_baseline(db);
                         let req_ms = Local::now().timestamp_millis();
                         let (reply, _raw) = s.send_ussd(ussd_code, 15)?;
@@ -377,6 +456,20 @@ pub fn run_scenario_for_modem_tracked(
                 }
                 ScenarioStep::UssdQuery { ussd_code, dcs } => {
                     if let Some(ref mut s) = session {
+                        if is_balance_ussd_code(ussd_code)
+                            && !prepare_balance_ussd_safeguards(
+                                s,
+                                modem,
+                                pct,
+                                ussd_code,
+                                vad_opts,
+                                last_voice_call_ended_at,
+                                stop_flag,
+                                on_progress,
+                            )
+                        {
+                            return Err(anyhow::anyhow!("Остановлено пользователем"));
+                        }
                         let (baseline_sms_id, _) = inbox_baseline(db);
                         let req_ms = Local::now().timestamp_millis();
                         let (reply, _) = s.send_ussd(ussd_code, *dcs)?;
@@ -424,14 +517,102 @@ pub fn run_scenario_for_modem_tracked(
                     sender_filter,
                 } => {
                     if let Some(ref mut s) = session {
+                        if !prepare_balance_ussd_safeguards(
+                            s,
+                            modem,
+                            pct,
+                            ussd_code,
+                            vad_opts,
+                            last_voice_call_ended_at,
+                            stop_flag,
+                            on_progress,
+                        ) {
+                            return Err(anyhow::anyhow!("Остановлено пользователем"));
+                        }
                         let (baseline_sms_id, baseline_hashes) = inbox_baseline(db);
                         let req_ms = Local::now().timestamp_millis();
                         let sent_at = Local::now().format("%H:%M:%S").to_string();
-                        let (reply, _raw) = s.send_ussd(ussd_code, 15)?;
+                        let (mut reply, _raw) = s.send_ussd(ussd_code, 15)?;
                         if let Some(cb) = on_progress {
                             cb(&modem.modem_id, pct, &format!("USSD {ussd_code} [{sent_at}] -> {reply}"));
                         }
                         let mut parsed = extract_balance_value(&reply).map(|v| (v, reply.clone()));
+                        if parsed.is_none()
+                            && vad_opts.balance_ussd_retry_sec > 0
+                            && reply_hints_sms_balance(ussd_code, &reply)
+                        {
+                            let retry_sec = vad_opts.balance_ussd_retry_sec.clamp(1, 60);
+                            if let Some(cb) = on_progress {
+                                cb(
+                                    &modem.modem_id,
+                                    pct,
+                                    &format!(
+                                        "DIAG: USSD_RETRY — ответ похож на переадресацию в SMS, ждём {retry_sec}с (проверяя SMS) перед повтором {ussd_code}"
+                                    ),
+                                );
+                            }
+                            parsed = poll_balance_from_new_sms(
+                                s,
+                                db,
+                                &modem.imei,
+                                &modem.modem_id,
+                                pct,
+                                retry_sec,
+                                sender_filter.as_deref(),
+                                baseline_sms_id,
+                                &baseline_hashes,
+                                stop_flag,
+                                on_progress,
+                            );
+                            if parsed.is_none() && !stop_flag.load(Ordering::SeqCst) {
+                                if vad_opts.balance_cusd_reset_before {
+                                    let _ = s.send_at("AT+CUSD=2", Duration::from_millis(1200));
+                                    let _ = sleep_interruptible_ms(150, stop_flag);
+                                }
+                                let retry_at = Local::now().format("%H:%M:%S").to_string();
+                                match s.send_ussd(ussd_code, 15) {
+                                    Ok((reply2, _)) => {
+                                        if let Some(cb) = on_progress {
+                                            cb(
+                                                &modem.modem_id,
+                                                pct,
+                                                &format!(
+                                                    "DIAG: USSD_RETRY повтор {ussd_code} [{retry_at}] -> {reply2}"
+                                                ),
+                                            );
+                                        }
+                                        if let Some(val2) = extract_balance_value(&reply2) {
+                                            parsed = Some((
+                                                val2,
+                                                format!("повтор USSD через {retry_sec}с: {reply2}"),
+                                            ));
+                                            if let Some(cb) = on_progress {
+                                                cb(
+                                                    &modem.modem_id,
+                                                    pct,
+                                                    &format!(
+                                                        "INFO: USSD_RETRY успешно получил баланс {val2:.2} ₽ со 2-й попытки"
+                                                    ),
+                                                );
+                                            }
+                                        } else if !reply2.trim().is_empty() {
+                                            reply = reply2;
+                                        }
+                                    }
+                                    Err(e) => {
+                                        if let Some(cb) = on_progress {
+                                            cb(
+                                                &modem.modem_id,
+                                                pct,
+                                                &format!(
+                                                    "WARN: USSD_RETRY ошибка повторного {ussd_code}: {e:#}"
+                                                ),
+                                            );
+                                        }
+                                    }
+                                }
+                            }
+                        }
                         if parsed.is_none() {
                             let reply_hints_sms = reply_hints_sms_balance(ussd_code, &reply);
                             let eff_wait_sec = match wait_sms_timeout_sec {
@@ -571,7 +752,7 @@ pub fn run_scenario_for_modem_tracked(
                             }
                             db.log_system("INFO", &modem_lbl, msg);
                         };
-                        let res = execute_voice_call_with_opts(
+                        let call_res = execute_voice_call_with_opts(
                             s,
                             modem,
                             number,
@@ -584,7 +765,9 @@ pub fn run_scenario_for_modem_tracked(
                             stop_flag,
                             vad_opts,
                             &mut status_cb,
-                        )?;
+                        );
+                        last_voice_call_ended_at = Some(Instant::now());
+                        let res = call_res?;
                         if res.stopped_by_user {
                             return Ok(res.summary);
                         }
@@ -867,6 +1050,7 @@ pub fn run_scenario_for_modem_tracked(
     res
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn run_batch_and_export(
     modems: Vec<ModemSnapshot>,
     scenario: Scenario,
@@ -881,6 +1065,39 @@ pub fn run_batch_and_export(
     stop_flag: Arc<AtomicBool>,
     on_progress: Option<ProgressCallback>,
 ) -> (Vec<ScenarioRunResult>, anyhow::Result<PathBuf>) {
+    run_batch_and_export_with_opts(
+        modems,
+        scenario,
+        parallel,
+        stagger_ms,
+        baud,
+        sounds_dir,
+        excel_path,
+        columns,
+        voice,
+        db,
+        stop_flag,
+        &VoiceCallOptions::default(),
+        on_progress,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn run_batch_and_export_with_opts(
+    modems: Vec<ModemSnapshot>,
+    scenario: Scenario,
+    parallel: bool,
+    stagger_ms: u64,
+    baud: u32,
+    sounds_dir: PathBuf,
+    excel_path: PathBuf,
+    columns: Vec<ExcelColumnConfig>,
+    voice: VoiceService,
+    db: Arc<Database>,
+    stop_flag: Arc<AtomicBool>,
+    vad_opts: &VoiceCallOptions,
+    on_progress: Option<ProgressCallback>,
+) -> (Vec<ScenarioRunResult>, anyhow::Result<PathBuf>) {
     let mut results = Vec::new();
     if parallel {
         let mut handles = Vec::new();
@@ -890,9 +1107,20 @@ pub fn run_batch_and_export(
             let vc = voice.clone();
             let db_c = db.clone();
             let sf = stop_flag.clone();
+            let vo = vad_opts.clone();
             let cb = on_progress.clone();
             handles.push(std::thread::spawn(move || {
-                run_scenario_for_modem(&modem, &sc, baud, &sd, &vc, &db_c, &sf, cb.as_ref())
+                run_scenario_for_modem_with_opts(
+                    &modem,
+                    &sc,
+                    baud,
+                    &sd,
+                    &vc,
+                    &db_c,
+                    &sf,
+                    &vo,
+                    cb.as_ref(),
+                )
             }));
         }
         for h in handles {
@@ -908,7 +1136,7 @@ pub fn run_batch_and_export(
             if i > 0 && stagger_ms > 0 {
                 std::thread::sleep(Duration::from_millis(stagger_ms));
             }
-            results.push(run_scenario_for_modem(
+            results.push(run_scenario_for_modem_with_opts(
                 modem,
                 &scenario,
                 baud,
@@ -916,6 +1144,7 @@ pub fn run_batch_and_export(
                 &voice,
                 &db,
                 &stop_flag,
+                vad_opts,
                 on_progress.as_ref(),
             ));
         }

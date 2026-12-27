@@ -1,5 +1,5 @@
 project: Huawei E173 Studio
-version: "1.9.7"
+version: "1.9.8"
 versioning_rule: "На любой пуш с правками обязательно увеличивать версию на +0.01 синхронно во всех манифестах (src-tauri/Cargo.toml, tauri.conf.json, tauri.android.conf.json, dto.rs, models.ts, CHANGELOG.md, HANDOFF.yaml)."
 license: "MIT (Slint rollback branch v1.5.0 frozen)"
 stack:
@@ -9,7 +9,7 @@ build_targets:
   mobile: aarch64-linux-android (Tauri v2 from 360px)
   planned: x86_64-unknown-linux-gnu, aarch64-apple-darwin
 
-current_task: "Завершена v1.9.7: (1) в AGENTS.md закреплено обязательное проактивное логирование INFO/DIAG в Единый журнал для всех новых фич и неясных проблем без напоминаний; (2) устранён дёрганый первый запуск (visible: false + синхронная тема в main.tsx + window_mark_ready с отложенным win.maximize() + нейтральный снимок до гидратации + пропуск лишнего catch-up при наличии state-sync + 1-проходный бут SMS-хэшей + метрика ui_ready в отчёте); (3) исправлен тихий старт --minimized в трей с trim_process_working_set() и восстановлением maximized из tray::show_main_window, добавлена кнопка починки пути автозапуска settings_repair_autostart."
+current_task: "Завершена v1.9.8: добавлены 3 отключаемые надстройки шага «Баланс» в Настройках → Раздел 3 (по умолчанию Выкл): (1) сброс AT+CUSD=2 перед USSD баланса (balance_cusd_reset_before, также в ussd_send); (2) повтор USSD при ответе-заглушке «Ожидайте SMS» с ожиданием SMS и 1 повтором через 8/12 с (balance_ussd_retry_sec); (3) защитная пауза после звонка перед балансом 5/10 с (balance_post_call_cooldown_sec). Все события логируются в Единый журнал (USSD_RESET / USSD_RETRY / POST_CALL_COOLDOWN) и отражаются в build_full_session_report и multimodem_run_batch."
 last_green_commit: "1c317c3 (GitHub Actions Success — Slint v1.5.0)"
 
 known_issues:
@@ -69,6 +69,7 @@ modules:
   unified_scenarios_and_tasks: implemented
   delayed_sms_balance_reconciliation: implemented
   smooth_window_ready_and_minimized_boot: implemented
+  toggleable_balance_ussd_safeguards: implemented
 
-next_step: "Дождаться зелёного прогона GitHub Actions CI для v1.9.7 и проверить: (1) мгновенный показ главного окна без морганий темы/максимизации и фейкового снимка; (2) тихий старт Windows автозапуска с --minimized в трей и корректный разворот из трея с восстановлением maximized; (3) отображение диагностики пути автозапуска и кнопки починки в Настройках + метрику ui_ready в Едином журнале."
+next_step: "Дождаться зелёного прогона GitHub Actions CI для v1.9.8 и протестировать на живой SIM МТС (*100#) 3 тумблера в Настройках → Раздел 3 (AT+CUSD=2, повтор через 8/12 с, пауза после звонка 5/10 с), контролируя метки USSD_RESET / USSD_RETRY / POST_CALL_COOLDOWN в Едином журнале."
 entry_point: "src-tauri/src/lib.rs::run() + src/main.tsx"

@@ -6,7 +6,8 @@ use crate::core_bridge::{
 use crate::dto::{ApiResult, BootstrapSnapshotDto, ModemDto, RasConfigDto};
 use crate::state::{save_settings_checked, AppInnerState, AppState};
 use chrono::Local;
-use huawei_e173_studio::core::scenario_runner::run_batch_and_export;
+use huawei_e173_studio::core::scenario_runner::run_batch_and_export_with_opts;
+use huawei_e173_studio::core::voice_call_exec::VoiceCallOptions;
 use huawei_e173_studio::core::secrets::{protect_secret, unprotect_secret, SecretMode};
 use huawei_e173_studio::core::serial_session::SerialSession;
 use huawei_e173_studio::platform::restart_huawei_usb_device;
@@ -836,7 +837,7 @@ pub async fn multimodem_run_batch(
     stop_flag.store(false, Ordering::SeqCst);
 
     tauri::async_runtime::spawn_blocking(move || {
-        let (snaps, sc_opt, baud, sounds_dir, excel_path, cols, voice, db) = {
+        let (snaps, sc_opt, baud, sounds_dir, excel_path, cols, voice, db, vad_opts) = {
             let g = inner.lock().map_err(|_| "State lock poisoned".to_string())?;
             let snaps = g
                 .modems
@@ -851,6 +852,15 @@ pub async fn multimodem_run_batch(
                 .find(|s| s.name == scenario)
                 .or_else(|| g.settings.scenarios.first())
                 .cloned();
+            let vad_opts = VoiceCallOptions {
+                vad_threshold: g.settings.vad_rms_threshold.clamp(80, 5000),
+                default_vad_max_wait_sec: g.settings.vad_max_wait_sec.clamp(5, 300),
+                mute_mic_during_call: g.settings.mute_mic_in_scenario,
+                delayed_balance_sms_wait_sec: g.settings.delayed_balance_sms_wait_sec.min(600),
+                balance_cusd_reset_before: g.settings.balance_cusd_reset_before,
+                balance_ussd_retry_sec: g.settings.balance_ussd_retry_sec.min(60),
+                balance_post_call_cooldown_sec: g.settings.balance_post_call_cooldown_sec.min(60),
+            };
             (
                 snaps,
                 sc_opt,
@@ -860,6 +870,7 @@ pub async fn multimodem_run_batch(
                 g.settings.excel_columns.clone(),
                 g.voice.clone(),
                 g.db.clone(),
+                vad_opts,
             )
         };
         if snaps.is_empty() {
@@ -906,7 +917,7 @@ pub async fn multimodem_run_batch(
                 }
             });
 
-        let (results, exp_res) = run_batch_and_export(
+        let (results, exp_res) = run_batch_and_export_with_opts(
             snaps,
             sc,
             parallel,
@@ -918,6 +929,7 @@ pub async fn multimodem_run_batch(
             voice,
             db,
             stop_flag,
+            &vad_opts,
             Some(progress_cb),
         );
         let elapsed = t0.elapsed().as_millis() as u64;

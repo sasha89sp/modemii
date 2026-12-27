@@ -120,6 +120,16 @@ export function normalizeBootstrapSnapshot(
         rawSettings.delayedBalanceSmsWaitSec >= 0
           ? Math.min(600, Math.round(rawSettings.delayedBalanceSmsWaitSec))
           : 120,
+      balanceCusdResetBefore: Boolean(rawSettings.balanceCusdResetBefore),
+      balanceUssdRetrySec:
+        typeof rawSettings.balanceUssdRetrySec === 'number' && rawSettings.balanceUssdRetrySec >= 0
+          ? Math.min(60, Math.round(rawSettings.balanceUssdRetrySec))
+          : 0,
+      balancePostCallCooldownSec:
+        typeof rawSettings.balancePostCallCooldownSec === 'number' &&
+        rawSettings.balancePostCallCooldownSec >= 0
+          ? Math.min(60, Math.round(rawSettings.balancePostCallCooldownSec))
+          : 0,
       autostartNeedsRepair: Boolean(rawSettings.autostartNeedsRepair),
       autostartDetail: rawSettings.autostartDetail || fallback.settings.autostartDetail || '',
     },

@@ -70,8 +70,13 @@ pub async fn settings_save(
             "",
             "",
             &format!(
-                "Настройки сохранены (rev={}, trayOnClose={}, autostart={})",
-                out.settings_revision, out.tray_on_close, out.autostart
+                "Настройки сохранены (rev={}, trayOnClose={}, autostart={}, balance_opts: cusd_reset={}, ussd_retry={}s, post_call={}s)",
+                out.settings_revision,
+                out.tray_on_close,
+                out.autostart,
+                out.balance_cusd_reset_before,
+                out.balance_ussd_retry_sec,
+                out.balance_post_call_cooldown_sec
             ),
             Some(elapsed),
             None,

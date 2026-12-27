@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
-pub const APP_VERSION: &str = "1.9.7";
+pub const APP_VERSION: &str = "1.9.8";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -349,6 +349,12 @@ pub struct AppSettingsDto {
     pub mute_mic_in_scenario: bool,
     #[serde(default = "default_delayed_balance_sms_wait_sec")]
     pub delayed_balance_sms_wait_sec: u32,
+    #[serde(default)]
+    pub balance_cusd_reset_before: bool,
+    #[serde(default)]
+    pub balance_ussd_retry_sec: u32,
+    #[serde(default)]
+    pub balance_post_call_cooldown_sec: u32,
     pub tray_on_close: bool,
     pub secret_mode: String,
     #[serde(default)]

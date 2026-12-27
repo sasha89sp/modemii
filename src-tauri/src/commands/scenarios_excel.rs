@@ -356,6 +356,9 @@ pub async fn scenario_run(
                 default_vad_max_wait_sec: g.settings.vad_max_wait_sec.clamp(5, 300),
                 mute_mic_during_call: g.settings.mute_mic_in_scenario,
                 delayed_balance_sms_wait_sec: g.settings.delayed_balance_sms_wait_sec.min(600),
+                balance_cusd_reset_before: g.settings.balance_cusd_reset_before,
+                balance_ussd_retry_sec: g.settings.balance_ussd_retry_sec.min(60),
+                balance_post_call_cooldown_sec: g.settings.balance_post_call_cooldown_sec.min(60),
             };
             g.activity.record(
                 "INFO",
@@ -363,13 +366,16 @@ pub async fn scenario_run(
                 &active.active_port,
                 &active.active_port,
                 &format!(
-                    "Старт сценария «{}» ({} активных шагов, VAD порог={}, макс. ожидание={}с, mute_mic={}, дозаполнение SMS={}с)",
+                    "Старт сценария «{}» ({} активных шагов, VAD порог={}, макс. ожидание={}с, mute_mic={}, дозаполнение SMS={}с, cusd_reset={}, ussd_retry={}с, post_call={}с)",
                     sc.name,
                     sc.steps.len(),
                     vad_opts.vad_threshold,
                     vad_opts.default_vad_max_wait_sec,
                     vad_opts.mute_mic_during_call,
-                    vad_opts.delayed_balance_sms_wait_sec
+                    vad_opts.delayed_balance_sms_wait_sec,
+                    vad_opts.balance_cusd_reset_before,
+                    vad_opts.balance_ussd_retry_sec,
+                    vad_opts.balance_post_call_cooldown_sec
                 ),
                 None,
                 None,

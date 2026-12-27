@@ -77,6 +77,9 @@ pub fn app_settings_to_dto(
         vad_max_wait_sec: s.vad_max_wait_sec.clamp(5, 300),
         mute_mic_in_scenario: s.mute_mic_in_scenario,
         delayed_balance_sms_wait_sec: s.delayed_balance_sms_wait_sec.min(600),
+        balance_cusd_reset_before: s.balance_cusd_reset_before,
+        balance_ussd_retry_sec: s.balance_ussd_retry_sec.min(60),
+        balance_post_call_cooldown_sec: s.balance_post_call_cooldown_sec.min(60),
         tray_on_close: s.minimize_to_tray,
         secret_mode,
         popup_corner: if s.popup_corner.is_empty() {
@@ -156,6 +159,9 @@ pub fn apply_dto_to_app_settings(s: &mut AppSettings, dto: &AppSettingsDto) {
     s.vad_max_wait_sec = dto.vad_max_wait_sec.clamp(5, 300);
     s.mute_mic_in_scenario = dto.mute_mic_in_scenario;
     s.delayed_balance_sms_wait_sec = dto.delayed_balance_sms_wait_sec.min(600);
+    s.balance_cusd_reset_before = dto.balance_cusd_reset_before;
+    s.balance_ussd_retry_sec = dto.balance_ussd_retry_sec.min(60);
+    s.balance_post_call_cooldown_sec = dto.balance_post_call_cooldown_sec.min(60);
     s.minimize_to_tray = dto.tray_on_close;
     s.secret_mode = if dto.secret_mode.to_ascii_lowercase().contains("argon")
         || dto.secret_mode.eq_ignore_ascii_case("master_password")

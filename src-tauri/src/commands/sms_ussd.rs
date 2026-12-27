@@ -6,7 +6,7 @@ use crate::dto::{
 use crate::state::{save_settings_checked, AppInnerState, AppState};
 use chrono::Local;
 use huawei_e173_studio::core::pdu::hash_pdu;
-use huawei_e173_studio::core::scenario_parsers::extract_balance_value;
+use huawei_e173_studio::core::scenario_parsers::{extract_balance_value, is_balance_ussd_code};
 use huawei_e173_studio::core::serial_session::SerialSession;
 use huawei_e173_studio::core::storage::SavedUssdEntry;
 use std::sync::{Arc, Mutex};
@@ -535,8 +535,26 @@ pub async fn ussd_send(
         if port.is_empty() {
             return Err("Нет активного COM-порта для отправки USSD".into());
         }
+        let reset_before = {
+            let g = inner.lock().map_err(|_| "State lock poisoned".to_string())?;
+            g.settings.balance_cusd_reset_before
+        };
         let _pg = port_locks.acquire(&port, "ussd_send", std::time::Duration::from_secs(8))?;
         let mut s = SerialSession::open(&port, baud).map_err(|e| format!("{e:#}"))?;
+        let mut reset_diag: Option<String> = None;
+        if !is_cancel && reset_before && is_balance_ussd_code(&code) {
+            match s.send_at("AT+CUSD=2", std::time::Duration::from_millis(1200)) {
+                Ok(r) => {
+                    let clean: String = r.split_whitespace().collect::<Vec<_>>().join(" ");
+                    let short: String = clean.chars().take(60).collect();
+                    reset_diag = Some(format!("USSD_RESET перед {code}: AT+CUSD=2 -> {short}"));
+                    std::thread::sleep(std::time::Duration::from_millis(150));
+                }
+                Err(e) => {
+                    reset_diag = Some(format!("USSD_RESET перед {code} ошибка: {e:#}"));
+                }
+            }
+        }
         let (resp, trace, effective_dcs, shown_cmd) = if is_cancel {
             let r = s
                 .send_at("AT+CUSD=2", std::time::Duration::from_secs(2))
@@ -569,6 +587,17 @@ pub async fn ussd_send(
         g.ussd_log.insert(0, entry.clone());
         if g.ussd_log.len() > 220 {
             g.ussd_log.truncate(220);
+        }
+        if let Some(rd) = reset_diag {
+            g.activity.record(
+                if rd.contains("ошибка") { "WARN" } else { "DIAG" },
+                "USSD_AT",
+                &port,
+                &port,
+                &rd,
+                None,
+                None,
+            );
         }
         if !trace.trim().is_empty() {
             g.activity.record(

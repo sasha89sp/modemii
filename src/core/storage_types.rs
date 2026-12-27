@@ -247,6 +247,12 @@ pub struct AppSettings {
     pub mute_mic_in_scenario: bool,
     #[serde(default = "default_delayed_balance_sms_wait_sec")]
     pub delayed_balance_sms_wait_sec: u32,
+    #[serde(default)]
+    pub balance_cusd_reset_before: bool,
+    #[serde(default)]
+    pub balance_ussd_retry_sec: u32,
+    #[serde(default)]
+    pub balance_post_call_cooldown_sec: u32,
     pub language: String,
     pub secret_mode: String,
     pub popup_corner: String,
@@ -407,6 +413,9 @@ impl Default for AppSettings {
             vad_max_wait_sec: default_vad_max_wait_sec(),
             mute_mic_in_scenario: true,
             delayed_balance_sms_wait_sec: default_delayed_balance_sms_wait_sec(),
+            balance_cusd_reset_before: false,
+            balance_ussd_retry_sec: 0,
+            balance_post_call_cooldown_sec: 0,
             language: "ru".to_string(),
             secret_mode: "dpapi".to_string(),
             popup_corner: "bottom-right".to_string(),

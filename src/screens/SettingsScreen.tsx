@@ -350,7 +350,7 @@ export function SettingsScreen({
                       onChange({ ...settings, delayedBalanceSmsWaitSec: val });
                     }}
                   />
-                  <div className="seg-group">
+                  <div className="seg-group seg-wrap">
                     {[
                       [0, 'Выкл'],
                       [60, '1м'],
@@ -363,6 +363,74 @@ export function SettingsScreen({
                         type="button"
                         className={`seg-btn ${(settings.delayedBalanceSmsWaitSec ?? 120) === sec ? 'active' : ''}`}
                         onClick={() => onChange({ ...settings, delayedBalanceSmsWaitSec: Number(sec) }, true)}
+                      >
+                        {lbl}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </td>
+            </tr>
+            <tr>
+              <td className="p-label">
+                Сбрасывать USSD-сессию (AT+CUSD=2) перед запросом баланса
+                <span className="p-hint">Надстройка (по умолчанию выкл.): очищает зависшее USSD-меню модема перед проверкой баланса.</span>
+              </td>
+              <td className="p-ctrl">
+                <button
+                  type="button"
+                  className={`switch ${settings.balanceCusdResetBefore ? 'on' : ''}`}
+                  onClick={() =>
+                    onChange({ ...settings, balanceCusdResetBefore: !settings.balanceCusdResetBefore }, true)
+                  }
+                  aria-label="Сбрасывать USSD-сессию AT+CUSD=2 перед запросом баланса"
+                />
+              </td>
+            </tr>
+            <tr>
+              <td className="p-label">
+                Повторять USSD при ответе «Ожидайте SMS»
+                <span className="p-hint">Надстройка (по умолчанию выкл.): ждёт SMS заданную паузу и делает 1 контрольный повтор USSD.</span>
+              </td>
+              <td className="p-ctrl">
+                <div className="ctrl-box">
+                  <div className="seg-group seg-wrap">
+                    {[
+                      [0, 'Выкл'],
+                      [8, '8 с'],
+                      [12, '12 с'],
+                    ].map(([sec, lbl]) => (
+                      <button
+                        key={sec}
+                        type="button"
+                        className={`seg-btn ${(settings.balanceUssdRetrySec ?? 0) === sec ? 'active' : ''}`}
+                        onClick={() => onChange({ ...settings, balanceUssdRetrySec: Number(sec) }, true)}
+                      >
+                        {lbl}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </td>
+            </tr>
+            <tr>
+              <td className="p-label">
+                Защитная пауза перед балансом после звонка
+                <span className="p-hint">Надстройка (по умолчанию выкл.): добирает паузу после завершения звонка перед USSD, чтобы биллинг успел списать разговор.</span>
+              </td>
+              <td className="p-ctrl">
+                <div className="ctrl-box">
+                  <div className="seg-group seg-wrap">
+                    {[
+                      [0, 'Выкл'],
+                      [5, '5 с'],
+                      [10, '10 с'],
+                    ].map(([sec, lbl]) => (
+                      <button
+                        key={sec}
+                        type="button"
+                        className={`seg-btn ${(settings.balancePostCallCooldownSec ?? 0) === sec ? 'active' : ''}`}
+                        onClick={() => onChange({ ...settings, balancePostCallCooldownSec: Number(sec) }, true)}
                       >
                         {lbl}
                       </button>
