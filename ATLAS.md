@@ -130,7 +130,7 @@
 | Файл | Назначение |
 | --- | --- |
 | `src/styles/tokens.css` / `src/index.css` | Цветовые токены Dark/Light/System, `.prop-table`, `.data-table`, мини-окна Конструктора (`@container miniwin`), адаптив `@container appstage` (`<1180px` / `<768px` / `390px` / `360px`) и рамка предпросмотра ПК/Планшет/Телефон |
-| `src/types/models.ts` | TypeScript DTO (`APP_VERSION_FALLBACK = '1.7.7'`, `ViewportMode`, `DebugTelemetryDto`, `StateSyncEventDto`, `TaskPresetsStore`, `AppUpdateCheckResult`) |
+| `src/types/models.ts` | TypeScript DTO (`APP_VERSION_FALLBACK = '1.7.8'`, `ViewportMode`, `DebugTelemetryDto`, `StateSyncEventDto`, `TaskPresetsStore`, `AppUpdateCheckResult`) |
 | `src/utils/sanitize.ts` / `src/utils/otp.ts` | Клиентский санитизатор секретов (`sanitizeClientLogText`), нормализация номеров и выделение OTP-кодов (4–8 цифр) для SMS-уведомлений |
 | `src/api/activityLogger.ts` | Единый клиентский логгер действий (без фейкового сида внутри Tauri) и экспорт `.txt` |
 | `src/api/snapshot.ts` | Нормализация `BootstrapSnapshotDto` (`normalizeBootstrapSnapshot`, сохранение `taskPresets`) и безопасный `resolveActiveModem` |

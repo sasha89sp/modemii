@@ -1,5 +1,10 @@
 # CHANGELOG.md — История версий Huawei E173 Studio
 
+## [1.7.8] — 2026-12-27 (Фикс сборки Rust CI `CI-011`)
+### Исправлено
+- **Ошибка компиляции `E0382` в `src-tauri/src/commands/modem.rs` (`CI-011`):**
+  - В `modem_unlock_sim` удалён дублирующий вызов `rescan_flag.store(true, Ordering::SeqCst);` после `spawn_blocking`, куда `Arc` `rescan_flag` уже перемещался и выставлялся в `true` перед `Ok(...)`.
+
 ## [1.7.7] — 2026-12-27 (Диск-очередь OUTBOX, ответ на входящий вызов ATA / пропущенные звонки и диалог PIN/PUK)
 ### Добавлено и улучшено
 - **Персистентность очереди `OUTBOX` на диск (`UserData/outbox_queue.json`, `src-tauri/src/automation_outbox.rs`, `src-tauri/src/worker.rs`):**

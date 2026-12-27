@@ -206,3 +206,8 @@
 - **Проблема:** По реальному отчёту сессии `v1.7.5`: (1) `scenario_run` удерживал только `port_locks` на `COM22`, а фоновый `worker::run_scan_and_sync` (`01:41:41`) брал `com_mutex` без проверки `port_locks` и пытался открыть `COM22`, получал `Требуемый ресурс занят`, обнулял `g.modems`, сбрасывал `auto_offloaded_sessions` и уходил в 60-секундный сон `NoSim`, из-за чего звонок в `01:42:38` падал с `ERR Нет активного COM-порта для вызова`; (2) `worker.rs` сравнивал волатильный `signal_pct` (`35%↔48%`) в `modems_changed`, заспамливая журнал 8 строками `PNP`/`COM_SCAN` каждые 5–15 с; (3) fast-poll `KNOWN_{imei}` маркировался как `Manual` вместо `FastPoll`; (4) успешные IPC-команды дублировались и в `activityLogger.track`, и в Rust `g.activity.record`.
 - **Решение (исправлено в v1.7.6):** `scan_huawei_ports_with_locks` / `scan_huawei_ports_fast_with_locks` проверяют `PortLockRegistry` (занятый порт помечается `Занят операцией` в `busy_ports`, модем сохраняется в `g.modems` без ухода в `NoSim`), все COM-команды унифицированы на порядок `com_mutex -> port_locks`, `worker.rs` отделил `ui_modems_changed` от `topology_changed`, добавлена метка `FastPoll`, а в `activityLogger.track` добавлен флаг `backendLogged`.
 
+### CI-011: Ошибка компиляции Rust `E0382` в `modem_unlock_sim` (`rescan_flag` после move) (исправлено в v1.7.8)
+- **Проблема:** В `src-tauri/src/commands/modem.rs:731` после `spawn_blocking(move || ...)` повторно вызывался `rescan_flag.store(true, Ordering::SeqCst)`, хотя `Arc` `rescan_flag` уже был перемещён внутрь замыкания и выставлен в `true` на строке 725.
+- **Решение (исправлено в v1.7.8):** Удалён дублирующий вызов `rescan_flag.store(true, Ordering::SeqCst)` на строке 731.
+
+

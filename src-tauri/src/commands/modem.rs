@@ -728,7 +728,6 @@ pub async fn modem_unlock_sim(
     .await
     .map_err(|e| format!("Ошибка потока: {e}"))??;
 
-    rescan_flag.store(true, Ordering::SeqCst);
     let _ = app.emit("asrx://state-sync-requested", ());
     Ok(result)
 }

@@ -1,5 +1,5 @@
 project: Huawei E173 Studio
-version: "1.7.7"
+version: "1.7.8"
 versioning_rule: "На любой пуш с правками обязательно увеличивать версию на +0.01 синхронно во всех манифестах (src-tauri/Cargo.toml, tauri.conf.json, tauri.android.conf.json, dto.rs, models.ts, CHANGELOG.md, HANDOFF.yaml)."
 license: "MIT (Slint rollback branch v1.5.0 frozen)"
 stack:
@@ -9,7 +9,7 @@ build_targets:
   mobile: aarch64-linux-android (Tauri v2 from 360px)
   planned: x86_64-unknown-linux-gnu, aarch64-apple-darwin
 
-current_task: "Завершены 3 критических пункта v1.7.7: (1) персистентность очереди повторов OUTBOX (Telegram/Webhook) на диск в UserData/outbox_queue.json с атомарной записью и восстановлением при старте; (2) голосовой ответ на входящий вызов ATA (call_answer) с запуском PCM аудиомоста 8 кГц и гарантированной регистрацией входящих ('Входящий') и пропущенных ('Пропущенный') звонков в SQLite при сбросе через UI, отбое абонентом ^CEND: или таймауте 45 с; (3) интерактивный диалог разблокировки SIM PIN / PUK (AT+CPIN) с маскировкой секретов AT+CPIN=*** в логах, автоопросом статуса SIM и пересканированием."
+current_task: "Исправлена ошибка сборки Rust E0382 (CI-011) в modem_unlock_sim (удалён дублирующий rescan_flag.store после перемещения в spawn_blocking). Обсуждается архитектура авто-снятия блокировки через голосовой бот 0890 с тайминговой отправкой WAV-фраз."
 last_green_commit: "1c317c3 (GitHub Actions Success — Slint v1.5.0)"
 
 known_issues:
