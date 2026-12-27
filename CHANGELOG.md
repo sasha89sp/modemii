@@ -1,5 +1,12 @@
 # CHANGELOG.md — История версий Huawei E173 Studio
 
+## [1.8.6] — 2026-12-27 (Фикс сборки Rust CI `CI-014`)
+### Исправлено
+- **Ошибки `E0308` в `src-tauri/src/core_bridge/scenario_meta.rs` (`CI-014`):**
+  - Параметры `extra` всех хелперов метаданных шагов изменены с `&serde_json::Map<String, Value>` / `&mut serde_json::Map<String, Value>` на `&HashMap<String, Value>` / `&mut HashMap<String, Value>` в соответствии с `AppSettings::extra`.
+- **Ошибка `E0428` в `src-tauri/src/dto.rs` (`CI-014`):**
+  - Удалено дублирующееся объявление `fn default_true() -> bool` (оставлено одно существующее).
+
 ## [1.8.5] — 2026-12-27 (Фикс сборки Rust CI `CI-013`)
 ### Исправлено
 - **Ошибка компиляции `E0308` в `src-tauri/src/sms_forwarder.rs:196` (`CI-013`):**

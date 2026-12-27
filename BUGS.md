@@ -222,5 +222,10 @@
 - **Проблема:** На Windows CI при сборке `v1.8.3` функция `db_from_app` (`src-tauri/src/sms_forwarder.rs:196`) возвращала `Some(g.db.clone())` при объявленном типе `Option<Database>`, хотя `g.db` имеет тип `Arc<Database>`.
 - **Решение (исправлено в v1.8.5):** Импортирован `std::sync::Arc`, возвращаемый тип `db_from_app` изменён на `Option<Arc<Database>>`. Заодно в `src-tauri/src/core_bridge/scenario_meta.rs` вынесен `fallback_id` для исключения временного заимствования `&p_idx.to_string()`.
 
+### CI-014: Ошибки компиляции Rust `E0308` (`HashMap` vs `serde_json::Map` в `scenario_meta.rs`) и `E0428` (дубликат `default_true` в `dto.rs`) (исправлено в v1.8.6)
+- **Проблема:** (1) Поле `AppSettings::extra` имеет тип `HashMap<String, serde_json::Value>`, а функции `src-tauri/src/core_bridge/scenario_meta.rs` принимали `&serde_json::Map<String, Value>` / `&mut serde_json::Map<String, Value>`, что вызвало 9 ошибок `E0308` в `scenarios_excel.rs`, `modem.rs` и `state.rs`; (2) в `src-tauri/src/dto.rs` функция `fn default_true()` была объявлена дважды (строки 155 и 529, `E0428`).
+- **Решение (исправлено в v1.8.6):** В `scenario_meta.rs` все параметры `extra` переведены на `&HashMap<String, Value>` / `&mut HashMap<String, Value>` (внутренний объект `scenarioStepMeta` остался `serde_json::Map`), из `dto.rs` удалён дубликат `fn default_true()`.
+
+
 
 

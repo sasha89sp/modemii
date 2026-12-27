@@ -4,6 +4,7 @@ use huawei_e173_studio::core::scenarios::{ErrorPolicy, Scenario, ScenarioStep};
 use huawei_e173_studio::core::storage::AppSettings;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
+use std::collections::HashMap;
 
 const STEP_META_KEY: &str = "scenarioStepMeta";
 const LEGACY_PRESETS_KEY: &str = "taskPresets";
@@ -24,7 +25,7 @@ fn default_true() -> bool {
     true
 }
 
-fn read_meta_map(extra: &Map<String, Value>) -> Map<String, Value> {
+fn read_meta_map(extra: &HashMap<String, Value>) -> Map<String, Value> {
     extra
         .get(STEP_META_KEY)
         .and_then(|v| v.as_object())
@@ -32,7 +33,10 @@ fn read_meta_map(extra: &Map<String, Value>) -> Map<String, Value> {
         .unwrap_or_default()
 }
 
-pub fn get_scenario_step_meta(extra: &Map<String, Value>, scenario_id: &str) -> Vec<ScenarioStepMeta> {
+pub fn get_scenario_step_meta(
+    extra: &HashMap<String, Value>,
+    scenario_id: &str,
+) -> Vec<ScenarioStepMeta> {
     extra
         .get(STEP_META_KEY)
         .and_then(|v| v.as_object())
@@ -42,7 +46,7 @@ pub fn get_scenario_step_meta(extra: &Map<String, Value>, scenario_id: &str) -> 
 }
 
 pub fn save_scenario_step_meta(
-    extra: &mut Map<String, Value>,
+    extra: &mut HashMap<String, Value>,
     scenario_id: &str,
     dtos: &[ScenarioStepDto],
 ) {
@@ -66,7 +70,7 @@ pub fn save_scenario_step_meta(
     extra.insert(STEP_META_KEY.into(), Value::Object(map));
 }
 
-pub fn copy_scenario_step_meta(extra: &mut Map<String, Value>, src_id: &str, dst_id: &str) {
+pub fn copy_scenario_step_meta(extra: &mut HashMap<String, Value>, src_id: &str, dst_id: &str) {
     let src_meta = get_scenario_step_meta(extra, src_id);
     if src_meta.is_empty() {
         return;
@@ -78,14 +82,14 @@ pub fn copy_scenario_step_meta(extra: &mut Map<String, Value>, src_id: &str, dst
     extra.insert(STEP_META_KEY.into(), Value::Object(map));
 }
 
-pub fn remove_scenario_step_meta(extra: &mut Map<String, Value>, scenario_id: &str) {
+pub fn remove_scenario_step_meta(extra: &mut HashMap<String, Value>, scenario_id: &str) {
     if let Some(Value::Object(map)) = extra.get_mut(STEP_META_KEY) {
         map.remove(scenario_id);
     }
 }
 
 pub fn apply_step_meta_to_steps(
-    extra: &Map<String, Value>,
+    extra: &HashMap<String, Value>,
     scenario_id: &str,
     steps: &mut [ScenarioStepDto],
 ) {
@@ -101,14 +105,14 @@ pub fn apply_step_meta_to_steps(
     }
 }
 
-pub fn apply_step_meta_to_scenarios(extra: &Map<String, Value>, items: &mut [ScenarioItemDto]) {
+pub fn apply_step_meta_to_scenarios(extra: &HashMap<String, Value>, items: &mut [ScenarioItemDto]) {
     for item in items.iter_mut() {
         apply_step_meta_to_steps(extra, &item.id, &mut item.steps);
     }
 }
 
 /// Returns a cloned `Scenario` containing only steps with `enabled != false`.
-pub fn filter_enabled_steps(sc: &Scenario, extra: &Map<String, Value>) -> Scenario {
+pub fn filter_enabled_steps(sc: &Scenario, extra: &HashMap<String, Value>) -> Scenario {
     let metas = get_scenario_step_meta(extra, &sc.id);
     if metas.is_empty() {
         return sc.clone();
