@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
-pub const APP_VERSION: &str = "1.9.3";
+pub const APP_VERSION: &str = "1.9.4";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -339,6 +339,8 @@ pub struct AppSettingsDto {
     pub status_bar_buttons: Vec<String>,
     #[serde(default)]
     pub top_bar_preset_ids: Vec<String>,
+    #[serde(default)]
+    pub custom_step_templates: Vec<CustomStepTemplateDto>,
     #[serde(default = "default_vad_rms_threshold")]
     pub vad_rms_threshold: u32,
     #[serde(default = "default_vad_max_wait_sec")]
@@ -364,6 +366,22 @@ pub struct AppSettingsDto {
     pub allow_github_check: bool,
     pub data_dir: String,
     pub settings_revision: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CustomStepTemplateDto {
+    pub id: String,
+    pub label: String,
+    pub step_type: String,
+    #[serde(default)]
+    pub param1: String,
+    #[serde(default)]
+    pub param2: String,
+    #[serde(default)]
+    pub param3: String,
+    #[serde(default)]
+    pub note: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

@@ -39,6 +39,7 @@ import type {
   AppSettingsDto,
   BootstrapSnapshotDto,
   ConstructorStateDto,
+  CustomStepTemplateDto,
   DebugTelemetryDto,
   ExcelColumnDto,
   LogTag,
@@ -317,7 +318,55 @@ export default function App() {
       };
       setSnap((prev) => ({ ...prev, settings: nextSettings }));
       void tauriBridge.settingsSave(nextSettings).catch((err) => {
-        notify(err instanceof Error ? err.message : 'Ошибка сохранения быстрого бара', 'rose');
+        const msg = err instanceof Error ? err.message : 'Ошибка сохранения быстрого бара';
+        activityLogger.log('WARN', 'UI', `Ошибка сохранения topBarPresetIds: ${msg}`);
+        notify(msg, 'rose');
+      });
+    },
+    [notify],
+  );
+
+  const handleToggleCustomStepTemplate = useCallback(
+    (step: ScenarioStepDto) => {
+      const cur = snapRef.current.settings.customStepTemplates ?? [];
+      const exists = cur.some((ct) => ct.id === step.id);
+      const label = formatStepShortLabel(step);
+      const nextList: CustomStepTemplateDto[] = exists
+        ? cur.filter((ct) => ct.id !== step.id)
+        : [
+            ...cur,
+            {
+              id: step.id,
+              label,
+              stepType: step.stepType,
+              param1: step.param1,
+              param2: step.param2,
+              param3: step.param3,
+              note: step.note ?? '',
+            },
+          ];
+      const nextSettings: AppSettingsDto = {
+        ...snapRef.current.settings,
+        customStepTemplates: nextList,
+      };
+      setSnap((prev) => ({ ...prev, settings: nextSettings }));
+      activityLogger.log(
+        'INFO',
+        'Scenario',
+        exists
+          ? `Удалён личный шаблон шага «${label}» (${step.stepType})`
+          : `Сохранён личный шаблон шага «${label}» (${step.stepType})`,
+      );
+      notify(
+        exists
+          ? `Шаг «${label}» убран из шаблонов`
+          : `Шаг «${label}» закреплён в «★ Мои шаблоны»`,
+        exists ? 'amber' : 'emerald',
+      );
+      void tauriBridge.settingsSave(nextSettings).catch((err) => {
+        const msg = err instanceof Error ? err.message : 'Ошибка сохранения шаблона шага';
+        activityLogger.log('WARN', 'Scenario', `Ошибка сохранения customStepTemplates: ${msg}`);
+        notify(msg, 'rose');
       });
     },
     [notify],
@@ -1683,6 +1732,7 @@ export default function App() {
             ussdPresets={snap.ussdPresets}
             contacts={snap.contacts}
             topBarPresetIds={snap.settings.topBarPresetIds ?? []}
+            customTemplates={snap.settings.customStepTemplates ?? []}
             busyStepId={topBarBusyId}
             vadRmsThreshold={snap.settings.vadRmsThreshold ?? 380}
             vadMaxWaitSec={snap.settings.vadMaxWaitSec ?? 45}
@@ -1737,6 +1787,7 @@ export default function App() {
               notify(`Удалено: ${wavName}`);
             }}
             onToggleTopBarPreset={handleToggleTopBarPreset}
+            onToggleCustomTemplate={handleToggleCustomStepTemplate}
             onExecuteStep={executeScenarioStep}
             onSelectScenario={async (idx) => {
               try {

@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import type { CustomStepTemplateDto } from '../types/models';
 import type { StepColumnPrefs } from '../utils/scenarioHelpers';
 import { SCENARIO_TEMPLATE_GROUPS } from '../utils/scenarioTemplates';
 
@@ -11,6 +12,7 @@ interface ScenarioStepToolbarProps {
   onToggleColumn: (key: keyof StepColumnPrefs) => void;
   onToggleAllEnabled: (enabled: boolean) => void;
   onAddEmptyStep: () => void;
+  customTemplates?: CustomStepTemplateDto[];
   onSelectTemplate: (templateId: string) => void;
   onImportCsv: (text: string) => void;
   onExportCsv: () => void;
@@ -34,6 +36,7 @@ export function ScenarioStepToolbar({
   onToggleColumn,
   onToggleAllEnabled,
   onAddEmptyStep,
+  customTemplates = [],
   onSelectTemplate,
   onImportCsv,
   onExportCsv,
@@ -90,7 +93,18 @@ export function ScenarioStepToolbar({
               if (id) onSelectTemplate(id);
             }}
           >
-            <option value="">+ Шаблон шага (17)…</option>
+            <option value="">
+              + Шаблон шага ({17 + customTemplates.length})…
+            </option>
+            {customTemplates.length > 0 && (
+              <optgroup label={`★ Мои шаблоны (${customTemplates.length})`}>
+                {customTemplates.map((ct) => (
+                  <option key={ct.id} value={`custom:${ct.id}`}>
+                    ★ {ct.label} ({ct.stepType})
+                  </option>
+                ))}
+              </optgroup>
+            )}
             {SCENARIO_TEMPLATE_GROUPS.map((grp) => (
               <optgroup key={grp.group} label={grp.group}>
                 {grp.items.map((item) => (

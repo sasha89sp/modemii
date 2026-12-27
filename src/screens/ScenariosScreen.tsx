@@ -6,6 +6,7 @@ import { ScenarioVadBar } from '../components/ScenarioVadBar';
 import { WavRecorderPanel } from '../components/WavRecorderPanel';
 import type {
   ContactDto,
+  CustomStepTemplateDto,
   ExcelColumnDto,
   ScenarioItemDto,
   ScenarioProgressEventDto,
@@ -15,10 +16,14 @@ import type {
   WavFileDto,
 } from '../types/models';
 import {
+  appendCallTimelineTokens,
   DEFAULT_STEP_COLUMNS,
   exportStepsToCsv,
+  parseCallTimelineChips,
   parseStepsFromCsv,
+  removeCallTimelineToken,
   SCENARIO_STEP_HINTS,
+  SCENARIO_STEP_LABELS,
   SCENARIO_STEP_TYPES,
   type StepColumnPrefs,
   type StepRunState,
@@ -45,6 +50,7 @@ interface ScenariosScreenProps {
   ussdPresets?: UssdPresetDto[];
   contacts?: ContactDto[];
   topBarPresetIds?: string[];
+  customTemplates?: CustomStepTemplateDto[];
   busyStepId?: string | null;
   vadRmsThreshold?: number;
   vadMaxWaitSec?: number;
@@ -62,6 +68,7 @@ interface ScenariosScreenProps {
   onPlayWav?: (name: string, volume?: number) => Promise<void>;
   onDeleteWav?: (name: string) => Promise<void>;
   onToggleTopBarPreset?: (id: string) => void;
+  onToggleCustomTemplate?: (step: ScenarioStepDto) => void;
   onExecuteStep?: (step: ScenarioStepDto, scenarioName: string) => Promise<string>;
   onSelectScenario: (index: number) => void;
   onCreateScenario: (name: string) => void;
@@ -69,7 +76,7 @@ interface ScenariosScreenProps {
   onMoveScenario?: (fromIndex: number, toIndex: number) => void;
   onDeleteScenario: (index: number) => void;
   onSaveHeader: (name: string, opFilter: string, autoStart: boolean, continueOnErr: boolean) => void;
-  onSaveSteps: (steps: ScenarioStepDto[]) => void;
+  onSaveSteps: (steps: ScenarioStepDto[]) => Promise<void> | void;
   onRun: () => void;
   onStop: () => void;
   onSaveExcel: (preset: string, presets: string[], cols: ExcelColumnDto[]) => void;
@@ -99,8 +106,11 @@ function usePointerReorder<T>(listKey: string, items: T[], onReorder: (next: T[]
     [listKey],
   );
 
+  const didDragRef = useRef(false);
+
   const startDrag = useCallback(
     (from: number, e: React.PointerEvent, fromHandle: boolean) => {
+      didDragRef.current = false;
       if (e.pointerType === 'mouse' && e.button !== 0) return;
       if (!fromHandle) {
         const target = e.target as HTMLElement | null;
@@ -112,6 +122,7 @@ function usePointerReorder<T>(listKey: string, items: T[], onReorder: (next: T[]
 
       const begin = () => {
         started = true;
+        didDragRef.current = true;
         const init = { from, over: from };
         stateRef.current = init;
         setDragState(init);
@@ -157,6 +168,9 @@ function usePointerReorder<T>(listKey: string, items: T[], onReorder: (next: T[]
           copy.splice(cur.over, 0, moved);
           onReorderRef.current(copy);
         }
+        window.setTimeout(() => {
+          didDragRef.current = false;
+        }, 60);
       };
 
       cleanupRef.current = cleanup;
@@ -176,7 +190,9 @@ function usePointerReorder<T>(listKey: string, items: T[], onReorder: (next: T[]
     return 'drag-row';
   };
 
-  return { startDrag, rowClass };
+  const wasDragged = useCallback(() => didDragRef.current, []);
+
+  return { startDrag, rowClass, wasDragged };
 }
 
 export function ScenariosScreen({
@@ -211,6 +227,7 @@ export function ScenariosScreen({
   onPlayWav,
   onDeleteWav,
   onToggleTopBarPreset,
+  onToggleCustomTemplate,
   onExecuteStep,
   onSelectScenario,
   onCreateScenario,
@@ -224,6 +241,7 @@ export function ScenariosScreen({
   onSaveExcel,
   onRebuildExcel,
   onNotify,
+  customTemplates = [],
 }: ScenariosScreenProps) {
   const [stepType, setStepType] = useState('Произв. USSD');
   const [p1, setP1] = useState('*100#');
@@ -231,6 +249,7 @@ export function ScenariosScreen({
   const [p3, setP3] = useState('');
   const [noteInput, setNoteInput] = useState('');
   const [editingStepId, setEditingStepId] = useState<string | null>(null);
+  const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved'>('idle');
   const [stepSearch, setStepSearch] = useState('');
   const [stepCols, setStepCols] = useState<StepColumnPrefs>(DEFAULT_STEP_COLUMNS);
   const [localStepResults, setLocalStepResults] = useState<Record<string, StepRunState>>({});
@@ -239,6 +258,19 @@ export function ScenariosScreen({
   const [draftName, setDraftName] = useState(name);
   const [draftOp, setDraftOp] = useState(opFilter);
   const headerTimerRef = useRef<number | null>(null);
+  const stepSaveTimerRef = useRef<number | null>(null);
+  const pendingDraftRef = useRef<{
+    stepId: string;
+    stepType: string;
+    p1: string;
+    p2: string;
+    p3: string;
+    noteInput: string;
+  } | null>(null);
+  const stepsRef = useRef(steps);
+  stepsRef.current = steps;
+  const onSaveStepsRef = useRef(onSaveSteps);
+  onSaveStepsRef.current = onSaveSteps;
   const nameInputRef = useRef<HTMLInputElement | null>(null);
   const stepP1InputRef = useRef<HTMLInputElement | null>(null);
   const [draftTitles, setDraftTitles] = useState<Record<string, string>>({});
@@ -250,6 +282,12 @@ export function ScenariosScreen({
     [localStepResults, stepRunStates],
   );
 
+  const editingIdx = useMemo(
+    () => (editingStepId ? steps.findIndex((s) => s.id === editingStepId) : -1),
+    [editingStepId, steps],
+  );
+  const editingStep = editingIdx >= 0 ? steps[editingIdx] : null;
+
   const focusRenameInput = useCallback(() => {
     window.setTimeout(() => {
       const el = nameInputRef.current;
@@ -259,6 +297,16 @@ export function ScenariosScreen({
         el.select();
       }
     }, 30);
+  }, []);
+
+  const focusStepFirstInput = useCallback(() => {
+    window.setTimeout(() => {
+      const el = stepP1InputRef.current;
+      if (el) {
+        el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        el.focus();
+      }
+    }, 40);
   }, []);
 
   useEffect(() => {
@@ -274,12 +322,84 @@ export function ScenariosScreen({
     setDraftTitles(next);
   }, [excelPreset, excelCols]);
 
+  const flushPendingStepSave = useCallback((): Promise<void> => {
+    if (stepSaveTimerRef.current !== null) {
+      window.clearTimeout(stepSaveTimerRef.current);
+      stepSaveTimerRef.current = null;
+    }
+    const draft = pendingDraftRef.current;
+    if (!draft) return Promise.resolve();
+    pendingDraftRef.current = null;
+
+    const current = stepsRef.current;
+    const idx = current.findIndex((s) => s.id === draft.stepId);
+    if (idx === -1) return Promise.resolve();
+    const curStep = current[idx];
+    const nextNote = draft.noteInput.trim();
+    if (
+      curStep.stepType === draft.stepType &&
+      curStep.param1 === draft.p1 &&
+      curStep.param2 === draft.p2 &&
+      curStep.param3 === draft.p3 &&
+      (curStep.note ?? '') === nextNote
+    ) {
+      setSaveStatus('saved');
+      return Promise.resolve();
+    }
+
+    const updated = current.map((s) =>
+      s.id === draft.stepId
+        ? {
+            ...s,
+            stepType: draft.stepType,
+            param1: draft.p1,
+            param2: draft.p2,
+            param3: draft.p3,
+            note: nextNote,
+          }
+        : s,
+    );
+    stepsRef.current = updated;
+    setSaveStatus('saved');
+    return Promise.resolve(onSaveStepsRef.current(updated));
+  }, []);
+
   useEffect(() => {
     return () => {
       if (headerTimerRef.current !== null) window.clearTimeout(headerTimerRef.current);
       if (titleTimerRef.current !== null) window.clearTimeout(titleTimerRef.current);
+      void flushPendingStepSave();
     };
-  }, []);
+  }, [flushPendingStepSave]);
+
+  useEffect(() => {
+    if (editingStepId && !steps.some((s) => s.id === editingStepId)) {
+      if (stepSaveTimerRef.current !== null) {
+        window.clearTimeout(stepSaveTimerRef.current);
+        stepSaveTimerRef.current = null;
+      }
+      pendingDraftRef.current = null;
+      setEditingStepId(null);
+      setSaveStatus('idle');
+    }
+  }, [editingStepId, steps]);
+
+  const closeStepEditor = useCallback(() => {
+    void flushPendingStepSave();
+    setEditingStepId(null);
+    setSaveStatus('idle');
+  }, [flushPendingStepSave]);
+
+  useEffect(() => {
+    if (!editingStepId) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        closeStepEditor();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [editingStepId, closeStepEditor]);
 
   const scheduleHeaderSave = (nextName: string, nextOp: string) => {
     if (headerTimerRef.current !== null) window.clearTimeout(headerTimerRef.current);
@@ -315,6 +435,7 @@ export function ScenariosScreen({
     onSaveExcel(excelPreset, excelPresets, next),
   );
   const hints = SCENARIO_STEP_HINTS[stepType] ?? ['Параметр 1', 'Параметр 2', 'Параметр 3'];
+  const labels = SCENARIO_STEP_LABELS[stepType] ?? ['Параметр 1', 'Параметр 2', 'Параметр 3', 'Заметка (подпись шага)'];
   const enabledCount = useMemo(() => steps.filter((s) => s.enabled !== false).length, [steps]);
   const filteredSteps = useMemo(() => {
     const q = stepSearch.trim().toLowerCase();
@@ -329,74 +450,127 @@ export function ScenariosScreen({
       });
   }, [steps, stepSearch]);
 
-  const resetStepForm = () => {
-    setEditingStepId(null);
-    setP1('*100#');
-    setP2('');
-    setP3('');
-    setNoteInput('');
-  };
+  const openStepInEditor = useCallback(
+    (st: ScenarioStepDto) => {
+      void flushPendingStepSave();
+      setEditingStepId(st.id);
+      setStepType(st.stepType);
+      setP1(st.param1);
+      setP2(st.param2);
+      setP3(st.param3);
+      setNoteInput(st.note ?? '');
+      setSaveStatus('saved');
+    },
+    [flushPendingStepSave],
+  );
 
-  const handleSubmitStep = () => {
-    const val1 =
-      p1.trim() ||
-      (stepType === 'Пауза (с)' ? '2' : stepType === 'Контакт' ? 'Контакт' : '*100#');
-    const val3 = stepType === 'Контакт' && !p3.trim() ? 'SQLite' : p3;
-    if (editingStepId) {
-      const updated = steps.map((s) =>
-        s.id === editingStepId
-          ? { ...s, stepType, param1: val1, param2: p2, param3: val3, note: noteInput.trim() }
-          : s,
-      );
-      onSaveSteps(updated);
-      resetStepForm();
-      onNotify('Шаг обновлён', 'emerald');
-    } else {
-      onSaveSteps([
-        ...steps,
-        {
-          id: `st_${Date.now()}`,
-          stepType,
-          param1: val1,
-          param2: p2,
-          param3: val3,
-          enabled: true,
-          note: noteInput.trim(),
-        },
-      ]);
-      setP2('');
-      setP3('');
-      setNoteInput('');
-      onNotify('Шаг добавлен', 'emerald');
-    }
-  };
+  const handleToggleRowEdit = useCallback(
+    (st: ScenarioStepDto) => {
+      if (editingStepId === st.id) {
+        closeStepEditor();
+      } else {
+        openStepInEditor(st);
+      }
+    },
+    [editingStepId, closeStepEditor, openStepInEditor],
+  );
+
+  const commitStepEdit = useCallback(
+    (
+      patch: Partial<{
+        stepType: string;
+        p1: string;
+        p2: string;
+        p3: string;
+        noteInput: string;
+      }>,
+      immediate = false,
+    ) => {
+      if (!editingStepId) return;
+      const nextStepType = patch.stepType ?? stepType;
+      const nextP1 = patch.p1 ?? p1;
+      const nextP2 = patch.p2 ?? p2;
+      const nextP3 = patch.p3 ?? p3;
+      const nextNote = patch.noteInput ?? noteInput;
+
+      if (patch.stepType !== undefined) setStepType(nextStepType);
+      if (patch.p1 !== undefined) setP1(nextP1);
+      if (patch.p2 !== undefined) setP2(nextP2);
+      if (patch.p3 !== undefined) setP3(nextP3);
+      if (patch.noteInput !== undefined) setNoteInput(nextNote);
+
+      pendingDraftRef.current = {
+        stepId: editingStepId,
+        stepType: nextStepType,
+        p1: nextP1,
+        p2: nextP2,
+        p3: nextP3,
+        noteInput: nextNote,
+      };
+
+      if (stepSaveTimerRef.current !== null) {
+        window.clearTimeout(stepSaveTimerRef.current);
+        stepSaveTimerRef.current = null;
+      }
+
+      if (immediate) {
+        void flushPendingStepSave();
+      } else {
+        setSaveStatus('saving');
+        stepSaveTimerRef.current = window.setTimeout(() => {
+          stepSaveTimerRef.current = null;
+          void flushPendingStepSave();
+        }, 400);
+      }
+    },
+    [editingStepId, stepType, p1, p2, p3, noteInput, flushPendingStepSave],
+  );
 
   const handleRunSingleStep = async (st: ScenarioStepDto) => {
     if (!onExecuteStep || busyStepId) return;
+    let stepToRun = st;
+    if (editingStepId === st.id) {
+      stepToRun = {
+        ...st,
+        stepType,
+        param1: p1,
+        param2: p2,
+        param3: p3,
+        note: noteInput.trim(),
+      };
+      await flushPendingStepSave();
+    }
     const t0 = Date.now();
-    const cmdLabel = st.param1 ? `${st.stepType}: ${st.param1}` : st.stepType;
+    const cmdLabel = stepToRun.param1 ? `${stepToRun.stepType}: ${stepToRun.param1}` : stepToRun.stepType;
     setLocalStepResults((prev) => ({
       ...prev,
-      [st.id]: { status: 'running', command: cmdLabel, text: 'Выполняется…' },
+      [stepToRun.id]: { status: 'running', command: cmdLabel, text: 'Выполняется…' },
     }));
     try {
-      const res = await onExecuteStep(st, draftName || name || 'Сценарий');
+      const res = await onExecuteStep(stepToRun, draftName || name || 'Сценарий');
       const sec = ((Date.now() - t0) / 1000).toFixed(1);
       setLocalStepResults((prev) => ({
         ...prev,
-        [st.id]: { status: 'ok', command: `${cmdLabel} · ${sec}с`, text: res || 'OK' },
+        [stepToRun.id]: { status: 'ok', command: `${cmdLabel} · ${sec}с`, text: res || 'OK' },
       }));
     } catch (err) {
       const sec = ((Date.now() - t0) / 1000).toFixed(1);
       const msg = err instanceof Error ? err.message : 'Ошибка выполнения шага';
       setLocalStepResults((prev) => ({
         ...prev,
-        [st.id]: { status: 'error', command: `${cmdLabel} · ${sec}с`, text: msg },
+        [stepToRun.id]: { status: 'error', command: `${cmdLabel} · ${sec}с`, text: msg },
       }));
     }
   };
 
+  const handleRunScenarioClick = async () => {
+    await flushPendingStepSave();
+    flushHeaderSave();
+    onRun();
+  };
+
   const handleAddEmptyStep = () => {
+    void flushPendingStepSave();
     const newId = `st_${Date.now()}`;
     const blank: ScenarioStepDto = {
       id: newId,
@@ -407,20 +581,15 @@ export function ScenariosScreen({
       enabled: true,
       note: '',
     };
-    onSaveSteps([...steps, blank]);
+    onSaveSteps([...stepsRef.current, blank]);
     setEditingStepId(newId);
     setStepType(blank.stepType);
     setP1('');
     setP2('DCS 15');
     setP3('');
     setNoteInput('');
-    window.setTimeout(() => {
-      const el = stepP1InputRef.current;
-      if (el) {
-        el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-        el.focus();
-      }
-    }, 40);
+    setSaveStatus('saved');
+    focusStepFirstInput();
     onNotify('Добавлен пустой шаг — заполните параметры ниже', 'cyan');
   };
 
@@ -461,7 +630,7 @@ export function ScenariosScreen({
               }
               activeIndex={activeScenarioIdx}
               onSelect={(idx) => {
-                resetStepForm();
+                closeStepEditor();
                 onSelectScenario(idx);
               }}
               onMove={(from, to) => {
@@ -469,7 +638,7 @@ export function ScenariosScreen({
               }}
               onRenameRequest={(idx) => {
                 if (idx !== activeScenarioIdx) {
-                  resetStepForm();
+                  closeStepEditor();
                   onSelectScenario(idx);
                 }
                 focusRenameInput();
@@ -487,9 +656,9 @@ export function ScenariosScreen({
             <button
               className="btn btn-xs"
               onClick={() => {
+                closeStepEditor();
                 onCreateScenario(newScenarioName);
                 setNewScenarioName('');
-                resetStepForm();
               }}
             >
               + Новый
@@ -509,7 +678,7 @@ export function ScenariosScreen({
               className="btn btn-xs btn-danger"
               disabled={scenarios.length <= 1}
               onClick={() => {
-                resetStepForm();
+                closeStepEditor();
                 onDeleteScenario(activeScenarioIdx);
               }}
             >
@@ -530,7 +699,7 @@ export function ScenariosScreen({
                 ■ Стоп
               </button>
             ) : (
-              <button className="btn btn-xs btn-primary" onClick={onRun} style={{ marginLeft: 'auto' }}>
+              <button className="btn btn-xs btn-primary" onClick={() => void handleRunScenarioClick()} style={{ marginLeft: 'auto' }}>
                 ▶ Запустить
               </button>
             )}
@@ -652,7 +821,7 @@ export function ScenariosScreen({
       <div className="card">
         <div className="card-hdr">
           <span className="card-title">Шаги и задачи ({enabledCount}/{steps.length} вкл. · {SCENARIO_STEP_TYPES.length} типов)</span>
-          <span className="card-sub">Перетащите строку за ⋮⋮ для смены порядка</span>
+          <span className="card-sub">Клик по строке открывает редактор · ⋮⋮ меняет порядок</span>
         </div>
         <ScenarioStepToolbar
           totalSteps={steps.length}
@@ -663,10 +832,33 @@ export function ScenariosScreen({
           onToggleColumn={(k) => setStepCols((prev) => ({ ...prev, [k]: !prev[k] }))}
           onToggleAllEnabled={(val) => onSaveSteps(steps.map((s) => ({ ...s, enabled: val })))}
           onAddEmptyStep={handleAddEmptyStep}
+          customTemplates={customTemplates}
           onSelectTemplate={(tplId) => {
+            void flushPendingStepSave();
+            if (tplId.startsWith('custom:')) {
+              const targetId = tplId.slice(7);
+              const ct = customTemplates.find((item) => item.id === targetId);
+              if (!ct) return;
+              const cloned: ScenarioStepDto = {
+                id: `st_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+                stepType: ct.stepType,
+                param1: ct.param1,
+                param2: ct.param2,
+                param3: ct.param3,
+                enabled: true,
+                note: ct.note ?? '',
+              };
+              onSaveSteps([...stepsRef.current, cloned]);
+              openStepInEditor(cloned);
+              onNotify(`Добавлен личный шаблон «${ct.label}»`, 'emerald');
+              return;
+            }
             const tpl = buildScenarioTemplateSteps(tplId);
             if (!tpl) return;
-            onSaveSteps([...steps, ...tpl.steps]);
+            onSaveSteps([...stepsRef.current, ...tpl.steps]);
+            if (tpl.steps.length === 1) {
+              openStepInEditor(tpl.steps[0]);
+            }
             onNotify(`Добавлен шаблон «${tpl.label}» (${tpl.steps.length} шаг.)`, 'emerald');
           }}
           onImportCsv={handleImportCsv}
@@ -685,7 +877,7 @@ export function ScenariosScreen({
                 {stepCols.command && <th style={{ width: 168 }}>Команда / ход</th>}
                 {stepCols.status && <th style={{ width: 126 }}>Статус</th>}
                 {stepCols.result && <th style={{ width: 170 }}>Результат</th>}
-                <th className="act" style={{ width: 142 }}>Управление</th>
+                <th className="act" style={{ width: 136 }}>Управление</th>
               </tr>
             </thead>
             <tbody>
@@ -693,7 +885,8 @@ export function ScenariosScreen({
                 filteredSteps.map(({ step: st, index: i }) => {
                   const isEnabled = st.enabled !== false;
                   const stepPinId = `step:${activeScenarioId}:${st.id}`;
-                  const isPinned = topBarPresetIds.includes(stepPinId);
+                  const isPinnedBar = topBarPresetIds.includes(stepPinId);
+                  const isPinnedTpl = customTemplates.some((ct) => ct.id === st.id);
                   const sr = stepResults[st.id];
                   const shownParams = [
                     st.param1,
@@ -715,9 +908,15 @@ export function ScenariosScreen({
                     <tr
                       key={st.id}
                       data-drag-list="scenario-steps"
-                      style={{ opacity: isEnabled ? 1 : 0.55 }}
+                      style={{ opacity: isEnabled ? 1 : 0.55, cursor: 'pointer' }}
                       className={`${stepDrag.rowClass(i)} ${editingStepId === st.id ? 'row-active' : ''}`}
                       onPointerDown={(e) => stepDrag.startDrag(i, e, false)}
+                      onClick={(e) => {
+                        if (stepDrag.wasDragged()) return;
+                        const target = e.target as HTMLElement | null;
+                        if (target?.closest('button, input, select, textarea, a, label, .drag-handle')) return;
+                        handleToggleRowEdit(st);
+                      }}
                     >
                       <td className="drag-handle-cell resp-check-cell">
                         <span
@@ -735,11 +934,14 @@ export function ScenariosScreen({
                         <input
                           type="checkbox"
                           checked={isEnabled}
-                          onChange={() =>
+                          onChange={() => {
+                            void flushPendingStepSave();
                             onSaveSteps(
-                              steps.map((x) => (x.id === st.id ? { ...x, enabled: !isEnabled } : x)),
-                            )
-                          }
+                              stepsRef.current.map((x) =>
+                                x.id === st.id ? { ...x, enabled: !isEnabled } : x,
+                              ),
+                            );
+                          }}
                           title="Включать шаг в запуск сценария"
                           style={{ accentColor: 'var(--cyan)' }}
                         />
@@ -791,33 +993,42 @@ export function ScenariosScreen({
                           {onToggleTopBarPreset && (
                             <button
                               type="button"
-                              className={`btn btn-xs ${isPinned ? 'btn-active' : ''}`}
-                              title="Закрепить этот шаг в верхнем баре"
+                              className={`btn btn-xs ${isPinnedBar ? 'btn-active' : ''}`}
+                              title={isPinnedBar ? 'Убрать шаг из верхнего бара' : 'Закрепить этот шаг в верхнем баре'}
                               onClick={() => onToggleTopBarPreset(stepPinId)}
                             >
-                              {isPinned ? '★' : '☆'}
+                              {isPinnedBar ? '★' : '☆'}
+                            </button>
+                          )}
+                          {onToggleCustomTemplate && (
+                            <button
+                              type="button"
+                              className={`btn btn-xs ${isPinnedTpl ? 'btn-active' : ''}`}
+                              title={
+                                isPinnedTpl
+                                  ? 'Убрать шаг из «★ Мои шаблоны»'
+                                  : 'Закрепить этот шаг в «★ Мои шаблоны»'
+                              }
+                              onClick={() => onToggleCustomTemplate(st)}
+                            >
+                              ⊞
                             </button>
                           )}
                           <button
                             type="button"
-                            className="btn btn-xs"
-                            onClick={() => {
-                              setEditingStepId(st.id);
-                              setStepType(st.stepType);
-                              setP1(st.param1);
-                              setP2(st.param2);
-                              setP3(st.param3);
-                              setNoteInput(st.note ?? '');
-                            }}
-                          >
-                            Ред.
-                          </button>
-                          <button
-                            type="button"
                             className="btn btn-xs btn-solid-danger"
+                            title="Удалить шаг"
                             onClick={() => {
-                              if (editingStepId === st.id) resetStepForm();
-                              onSaveSteps(steps.filter((x) => x.id !== st.id));
+                              if (editingStepId === st.id) {
+                                if (stepSaveTimerRef.current !== null) {
+                                  window.clearTimeout(stepSaveTimerRef.current);
+                                  stepSaveTimerRef.current = null;
+                                }
+                                pendingDraftRef.current = null;
+                                setEditingStepId(null);
+                                setSaveStatus('idle');
+                              }
+                              onSaveSteps(stepsRef.current.filter((x) => x.id !== st.id));
                             }}
                           >
                             ×
@@ -848,149 +1059,340 @@ export function ScenariosScreen({
             </tbody>
           </table>
         </div>
-        <div className="card-body" style={{ borderTop: '1px solid var(--border-card)', gap: 8 }}>
-          <div className="seg-group seg-wrap">
-            {SCENARIO_STEP_TYPES.map((t) => (
-              <button key={t} className={`seg-btn ${stepType === t ? 'active' : ''}`} onClick={() => setStepType(t)}>
-                {t}
-              </button>
-            ))}
-          </div>
-          <div className="argus-grid grid-4" style={{ gap: 8 }}>
-            <input ref={stepP1InputRef} className="input mono" value={p1} onChange={(e) => setP1(e.target.value)} placeholder={hints[0]} />
-            <input
-              className="input"
-              value={p2}
-              onChange={(e) => setP2(e.target.value)}
-              placeholder={hints[1]}
-              disabled={hints[1] === '—'}
-            />
-            <input
-              className="input"
-              value={p3}
-              onChange={(e) => setP3(e.target.value)}
-              placeholder={hints[2]}
-              disabled={hints[2] === '—'}
-            />
-            <input
-              className="input"
-              value={noteInput}
-              onChange={(e) => setNoteInput(e.target.value)}
-              placeholder="Заметка / подпись в баре (опц.)"
-            />
-          </div>
-          <div className="row wrap" style={{ gap: 6 }}>
-            <button className="btn btn-primary" onClick={handleSubmitStep}>
-              {editingStepId ? 'Сохранить шаг' : '+ Добавить шаг'}
-            </button>
-            {editingStepId && (
-              <button className="btn" onClick={resetStepForm}>Отм.</button>
-            )}
-            <ScenarioQuickPickers
-              stepType={stepType}
-              ussdPresets={ussdPresets}
-              contacts={contacts}
-              onPickUssd={(preset) => {
-                setP1(preset.code);
-                if (stepType === 'Баланс') {
-                  if (!p2.trim()) setP2('20');
-                } else {
-                  setP2(preset.dcs || 'DCS 15');
-                }
-                if (!noteInput.trim() && preset.title) {
-                  setNoteInput(preset.title);
-                }
-              }}
-              onPickContact={(contact) => {
-                if (stepType === 'Контакт') {
-                  setP1(contact.name);
-                  setP2(contact.phone);
-                  setP3(contact.source === 'SIM' ? 'SIM' : 'SQLite');
-                } else {
-                  setP1(contact.phone);
-                  if (!noteInput.trim() && contact.name) {
-                    setNoteInput(contact.name);
-                  }
-                }
-              }}
-            />
-            {stepType === 'Контакт' && (
-              <>
-                <span className="card-sub">Хранилище:</span>
-                <button type="button" className={`btn btn-xs ${p3.toUpperCase() === 'SQLITE' || !p3 ? 'btn-active' : ''}`} onClick={() => setP3('SQLite')}>
-                  SQLite
-                </button>
-                <button type="button" className={`btn btn-xs ${p3.toUpperCase() === 'SIM' ? 'btn-active' : ''}`} onClick={() => setP3('SIM')}>
-                  SIM
-                </button>
-              </>
-            )}
-          </div>
-          {stepType === 'Звонок+WAV/DTMF' && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 11, minWidth: 0 }}>
-              <div className="row wrap" style={{ gap: 6 }}>
-                <span className="card-sub">Шаблоны 0890:</span>
+
+        {editingStep ? (() => {
+          const timeline = stepType === 'Звонок+WAV/DTMF' ? parseCallTimelineChips(p3) : { items: [], maxSec: 0 };
+          const maxCallSec = Number(p2 || 0);
+          const showDurationWarn =
+            stepType === 'Звонок+WAV/DTMF' &&
+            timeline.maxSec > 0 &&
+            (!Number.isFinite(maxCallSec) || maxCallSec < timeline.maxSec);
+          const suggestedCallSec = Math.min(1800, timeline.maxSec + 10);
+
+          return (
+            <div className="card-body" style={{ borderTop: '1px solid var(--border-card)', gap: 10 }}>
+              <div className="row-between wrap" style={{ gap: 8 }}>
+                <div className="row wrap" style={{ gap: 8, minWidth: 0 }}>
+                  <span style={{ fontWeight: 600, fontSize: 12.5 }}>
+                    Редактирование шага #{editingIdx + 1} · {stepType}
+                  </span>
+                  <span className={`pill ${saveStatus === 'saving' ? 'pill-amber' : 'pill-emerald'}`}>
+                    {saveStatus === 'saving' ? 'Сохранение…' : '✓ Автосохранено'}
+                  </span>
+                </div>
                 <button
                   type="button"
                   className="btn btn-xs"
-                  onClick={() => {
-                    setP1('0890');
-                    setP2('90');
-                    setP3('vad:da.wav');
-                  }}
+                  onClick={closeStepEditor}
+                  title="Скрыть редактор (Esc)"
                 >
-                  1 шаг (по тишине)
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-xs"
-                  onClick={() => {
-                    setP1('0890');
-                    setP2('120');
-                    setP3('vad:mob.wav,vad:da.wav');
-                  }}
-                >
-                  2 шага (по тишине)
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-xs"
-                  onClick={() => {
-                    setP1('0890');
-                    setP2('120');
-                    setP3('vad:da.wav || sms:35 | vad:mob.wav,vad:da.wav');
-                  }}
-                >
-                  Авто: ветка 1 → SMS → ветка 2
+                  Готово (Esc)
                 </button>
               </div>
-              <WavRecorderPanel
-                wavFiles={wavFiles}
-                onRecordStart={onWavRecordStart}
-                onRecordStop={onWavRecordStop}
-                onImportWav={onImportWav}
-                onRefreshWav={onRefreshWav}
-                onPlayWav={onPlayWav}
-                onDeleteWav={onDeleteWav}
-                onAppendWav={(tok) => setP3((prev) => (prev.trim() ? `${prev.trim()},${tok}` : tok))}
-                onNotify={onNotify}
-              />
-              <span className="card-sub">
-                Формат: <span className="mono">12:mob.wav,28:da.wav</span> (по сек) · <span className="mono">vad:файл.wav</span> (после паузы бота) · <span className="mono">vad:1500:60:файл.wav</span> (пауза мс : макс. ожидание с) · <span className="mono">|| sms:35 | ...</span> (автоповтор если нет SMS с фильтром отказов). Лимит: 1800 с, контроль ответа и отбоя включён.
-              </span>
-              {onSaveVadSettings && (
-                <div style={{ minWidth: 0 }}>
-                  <ScenarioVadBar
-                    vadRmsThreshold={vadRmsThreshold}
-                    vadMaxWaitSec={vadMaxWaitSec}
-                    muteMicInScenario={muteMicInScenario}
-                    onSave={onSaveVadSettings}
+
+              <div className="seg-group seg-wrap">
+                {SCENARIO_STEP_TYPES.map((t) => (
+                  <button
+                    key={t}
+                    type="button"
+                    className={`seg-btn ${stepType === t ? 'active' : ''}`}
+                    onClick={() =>
+                      commitStepEdit(
+                        {
+                          stepType: t,
+                          ...(t === 'Контакт' && !p3.trim() ? { p3: 'SQLite' } : {}),
+                        },
+                        true,
+                      )
+                    }
+                  >
+                    {t}
+                  </button>
+                ))}
+              </div>
+
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))',
+                  gap: 8,
+                  minWidth: 0,
+                }}
+              >
+                <label style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 }}>
+                  <span className="card-sub" style={{ fontSize: 11, fontWeight: 500 }}>{labels[0]}</span>
+                  <input
+                    ref={stepP1InputRef}
+                    className="input mono"
+                    value={p1}
+                    onChange={(e) => commitStepEdit({ p1: e.target.value })}
+                    onBlur={() => void flushPendingStepSave()}
+                    placeholder={hints[0]}
                   />
+                </label>
+
+                {labels[1] !== '—' && (
+                  <label style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 }}>
+                    <span className="card-sub" style={{ fontSize: 11, fontWeight: 500 }}>{labels[1]}</span>
+                    <input
+                      className="input"
+                      value={p2}
+                      onChange={(e) => commitStepEdit({ p2: e.target.value })}
+                      onBlur={() => void flushPendingStepSave()}
+                      placeholder={hints[1]}
+                    />
+                  </label>
+                )}
+
+                {labels[2] !== '—' && (
+                  <label style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 }}>
+                    <span className="card-sub" style={{ fontSize: 11, fontWeight: 500 }}>{labels[2]}</span>
+                    <input
+                      className="input mono"
+                      value={p3}
+                      onChange={(e) => commitStepEdit({ p3: e.target.value })}
+                      onBlur={() => void flushPendingStepSave()}
+                      placeholder={hints[2]}
+                    />
+                  </label>
+                )}
+
+                <label style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 }}>
+                  <span className="card-sub" style={{ fontSize: 11, fontWeight: 500 }}>{labels[3]}</span>
+                  <input
+                    className="input"
+                    value={noteInput}
+                    onChange={(e) => commitStepEdit({ noteInput: e.target.value })}
+                    onBlur={() => void flushPendingStepSave()}
+                    placeholder="Подпись для таблицы и верхнего бара (опц.)"
+                  />
+                </label>
+              </div>
+
+              <div className="row wrap" style={{ gap: 6 }}>
+                <ScenarioQuickPickers
+                  stepType={stepType}
+                  ussdPresets={ussdPresets}
+                  contacts={contacts}
+                  onPickUssd={(preset) => {
+                    commitStepEdit(
+                      {
+                        p1: preset.code,
+                        p2: stepType === 'Баланс' ? p2.trim() || '20' : preset.dcs || 'DCS 15',
+                        ...(!noteInput.trim() && preset.title ? { noteInput: preset.title } : {}),
+                      },
+                      true,
+                    );
+                  }}
+                  onPickContact={(contact) => {
+                    if (stepType === 'Контакт') {
+                      commitStepEdit(
+                        {
+                          p1: contact.name,
+                          p2: contact.phone,
+                          p3: contact.source === 'SIM' ? 'SIM' : 'SQLite',
+                        },
+                        true,
+                      );
+                    } else {
+                      commitStepEdit(
+                        {
+                          p1: contact.phone,
+                          ...(!noteInput.trim() && contact.name ? { noteInput: contact.name } : {}),
+                        },
+                        true,
+                      );
+                    }
+                  }}
+                />
+                {stepType === 'Контакт' && (
+                  <>
+                    <span className="card-sub">Хранилище:</span>
+                    <button
+                      type="button"
+                      className={`btn btn-xs ${p3.toUpperCase() === 'SQLITE' || !p3 ? 'btn-active' : ''}`}
+                      onClick={() => commitStepEdit({ p3: 'SQLite' }, true)}
+                    >
+                      SQLite
+                    </button>
+                    <button
+                      type="button"
+                      className={`btn btn-xs ${p3.toUpperCase() === 'SIM' ? 'btn-active' : ''}`}
+                      onClick={() => commitStepEdit({ p3: 'SIM' }, true)}
+                    >
+                      SIM
+                    </button>
+                  </>
+                )}
+              </div>
+
+              {stepType === 'Звонок+WAV/DTMF' && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 11, minWidth: 0 }}>
+                  <div className="row wrap" style={{ gap: 6 }}>
+                    <span className="card-sub">Шаблоны 0890:</span>
+                    <button
+                      type="button"
+                      className="btn btn-xs"
+                      onClick={() => commitStepEdit({ p1: '0890', p2: '90', p3: 'vad:da.wav' }, true)}
+                    >
+                      1 шаг (по тишине)
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-xs"
+                      onClick={() =>
+                        commitStepEdit({ p1: '0890', p2: '120', p3: 'vad:mob.wav,vad:da.wav' }, true)
+                      }
+                    >
+                      2 шага (по тишине)
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-xs"
+                      onClick={() =>
+                        commitStepEdit(
+                          {
+                            p1: '0890',
+                            p2: '120',
+                            p3: 'vad:da.wav || sms:35 | vad:mob.wav,vad:da.wav',
+                          },
+                          true,
+                        )
+                      }
+                    >
+                      Авто: ветка 1 → SMS → ветка 2
+                    </button>
+                  </div>
+
+                  <div
+                    style={{
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 6,
+                      padding: '8px 10px',
+                      borderRadius: 6,
+                      border: '1px solid var(--border-card)',
+                      background: 'var(--bg-well)',
+                      minWidth: 0,
+                    }}
+                  >
+                    <div className="row-between wrap" style={{ gap: 6 }}>
+                      <span style={{ fontWeight: 600, color: 'var(--text-primary)' }}>
+                        Таймлайн звонка ({timeline.items.length})
+                      </span>
+                      <span className="card-sub">
+                        Укажите секунды ниже (напр. 20, 25, 30, 45) и нажмите на нужный WAV-файл
+                      </span>
+                    </div>
+                    {timeline.items.length > 0 ? (
+                      <div className="row wrap" style={{ gap: 6 }}>
+                        {timeline.items.map((chip, cIdx) => {
+                          const pillCls =
+                            chip.kind === 'timedWav'
+                              ? 'pill-cyan'
+                              : chip.kind === 'vadWav'
+                                ? 'pill-emerald'
+                                : chip.kind === 'timedDtmf'
+                                  ? 'pill-amber'
+                                  : 'pill-muted';
+                          return (
+                            <span
+                              key={`${chip.branchIdx}-${chip.tokenIdx}-${cIdx}`}
+                              className={`pill ${pillCls} mono`}
+                              style={{ display: 'inline-flex', alignItems: 'center', gap: 5, maxWidth: '100%' }}
+                            >
+                              <span style={{ overflowWrap: 'anywhere' }}>{chip.label}</span>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  commitStepEdit(
+                                    { p3: removeCallTimelineToken(p3, chip.branchIdx, chip.tokenIdx) },
+                                    true,
+                                  )
+                                }
+                                title="Убрать из таймлайна звонка"
+                                style={{
+                                  border: 'none',
+                                  background: 'transparent',
+                                  color: 'inherit',
+                                  cursor: 'pointer',
+                                  padding: '0 2px',
+                                  fontWeight: 700,
+                                  lineHeight: 1,
+                                }}
+                              >
+                                ×
+                              </button>
+                            </span>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <span className="card-sub">
+                        Таймлайн пуст — добавьте аудиофразы по секундам или после тишины ниже
+                      </span>
+                    )}
+                    {showDurationWarn && (
+                      <div className="row wrap" style={{ gap: 8, color: 'var(--amber)' }}>
+                        <span>
+                          Последняя фраза запланирована на {timeline.maxSec}с, а лимит звонка сейчас {maxCallSec || 0}с — звонок оборвётся раньше!
+                        </span>
+                        <button
+                          type="button"
+                          className="btn btn-xs btn-active"
+                          onClick={() => commitStepEdit({ p2: String(suggestedCallSec) }, true)}
+                        >
+                          Продлить до {suggestedCallSec}с
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
+                  <WavRecorderPanel
+                    wavFiles={wavFiles}
+                    onRecordStart={onWavRecordStart}
+                    onRecordStop={onWavRecordStop}
+                    onImportWav={onImportWav}
+                    onRefreshWav={onRefreshWav}
+                    onPlayWav={onPlayWav}
+                    onDeleteWav={onDeleteWav}
+                    onAppendWavs={(tokens) =>
+                      commitStepEdit({ p3: appendCallTimelineTokens(p3, tokens) }, true)
+                    }
+                    onNotify={onNotify}
+                  />
+                  <span className="card-sub">
+                    Формат: <span className="mono">20:mob.wav,25:mob.wav,30:da.wav</span> (по сек) · <span className="mono">vad:файл.wav</span> (после паузы бота) · <span className="mono">|| sms:35 | ...</span> (автоповтор если нет SMS). Лимит: 1800 с, контроль ответа и отбоя включён.
+                  </span>
+                  {onSaveVadSettings && (
+                    <div style={{ minWidth: 0 }}>
+                      <ScenarioVadBar
+                        vadRmsThreshold={vadRmsThreshold}
+                        vadMaxWaitSec={vadMaxWaitSec}
+                        muteMicInScenario={muteMicInScenario}
+                        onSave={onSaveVadSettings}
+                      />
+                    </div>
+                  )}
                 </div>
               )}
             </div>
-          )}
-        </div>
+          );
+        })() : (
+          <div
+            className="card-body"
+            style={{ borderTop: '1px solid var(--border-card)', padding: '10px 12px' }}
+          >
+            <div className="row-between wrap" style={{ gap: 8 }}>
+              <span className="card-sub">
+                Выберите любую строку шага выше для редактирования (автосохранение) или нажмите «+ Пустой шаг»
+              </span>
+              <button type="button" className="btn btn-xs btn-primary" onClick={handleAddEmptyStep}>
+                + Пустой шаг
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
       <div className="card">

@@ -1,6 +1,6 @@
 use crate::dto::{
-    AppSettingsDto, ConstructorStateDto, ConstructorWindowRectDto, ResourceMetricsDto,
-    SubsystemProfileDto, UssdPresetDto, WavFileDto, WebDavConfigDto,
+    AppSettingsDto, ConstructorStateDto, ConstructorWindowRectDto, CustomStepTemplateDto,
+    ResourceMetricsDto, SubsystemProfileDto, UssdPresetDto, WavFileDto, WebDavConfigDto,
 };
 use huawei_e173_studio::core::profiler::Profiler;
 use huawei_e173_studio::core::secrets::SecretMode;
@@ -30,6 +30,11 @@ pub fn app_settings_to_dto(
         "hidden" => "hidden".to_string(),
         _ => "full".to_string(),
     };
+    let custom_step_templates = s
+        .extra
+        .get("customStepTemplates")
+        .and_then(|v| serde_json::from_value::<Vec<CustomStepTemplateDto>>(v.clone()).ok())
+        .unwrap_or_default();
     AppSettingsDto {
         theme: s.theme_mode.clone(),
         lang: s.language.clone(),
@@ -65,6 +70,7 @@ pub fn app_settings_to_dto(
         mobile_status_bar_pos: s.mobile_status_bar_pos.clone(),
         status_bar_buttons: s.status_bar_buttons.clone(),
         top_bar_preset_ids: s.top_bar_preset_ids.clone(),
+        custom_step_templates,
         vad_rms_threshold: s.vad_rms_threshold.clamp(80, 5000),
         vad_max_wait_sec: s.vad_max_wait_sec.clamp(5, 300),
         mute_mic_in_scenario: s.mute_mic_in_scenario,
@@ -138,6 +144,9 @@ pub fn apply_dto_to_app_settings(s: &mut AppSettings, dto: &AppSettingsDto) {
     s.mobile_status_bar_pos = dto.mobile_status_bar_pos.clone();
     s.status_bar_buttons = dto.status_bar_buttons.clone();
     s.top_bar_preset_ids = dto.top_bar_preset_ids.clone();
+    if let Ok(val) = serde_json::to_value(&dto.custom_step_templates) {
+        s.extra.insert("customStepTemplates".into(), val);
+    }
     s.vad_rms_threshold = dto.vad_rms_threshold.clamp(80, 5000);
     s.vad_max_wait_sec = dto.vad_max_wait_sec.clamp(5, 300);
     s.mute_mic_in_scenario = dto.mute_mic_in_scenario;

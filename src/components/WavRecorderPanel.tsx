@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
-import type { WavFileDto } from '../types/models';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { activityLogger } from '../api/activityLogger';
-import { formatTalkDuration } from '../utils/scenarioHelpers';
+import type { WavFileDto } from '../types/models';
+import { formatTalkDuration, parseSecondsListInput } from '../utils/scenarioHelpers';
 
 interface WavRecorderPanelProps {
   wavFiles: WavFileDto[];
@@ -12,7 +12,7 @@ interface WavRecorderPanelProps {
   onRefreshWav?: () => Promise<void>;
   onPlayWav?: (name: string, volume?: number) => Promise<void>;
   onDeleteWav?: (name: string) => Promise<void>;
-  onAppendWav?: (token: string) => void;
+  onAppendWavs?: (tokens: string[]) => void;
   onNotify?: (msg: string, variant?: 'cyan' | 'emerald' | 'amber' | 'rose') => void;
 }
 
@@ -25,16 +25,18 @@ export function WavRecorderPanel({
   onRefreshWav,
   onPlayWav,
   onDeleteWav,
-  onAppendWav,
+  onAppendWavs,
   onNotify,
 }: WavRecorderPanelProps) {
   const [stem, setStem] = useState('phrase_1');
   const [recording, setRecording] = useState(false);
   const [busy, setBusy] = useState(false);
   const [elapsedSec, setElapsedSec] = useState(0);
-  const [insertMode, setInsertMode] = useState<'vad' | 'sec'>('vad');
-  const [insertSec, setInsertSec] = useState('12');
+  const [insertMode, setInsertMode] = useState<'sec' | 'vad'>('sec');
+  const [insertSecsRaw, setInsertSecsRaw] = useState('20');
   const fileRef = useRef<HTMLInputElement | null>(null);
+
+  const parsedSeconds = useMemo(() => parseSecondsListInput(insertSecsRaw), [insertSecsRaw]);
 
   useEffect(() => {
     if (!recording) {
@@ -58,7 +60,7 @@ export function WavRecorderPanel({
       } else {
         const saved = await onRecordStop?.();
         setRecording(false);
-        if (saved && onAppendWav) {
+        if (saved && onAppendWavs) {
           onNotify?.(`Сохранено в UserData/Sounds/: ${saved.name}`, 'emerald');
         }
       }
@@ -72,19 +74,26 @@ export function WavRecorderPanel({
     }
   };
 
-  const makeToken = (fileName: string) => {
-    if (insertMode === 'vad') return `vad:${fileName}`;
-    const sec = Math.max(0, Math.min(1800, Number(insertSec) || 0));
-    return `${sec}:${fileName}`;
+  const makeTokens = (fileName: string): string[] => {
+    if (insertMode === 'vad') return [`vad:${fileName}`];
+    const secs = parsedSeconds.length > 0 ? parsedSeconds : [20];
+    return secs.map((s) => `${s}:${fileName}`);
   };
+
+  const secBadgeLabel =
+    insertMode === 'vad'
+      ? 'после тишины'
+      : parsedSeconds.length > 0
+        ? `${parsedSeconds.join(', ')}с`
+        : '20с';
 
   return (
     <div
       style={{
         display: 'flex',
         flexDirection: 'column',
-        gap: 6,
-        padding: compact ? '8px 10px' : '10px 12px',
+        gap: 7,
+        padding: compact ? '9px 11px' : '11px 13px',
         borderRadius: 6,
         border: '1px solid var(--border-card)',
         background: 'var(--bg-well)',
@@ -165,38 +174,39 @@ export function WavRecorderPanel({
         </div>
       </div>
 
-      {onAppendWav && (
-        <div className="row wrap" style={{ gap: 6, fontSize: 11, alignItems: 'center' }}>
-          <span className="card-sub">Режим вставки:</span>
+      {onAppendWavs && (
+        <div className="row wrap" style={{ gap: 8, fontSize: 11, alignItems: 'center' }}>
+          <span className="card-sub">Когда сказать фразу:</span>
           <div className="seg-group">
-            <button
-              type="button"
-              className={`seg-btn ${insertMode === 'vad' ? 'active' : ''}`}
-              onClick={() => setInsertMode('vad')}
-            >
-              по тишине (vad:)
-            </button>
             <button
               type="button"
               className={`seg-btn ${insertMode === 'sec' ? 'active' : ''}`}
               onClick={() => setInsertMode('sec')}
             >
-              по секунде
+              По секундам звонка
+            </button>
+            <button
+              type="button"
+              className={`seg-btn ${insertMode === 'vad' ? 'active' : ''}`}
+              onClick={() => setInsertMode('vad')}
+            >
+              После тишины бота (VAD)
             </button>
           </div>
           {insertMode === 'sec' && (
-            <label className="row" style={{ gap: 4, fontSize: 11 }}>
-              <span className="card-sub">сек:</span>
+            <div className="row wrap" style={{ gap: 6, alignItems: 'center', minWidth: 0 }}>
+              <span className="card-sub">Секунды:</span>
               <input
-                type="number"
-                min={0}
-                max={1800}
+                type="text"
                 className="input mono"
-                style={{ width: 64, padding: '2px 5px', fontSize: 11 }}
-                value={insertSec}
-                onChange={(e) => setInsertSec(e.target.value)}
+                style={{ width: 'min(210px, 100%)', minWidth: 120, padding: '2px 7px', fontSize: 11.5 }}
+                value={insertSecsRaw}
+                onChange={(e) => setInsertSecsRaw(e.target.value)}
+                placeholder="20 или 20, 25, 30, 45"
+                title="Укажите одну секунду (например 20) или несколько через запятую (20, 25, 30, 45)"
               />
-            </label>
+              <span className="card-sub">напр. 20, 25, 30, 45</span>
+            </div>
           )}
         </div>
       )}
@@ -209,21 +219,22 @@ export function WavRecorderPanel({
               className="row"
               style={{
                 gap: 4,
-                padding: '2px 4px',
+                padding: '3px 5px',
                 borderRadius: 5,
                 border: '1px solid var(--border-hairline)',
                 background: 'var(--bg-card)',
                 maxWidth: '100%',
+                flexWrap: 'wrap',
               }}
             >
-              {onAppendWav ? (
+              {onAppendWavs ? (
                 <button
                   type="button"
-                  className="btn btn-xs mono"
-                  title={`Добавить ${makeToken(wf.name)} в сценарий (${wf.meta})`}
-                  onClick={() => onAppendWav(makeToken(wf.name))}
+                  className="btn btn-xs btn-primary mono"
+                  title={`Вставить в сценарий звонка (${makeTokens(wf.name).join(', ')})`}
+                  onClick={() => onAppendWavs(makeTokens(wf.name))}
                 >
-                  +{wf.name}
+                  + {wf.name} · на {secBadgeLabel}
                 </button>
               ) : (
                 <span className="mono" style={{ fontSize: 11.5, padding: '0 4px' }}>

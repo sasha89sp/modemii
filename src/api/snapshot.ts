@@ -100,6 +100,9 @@ export function normalizeBootstrapSnapshot(
       topBarPresetIds: Array.isArray(rawSettings.topBarPresetIds)
         ? rawSettings.topBarPresetIds
         : (fallback.settings.topBarPresetIds ?? []),
+      customStepTemplates: Array.isArray(rawSettings.customStepTemplates)
+        ? rawSettings.customStepTemplates
+        : (fallback.settings.customStepTemplates ?? []),
       vadRmsThreshold:
         typeof rawSettings.vadRmsThreshold === 'number' && rawSettings.vadRmsThreshold >= 80
           ? rawSettings.vadRmsThreshold

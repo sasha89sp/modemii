@@ -30,6 +30,17 @@ export const SCENARIO_STEP_HINTS: Record<string, [string, string, string]> = {
   'Контакт': ['Имя контакта (напр. Иван МТС)', 'Номер (+79001234567)', 'SIM или SQLite'],
 };
 
+export const SCENARIO_STEP_LABELS: Record<string, [string, string, string, string]> = {
+  'Номер USSD': ['USSD-код запроса', 'Кодировка (DCS)', '—', 'Заметка (подпись шага)'],
+  'Произв. USSD': ['USSD-код', 'Кодировка (DCS)', '—', 'Заметка (подпись шага)'],
+  'Баланс': ['USSD баланса', 'Ждать ответную SMS (сек)', 'Фильтр отправителя SMS', 'Заметка (подпись шага)'],
+  'Отпр. SMS': ['Номер получателя', 'Текст сообщения', 'Мин. баланс (₽, опц.)', 'Заметка (подпись шага)'],
+  'Пауза (с)': ['Длительность паузы (сек)', '—', '—', 'Заметка (подпись шага)'],
+  'Звонок+WAV/DTMF': ['Номер абонента', 'Макс. длительность звонка (с)', 'Сценарий аудио / DTMF (авто)', 'Заметка (подпись шага)'],
+  'DTMF': ['Цифры DTMF (* # 0-9)', '—', '—', 'Заметка (подпись шага)'],
+  'Контакт': ['Имя контакта', 'Номер телефона', 'Хранилище', 'Заметка (подпись шага)'],
+};
+
 export type StepStatus = 'idle' | 'running' | 'ok' | 'warn' | 'error' | 'skipped';
 
 export interface StepRunState {
@@ -61,6 +72,199 @@ export function formatTalkDuration(totalSec: number): string {
   const m = Math.floor(s / 60);
   const rem = s % 60;
   return `${m}:${String(rem).padStart(2, '0')}`;
+}
+
+export function parseSecondsListInput(raw: string): number[] {
+  const matches = raw.match(/\d+/g);
+  if (!matches) return [];
+  const seen = new Set<number>();
+  for (const m of matches) {
+    const n = Math.max(0, Math.min(1800, Number(m)));
+    if (Number.isFinite(n)) seen.add(n);
+  }
+  return Array.from(seen).sort((a, b) => a - b);
+}
+
+export interface CallTimelineChip {
+  kind: 'timedWav' | 'vadWav' | 'timedDtmf' | 'fallback';
+  raw: string;
+  label: string;
+  sec?: number;
+  file?: string;
+  branchIdx: number;
+  tokenIdx: number;
+}
+
+function splitCallBranches(spec: string): { primary: string; fallbackHead: string | null; fallbackBody: string | null } {
+  const idx = spec.indexOf('||');
+  if (idx === -1) return { primary: spec.trim(), fallbackHead: null, fallbackBody: null };
+  const primary = spec.slice(0, idx).trim();
+  const rest = spec.slice(idx + 2).trim();
+  const pipeIdx = rest.indexOf('|');
+  if (pipeIdx === -1) return { primary, fallbackHead: null, fallbackBody: rest };
+  return {
+    primary,
+    fallbackHead: rest.slice(0, pipeIdx).trim(),
+    fallbackBody: rest.slice(pipeIdx + 1).trim(),
+  };
+}
+
+function classifyBranchTokens(branchStr: string, branchIdx: number): CallTimelineChip[] {
+  const tokens = branchStr
+    .split(',')
+    .map((t) => t.trim())
+    .filter(Boolean);
+  return tokens.map((tok, tokenIdx) => {
+    const low = tok.toLowerCase();
+    if (
+      low.startsWith('vad:') ||
+      low.startsWith('silence:') ||
+      low.startsWith('тишина:') ||
+      low.startsWith('пауза:')
+    ) {
+      const parts = tok.split(':');
+      const file = parts[parts.length - 1]?.trim() || tok;
+      return {
+        kind: 'vadWav',
+        raw: tok,
+        label: `После тишины · ${file}`,
+        file,
+        branchIdx,
+        tokenIdx,
+      };
+    }
+    const colonIdx = tok.indexOf(':');
+    if (colonIdx > 0) {
+      const secNum = Number(tok.slice(0, colonIdx).trim());
+      const payload = tok.slice(colonIdx + 1).trim();
+      if (Number.isFinite(secNum) && secNum >= 0 && payload) {
+        if (payload.toLowerCase().endsWith('.wav')) {
+          return {
+            kind: 'timedWav',
+            raw: tok,
+            label: `${secNum}с · ${payload}`,
+            sec: secNum,
+            file: payload,
+            branchIdx,
+            tokenIdx,
+          };
+        }
+        return {
+          kind: 'timedDtmf',
+          raw: tok,
+          label: `${secNum}с · DTMF ${payload}`,
+          sec: secNum,
+          branchIdx,
+          tokenIdx,
+        };
+      }
+    }
+    if (low.endsWith('.wav')) {
+      return {
+        kind: 'timedWav',
+        raw: tok,
+        label: `3с · ${tok}`,
+        sec: 3,
+        file: tok,
+        branchIdx,
+        tokenIdx,
+      };
+    }
+    return {
+      kind: 'timedDtmf',
+      raw: tok,
+      label: `3с · DTMF ${tok}`,
+      sec: 3,
+      branchIdx,
+      tokenIdx,
+    };
+  });
+}
+
+export function parseCallTimelineChips(spec: string): { items: CallTimelineChip[]; maxSec: number } {
+  const { primary, fallbackHead, fallbackBody } = splitCallBranches(spec);
+  const items: CallTimelineChip[] = [];
+  if (primary) items.push(...classifyBranchTokens(primary, 0));
+  if (fallbackHead || fallbackBody) {
+    const waitMatch = (fallbackHead ?? '').match(/sms\s*:\s*(\d+)/i);
+    const waitLabel = waitMatch ? `Если нет SMS (${waitMatch[1]}с)` : 'Запасная ветка';
+    items.push({
+      kind: 'fallback',
+      raw: fallbackHead ?? '',
+      label: `↻ ${waitLabel}`,
+      branchIdx: 1,
+      tokenIdx: -1,
+    });
+    if (fallbackBody) items.push(...classifyBranchTokens(fallbackBody, 1));
+  }
+  const maxSec = items.reduce((m, it) => (typeof it.sec === 'number' && it.sec > m ? it.sec : m), 0);
+  return { items, maxSec };
+}
+
+function sortBranchTokens(tokens: string[]): string[] {
+  const parsed = tokens.map((tok, origIdx) => {
+    const colonIdx = tok.indexOf(':');
+    const secStr = colonIdx > 0 ? tok.slice(0, colonIdx).trim() : '';
+    const isTimed = /^\d+$/.test(secStr);
+    return {
+      tok,
+      origIdx,
+      isTimed,
+      sec: isTimed ? Number(secStr) : Number.POSITIVE_INFINITY,
+    };
+  });
+  parsed.sort((a, b) => {
+    if (a.isTimed && b.isTimed) return a.sec !== b.sec ? a.sec - b.sec : a.origIdx - b.origIdx;
+    if (a.isTimed !== b.isTimed) return a.isTimed ? -1 : 1;
+    return a.origIdx - b.origIdx;
+  });
+  return parsed.map((p) => p.tok);
+}
+
+export function appendCallTimelineTokens(spec: string, newTokens: string[]): string {
+  const cleanNew = newTokens.map((t) => t.trim()).filter(Boolean);
+  if (cleanNew.length === 0) return spec;
+  const { primary, fallbackHead, fallbackBody } = splitCallBranches(spec);
+  const existing = primary
+    ? primary.split(',').map((t) => t.trim()).filter(Boolean)
+    : [];
+  const merged = [...existing];
+  for (const tok of cleanNew) {
+    // Allow same file at different seconds; avoid exact duplicate sec+file token if already present.
+    if (/^\d+:/.test(tok) && merged.includes(tok)) continue;
+    merged.push(tok);
+  }
+  const nextPrimary = sortBranchTokens(merged).join(',');
+  if (fallbackHead || fallbackBody !== null) {
+    return fallbackHead
+      ? `${nextPrimary} || ${fallbackHead} | ${fallbackBody ?? ''}`.trim()
+      : `${nextPrimary} || ${fallbackBody ?? ''}`.trim();
+  }
+  return nextPrimary;
+}
+
+export function removeCallTimelineToken(spec: string, branchIdx: number, tokenIdx: number): string {
+  const { primary, fallbackHead, fallbackBody } = splitCallBranches(spec);
+  const pTokens = primary ? primary.split(',').map((t) => t.trim()).filter(Boolean) : [];
+  const fTokens = fallbackBody ? fallbackBody.split(',').map((t) => t.trim()).filter(Boolean) : [];
+
+  if (branchIdx === 0) {
+    const nextP = pTokens.filter((_, idx) => idx !== tokenIdx).join(',');
+    if (fallbackHead || fallbackBody !== null) {
+      return fallbackHead
+        ? `${nextP} || ${fallbackHead} | ${fTokens.join(',')}`.trim()
+        : `${nextP} || ${fTokens.join(',')}`.trim();
+    }
+    return nextP;
+  }
+  if (branchIdx === 1 && tokenIdx === -1) {
+    return pTokens.join(',');
+  }
+  const nextF = fTokens.filter((_, idx) => idx !== tokenIdx).join(',');
+  if (!nextF) return pTokens.join(',');
+  return fallbackHead
+    ? `${pTokens.join(',')} || ${fallbackHead} | ${nextF}`.trim()
+    : `${pTokens.join(',')} || ${nextF}`.trim();
 }
 
 export function formatStepShortLabel(step: ScenarioStepDto): string {

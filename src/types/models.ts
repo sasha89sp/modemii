@@ -1,4 +1,4 @@
-export const APP_VERSION_FALLBACK = '1.9.3';
+export const APP_VERSION_FALLBACK = '1.9.4';
 
 export type NavTabId =
   | 'modem'
@@ -191,6 +191,16 @@ export interface ScenarioStepDto {
   param3: string;
   enabled?: boolean;
   note?: string;
+}
+
+export interface CustomStepTemplateDto {
+  id: string;
+  label: string;
+  stepType: string;
+  param1: string;
+  param2: string;
+  param3: string;
+  note: string;
 }
 
 export interface ScenarioItemDto {
@@ -418,6 +428,7 @@ export interface AppSettingsDto {
   mobileStatusBarPos: StatusBarPos;
   statusBarButtons: StatusBarButtonId[];
   topBarPresetIds?: string[];
+  customStepTemplates?: CustomStepTemplateDto[];
   vadRmsThreshold?: number;
   vadMaxWaitSec?: number;
   muteMicInScenario?: boolean;

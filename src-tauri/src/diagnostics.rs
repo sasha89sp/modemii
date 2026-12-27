@@ -203,12 +203,19 @@ pub fn build_full_session_report(
         s.scheduled_backup_enabled, s.scheduled_backup_interval_hours, s.scheduled_backup_upload_webdav,
         s.check_updates_enabled
     ));
+    let custom_tpl_count = s
+        .extra
+        .get("customStepTemplates")
+        .and_then(|v| v.as_array())
+        .map(|a| a.len())
+        .unwrap_or(0);
     out.push_str(&format!(
-        "vad(rms={}, wait={}s, mute_mic={}) top_bar_pins={}\n",
+        "vad(rms={}, wait={}s, mute_mic={}) top_bar_pins={} custom_templates={}\n",
         s.vad_rms_threshold,
         s.vad_max_wait_sec,
         s.mute_mic_in_scenario,
-        s.top_bar_preset_ids.len()
+        s.top_bar_preset_ids.len(),
+        custom_tpl_count
     ));
 
     // 4. Modems & SMS offload sessions
