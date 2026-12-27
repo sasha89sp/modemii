@@ -120,6 +120,8 @@ export function normalizeBootstrapSnapshot(
         rawSettings.delayedBalanceSmsWaitSec >= 0
           ? Math.min(600, Math.round(rawSettings.delayedBalanceSmsWaitSec))
           : 120,
+      autostartNeedsRepair: Boolean(rawSettings.autostartNeedsRepair),
+      autostartDetail: rawSettings.autostartDetail || fallback.settings.autostartDetail || '',
     },
     constructorState: {
       activePreset,

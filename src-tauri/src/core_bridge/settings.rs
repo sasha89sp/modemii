@@ -14,6 +14,8 @@ pub fn app_settings_to_dto(
     s: &AppSettings,
     data_dir: &Path,
     autostart_mode: AutostartMode,
+    autostart_needs_repair: bool,
+    autostart_detail: String,
 ) -> AppSettingsDto {
     let autostart = match autostart_mode {
         AutostartMode::Disabled => "Выкл".to_string(),
@@ -95,6 +97,8 @@ pub fn app_settings_to_dto(
             s.last_active_tab.clone()
         },
         autostart,
+        autostart_needs_repair,
+        autostart_detail,
         auto_backup: s.scheduled_backup_enabled,
         backup_webdav: s.scheduled_backup_upload_webdav,
         backup_period_hours: s.scheduled_backup_interval_hours,

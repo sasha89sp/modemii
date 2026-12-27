@@ -281,7 +281,7 @@ export function createInitialPreviewSnapshot(): BootstrapSnapshotDto {
       vadMaxWaitSec: 45,
       muteMicInScenario: true,
       delayedBalanceSmsWaitSec: 120,
-      trayOnClose: true, secretMode: 'Windows DPAPI', popupCorner: 'bottom-right', smsPopupTimeoutSec: 10, rememberLastBuilderPreset: true, rememberWindowState: true, lastActiveTab: 'modem', autostart: 'Выкл',
+      trayOnClose: true, secretMode: 'Windows DPAPI', popupCorner: 'bottom-right', smsPopupTimeoutSec: 10, rememberLastBuilderPreset: true, rememberWindowState: true, lastActiveTab: 'modem', autostart: 'Выкл', autostartNeedsRepair: false, autostartDetail: 'Автозапуск отключён (по умолчанию)',
       autoBackup: false, backupWebdav: false, backupPeriodHours: 24, allowGithubCheck: false,
       dataDir: 'UserData/', settingsRevision: 23,
     },
@@ -316,6 +316,54 @@ export function createInitialPreviewSnapshot(): BootstrapSnapshotDto {
       { name: 'AT', calls: 50, avgMs: 65.0, maxMs: 280.5, sharePct: 0, errors: 0, isBottleneck: false },
       { name: 'TELEMETRY', calls: 16761, avgMs: 955.5, maxMs: 30158.5, sharePct: 96, errors: 0, isBottleneck: true },
     ],
+  };
+}
+
+export function createNeutralTauriSnapshot(): BootstrapSnapshotDto {
+  const base = createInitialPreviewSnapshot();
+  return {
+    ...base,
+    platform: 'windows',
+    activeModemId: '',
+    modems: [],
+    smsMessages: [],
+    smsCounters: {
+      simUsed: 0,
+      simTotal: 5,
+      modemUsed: 0,
+      modemTotal: 23,
+      dbTotal: 0,
+      cnmi: '—',
+      cpms: '—',
+      cdsStatus: 'ожидание',
+      cmtiCount: 0,
+      tombstonesCount: 0,
+      lastOffloadSummary: 'Загрузка SQLite...',
+    },
+    ussdLog: [],
+    ussdPresets: [],
+    callHistory: [],
+    wavFiles: [],
+    scenarioName: '',
+    scenarioSteps: [],
+    scenarios: [],
+    scenarioNames: [],
+    scenarioRuns: [],
+    contacts: [],
+    crashLog: { exists: false, path: '', sizeBytes: 0 },
+    resources: {
+      cpuTotalPct: 0,
+      cpuUserPct: 0,
+      cpuKernelPct: 0,
+      cpuPeakPct: 0,
+      ramMb: 0,
+      ramPrivateMb: 0,
+      ramPeakMb: 0,
+      handles: 0,
+      gdiHandles: 0,
+      userHandles: 0,
+    },
+    subsystems: [],
   };
 }
 
@@ -1108,9 +1156,25 @@ export const tauriBridge = {
   settingsSave: (settings: AppSettingsDto) =>
     invokeOrFallback<AppSettingsDto>('settings_save', { settings }, () => ({
       ok: true,
-      data: { ...settings, settingsRevision: settings.settingsRevision + 1 },
+      data: {
+        ...settings,
+        autostartNeedsRepair: false,
+        settingsRevision: settings.settingsRevision + 1,
+      },
       message: 'Сохранено в UserData/settings.tauri.json',
       durationMs: 8,
+    })),
+
+  settingsRepairAutostart: () =>
+    invokeOrFallback<AppSettingsDto>('settings_repair_autostart', {}, () => ({
+      ok: true,
+      data: {
+        ...createInitialPreviewSnapshot().settings,
+        autostartNeedsRepair: false,
+        autostartDetail: 'Путь автозапуска актуален (preview)',
+      },
+      message: 'Путь автозапуска обновлён',
+      durationMs: 6,
     })),
 
   settingsSetMasterPassword: (password: string) =>
@@ -1299,6 +1363,11 @@ export const tauriBridge = {
 
   windowSaveActiveTab: (tab: string) =>
     invokeOrFallback<boolean>('window_save_active_tab', { tab }, () => ({
+      ok: true, data: true, message: 'OK', durationMs: 1,
+    })),
+
+  windowMarkReady: (uiReadyMs?: number) =>
+    invokeOrFallback<boolean>('window_mark_ready', { uiReadyMs: uiReadyMs ?? null }, () => ({
       ok: true, data: true, message: 'OK', durationMs: 1,
     })),
 

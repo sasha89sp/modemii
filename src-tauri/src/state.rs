@@ -60,6 +60,7 @@ pub struct AppInnerState {
     pub worker_running: bool,
     pub hotplug_active: bool,
     pub started_minimized: bool,
+    pub boot_ui_ms: Option<u64>,
     pub launch_args: String,
     pub has_custom_data_dir: bool,
     pub popups: Vec<PopupAlertDto>,
@@ -84,6 +85,7 @@ pub struct AppState {
     pub rescan_flag: Arc<AtomicBool>,
     pub scenario_stop_flag: Arc<AtomicBool>,
     pub minimized_to_tray: Arc<AtomicBool>,
+    pub main_window_shown: Arc<AtomicBool>,
     tokio_rt: OnceLock<Arc<tokio::runtime::Runtime>>,
 }
 
@@ -100,6 +102,7 @@ pub fn resolve_portable_data_dir() -> Option<PathBuf> {
 
 impl AppState {
     pub fn new(custom_dir: Option<PathBuf>) -> Self {
+        let t_boot = std::time::Instant::now();
         let launch_opts = parse_launch_args(std::env::args());
         let has_custom_data_dir = launch_opts.custom_data_dir.is_some();
         let args_joined = std::env::args().skip(1).collect::<Vec<_>>().join(" ");
@@ -161,13 +164,20 @@ impl AppState {
         let mut activity = ActivityMonitor::new(storage.root_dir());
         let ro_warning = storage.warning_banner();
         let tombstones = db.tombstone_count().max(0) as u32;
-        let db_sms_count: u32 = ["inbox", "sent", "drafts", "trash"]
-            .iter()
-            .map(|f| db.list_sms(f).map(|v| v.len()).unwrap_or(0))
-            .sum::<usize>() as u32;
+        let mut sms_hashes = HashMap::new();
+        let mut db_sms_count: u32 = 0;
+        for folder in ["inbox", "sent", "drafts", "trash"] {
+            if let Ok(rows) = db.list_sms(folder) {
+                db_sms_count = db_sms_count.saturating_add(rows.len() as u32);
+                for r in rows {
+                    sms_hashes.insert(r.id.to_string(), r.pdu_hash);
+                }
+            }
+        }
         let db_calls_count = db.list_calls().map(|v| v.len()).unwrap_or(0);
         let db_contacts_count = db.list_contacts().map(|v| v.len()).unwrap_or(0);
         let (autostart_mode, autostart_needs_repair, autostart_detail) = inspect_autostart_status();
+        let boot_state_ms = t_boot.elapsed().as_millis() as u64;
 
         activity.record(
             "INFO",
@@ -183,7 +193,7 @@ impl AppState {
                 if args_joined.is_empty() { "нет" } else { &args_joined },
                 launch_opts.start_minimized,
             ),
-            Some(0),
+            Some(boot_state_ms),
             None,
         );
         activity.record(
@@ -192,22 +202,24 @@ impl AppState {
             "",
             "",
             &format!(
-                "БД открыта: SMS={db_sms_count}, Звонки={db_calls_count}, Контакты={db_contacts_count}, Tombstones={tombstones} · Автозапуск={autostart_mode:?} ({autostart_detail}, repair={autostart_needs_repair})",
+                "БД открыта за {boot_state_ms}мс: SMS={db_sms_count}, Звонки={db_calls_count}, Контакты={db_contacts_count}, Tombstones={tombstones} · Автозапуск={autostart_mode:?} ({autostart_detail}, repair={autostart_needs_repair})",
             ),
-            None,
+            Some(boot_state_ms),
             None,
         );
+        if autostart_needs_repair {
+            activity.record(
+                "WARN",
+                "Autostart",
+                "",
+                "",
+                &format!("Обнаружен устаревший путь автозапуска: {autostart_detail}"),
+                None,
+                Some("AUTOSTART_NEEDS_REPAIR".into()),
+            );
+        }
         if let Some(w) = &ro_warning {
             activity.record("WARN", "Storage", "", "", w, None, Some("READ_ONLY".into()));
-        }
-
-        let mut sms_hashes = HashMap::new();
-        for folder in ["inbox", "sent", "drafts", "trash"] {
-            if let Ok(rows) = db.list_sms(folder) {
-                for r in rows {
-                    sms_hashes.insert(r.id.to_string(), r.pdu_hash);
-                }
-            }
         }
 
         let webdav_status = if !settings.webdav_url.trim().is_empty()
@@ -274,6 +286,7 @@ impl AppState {
                 worker_running: false,
                 hotplug_active: false,
                 started_minimized: launch_opts.start_minimized,
+                boot_ui_ms: None,
                 launch_args: args_joined,
                 has_custom_data_dir,
                 popups: Vec::new(),
@@ -285,6 +298,7 @@ impl AppState {
             rescan_flag: Arc::new(AtomicBool::new(false)),
             scenario_stop_flag: Arc::new(AtomicBool::new(false)),
             minimized_to_tray: Arc::new(AtomicBool::new(launch_opts.start_minimized)),
+            main_window_shown: Arc::new(AtomicBool::new(false)),
             tokio_rt: OnceLock::new(),
         }
     }
@@ -389,17 +403,16 @@ impl AppState {
         }
     }
 
-    pub fn snapshot(&self) -> Result<BootstrapSnapshotDto, String> {
-        let g = self.inner.lock().map_err(|_| "State lock poisoned".to_string())?;
+    pub fn build_bootstrap_snapshot(g: &AppInnerState) -> BootstrapSnapshotDto {
         let crash_path = g.storage.crash_log_path();
         let (crash_exists, crash_size) = match fs::metadata(&crash_path) {
             Ok(m) => (true, m.len()),
             Err(_) => (false, 0),
         };
 
-        let sms_messages = Self::load_all_sms_dtos(&g);
+        let sms_messages = Self::load_all_sms_dtos(g);
         let contacts_raw = g.db.list_contacts().unwrap_or_default();
-        let call_history = Self::load_all_calls_dtos(&g);
+        let call_history = Self::load_all_calls_dtos(g);
         let contacts = contacts_raw.iter().map(contact_record_to_dto).collect();
         let scenario_runs = g
             .db
@@ -439,7 +452,7 @@ impl AppState {
             .iter()
             .map(|p| p.name.clone())
             .collect();
-        let (autostart_mode, _, _) = inspect_autostart_status();
+        let (autostart_mode, autostart_needs_repair, autostart_detail) = inspect_autostart_status();
         let (resources, subsystems) = sample_resources_and_subsystems(&g.profiler);
         let mut webdav = webdav_dto_from_settings(&g.settings);
         webdav.status = g.webdav_status.clone();
@@ -474,7 +487,7 @@ impl AppState {
         } else {
             0
         };
-        Ok(BootstrapSnapshotDto {
+        BootstrapSnapshotDto {
             version: APP_VERSION.to_string(),
             session_id: g.activity.session_id.clone(),
             platform: std::env::consts::OS.to_string(),
@@ -513,7 +526,13 @@ impl AppState {
             scenario_runs,
             contacts,
             webdav,
-            settings: app_settings_to_dto(&g.settings, g.storage.root_dir(), autostart_mode),
+            settings: app_settings_to_dto(
+                &g.settings,
+                g.storage.root_dir(),
+                autostart_mode,
+                autostart_needs_repair,
+                autostart_detail,
+            ),
             constructor_state: constructor_state_from_settings(&g.settings),
             crash_log: CrashLogInfoDto {
                 exists: crash_exists,
@@ -524,7 +543,12 @@ impl AppState {
             subsystems,
             read_only_warning: g.read_only_warning.clone(),
             task_presets,
-        })
+        }
+    }
+
+    pub fn snapshot(&self) -> Result<BootstrapSnapshotDto, String> {
+        let g = self.inner.lock().map_err(|_| "State lock poisoned".to_string())?;
+        Ok(Self::build_bootstrap_snapshot(&g))
     }
 }
 

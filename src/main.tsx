@@ -8,6 +8,21 @@ import './index.css';
 const isPopupOverlay = window.location.hash === '#popup-overlay';
 
 if (!isPopupOverlay) {
+  try {
+    const cachedTheme = localStorage.getItem('e173_theme');
+    if (cachedTheme) {
+      const light =
+        cachedTheme === 'light' ||
+        (cachedTheme === 'system' && window.matchMedia('(prefers-color-scheme: light)').matches);
+      document.documentElement.classList.toggle('light', light);
+      document.documentElement.classList.toggle('dark', !light);
+    }
+  } catch {
+    // localStorage may be unavailable in restricted sandboxes
+  }
+}
+
+if (!isPopupOverlay) {
   window.addEventListener('error', (ev) => {
     const loc = ev.filename ? ` @ ${ev.filename}:${ev.lineno || 0}:${ev.colno || 0}` : '';
     const stack =

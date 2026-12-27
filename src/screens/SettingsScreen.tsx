@@ -31,6 +31,7 @@ interface SettingsScreenProps {
   onSpawnSmsPopup: () => void;
   onSpawnCallPopup: () => void;
   onCreateBackup: () => void;
+  onRepairAutostart?: () => void;
   onRestartApp: () => void;
   onNotify: (msg: string, variant?: 'cyan' | 'emerald' | 'amber' | 'rose') => void;
 }
@@ -51,6 +52,7 @@ export function SettingsScreen({
   onSpawnSmsPopup,
   onSpawnCallPopup,
   onCreateBackup,
+  onRepairAutostart,
   onRestartApp,
   onNotify,
 }: SettingsScreenProps) {
@@ -650,23 +652,37 @@ export function SettingsScreen({
               <tr>
                 <td className="p-label">
                   Автозапуск Windows (--minimized)
-                  <span className="p-hint">При выборе режима сразу обновляет реестр HKCU / папку Startup</span>
+                  <span className="p-hint">
+                    {settings.autostartDetail || 'При выборе режима сразу обновляет реестр HKCU / папку Startup'}
+                  </span>
                 </td>
                 <td className="p-ctrl">
-                  <div className="seg-group">
-                    {([
-                      ['Выкл', 'Выкл'],
-                      ['Реестр HKCU', 'Реестр HKCU'],
-                      ['Ярлык Startup', 'Ярлык Startup'],
-                    ] as const).map(([val, label]) => (
+                  <div className="ctrl-box" style={{ flexWrap: 'wrap', gap: 6 }}>
+                    <div className="seg-group">
+                      {([
+                        ['Выкл', 'Выкл'],
+                        ['Реестр HKCU', 'Реестр HKCU'],
+                        ['Ярлык Startup', 'Ярлык Startup'],
+                      ] as const).map(([val, label]) => (
+                        <button
+                          key={val}
+                          className={`seg-btn ${settings.autostart === val ? 'active' : ''}`}
+                          onClick={() => onChange({ ...settings, autostart: val }, true)}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                    {settings.autostartNeedsRepair && onRepairAutostart && (
                       <button
-                        key={val}
-                        className={`seg-btn ${settings.autostart === val ? 'active' : ''}`}
-                        onClick={() => onChange({ ...settings, autostart: val }, true)}
+                        type="button"
+                        className="btn btn-xs btn-amber"
+                        onClick={onRepairAutostart}
+                        title="Обновить путь к текущему HuaweiE173Studio.exe в автозапуске"
                       >
-                        {label}
+                        🔧 Исправить путь
                       </button>
-                    ))}
+                    )}
                   </div>
                 </td>
               </tr>

@@ -1,5 +1,18 @@
 # CHANGELOG.md — История версий Huawei E173 Studio
 
+## [1.9.7] — 2026-12-27 (Плавный мгновенный старт без морганий, починка `--minimized` в трее, ремонт автозапуска и усиление правил Единого журнала)
+### Добавлено и исправлено
+- **Усиление регламента Единого журнала и самодиагностики (`AGENTS.md`):**
+  - В `Definition of Done по Единому журналу` и п. 3.3 закреплено обязательное требование: при разработке каждой новой функции добавлять проверочные события `INFO`/`DIAG` без напоминаний, а при любой неясной проблеме или неполном отчёте сессии сразу дописывать диагностические метки в Единый журнал и `build_full_session_report`.
+- **Лёгкий и плавный запуск без дёрганий (`src-tauri/tauri.conf.json`, `src-tauri/src/lib.rs`, `src-tauri/src/commands/settings_backup.rs`, `src-tauri/src/state.rs`, `src-tauri/src/commands/modem.rs`, `src/main.tsx`, `src/api/tauriBridge.ts`, `src/App.tsx`):**
+  - Окно запускается скрытым (`"visible": false` в `tauri.conf.json`), а тема оформления (`localStorage['e173_theme']`) применяется синхронно до первого рендера в `src/main.tsx` (без нарушения строгой оффлайн CSP `'self'`).
+  - Отложенный `win.maximize()` убран из `.setup()` и вызывается только после готовности UI в команде `window_mark_ready` (с резервным таймером 3200 мс `BOOT_SHOW_FALLBACK` на случай ошибки JS) — окно больше не моргает белым/тёмным прямоугольником и не перескакивает по экрану.
+  - Вместо заглушки с фейковыми модемами (`UNKNOWN_COM4`) и SMS в Tauri при первом кадре используется нейтральный `createNeutralTauriSnapshot()` и компактная оболочка до завершения гидратации `appBootstrap()`.
+  - Объединён стартовый подсчёт SMS + хэшей дедупликации в `AppState::new` (1 проход вместо 2), выделен общий `build_bootstrap_snapshot`, а лишний повторный `appBootstrap()` через 1100 мс пропускается, если `asrx://state-sync` уже пришёл; в `build_full_session_report` добавлено поле `ui_ready=...ms`.
+- **Автозагрузка Windows и корректный старт `--minimized` в трей (`src-tauri/src/lib.rs`, `src-tauri/src/tray.rs`, `src-tauri/src/dto.rs`, `src-tauri/src/core_bridge/settings.rs`, `src-tauri/src/commands/settings_backup.rs`, `src-tauri/src/diagnostics.rs`, `src/screens/SettingsScreen.tsx`):**
+  - При запуске с `--minimized` (из автозагрузки `HKCU\Run` или ярлыка) окно гарантированно не разворачивается преждевременно (`win.hide()` + `trim_process_working_set()` на старте), а сохранённое состояние `maximized` применяется уже при восстановлении из трея (`tray::show_main_window`).
+  - В Настройки (`Раздел 7`) вынесены подробная диагностика статуса автозапуска (`autostartDetail`) и кнопка **`🔧 Исправить путь`** (`settings_repair_autostart`) при обнаружении устаревшего пути после переноса `.exe` (`autostartNeedsRepair`).
+
 ## [1.9.6] — 2026-12-27 (Отложенная сверка баланса по приходу SMS с дозаполнением Excel, настраиваемый тайм-аут и выравнивание «Сценариев»)
 ### Добавлено и исправлено
 - **Хронологическая сверка баланса и дозаполнение Excel после прихода SMS (`src/core/balance_reconcile.rs`, `src/core/scenario_runner.rs`, `src/core/scenario_parsers.rs`, `src/core/db.rs`, `src/core/db_migrations.rs`, `src/core/excel.rs`):**

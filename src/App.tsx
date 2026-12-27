@@ -3,6 +3,7 @@ import { activityLogger, nowTimeStr } from './api/activityLogger';
 import { normalizeBootstrapSnapshot, resolveActiveModem } from './api/snapshot';
 import {
   createInitialPreviewSnapshot,
+  createNeutralTauriSnapshot,
   isTauriRuntime,
   listenMultimodemProgress,
   listenPopupAction,
@@ -58,7 +59,10 @@ import type {
 } from './types/models';
 
 export default function App() {
-  const [snap, setSnap] = useState<BootstrapSnapshotDto>(() => createInitialPreviewSnapshot());
+  const [snap, setSnap] = useState<BootstrapSnapshotDto>(() =>
+    isTauriRuntime() ? createNeutralTauriSnapshot() : createInitialPreviewSnapshot(),
+  );
+  const [bootstrapDone, setBootstrapDone] = useState<boolean>(() => !isTauriRuntime());
   const [activeTab, setActiveTab] = useState<NavTabId>('modem');
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [isLight, setIsLight] = useState(false);
@@ -84,14 +88,18 @@ export default function App() {
   const handleAnswerCallRef = useRef<(incomingNum?: string) => Promise<void>>(async () => {});
   const handleRejectCallRef = useRef<(incomingNum?: string) => Promise<void>>(async () => {});
 
-  const [atLines, setAtLines] = useState<string[]>([
-    '[19:10:02] > ATI',
-    'Manufacturer: huawei',
-    'Model: E173',
-    'Revision: 11.126.85.00.209',
-    'IMEI: UNKNOWN_COM4',
-    'OK',
-  ]);
+  const [atLines, setAtLines] = useState<string[]>(() =>
+    isTauriRuntime()
+      ? ['[AT-терминал готов. Введите AT-команду и нажмите Enter]']
+      : [
+          '[19:10:02] > ATI',
+          'Manufacturer: huawei',
+          'Model: E173',
+          'Revision: 11.126.85.00.209',
+          'IMEI: UNKNOWN_COM4',
+          'OK',
+        ],
+  );
 
   const [logScope, setLogScope] = useState<'session' | 'history'>('session');
   const [logTag, setLogTag] = useState<LogTag>('ALL');
@@ -185,9 +193,15 @@ export default function App() {
     document.documentElement.classList.toggle('light', light);
     document.documentElement.classList.toggle('dark', !light);
     setIsLight(light);
+    try {
+      localStorage.setItem('e173_theme', mode);
+    } catch {
+      // ignore storage quota errors
+    }
   }, []);
 
   const bootstrappedRef = useRef(false);
+  const stateSyncReceivedRef = useRef(false);
 
   const pushPopupAlert = useCallback((alert: PopupAlert) => {
     setPopups((prev) => [...prev.filter((x) => x.id !== alert.id), alert].slice(-4));
@@ -271,6 +285,8 @@ export default function App() {
               ...prev.settings,
               settingsRevision: res.data.settingsRevision,
               autostart: res.data.autostart,
+              autostartNeedsRepair: res.data.autostartNeedsRepair,
+              autostartDetail: res.data.autostartDetail,
             },
           }));
         })
@@ -490,6 +506,7 @@ export default function App() {
         unlistenMultiProg = fn;
       });
       void listenStateSync((ev) => {
+        stateSyncReceivedRef.current = true;
         setSnap((prev) => ({
           ...prev,
           modems: ev.modems,
@@ -537,11 +554,15 @@ export default function App() {
     if (bootstrappedRef.current) return;
     bootstrappedRef.current = true;
     let catchupTimer: number | null = null;
+    const tBootStart = performance.now();
 
     void (async () => {
       try {
         const res = await tauriBridge.appBootstrap();
-        const normalized = normalizeBootstrapSnapshot(res?.data, createInitialPreviewSnapshot());
+        const fallbackBase = isTauriRuntime()
+          ? createNeutralTauriSnapshot()
+          : createInitialPreviewSnapshot();
+        const normalized = normalizeBootstrapSnapshot(res?.data, fallbackBase);
         let finalSnap = normalized;
         if (!isTauriRuntime()) {
           try {
@@ -582,11 +603,26 @@ export default function App() {
             setActiveTab(restored as NavTabId);
           }
         }
+        setBootstrapDone(true);
+
+        if (isTauriRuntime()) {
+          requestAnimationFrame(() => {
+            requestAnimationFrame(() => {
+              const uiReadyMs = Math.max(1, Math.round(performance.now() - tBootStart));
+              void tauriBridge.windowMarkReady(uiReadyMs).catch((err) => {
+                activityLogger.log('WARN', 'Boot', `Ошибка windowMarkReady: ${err instanceof Error ? err.message : String(err)}`);
+              });
+            });
+          });
+        }
+
         await refreshActivity('session', 'ALL', 500);
 
-        // Background worker runs initial COM scan at +350ms; if WebView listener attached after emit, catch up cleanly without rescanning COM.
+        // Background worker runs initial COM scan at +350ms and emits asrx://state-sync.
+        // Only run catch-up if no state-sync arrived and no modems were present at bootstrap.
         if (isTauriRuntime() && normalized.settings.autoConnect && normalized.modems.length === 0) {
           catchupTimer = window.setTimeout(() => {
+            if (stateSyncReceivedRef.current || snapRef.current.modems.length > 0) return;
             void (async () => {
               try {
                 const again = await tauriBridge.appBootstrap();
@@ -596,13 +632,19 @@ export default function App() {
                 }
                 await refreshTelemetry();
                 await refreshActivity();
-              } catch {
-                // ignore catch-up errors
+              } catch (err) {
+                activityLogger.log('WARN', 'Boot', `Ошибка catch-up bootstrap: ${err instanceof Error ? err.message : String(err)}`);
               }
             })();
-          }, 900);
+          }, 1100);
         }
       } catch (err) {
+        setBootstrapDone(true);
+        if (isTauriRuntime()) {
+          void tauriBridge.windowMarkReady(Math.round(performance.now() - tBootStart)).catch((markErr) => {
+            activityLogger.log('WARN', 'Boot', `Ошибка windowMarkReady (fallback): ${markErr instanceof Error ? markErr.message : String(markErr)}`);
+          });
+        }
         notify(err instanceof Error ? err.message : 'Ошибка инициализации', 'rose');
       }
     })();
@@ -1054,7 +1096,9 @@ export default function App() {
     document.body.dataset.activeTab = tab;
     setDrawerOpen(false);
     if (snapRef.current.settings.rememberWindowState) {
-      void tauriBridge.windowSaveActiveTab(tab);
+      void tauriBridge.windowSaveActiveTab(tab).catch((err) => {
+        activityLogger.log('WARN', 'UI', `Ошибка сохранения активной вкладки (${tab}): ${err instanceof Error ? err.message : String(err)}`);
+      });
     }
     if (tab === 'debug') void refreshActivity();
   };
@@ -2384,12 +2428,38 @@ export default function App() {
                 notify(err instanceof Error ? err.message : 'Ошибка создания бэкапа', 'rose');
               }
             }}
+            onRepairAutostart={async () => {
+              try {
+                const res = await activityLogger.track(
+                  'Autostart',
+                  'Исправление пути автозапуска Windows',
+                  () => tauriBridge.settingsRepairAutostart(),
+                  { backendLogged: true },
+                );
+                setSnap((prev) => ({
+                  ...prev,
+                  settings: {
+                    ...prev.settings,
+                    autostart: res.data.autostart,
+                    autostartNeedsRepair: res.data.autostartNeedsRepair,
+                    autostartDetail: res.data.autostartDetail,
+                  },
+                }));
+                notify(res.message, res.data.autostartNeedsRepair ? 'amber' : 'emerald');
+              } catch (err) {
+                notify(err instanceof Error ? err.message : 'Ошибка обновления пути автозапуска', 'rose');
+              }
+            }}
             onRestartApp={() => void handleRestartApp()}
             onNotify={notify}
           />
         );
     }
   };
+
+  if (!bootstrapDone) {
+    return <div className="viewport-stage"><div className="app-shell" /></div>;
+  }
 
   return (
     <>

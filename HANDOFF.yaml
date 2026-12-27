@@ -1,5 +1,5 @@
 project: Huawei E173 Studio
-version: "1.9.6"
+version: "1.9.7"
 versioning_rule: "На любой пуш с правками обязательно увеличивать версию на +0.01 синхронно во всех манифестах (src-tauri/Cargo.toml, tauri.conf.json, tauri.android.conf.json, dto.rs, models.ts, CHANGELOG.md, HANDOFF.yaml)."
 license: "MIT (Slint rollback branch v1.5.0 frozen)"
 stack:
@@ -9,7 +9,7 @@ build_targets:
   mobile: aarch64-linux-android (Tauri v2 from 360px)
   planned: x86_64-unknown-linux-gnu, aarch64-apple-darwin
 
-current_task: "Завершена v1.9.6: реализована отложенная хронологическая сверка баланса по SMS с дозаполнением SQLite + Excel (миграция v5 scenario_balance_pending, balance_reconcile.rs, авто-пуш scenarioRuns в state-sync), убран баг ложного СОВПАЛ, добавлена настройка тайм-аута delayed_balance_sms_wait_sec (по умолчанию 120с / 2 мин, 0..600с), очистка чужих полей при смене типа шага (normalizeStepFieldsOnTypeChange) и выравнивание интерфейса Сценариев (2-колоночная шапка, inline-подстановка USSD/Контактов, встроенные DCS/SQLite|SIM, однострочная Отмена, сворачиваемый Конструктор Excel без кнопки Ок)."
+current_task: "Завершена v1.9.7: (1) в AGENTS.md закреплено обязательное проактивное логирование INFO/DIAG в Единый журнал для всех новых фич и неясных проблем без напоминаний; (2) устранён дёрганый первый запуск (visible: false + синхронная тема в main.tsx + window_mark_ready с отложенным win.maximize() + нейтральный снимок до гидратации + пропуск лишнего catch-up при наличии state-sync + 1-проходный бут SMS-хэшей + метрика ui_ready в отчёте); (3) исправлен тихий старт --minimized в трей с trim_process_working_set() и восстановлением maximized из tray::show_main_window, добавлена кнопка починки пути автозапуска settings_repair_autostart."
 last_green_commit: "1c317c3 (GitHub Actions Success — Slint v1.5.0)"
 
 known_issues:
@@ -68,6 +68,7 @@ modules:
   top_bar_quick_presets: implemented
   unified_scenarios_and_tasks: implemented
   delayed_sms_balance_reconciliation: implemented
+  smooth_window_ready_and_minimized_boot: implemented
 
-next_step: "Дождаться зелёного прогона GitHub Actions CI для v1.9.6 и проверить в режимах ПК / Планшет / Телефон + мини-окнах Конструктора выравнивание редактора Сценариев, сворачивание Конструктора Excel, настройку тайм-аута SMS-баланса (120с) и отложенное дозаполнение Excel после сценария с USSD→SMS."
+next_step: "Дождаться зелёного прогона GitHub Actions CI для v1.9.7 и проверить: (1) мгновенный показ главного окна без морганий темы/максимизации и фейкового снимка; (2) тихий старт Windows автозапуска с --minimized в трей и корректный разворот из трея с восстановлением maximized; (3) отображение диагностики пути автозапуска и кнопки починки в Настройках + метрику ui_ready в Едином журнале."
 entry_point: "src-tauri/src/lib.rs::run() + src/main.tsx"

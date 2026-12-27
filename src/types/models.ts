@@ -1,4 +1,4 @@
-export const APP_VERSION_FALLBACK = '1.9.6';
+export const APP_VERSION_FALLBACK = '1.9.7';
 
 export type NavTabId =
   | 'modem'
@@ -442,6 +442,8 @@ export interface AppSettingsDto {
   rememberWindowState: boolean;
   lastActiveTab: NavTabId | string;
   autostart: string;
+  autostartNeedsRepair?: boolean;
+  autostartDetail?: string;
   autoBackup: boolean;
   backupWebdav: boolean;
   backupPeriodHours: number;

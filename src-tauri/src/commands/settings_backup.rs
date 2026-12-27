@@ -10,6 +10,7 @@ use crate::state::{save_settings_checked, AppState};
 use huawei_e173_studio::core::secrets::{protect_secret, unprotect_secret, SecretMode};
 use huawei_e173_studio::core::updater::check_github_release;
 use huawei_e173_studio::platform::{apply_autostart_mode, inspect_autostart_status, AutostartMode};
+use std::sync::atomic::Ordering;
 use std::time::Instant;
 use tauri::{AppHandle, Emitter, Manager, State};
 
@@ -29,20 +30,28 @@ pub async fn settings_save(
         } else {
             AutostartMode::Disabled
         };
-        let (current_mode, _, _) = inspect_autostart_status();
-        let (applied_mode, autostart_note) = if target_autostart != current_mode {
+        let (current_mode, cur_repair, cur_detail) = inspect_autostart_status();
+        let needs_reapply = target_autostart != current_mode
+            || (cur_repair && target_autostart != AutostartMode::Disabled);
+        let (applied_mode, applied_repair, applied_detail, autostart_note) = if needs_reapply {
             match apply_autostart_mode(target_autostart) {
-                Ok((m, _rep, detail)) => (m, format!("Автозапуск -> {m:?} ({detail})")),
-                Err(err) => (current_mode, format!("Ошибка смены автозапуска: {err}")),
+                Ok((m, rep, detail)) => (m, rep, detail.clone(), format!("Автозапуск -> {m:?} ({detail}, repair={rep})")),
+                Err(err) => (current_mode, cur_repair, cur_detail, format!("Ошибка смены автозапуска: {err}")),
             }
         } else {
-            (current_mode, String::new())
+            (current_mode, cur_repair, cur_detail, String::new())
         };
 
         let mut g = inner.lock().map_err(|_| "State lock poisoned".to_string())?;
         apply_dto_to_app_settings(&mut g.settings, &settings);
         save_settings_checked(&g.storage, &g.settings)?;
-        let out = app_settings_to_dto(&g.settings, g.storage.root_dir(), applied_mode);
+        let out = app_settings_to_dto(
+            &g.settings,
+            g.storage.root_dir(),
+            applied_mode,
+            applied_repair,
+            applied_detail,
+        );
         let elapsed = t0.elapsed().as_millis() as u64;
         if !autostart_note.is_empty() {
             g.activity.record(
@@ -68,6 +77,60 @@ pub async fn settings_save(
             None,
         );
         Ok(ApiResult::ok(out, "Сохранено в UserData/settings.json", elapsed))
+    })
+    .await
+    .map_err(|e| format!("Ошибка потока: {e}"))?
+}
+
+#[tauri::command]
+pub async fn settings_repair_autostart(
+    state: State<'_, AppState>,
+) -> Result<ApiResult<AppSettingsDto>, String> {
+    let t0 = Instant::now();
+    let inner = state.inner.clone();
+
+    tauri::async_runtime::spawn_blocking(move || {
+        let (cur_mode, cur_repair, cur_detail) = inspect_autostart_status();
+        let (applied_mode, applied_repair, applied_detail, msg) = if cur_mode == AutostartMode::Disabled {
+            (cur_mode, cur_repair, cur_detail, "Автозапуск отключён — исправление не требуется".to_string())
+        } else {
+            match apply_autostart_mode(cur_mode) {
+                Ok((m, rep, detail)) => (m, rep, detail.clone(), format!("Путь автозапуска обновлён: {detail}")),
+                Err(err) => {
+                    let mut g = inner.lock().map_err(|_| "State lock poisoned".to_string())?;
+                    g.activity.record(
+                        "WARN",
+                        "Autostart",
+                        "",
+                        "",
+                        &format!("Ошибка исправления пути автозапуска ({cur_mode:?}): {err}"),
+                        Some(t0.elapsed().as_millis() as u64),
+                        Some("AUTOSTART_REPAIR_ERR".into()),
+                    );
+                    return Err(format!("Не удалось обновить автозапуск: {err}"));
+                }
+            }
+        };
+
+        let mut g = inner.lock().map_err(|_| "State lock poisoned".to_string())?;
+        let out = app_settings_to_dto(
+            &g.settings,
+            g.storage.root_dir(),
+            applied_mode,
+            applied_repair,
+            applied_detail,
+        );
+        let elapsed = t0.elapsed().as_millis() as u64;
+        g.activity.record(
+            if applied_repair { "WARN" } else { "INFO" },
+            "Autostart",
+            "",
+            "",
+            &format!("{msg} (repair={applied_repair})"),
+            Some(elapsed),
+            None,
+        );
+        Ok(ApiResult::ok(out, msg, elapsed))
     })
     .await
     .map_err(|e| format!("Ошибка потока: {e}"))?
@@ -487,4 +550,91 @@ pub fn window_save_active_tab(
         let _ = save_settings_checked(&g.storage, &g.settings);
     }
     Ok(ApiResult::ok(true, "OK", 0))
+}
+
+#[tauri::command]
+pub fn window_mark_ready(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    ui_ready_ms: Option<u64>,
+) -> Result<ApiResult<bool>, String> {
+    let (started_minimized, should_maximize) = {
+        let mut g = state.inner.lock().map_err(|_| "State lock poisoned".to_string())?;
+        g.boot_ui_ms = ui_ready_ms;
+        let max = g.settings.remember_window_state
+            && g.settings
+                .main_window_geo
+                .as_ref()
+                .map(|geo| geo.maximized)
+                .unwrap_or(false);
+        (g.started_minimized, max)
+    };
+    let in_tray = state.minimized_to_tray.load(Ordering::Relaxed);
+    let already_shown = state.main_window_shown.swap(true, Ordering::SeqCst);
+
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    {
+        if !started_minimized && !in_tray && !already_shown {
+            if let Some(win) = app.get_webview_window("main") {
+                if should_maximize {
+                    let _ = win.maximize();
+                }
+                let _ = win.show();
+                let _ = win.set_focus();
+            }
+            if let Ok(mut g) = state.inner.lock() {
+                g.activity.record(
+                    "INFO",
+                    "Boot",
+                    "",
+                    "",
+                    &format!(
+                        "Главное окно показано плавно после готовности UI (ui={}мс, maximize={})",
+                        ui_ready_ms.unwrap_or(0),
+                        should_maximize
+                    ),
+                    ui_ready_ms,
+                    None,
+                );
+            }
+        } else if started_minimized || in_tray {
+            if let Some(win) = app.get_webview_window("main") {
+                if !already_shown {
+                    let _ = win.hide();
+                }
+            }
+            if let Ok(mut g) = state.inner.lock() {
+                g.activity.record(
+                    "DIAG",
+                    "Boot",
+                    "",
+                    "",
+                    &format!(
+                        "UI прогрет в фоне (ui={}мс, --minimized: окно остаётся скрытым в трее)",
+                        ui_ready_ms.unwrap_or(0)
+                    ),
+                    ui_ready_ms,
+                    None,
+                );
+            }
+        }
+    }
+
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    {
+        let _ = (&app, should_maximize, already_shown);
+        if let Ok(mut g) = state.inner.lock() {
+            g.activity.record(
+                "INFO",
+                "Boot",
+                "",
+                "",
+                &format!("UI готов (ui={}мс)", ui_ready_ms.unwrap_or(0)),
+                ui_ready_ms,
+                None,
+            );
+        }
+    }
+
+    Ok(ApiResult::ok(!started_minimized && !in_tray, "OK", ui_ready_ms.unwrap_or(0)))
 }

@@ -129,15 +129,74 @@ pub fn run() {
                             let _ = win.set_position(tauri::PhysicalPosition::new(x, y));
                         }
                     }
-                    if geo.maximized {
-                        let _ = win.maximize();
-                    }
+                    // Maximize is applied right when showing (`window_mark_ready` / `show_main_window`)
+                    // because ShowWindow(SW_MAXIMIZE) reveals a `visible: false` Win32 window prematurely.
                 }
             }
 
             if started_minimized {
                 if let Some(win) = app.get_webview_window("main") {
                     let _ = win.hide();
+                }
+                huawei_e173_studio::platform::trim_process_working_set();
+                if let Some(st) = app.try_state::<AppState>() {
+                    if let Ok(mut g) = st.inner.lock() {
+                        g.activity.record(
+                            "INFO",
+                            "Boot",
+                            "",
+                            "",
+                            "Тихий старт в системный трей (--minimized): окно не показывалось, Working Set сброшен",
+                            None,
+                            None,
+                        );
+                    }
+                }
+            } else {
+                #[cfg(not(any(target_os = "android", target_os = "ios")))]
+                {
+                    let fallback_app = app.handle().clone();
+                    std::thread::spawn(move || {
+                        std::thread::sleep(std::time::Duration::from_millis(3200));
+                        let Some(st) = fallback_app.try_state::<AppState>() else {
+                            return;
+                        };
+                        if st.minimized_to_tray.load(Ordering::Relaxed) {
+                            return;
+                        }
+                        if !st.main_window_shown.swap(true, Ordering::SeqCst) {
+                            let should_max = st
+                                .inner
+                                .lock()
+                                .map(|g| {
+                                    g.settings.remember_window_state
+                                        && g.settings
+                                            .main_window_geo
+                                            .as_ref()
+                                            .map(|geo| geo.maximized)
+                                            .unwrap_or(false)
+                                })
+                                .unwrap_or(false);
+                            if let Some(win) = fallback_app.get_webview_window("main") {
+                                if should_max {
+                                    let _ = win.maximize();
+                                }
+                                let _ = win.show();
+                                let _ = win.set_focus();
+                            }
+                            if let Ok(mut g) = st.inner.lock() {
+                                g.activity.record(
+                                    "WARN",
+                                    "Boot",
+                                    "",
+                                    "",
+                                    "Сработал резервный таймаут показа окна (3200мс): UI не вызвал window_mark_ready",
+                                    Some(3200),
+                                    Some("BOOT_SHOW_FALLBACK".into()),
+                                );
+                            }
+                        }
+                    });
                 }
             }
 
@@ -339,6 +398,7 @@ pub fn run() {
             commands::debug_webdav::webdav_save_config,
             commands::debug_webdav::webdav_action,
             commands::settings_backup::settings_save,
+            commands::settings_backup::settings_repair_autostart,
             commands::settings_backup::settings_set_master_password,
             commands::settings_backup::settings_save_pin,
             commands::settings_backup::backup_create_now,
@@ -354,6 +414,7 @@ pub fn run() {
             commands::settings_backup::popup_action,
             commands::settings_backup::test_alert_sound,
             commands::settings_backup::window_save_active_tab,
+            commands::settings_backup::window_mark_ready,
             commands::backups_secrets::settings_migrate_secrets_to_argon2,
             commands::backups_secrets::backup_list,
             commands::backups_secrets::backup_restore,

@@ -55,9 +55,17 @@ fn build_fallback_rgba_image() -> Image<'static> {
 }
 
 pub fn show_main_window(app: &AppHandle<Wry>) {
+    let mut should_max = false;
     if let Some(st) = app.try_state::<AppState>() {
         st.minimized_to_tray.store(false, Ordering::Relaxed);
+        st.main_window_shown.store(true, Ordering::SeqCst);
         if let Ok(mut g) = st.inner.lock() {
+            should_max = g.settings.remember_window_state
+                && g.settings
+                    .main_window_geo
+                    .as_ref()
+                    .map(|geo| geo.maximized)
+                    .unwrap_or(false);
             g.activity.record(
                 "INFO",
                 "Tray",
@@ -71,6 +79,9 @@ pub fn show_main_window(app: &AppHandle<Wry>) {
     }
     if let Some(win) = app.get_webview_window("main") {
         let _ = win.unminimize();
+        if should_max && !win.is_maximized().unwrap_or(false) {
+            let _ = win.maximize();
+        }
         let _ = win.show();
         let _ = win.set_focus();
     }

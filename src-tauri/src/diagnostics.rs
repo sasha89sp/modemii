@@ -165,10 +165,15 @@ pub fn build_full_session_report(
         telemetry.env.read_only_reason.as_deref().unwrap_or("none"),
         telemetry.env.launch_args
     ));
+    let boot_ui_str = g
+        .boot_ui_ms
+        .map(|ms| format!("{ms}ms"))
+        .unwrap_or_else(|| "pending".to_string());
     out.push_str(&format!(
-        "started_minimized={} | in_tray={} | tray={} | worker={} | hotplug={} | autostart={} ({}, repair={})\n",
+        "started_minimized={} | in_tray={} | ui_ready={} | tray={} | worker={} | hotplug={} | autostart={} ({}, repair={})\n",
         telemetry.env.started_minimized,
         telemetry.env.minimized_to_tray,
+        boot_ui_str,
         telemetry.env.tray_ready,
         telemetry.env.worker_running,
         telemetry.env.hotplug_active,

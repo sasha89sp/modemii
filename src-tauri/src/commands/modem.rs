@@ -36,165 +36,35 @@ pub async fn app_bootstrap(
 ) -> Result<ApiResult<BootstrapSnapshotDto>, String> {
     let t0 = Instant::now();
     let inner = state.inner.clone();
-    let tokio_rt_state = AppStateRefSnapshot(inner);
-    let snap = tauri::async_runtime::spawn_blocking(move || tokio_rt_state.snapshot())
-        .await
-        .map_err(|e| format!("Ошибка потока bootstrap: {e}"))??;
+    let snap = tauri::async_runtime::spawn_blocking(move || {
+        let mut g = inner.lock().map_err(|_| "State lock poisoned".to_string())?;
+        let snap = AppState::build_bootstrap_snapshot(&g);
+        let elapsed = t0.elapsed().as_millis() as u64;
+        g.activity.record(
+            "DIAG",
+            "Boot",
+            "",
+            "",
+            &format!(
+                "app_bootstrap собран: modems={}, sms={}, calls={}, runs={}, contacts={}",
+                snap.modems.len(),
+                snap.sms_messages.len(),
+                snap.call_history.len(),
+                snap.scenario_runs.len(),
+                snap.contacts.len()
+            ),
+            Some(elapsed),
+            None,
+        );
+        Ok::<BootstrapSnapshotDto, String>(snap)
+    })
+    .await
+    .map_err(|e| format!("Ошибка потока bootstrap: {e}"))??;
     Ok(ApiResult::ok(
         snap,
         "Снимок состояния загружен (SQLite + PortableStorage)",
         t0.elapsed().as_millis() as u64,
     ))
-}
-
-struct AppStateRefSnapshot(Arc<Mutex<AppInnerState>>);
-
-impl AppStateRefSnapshot {
-    fn snapshot(&self) -> Result<BootstrapSnapshotDto, String> {
-        // Build snapshot without holding any blocking work on the Tauri async executor.
-        let g = self.0.lock().map_err(|_| "State lock poisoned".to_string())?;
-        let crash_path = g.storage.crash_log_path();
-        let (crash_exists, crash_size) = match std::fs::metadata(&crash_path) {
-            Ok(m) => (true, m.len()),
-            Err(_) => (false, 0),
-        };
-        let sms_messages = AppState::load_all_sms_dtos(&g);
-        let contacts_raw = g.db.list_contacts().unwrap_or_default();
-        let call_history = AppState::load_all_calls_dtos(&g);
-        let contacts = contacts_raw
-            .iter()
-            .map(crate::core_bridge::contact_record_to_dto)
-            .collect();
-        let scenario_runs = g
-            .db
-            .list_scenario_runs()
-            .unwrap_or_default()
-            .iter()
-            .map(crate::core_bridge::scenario_run_to_dto)
-            .collect();
-        let sc = g
-            .settings
-            .scenarios
-            .get(g.active_scenario_idx)
-            .or_else(|| g.settings.scenarios.first());
-        let (scenario_name, scenario_op, scenario_auto_start, scenario_continue_on_err, scenario_steps) =
-            match sc {
-                Some(s) => {
-                    let mut st_dtos = crate::core_bridge::scenario_steps_to_dto(&s.steps);
-                    crate::core_bridge::apply_step_meta_to_steps(&g.settings.extra, &s.id, &mut st_dtos);
-                    (
-                        s.name.clone(),
-                        s.operator_filter.clone().unwrap_or_default(),
-                        s.auto_run_on_register,
-                        !matches!(
-                            s.error_policy,
-                            huawei_e173_studio::core::scenarios::ErrorPolicy::Stop
-                        ),
-                        st_dtos,
-                    )
-                }
-                None => (String::new(), String::new(), false, true, Vec::new()),
-            };
-        let excel_presets: Vec<String> = g
-            .settings
-            .excel_presets
-            .iter()
-            .map(|p| p.name.clone())
-            .collect();
-        let (autostart_mode, _, _) = huawei_e173_studio::platform::inspect_autostart_status();
-        let (resources, subsystems) = crate::core_bridge::sample_resources_and_subsystems(&g.profiler);
-        let mut webdav = crate::core_bridge::webdav_dto_from_settings(&g.settings);
-        webdav.status = g.webdav_status.clone();
-        let mut counters = g.sms_counters.clone();
-        counters.db_total = sms_messages.len() as u32;
-        counters.tombstones_count = g.db.tombstone_count().max(0) as u32;
-        let task_presets = g
-            .settings
-            .extra
-            .get("taskPresets")
-            .cloned()
-            .unwrap_or(serde_json::Value::Null);
-        let excel_preset_cols = g
-            .settings
-            .excel_presets
-            .iter()
-            .map(|p| {
-                (
-                    p.name.clone(),
-                    crate::core_bridge::excel_cols_to_dto(&p.columns),
-                )
-            })
-            .collect();
-        let scenario_names = g
-            .settings
-            .scenarios
-            .iter()
-            .map(|s| s.name.clone())
-            .collect();
-
-        let mut scenarios = crate::core_bridge::scenarios_list_to_dto(&g.settings.scenarios);
-        crate::core_bridge::apply_step_meta_to_scenarios(&g.settings.extra, &mut scenarios);
-        let active_scenario_idx = if g.active_scenario_idx < scenarios.len() {
-            g.active_scenario_idx
-        } else {
-            0
-        };
-        Ok(BootstrapSnapshotDto {
-            version: crate::dto::APP_VERSION.to_string(),
-            session_id: g.activity.session_id.clone(),
-            platform: std::env::consts::OS.to_string(),
-            changelog_md: include_str!("../../../CHANGELOG.md").to_string(),
-            active_modem_id: g.active_modem_id.clone(),
-            modems: g.modems.clone(),
-            net_mode: g.net_mode.clone(),
-            usb_comp: g.usb_comp.clone(),
-            ras: RasConfigDto {
-                apn: g.settings.ras_apn.clone(),
-                dial: g.settings.ras_dial.clone(),
-                user: g.settings.ras_username.clone(),
-                pass: String::new(),
-                connected: g.ras_connected,
-            },
-            sms_messages,
-            sms_counters: counters,
-            ussd_mode: g.ussd_mode.clone(),
-            ussd_dcs: g.ussd_dcs.clone(),
-            ussd_log: g.ussd_log.clone(),
-            ussd_presets: crate::core_bridge::ussd_presets_from_settings(&g.settings),
-            call_history,
-            wav_files: crate::core_bridge::scan_wav_files(&g.storage.sounds_dir()),
-            scenario_name,
-            scenario_op,
-            scenario_auto_start,
-            scenario_continue_on_err,
-            scenario_steps,
-            active_scenario_idx,
-            scenarios,
-            excel_preset: g.excel_preset.clone(),
-            excel_presets,
-            excel_cols: crate::core_bridge::excel_cols_to_dto(&g.settings.excel_columns),
-            excel_preset_cols,
-            scenario_names,
-            scenario_runs,
-            contacts,
-            webdav,
-            settings: crate::core_bridge::app_settings_to_dto(
-                &g.settings,
-                g.storage.root_dir(),
-                autostart_mode,
-            ),
-            constructor_state: crate::core_bridge::constructor_state_from_settings(&g.settings),
-            crash_log: crate::dto::CrashLogInfoDto {
-                exists: crash_exists,
-                path: crash_path.to_string_lossy().to_string(),
-                size_bytes: crash_size,
-            },
-            resources,
-            subsystems,
-            read_only_warning: g.read_only_warning.clone(),
-            task_presets,
-        })
-    }
 }
 
 #[tauri::command]

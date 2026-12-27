@@ -642,6 +642,15 @@
 .btn-solid-danger:hover:not(:disabled) {
   filter: brightness(1.1);
 }
+.btn-amber {
+  background: var(--amber-bg);
+  border: 1px solid var(--amber-border);
+  color: var(--amber);
+}
+.btn-amber:hover:not(:disabled) {
+  filter: brightness(1.12);
+  border-color: var(--amber);
+}
 
 .input,
 .select,
