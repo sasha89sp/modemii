@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { activityLogger } from '../api/activityLogger';
 import { tauriBridge } from '../api/tauriBridge';
 import type { DesktopForwardConfigDto } from '../types/models';
 
@@ -38,8 +39,11 @@ export function DesktopForwardCard({ onNotify }: DesktopForwardCardProps) {
         cfgRef.current = loaded;
         setCfg(loaded);
       }
-    } catch {
-      // ignore preview/init errors
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      activityLogger.log('WARN', 'DesktopForward', `Не удалось загрузить настройки пересылки без бота: ${msg}`, {
+        errorCode: 'DESKTOP_FWD_LOAD_ERR',
+      });
     }
   };
 

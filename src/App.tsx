@@ -786,10 +786,12 @@ export default function App() {
   useEffect(() => {
     if (!callActive || !isTauriRuntime()) return;
     let sawActive = false;
+    let lastPollErr = '';
     const poller = window.setInterval(() => {
       void tauriBridge
         .callPollState()
         .then((res) => {
+          lastPollErr = '';
           const st = res.data?.state;
           if (st === 'active' || st === 'dialing' || st === 'alerting') {
             sawActive = true;
@@ -802,7 +804,15 @@ export default function App() {
             notify('Собеседник завершил вызов', 'cyan');
           }
         })
-        .catch(() => {});
+        .catch((err) => {
+          const msg = err instanceof Error ? err.message : String(err);
+          if (msg !== lastPollErr) {
+            lastPollErr = msg;
+            activityLogger.log('WARN', 'Voice', `Ошибка опроса состояния звонка (callPollState): ${msg}`, {
+              errorCode: 'CALL_POLL_ERR',
+            });
+          }
+        });
     }, 2500);
     return () => window.clearInterval(poller);
   }, [callActive, notify]);
@@ -825,7 +835,12 @@ export default function App() {
         snap.settings.sidebarMode === 'full' ? 'icons' : 'full';
       const nextSettings: AppSettingsDto = { ...snap.settings, sidebarMode: nextMode };
       setSnap((prev) => ({ ...prev, settings: nextSettings }));
-      void tauriBridge.settingsSave(nextSettings).catch(() => {});
+      void tauriBridge.settingsSave(nextSettings).catch((err) => {
+        const msg = err instanceof Error ? err.message : String(err);
+        activityLogger.log('WARN', 'Settings', `Не удалось сохранить режим боковой панели (${nextMode}): ${msg}`, {
+          errorCode: 'SETTINGS_SAVE_ERR',
+        });
+      });
     }
   };
 
@@ -962,7 +977,12 @@ export default function App() {
   };
 
   const spawnSmsPopup = () => {
-    void tauriBridge.testAlertSound('sms').catch(() => {});
+    void tauriBridge.testAlertSound('sms').catch((err) => {
+      const msg = err instanceof Error ? err.message : String(err);
+      activityLogger.log('WARN', 'Sound', `Не удалось проиграть звук SMS: ${msg}`, {
+        errorCode: 'SOUND_ALERT_ERR',
+      });
+    });
     pushPopupAlert({
       id: `p_${Date.now()}`,
       kind: 'sms',
@@ -977,7 +997,12 @@ export default function App() {
   };
 
   const spawnCallPopup = () => {
-    void tauriBridge.testAlertSound('call').catch(() => {});
+    void tauriBridge.testAlertSound('call').catch((err) => {
+      const msg = err instanceof Error ? err.message : String(err);
+      activityLogger.log('WARN', 'Sound', `Не удалось проиграть звук вызова: ${msg}`, {
+        errorCode: 'SOUND_ALERT_ERR',
+      });
+    });
     pushPopupAlert({
       id: `p_${Date.now()}`,
       kind: 'call',
@@ -2103,7 +2128,12 @@ export default function App() {
         onToggleTheme={() => {
           const nextSettings: AppSettingsDto = { ...snap.settings, theme: isLight ? 'dark' : 'light' };
           setSnap((prev) => ({ ...prev, settings: nextSettings }));
-          void tauriBridge.settingsSave(nextSettings).catch(() => {});
+          void tauriBridge.settingsSave(nextSettings).catch((err) => {
+            const msg = err instanceof Error ? err.message : String(err);
+            activityLogger.log('WARN', 'Settings', `Не удалось сохранить тему (${nextSettings.theme}): ${msg}`, {
+              errorCode: 'SETTINGS_SAVE_ERR',
+            });
+          });
         }}
         overlays={
           <>

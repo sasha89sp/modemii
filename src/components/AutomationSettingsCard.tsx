@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { activityLogger } from '../api/activityLogger';
 import { tauriBridge } from '../api/tauriBridge';
 import type { AutomationConfigDto, SchedulerConfigDto } from '../types/models';
 import { DesktopForwardCard } from './DesktopForwardCard';
@@ -56,7 +57,12 @@ export function AutomationSettingsCard({ scenarioNames, onNotify }: AutomationSe
           setSchedCfg(res.data[1]);
         }
       })
-      .catch(() => {});
+      .catch((err) => {
+        const msg = err instanceof Error ? err.message : String(err);
+        activityLogger.log('WARN', 'Automation', `Не удалось загрузить настройки автоматизации: ${msg}`, {
+          errorCode: 'AUTOMATION_LOAD_ERR',
+        });
+      });
 
     return () => {
       if (autoTimerRef.current !== null) {

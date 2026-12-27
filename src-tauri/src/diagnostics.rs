@@ -9,6 +9,7 @@ use crate::core_bridge::sample_resources_and_subsystems;
 use crate::dto::{
     CrashLogInfoDto, DebugEnvironmentDto, DebugTelemetryDto, SessionReportResultDto, APP_VERSION,
 };
+use crate::sms_forwarder::read_desktop_forward_config;
 use crate::state::AppInnerState;
 use chrono::Local;
 use huawei_e173_studio::platform::{inspect_autostart_status, AutostartMode};
@@ -202,6 +203,13 @@ pub fn build_full_session_report(
         s.scheduled_backup_enabled, s.scheduled_backup_interval_hours, s.scheduled_backup_upload_webdav,
         s.check_updates_enabled
     ));
+    out.push_str(&format!(
+        "vad(rms={}, wait={}s, mute_mic={}) top_bar_pins={}\n",
+        s.vad_rms_threshold,
+        s.vad_max_wait_sec,
+        s.mute_mic_in_scenario,
+        s.top_bar_preset_ids.len()
+    ));
 
     // 4. Modems & SMS offload sessions
     out.push_str("\n--- MODEMS & AUTO-OFFLOAD SESSIONS ---\n");
@@ -275,6 +283,26 @@ pub fn build_full_session_report(
         sched_cfg.run_on_all_modems,
         sched_cfg.last_run_date,
     ));
+    let df_cfg = read_desktop_forward_config(g);
+    out.push_str(&format!(
+        "DesktopForward: enabled={} mode={} target_set={} content={} exe='{}' title='{}' tab={} auto_send={} delay={}ms filter=({}, len={}) last='{}'\n",
+        df_cfg.enabled,
+        df_cfg.mode,
+        !df_cfg.target.trim().is_empty(),
+        df_cfg.content_mode,
+        sanitize_log_text(&df_cfg.exe_filter),
+        sanitize_log_text(&df_cfg.title_filter),
+        df_cfg.browser_tab_index,
+        df_cfg.auto_send,
+        df_cfg.delay_ms,
+        df_cfg.sender_filter_mode,
+        df_cfg.sender_filter_list.trim().len(),
+        sanitize_log_text(if df_cfg.last_status.trim().is_empty() {
+            "—"
+        } else {
+            df_cfg.last_status.trim()
+        }),
+    ));
 
     if let Some(rt) = runtime_diag {
         let port_lock_str = if rt.port_locks.is_empty() {
@@ -324,6 +352,68 @@ pub fn build_full_session_report(
                 d.port, d.source, d.role, d.vid_pid, d.open_ms, d.probe_ms, d.status, d.detail
             ));
         }
+    }
+
+    // 5b. Sounds directory listing (UserData/Sounds/)
+    let sounds_dir = g.storage.sounds_dir();
+    out.push_str(&format!(
+        "\n--- SOUNDS DIR ({}) ---\n",
+        sounds_dir.to_string_lossy()
+    ));
+    match fs::read_dir(&sounds_dir) {
+        Ok(rd) => {
+            let mut files: Vec<(String, u64)> = rd
+                .filter_map(Result::ok)
+                .filter_map(|e| {
+                    let meta = e.metadata().ok()?;
+                    if meta.is_file() {
+                        Some((e.file_name().to_string_lossy().to_string(), meta.len()))
+                    } else {
+                        None
+                    }
+                })
+                .collect();
+            files.sort_by(|a, b| a.0.cmp(&b.0));
+            if files.is_empty() {
+                out.push_str("(пусто)\n");
+            } else {
+                for (name, sz) in files.iter().take(40) {
+                    out.push_str(&format!("{name} ({sz} bytes)\n"));
+                }
+                if files.len() > 40 {
+                    out.push_str(&format!("... и ещё {} файлов\n", files.len() - 40));
+                }
+            }
+        }
+        Err(_) => out.push_str("(папка отсутствует или недоступна)\n"),
+    }
+
+    // 5c. Recent scenario runs (last 8)
+    out.push_str("\n--- RECENT SCENARIO RUNS (LAST 8) ---\n");
+    match g.db.list_scenario_runs() {
+        Ok(runs) if !runs.is_empty() => {
+            for r in runs.iter().take(8) {
+                let status = if r.balance_matched {
+                    "СОВПАЛ"
+                } else if r.balance_start == 0.0 && r.balance_end == 0.0 {
+                    "НЕТ ДАННЫХ"
+                } else {
+                    "НЕ СОВПАЛ"
+                };
+                out.push_str(&format!(
+                    "[{}] {} | {} | {:.2} -> {:.2} (diff={:+.2}) | {}\n",
+                    r.timestamp,
+                    sanitize_log_text(&r.scenario_name),
+                    sanitize_log_text(&r.modem_label),
+                    r.balance_start,
+                    r.balance_end,
+                    r.balance_diff,
+                    status,
+                ));
+            }
+        }
+        Ok(_) => out.push_str("(нет выполненных прогонов)\n"),
+        Err(e) => out.push_str(&format!("(ошибка чтения scenario_runs: {e:#})\n")),
     }
 
     // 6. Resources & subsystem profiler

@@ -28,12 +28,18 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
 
   componentDidCatch(error: Error, info: ErrorInfo) {
     try {
-      activityLogger.log(
-        'ERR',
-        'ReactUI',
+      const compact = (raw?: string | null, maxLen = 320) =>
+        (raw || '').replace(/\s+/g, ' ').trim().slice(0, maxLen);
+      const compStack = compact(info?.componentStack, 320);
+      const errStack = compact(error?.stack, 240);
+      const details = [
         `Сбой отрисовки: ${error?.message || String(error)}`,
-        { errorCode: 'UI_CRASH' },
-      );
+        compStack ? `componentStack=[${compStack}]` : '',
+        errStack ? `stack=[${errStack}]` : '',
+      ]
+        .filter(Boolean)
+        .join(' | ');
+      activityLogger.log('ERR', 'ReactUI', details, { errorCode: 'UI_CRASH' });
       if (info?.componentStack) {
         console.error('React ErrorBoundary:', error, info.componentStack);
       }

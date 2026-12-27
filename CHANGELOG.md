@@ -1,5 +1,22 @@
 # CHANGELOG.md — История версий Huawei E173 Studio
 
+## [1.9.1] — 2026-12-27 (Регламент Единого журнала, расширенный паспорт диагностики и устранение немых ошибок)
+### Добавлено и улучшено
+- **Чек-лист наблюдаемости в `AGENTS.md`:**
+  - В верхнюю часть `AGENTS.md` добавлен обязательный раздел **«Definition of Done по Единому журналу»** (обновлена стартовая фраза для новых чатов), запрещающий немые `.catch(() => {})` / `catch {}` и требующий отражать новые функции/настройки в Едином журнале и паспорте `build_full_session_report`.
+  - В обязательный формат итогового отчёта добавлен 4-й пункт: **`(4) Диагностика / Единый журнал`**.
+- **Стеки ошибок интерфейса и отказ от немых `.catch` (`src/components/ErrorBoundary.tsx`, `src/main.tsx`, `src/App.tsx`, `src/components/AboutUpdateCard.tsx`, `src/components/AutomationSettingsCard.tsx`, `src/components/DesktopForwardCard.tsx`):**
+  - `ErrorBoundary` теперь передаёт в Единый журнал (`UI_CRASH`) усечённые `componentStack` и `stack`.
+  - `window.error` и `unhandledrejection` дополнены координатами `filename:lineno:colno` и коротким `stack`.
+  - Все немые `.catch(() => {})` / `catch {}` в `App.tsx` (с троттлингом по смене текста для `callPollState`), `AboutUpdateCard.tsx`, `AutomationSettingsCard.tsx` и `DesktopForwardCard.tsx` переведены на структурированные `WARN` в Едином журнале.
+- **Расширенный паспорт отчёта `build_full_session_report` (`src-tauri/src/diagnostics.rs`):**
+  - В раздел `SETTINGS` добавлены `vad(rms, wait, mute_mic)` и `top_bar_pins`.
+  - Добавлена безопасная сводка `DesktopForward:` (без секретов, телефонов и личного `target` — только `target_set`, `mode`, `content`, `exe`, `title`, `tab`, `auto_send`, `delay`, режим/длина фильтра и `last`).
+  - Добавлены разделы **`SOUNDS DIR (UserData/Sounds/)`** (имена и размеры файлов) и **`RECENT SCENARIO RUNS (LAST 8)`** (время, сценарий, модем, `balance_start -> balance_end`, `diff`, статус `СОВПАЛ` / `НЕТ ДАННЫХ` / `НЕ СОВПАЛ`).
+- **Детализация логов пересылки SMS (`src-tauri/src/sms_forwarder.rs`):**
+  - Добавлен маскированный `safe_target_for_log` (`tg:(set)` / `tg:(empty)` вместо личного `@username`/номера в журнале).
+  - Добавлены `DIAG` для пропуска дублей, расширенный контекст (`target`, `content`, `auto_send`, `sms_id`, `{e:#}`) на пропуске/успехе/ошибке, а также `WARN`/`ERR` при неготовности очереди `FORWARD_TX`, отсутствии `sms_id` и ошибках `tx.send`.
+
 ## [1.9.0] — 2026-12-27 (Перетаскивание сценариев мышкой, быстрое переименование и подстановка из USSD/Контактов)
 ### Добавлено
 - **Перемещение сценариев перетаскиванием (`src-tauri/src/commands/scenarios_excel.rs`, `src-tauri/src/lib.rs`, `src/api/tauriBridge.ts`, `src/components/ScenarioTabStrip.tsx`):**

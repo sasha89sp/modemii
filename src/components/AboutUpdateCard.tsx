@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { activityLogger } from '../api/activityLogger';
 import { listenUpdateProgress, tauriBridge } from '../api/tauriBridge';
 import type {
   AboutBundlePayload,
@@ -41,7 +42,12 @@ export function AboutUpdateCard({
       .then((res) => {
         if (active) setBundle(res);
       })
-      .catch(() => {});
+      .catch((err) => {
+        const msg = err instanceof Error ? err.message : String(err);
+        activityLogger.log('WARN', 'Updater', `Не удалось загрузить сведения о программе: ${msg}`, {
+          errorCode: 'ABOUT_BUNDLE_ERR',
+        });
+      });
 
     let unlisten = () => {};
     void listenUpdateProgress((ev) => {
@@ -60,7 +66,12 @@ export function AboutUpdateCard({
             onNotify(res.message, 'emerald');
           }
         })
-        .catch(() => {});
+        .catch((err) => {
+          const msg = err instanceof Error ? err.message : String(err);
+          activityLogger.log('WARN', 'Updater', `Фоновая проверка обновлений не удалась: ${msg}`, {
+            errorCode: 'UPDATE_AUTOCHECK_ERR',
+          });
+        });
     }
 
     return () => {

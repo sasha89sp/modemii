@@ -168,6 +168,32 @@ fn target_summary(cfg: &DesktopForwardConfigDto) -> String {
     }
 }
 
+fn safe_target_for_log(cfg: &DesktopForwardConfigDto) -> String {
+    match cfg.mode.as_str() {
+        "clipboard_only" => "clipboard".to_string(),
+        "telegram_deeplink" => {
+            if cfg.target.trim().is_empty() {
+                "tg:(empty)".to_string()
+            } else {
+                "tg:(set)".to_string()
+            }
+        }
+        "window_match" => {
+            if cfg.browser_tab_index > 0 {
+                format!(
+                    "{}[tab={}]:{}",
+                    cfg.exe_filter.trim(),
+                    cfg.browser_tab_index,
+                    cfg.title_filter.trim()
+                )
+            } else {
+                format!("{}:{}", cfg.exe_filter.trim(), cfg.title_filter.trim())
+            }
+        }
+        _ => cfg.mode.clone(),
+    }
+}
+
 fn record_activity(
     app: &tauri::AppHandle,
     level: &str,
@@ -204,11 +230,23 @@ pub fn init_worker(app: tauri::AppHandle) {
             while let Some(job) = rx.recv().await {
                 let t0 = Instant::now();
                 let target_lbl = target_summary(&job.cfg);
+                let safe_target = safe_target_for_log(&job.cfg);
                 let db_opt = db_from_app(&app);
 
                 if !job.is_test && job.sms_id > 0 {
                     if let Some(ref db) = db_opt {
                         if db.is_sms_forwarded(job.sms_id, FORWARD_CHANNEL_KEY) {
+                            let ms = t0.elapsed().as_millis() as u64;
+                            record_activity(
+                                &app,
+                                "DIAG",
+                                &format!(
+                                    "SMS #{} пропущена как дубль (target={safe_target}, content={}, auto_send={})",
+                                    job.sms_id, job.cfg.content_mode, job.cfg.auto_send
+                                ),
+                                ms,
+                                None,
+                            );
                             continue;
                         }
                     }
@@ -233,7 +271,10 @@ pub fn init_worker(app: tauri::AppHandle) {
                     record_activity(
                         &app,
                         "INFO",
-                        &format!("SMS #{} от «{}» пропущена фильтром", job.sms_id, job.sender),
+                        &format!(
+                            "SMS #{} от «{}» пропущена фильтром (mode={}, target={safe_target}, content={}, auto_send={})",
+                            job.sms_id, job.sender, job.cfg.sender_filter_mode, job.cfg.content_mode, job.cfg.auto_send
+                        ),
                         ms,
                         None,
                     );
@@ -284,8 +325,8 @@ pub fn init_worker(app: tauri::AppHandle) {
                             &app,
                             "TX",
                             &format!(
-                                "{prefix} ({}) → {note} [mode={}]",
-                                job.sender, job.cfg.mode
+                                "{prefix} #{} ({}) → {note} [target={safe_target} content={} auto_send={}]",
+                                job.sms_id, job.sender, job.cfg.content_mode, job.cfg.auto_send
                             ),
                             elapsed_ms,
                             None,
@@ -302,12 +343,15 @@ pub fn init_worker(app: tauri::AppHandle) {
                                 );
                             }
                         }
-                        let err_msg = e.to_string();
+                        let err_msg = format!("{e:#}");
                         set_last_status(format!("{now_str} · Ошибка: {err_msg}"));
                         record_activity(
                             &app,
                             "ERR",
-                            &format!("Ошибка пересылки SMS ({}): {err_msg}", job.sender),
+                            &format!(
+                                "Ошибка пересылки SMS #{} ({}) [target={safe_target} content={} auto_send={}]: {err_msg}",
+                                job.sms_id, job.sender, job.cfg.content_mode, job.cfg.auto_send
+                            ),
                             elapsed_ms,
                             Some("SMS_FORWARD_ERR"),
                         );
@@ -343,6 +387,22 @@ pub fn enqueue_sms_batch(
         return;
     }
     let Some(tx) = FORWARD_TX.get() else {
+        if let Ok(mut g) = st.inner.lock() {
+            if read_desktop_forward_config(&g).enabled {
+                g.activity.record(
+                    "WARN",
+                    "DesktopForward",
+                    "",
+                    port,
+                    &format!(
+                        "Очередь DesktopForward не инициализирована, пропущено {} SMS",
+                        items.len()
+                    ),
+                    None,
+                    Some("SMS_FWD_NOT_READY".into()),
+                );
+            }
+        }
         return;
     };
     let (cfg, modem_tag) = match st.inner.lock() {
@@ -368,18 +428,55 @@ pub fn enqueue_sms_batch(
         return;
     }
 
+    let mut skipped_no_id = 0usize;
+    let mut send_errs = 0usize;
+    let mut last_send_err = String::new();
     for item in items {
         let Some(sms_id) = item.sms_id else {
+            skipped_no_id += 1;
             continue;
         };
-        let _ = tx.send(ForwardJob {
+        if let Err(e) = tx.send(ForwardJob {
             sms_id,
             modem_tag: modem_tag.clone(),
             sender: item.sender.clone(),
             body: item.body.clone(),
             cfg: cfg.clone(),
             is_test: false,
-        });
+        }) {
+            send_errs += 1;
+            last_send_err = e.to_string();
+        }
+    }
+    if skipped_no_id > 0 || send_errs > 0 {
+        if let Ok(mut g) = st.inner.lock() {
+            if skipped_no_id > 0 {
+                g.activity.record(
+                    "WARN",
+                    "DesktopForward",
+                    "",
+                    port,
+                    &format!(
+                        "Пропущено {skipped_no_id} SMS без sms_id при постановке в очередь DesktopForward"
+                    ),
+                    None,
+                    Some("SMS_FWD_NO_ID".into()),
+                );
+            }
+            if send_errs > 0 {
+                g.activity.record(
+                    "ERR",
+                    "DesktopForward",
+                    "",
+                    port,
+                    &format!(
+                        "Ошибка постановки {send_errs} SMS в очередь DesktopForward: {last_send_err}"
+                    ),
+                    None,
+                    Some("SMS_FWD_ENQUEUE_ERR".into()),
+                );
+            }
+        }
     }
 }
 

@@ -9,16 +9,31 @@ const isPopupOverlay = window.location.hash === '#popup-overlay';
 
 if (!isPopupOverlay) {
   window.addEventListener('error', (ev) => {
-    activityLogger.log('ERR', 'Window', ev.message || 'Необработанная ошибка окна', {
-      errorCode: 'WINDOW_ERR',
-    });
+    const loc = ev.filename ? ` @ ${ev.filename}:${ev.lineno || 0}:${ev.colno || 0}` : '';
+    const stack =
+      ev.error instanceof Error && ev.error.stack
+        ? ` | stack=[${ev.error.stack.replace(/\s+/g, ' ').trim().slice(0, 220)}]`
+        : '';
+    activityLogger.log(
+      'ERR',
+      'Window',
+      `${ev.message || 'Необработанная ошибка окна'}${loc}${stack}`,
+      { errorCode: 'WINDOW_ERR' },
+    );
   });
 
   window.addEventListener('unhandledrejection', (ev) => {
     const reason = ev.reason instanceof Error ? ev.reason.message : String(ev.reason);
-    activityLogger.log('ERR', 'Promise', reason || 'Необработанный отказ Promise', {
-      errorCode: 'UNHANDLED_REJECTION',
-    });
+    const stack =
+      ev.reason instanceof Error && ev.reason.stack
+        ? ` | stack=[${ev.reason.stack.replace(/\s+/g, ' ').trim().slice(0, 220)}]`
+        : '';
+    activityLogger.log(
+      'ERR',
+      'Promise',
+      `${reason || 'Необработанный отказ Promise'}${stack}`,
+      { errorCode: 'UNHANDLED_REJECTION' },
+    );
   });
 
   // Log clicks ONLY on tabs and buttons (ignores empty space, text, backgrounds, and never reads passwords).

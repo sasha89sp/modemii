@@ -1,5 +1,5 @@
 project: Huawei E173 Studio
-version: "1.9.0"
+version: "1.9.1"
 versioning_rule: "На любой пуш с правками обязательно увеличивать версию на +0.01 синхронно во всех манифестах (src-tauri/Cargo.toml, tauri.conf.json, tauri.android.conf.json, dto.rs, models.ts, CHANGELOG.md, HANDOFF.yaml)."
 license: "MIT (Slint rollback branch v1.5.0 frozen)"
 stack:
@@ -9,7 +9,7 @@ build_targets:
   mobile: aarch64-linux-android (Tauri v2 from 360px)
   planned: x86_64-unknown-linux-gnu, aarch64-apple-darwin
 
-current_task: "Завершена v1.9.0: добавлено перетаскивание вкладок сценариев мышкой/тачем (scenario_move с сохранением порядка и active_scenario_idx по id), кнопка ✎ и двойной клик для быстрого переименования, компактные выпадающие списки подстановки из USSD и Контактов в редакторе шага (ScenarioTabStrip.tsx, ScenarioQuickPickers.tsx). Кнопка Дублировать по-прежнему добавляет копию в конец."
+current_task: "Завершена v1.9.1: усилена наблюдаемость (чек-лист Definition of Done по Единому журналу и 4-й пункт отчёта в AGENTS.md, componentStack/stack в ErrorBoundary и window/Promise-обработчиках, замена немых .catch в App/AboutUpdateCard/AutomationSettingsCard/DesktopForwardCard на WARN, расширение build_full_session_report полями VAD/top_bar_pins, сводкой DesktopForward без секретов, листингом UserData/Sounds и последними 8 scenario_runs, а также детализация логов sms_forwarder.rs с маскировкой tg target)."
 last_green_commit: "1c317c3 (GitHub Actions Success — Slint v1.5.0)"
 
 known_issues:
@@ -68,5 +68,5 @@ modules:
   top_bar_quick_presets: implemented
   unified_scenarios_and_tasks: implemented
 
-next_step: "Дождаться зелёного прогона GitHub Actions CI для v1.9.0 и проверить перетаскивание/переименование сценариев, подстановку USSD/Контактов и оба тестовых сценария на реальном модеме."
+next_step: "Дождаться зелёного прогона GitHub Actions CI для v1.9.1, проверить новые секции в «Отладка → Копир. сессию» и протестировать перетаскивание/переименование сценариев и оба тестовых сценария на реальном модеме."
 entry_point: "src-tauri/src/lib.rs::run() + src/main.tsx"
