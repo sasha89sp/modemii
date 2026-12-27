@@ -115,6 +115,11 @@ export function normalizeBootstrapSnapshot(
         typeof rawSettings.muteMicInScenario === 'boolean'
           ? rawSettings.muteMicInScenario
           : true,
+      delayedBalanceSmsWaitSec:
+        typeof rawSettings.delayedBalanceSmsWaitSec === 'number' &&
+        rawSettings.delayedBalanceSmsWaitSec >= 0
+          ? Math.min(600, Math.round(rawSettings.delayedBalanceSmsWaitSec))
+          : 120,
     },
     constructorState: {
       activePreset,

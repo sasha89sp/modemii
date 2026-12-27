@@ -74,6 +74,7 @@ pub fn spawn_background_worker(app: AppHandle<Wry>) {
         let mut last_urc = Instant::now();
         let mut last_sched = Instant::now();
         let mut last_outbox = Instant::now();
+        let mut last_reconcile = Instant::now();
 
         loop {
             let Some(st) = app.try_state::<AppState>() else {
@@ -126,6 +127,11 @@ pub fn spawn_background_worker(app: AppHandle<Wry>) {
                 crate::automation_outbox::flush_outbox_if_due(&st);
             }
 
+            if last_reconcile.elapsed() >= Duration::from_secs(5) {
+                last_reconcile = Instant::now();
+                process_pending_balance_reconcile(&app, &st);
+            }
+
             let contentions = drain_pending_contentions();
             if !contentions.is_empty() {
                 if let Ok(mut g) = st.inner.lock() {
@@ -150,6 +156,63 @@ pub fn spawn_background_worker(app: AppHandle<Wry>) {
             std::thread::sleep(Duration::from_millis(750));
         }
     });
+}
+
+fn process_pending_balance_reconcile(app: &AppHandle<Wry>, st: &AppState) {
+    let (db, excel_path, cols, read_only) = {
+        let Ok(g) = st.inner.lock() else {
+            return;
+        };
+        (
+            g.db.clone(),
+            g.storage.excel_path(),
+            g.settings.excel_columns.clone(),
+            g.storage.is_read_only(),
+        )
+    };
+    if read_only {
+        return;
+    }
+    let now_ms = Local::now().timestamp_millis();
+    let outcomes = huawei_e173_studio::core::balance_reconcile::reconcile_pending_balance_runs(&db, now_ms);
+    if outcomes.is_empty() {
+        return;
+    }
+
+    let excel_err = match db.list_scenario_runs() {
+        Ok(all_rows) => huawei_e173_studio::core::excel::export_results(&excel_path, &cols, &all_rows).err(),
+        Err(e) => Some(e),
+    };
+
+    if let Ok(mut g) = st.inner.lock() {
+        for o in &outcomes {
+            let tag = if o.expired { "WARN" } else { "INFO" };
+            g.activity.record(tag, "Scenario", "", "", &o.detail, None, None);
+        }
+        if let Some(ref e) = excel_err {
+            g.activity.record(
+                "WARN",
+                "Excel",
+                "",
+                "",
+                &format!("Ошибка автообновления Excel после SMS-сверки: {e:#}"),
+                None,
+                None,
+            );
+        } else {
+            g.activity.record(
+                "DIAG",
+                "Excel",
+                "",
+                "",
+                "scenario_results.xlsx автоматически дозаполнен по пришедшим SMS",
+                None,
+                None,
+            );
+        }
+        let sync = AppState::build_state_sync_event(&g, "balance_reconcile");
+        let _ = app.emit("asrx://state-sync", &sync);
+    }
 }
 
 fn run_scan_and_sync(app: &AppHandle<Wry>, st: &AppState, forced: bool) -> bool {
@@ -545,6 +608,9 @@ fn run_scan_and_sync(app: &AppHandle<Wry>, st: &AppState, forced: bool) -> bool 
         }
         let _ = app.emit("asrx://state-sync", &payload);
     }
+    if total_sms_added_outer > 0 {
+        process_pending_balance_reconcile(app, st);
+    }
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     crate::tray::update_tray_summary(app);
     true
@@ -852,6 +918,9 @@ fn poll_single_modem_urc(
                 }
             }
             let _ = app.emit("asrx://state-sync", &payload);
+        }
+        if stats.added_count > 0 {
+            process_pending_balance_reconcile(app, st);
         }
         #[cfg(not(any(target_os = "android", target_os = "ios")))]
         crate::tray::update_tray_summary(app);

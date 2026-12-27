@@ -497,6 +497,7 @@ export default function App() {
           smsMessages: ev.smsMessages,
           smsCounters: ev.smsCounters,
           callHistory: ev.callHistory,
+          scenarioRuns: Array.isArray(ev.scenarioRuns) ? ev.scenarioRuns : prev.scenarioRuns,
         }));
       }).then((fn) => {
         unlistenSync = fn;
@@ -935,9 +936,26 @@ export default function App() {
             () => tauriBridge.scenarioRun(activeModem),
             { backendLogged: true },
           );
-          setSnap((prev) => ({ ...prev, scenarioRuns: [res.data, ...prev.scenarioRuns] }));
+          setSnap((prev) => {
+            const first = prev.scenarioRuns[0];
+            const isDup = first && first.ts === res.data.ts && first.cachedLabel === res.data.cachedLabel;
+            return {
+              ...prev,
+              scenarioRuns: isDup
+                ? [res.data, ...prev.scenarioRuns.slice(1)]
+                : [res.data, ...prev.scenarioRuns],
+            };
+          });
           setScenarioProgress({ modemId: activeModem.id, pct: 100, text: res.message });
-          notify(res.message, 'emerald');
+          const runToastVariant =
+            res.data.status === 'СОВПАЛ'
+              ? 'emerald'
+              : res.data.status === 'ОЖИДАЕТ SMS'
+                ? 'cyan'
+                : res.data.status === 'НЕ СОВПАЛ'
+                  ? 'rose'
+                  : 'amber';
+          notify(res.message, runToastVariant);
         } catch (err) {
           const msg = err instanceof Error ? err.message : 'Ошибка выполнения сценария';
           setScenarioProgress({ modemId: activeModem.id, pct: 0, text: `Ошибка: ${msg}` });
@@ -2031,9 +2049,26 @@ export default function App() {
                   () => tauriBridge.scenarioRun(activeModem),
                   { backendLogged: true },
                 );
-                setSnap((prev) => ({ ...prev, scenarioRuns: [res.data, ...prev.scenarioRuns] }));
+                setSnap((prev) => {
+                  const first = prev.scenarioRuns[0];
+                  const isDup = first && first.ts === res.data.ts && first.cachedLabel === res.data.cachedLabel;
+                  return {
+                    ...prev,
+                    scenarioRuns: isDup
+                      ? [res.data, ...prev.scenarioRuns.slice(1)]
+                      : [res.data, ...prev.scenarioRuns],
+                  };
+                });
                 setScenarioProgress({ modemId: activeModem.id, pct: 100, text: res.message });
-                notify(res.message, 'emerald');
+                const runToastVariant =
+                  res.data.status === 'СОВПАЛ'
+                    ? 'emerald'
+                    : res.data.status === 'ОЖИДАЕТ SMS'
+                      ? 'cyan'
+                      : res.data.status === 'НЕ СОВПАЛ'
+                        ? 'rose'
+                        : 'amber';
+                notify(res.message, runToastVariant);
               } catch (err) {
                 const msg = err instanceof Error ? err.message : 'Ошибка выполнения сценария';
                 setScenarioProgress({ modemId: activeModem.id, pct: 0, text: `Ошибка: ${msg}` });

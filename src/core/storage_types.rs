@@ -19,6 +19,10 @@ fn default_vad_max_wait_sec() -> u32 {
     45
 }
 
+fn default_delayed_balance_sms_wait_sec() -> u32 {
+    120
+}
+
 pub fn default_status_bar_buttons() -> Vec<String> {
     vec![
         "modem_reset".to_string(),
@@ -241,6 +245,8 @@ pub struct AppSettings {
     pub vad_max_wait_sec: u32,
     #[serde(default = "default_true")]
     pub mute_mic_in_scenario: bool,
+    #[serde(default = "default_delayed_balance_sms_wait_sec")]
+    pub delayed_balance_sms_wait_sec: u32,
     pub language: String,
     pub secret_mode: String,
     pub popup_corner: String,
@@ -400,6 +406,7 @@ impl Default for AppSettings {
             vad_rms_threshold: default_vad_rms_threshold(),
             vad_max_wait_sec: default_vad_max_wait_sec(),
             mute_mic_in_scenario: true,
+            delayed_balance_sms_wait_sec: default_delayed_balance_sms_wait_sec(),
             language: "ru".to_string(),
             secret_mode: "dpapi".to_string(),
             popup_corner: "bottom-right".to_string(),

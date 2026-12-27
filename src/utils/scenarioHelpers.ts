@@ -304,6 +304,102 @@ export function formatStepShortLabel(step: ScenarioStepDto): string {
   return p1 ? `${step.stepType} ${p1}` : step.stepType;
 }
 
+export function normalizeStepFieldsOnTypeChange(
+  _prevType: string,
+  nextType: string,
+  curP1: string,
+  curP2: string,
+  curP3: string,
+): { stepType: string; p1: string; p2: string; p3: string } {
+  const p1 = curP1.trim();
+  const p2 = curP2.trim();
+  const p3 = curP3.trim();
+  const isStorageTag = /^(SQLite|SIM)$/i.test(p3);
+  const isDcsTag = /^DCS\s*(15|72)$/i.test(p2);
+
+  switch (nextType) {
+    case 'Номер USSD':
+    case 'Произв. USSD':
+      return {
+        stepType: nextType,
+        p1: p1 || (nextType === 'Номер USSD' ? '*111*0887#' : '*100#'),
+        p2: isDcsTag ? p2.toUpperCase() : 'DCS 15',
+        p3: '',
+      };
+    case 'Баланс':
+      return {
+        stepType: nextType,
+        p1: p1 || '*100#',
+        p2: /^\d+$/.test(p2) ? p2 : '20',
+        p3: isStorageTag ? '' : p3,
+      };
+    case 'Отпр. SMS':
+      return {
+        stepType: nextType,
+        p1,
+        p2: isDcsTag ? '' : p2,
+        p3: isStorageTag ? '' : p3,
+      };
+    case 'Пауза (с)':
+      return {
+        stepType: nextType,
+        p1: /^\d+$/.test(p1) ? p1 : '3',
+        p2: '',
+        p3: '',
+      };
+    case 'Звонок+WAV/DTMF': {
+      const cleanP3 = isStorageTag ? '' : p3;
+      return {
+        stepType: nextType,
+        p1,
+        p2: /^\d+$/.test(p2) ? p2 : '60',
+        p3: cleanP3,
+      };
+    }
+    case 'DTMF':
+      return {
+        stepType: nextType,
+        p1: /^[0-9*#]+$/.test(p1) ? p1 : '',
+        p2: '',
+        p3: '',
+      };
+    case 'Контакт':
+      return {
+        stepType: nextType,
+        p1,
+        p2: isDcsTag ? '' : p2,
+        p3: isStorageTag ? (p3.toUpperCase() === 'SIM' ? 'SIM' : 'SQLite') : 'SQLite',
+      };
+    default:
+      return { stepType: nextType, p1, p2, p3: isStorageTag ? '' : p3 };
+  }
+}
+
+export function formatStepParamsSummary(
+  step: ScenarioStepDto,
+  showP2: boolean,
+  showP3: boolean,
+): string {
+  const p1 = step.param1?.trim() ?? '';
+  let p2 = showP2 ? (step.param2?.trim() ?? '') : '';
+  let p3 = showP3 ? (step.param3?.trim() ?? '') : '';
+
+  if (step.stepType === 'Пауза (с)' || step.stepType === 'DTMF') {
+    p2 = '';
+    p3 = '';
+  } else if (step.stepType === 'Номер USSD' || step.stepType === 'Произв. USSD') {
+    p3 = '';
+  } else if (step.stepType === 'Звонок+WAV/DTMF') {
+    if (p2 && /^\d+$/.test(p2)) p2 = `${p2}с`;
+    if (/^(SQLite|SIM)$/i.test(p3)) p3 = '';
+  } else if (step.stepType === 'Баланс') {
+    if (p2 && /^\d+$/.test(p2)) p2 = `SMS ≤${p2}с`;
+    if (/^(SQLite|SIM)$/i.test(p3)) p3 = '';
+  }
+
+  return [p1, p2, p3].filter(Boolean).join(' · ') || '—';
+}
+
 export function formatStepHint(scenarioName: string, step: ScenarioStepDto): string {
   const params = [step.param1, step.param2, step.param3].filter(Boolean).join(' · ');
   return `${scenarioName} → ${step.stepType}${params ? `: ${params}` : ''}`;

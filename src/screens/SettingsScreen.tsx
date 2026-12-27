@@ -329,6 +329,47 @@ export function SettingsScreen({
         <table className="prop-table" style={{ borderTop: '1px solid var(--border-card)' }}>
           <tbody>
             <tr>
+              <td className="p-label">
+                Ожидание ответной SMS о балансе после сценария (сек)
+                <span className="p-hint">По умолчанию 120 с (2 мин). При 0 дозаполнение и пересчёт Excel после завершения отключаются.</span>
+              </td>
+              <td className="p-ctrl">
+                <div className="ctrl-box" style={{ flexWrap: 'wrap', gap: 6 }}>
+                  <input
+                    type="number"
+                    min={0}
+                    max={600}
+                    className="input mono"
+                    style={{ width: 78 }}
+                    value={settings.delayedBalanceSmsWaitSec ?? 120}
+                    onChange={(e) => {
+                      const raw = Number(e.target.value);
+                      const val = Number.isFinite(raw) ? Math.max(0, Math.min(600, Math.round(raw))) : 120;
+                      onChange({ ...settings, delayedBalanceSmsWaitSec: val });
+                    }}
+                  />
+                  <div className="seg-group">
+                    {[
+                      [0, 'Выкл'],
+                      [60, '1м'],
+                      [120, '2м'],
+                      [180, '3м'],
+                      [300, '5м'],
+                    ].map(([sec, lbl]) => (
+                      <button
+                        key={sec}
+                        type="button"
+                        className={`seg-btn ${(settings.delayedBalanceSmsWaitSec ?? 120) === sec ? 'active' : ''}`}
+                        onClick={() => onChange({ ...settings, delayedBalanceSmsWaitSec: Number(sec) }, true)}
+                      >
+                        {lbl}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </td>
+            </tr>
+            <tr>
               <td className="p-label">Тестирование всплывающих окон</td>
               <td className="p-ctrl">
                 <div className="seg-group">

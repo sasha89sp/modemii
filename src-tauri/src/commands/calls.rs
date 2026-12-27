@@ -936,6 +936,7 @@ pub async fn call_run_voice_preset(
                 vad_threshold: g.settings.vad_rms_threshold.clamp(80, 5000),
                 default_vad_max_wait_sec: g.settings.vad_max_wait_sec.clamp(5, 300),
                 mute_mic_during_call: g.settings.mute_mic_in_scenario,
+                delayed_balance_sms_wait_sec: g.settings.delayed_balance_sms_wait_sec.min(600),
             };
             (
                 dto_to_modem_snapshot(&active),

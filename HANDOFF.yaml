@@ -1,5 +1,5 @@
 project: Huawei E173 Studio
-version: "1.9.5"
+version: "1.9.6"
 versioning_rule: "На любой пуш с правками обязательно увеличивать версию на +0.01 синхронно во всех манифестах (src-tauri/Cargo.toml, tauri.conf.json, tauri.android.conf.json, dto.rs, models.ts, CHANGELOG.md, HANDOFF.yaml)."
 license: "MIT (Slint rollback branch v1.5.0 frozen)"
 stack:
@@ -9,7 +9,7 @@ build_targets:
   mobile: aarch64-linux-android (Tauri v2 from 360px)
   planned: x86_64-unknown-linux-gnu, aarch64-apple-darwin
 
-current_task: "Завершена v1.9.5: добавлена кнопка «Отмена» в статусе шага и «■»/«■ Стоп» для остановки одиночного звонка (с блокировкой параллельных шагов на COM_MUTEX и авто-стопом при удалении), живой прогресс asrx://scenario-progress в call_run_voice_preset, флаги stopped_by_user/wav_errors в VoiceCallOutcome (WARN вместо ложного OK), предпроверка отсутствующих WAV до звонка (findMissingWavFiles + подсветка чипов) и автоподстановка реальных записей в «Шаблоны 0890»."
+current_task: "Завершена v1.9.6: реализована отложенная хронологическая сверка баланса по SMS с дозаполнением SQLite + Excel (миграция v5 scenario_balance_pending, balance_reconcile.rs, авто-пуш scenarioRuns в state-sync), убран баг ложного СОВПАЛ, добавлена настройка тайм-аута delayed_balance_sms_wait_sec (по умолчанию 120с / 2 мин, 0..600с), очистка чужих полей при смене типа шага (normalizeStepFieldsOnTypeChange) и выравнивание интерфейса Сценариев (2-колоночная шапка, inline-подстановка USSD/Контактов, встроенные DCS/SQLite|SIM, однострочная Отмена, сворачиваемый Конструктор Excel без кнопки Ок)."
 last_green_commit: "1c317c3 (GitHub Actions Success — Slint v1.5.0)"
 
 known_issues:
@@ -67,6 +67,7 @@ modules:
   desktop_sms_forwarder_clipboard_tg_firefox: implemented
   top_bar_quick_presets: implemented
   unified_scenarios_and_tasks: implemented
+  delayed_sms_balance_reconciliation: implemented
 
-next_step: "Дождаться зелёного прогона GitHub Actions CI для v1.9.5 и проверить кнопку «Отмена» при звонке в шагах, отображение хода/результата одиночного шага, предупреждения об отсутствующих WAV и подбор реальных записей в «Шаблоны 0890»."
+next_step: "Дождаться зелёного прогона GitHub Actions CI для v1.9.6 и проверить в режимах ПК / Планшет / Телефон + мини-окнах Конструктора выравнивание редактора Сценариев, сворачивание Конструктора Excel, настройку тайм-аута SMS-баланса (120с) и отложенное дозаполнение Excel после сценария с USSD→SMS."
 entry_point: "src-tauri/src/lib.rs::run() + src/main.tsx"

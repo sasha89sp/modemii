@@ -21,6 +21,8 @@ import {
   DEFAULT_STEP_COLUMNS,
   exportStepsToCsv,
   findMissingWavFiles,
+  formatStepParamsSummary,
+  normalizeStepFieldsOnTypeChange,
   parseCallTimelineChips,
   parseStepsFromCsv,
   removeCallTimelineToken,
@@ -257,6 +259,25 @@ export function ScenariosScreen({
   const [localStepResults, setLocalStepResults] = useState<Record<string, StepRunState>>({});
   const [newScenarioName, setNewScenarioName] = useState('');
   const [newPreset, setNewPreset] = useState('');
+  const [excelCollapsed, setExcelCollapsed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('e173_excel_ctor_collapsed') === '1';
+    } catch (err) {
+      activityLogger.log('WARN', 'UI', `Не удалось прочитать e173_excel_ctor_collapsed: ${err instanceof Error ? err.message : String(err)}`);
+      return false;
+    }
+  });
+  const toggleExcelCollapsed = () => {
+    setExcelCollapsed((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('e173_excel_ctor_collapsed', next ? '1' : '0');
+      } catch (err) {
+        activityLogger.log('WARN', 'UI', `Не удалось сохранить e173_excel_ctor_collapsed: ${err instanceof Error ? err.message : String(err)}`);
+      }
+      return next;
+    });
+  };
   const [draftName, setDraftName] = useState(name);
   const [draftOp, setDraftOp] = useState(opFilter);
   const headerTimerRef = useRef<number | null>(null);
@@ -792,76 +813,60 @@ export function ScenariosScreen({
           );
         })()}
 
-        <div className="card-body flush">
-          <table className="prop-table">
-            <tbody>
-              <tr>
-                <td className="p-label">Название сценария</td>
-                <td className="p-ctrl">
-                  <div className="ctrl-box">
-                    <input
-                      ref={nameInputRef}
-                      className="input"
-                      value={draftName}
-                      onChange={(e) => {
-                        const v = e.target.value;
-                        setDraftName(v);
-                        scheduleHeaderSave(v, draftOp);
-                      }}
-                      onBlur={() => flushHeaderSave()}
-                    />
-                  </div>
-                </td>
-              </tr>
-              <tr>
-                <td className="p-label">Оператор автозапуска</td>
-                <td className="p-ctrl">
-                  <div className="ctrl-box">
-                    <input
-                      className="input"
-                      value={draftOp}
-                      onChange={(e) => {
-                        const v = e.target.value;
-                        setDraftOp(v);
-                        scheduleHeaderSave(draftName, v);
-                      }}
-                      onBlur={() => flushHeaderSave()}
-                      placeholder="МТС / пусто = любой"
-                    />
-                  </div>
-                </td>
-              </tr>
-              <tr>
-                <td className="p-label">
-                  Автозапуск при регистрации SIM
-                  <span className="p-hint">1 раз за сессию IMEI+IMSI</span>
-                </td>
-                <td className="p-ctrl">
-                  <button
-                    className={`switch ${autoStart ? 'on' : ''}`}
-                    onClick={() => onSaveHeader(draftName, draftOp, !autoStart, continueOnErr)}
-                    aria-label="Автозапуск при регистрации SIM"
-                  />
-                </td>
-              </tr>
-              <tr>
-                <td className="p-label">Продолжать при ошибке шага</td>
-                <td className="p-ctrl">
-                  <button
-                    className={`switch ${continueOnErr ? 'on' : ''}`}
-                    onClick={() => onSaveHeader(draftName, draftOp, autoStart, !continueOnErr)}
-                    aria-label="Продолжать при ошибке шага"
-                  />
-                </td>
-              </tr>
-              <tr>
-                <td className="p-label">Файл экспорта Excel</td>
-                <td className="p-ctrl mono" style={{ color: 'var(--cyan-bright)' }}>
-                  UserData/Excel/scenario_results.xlsx
-                </td>
-              </tr>
-            </tbody>
-          </table>
+        <div className="card-body" style={{ padding: '8px 12px', gap: 8 }}>
+          <div className="sc-meta-grid">
+            <label style={{ display: 'flex', flexDirection: 'column', gap: 3, minWidth: 0 }}>
+              <span className="card-sub" style={{ fontSize: 10.8, fontWeight: 500 }}>Название сценария</span>
+              <input
+                ref={nameInputRef}
+                className="input"
+                value={draftName}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  setDraftName(v);
+                  scheduleHeaderSave(v, draftOp);
+                }}
+                onBlur={() => flushHeaderSave()}
+              />
+            </label>
+            <label style={{ display: 'flex', flexDirection: 'column', gap: 3, minWidth: 0 }}>
+              <span className="card-sub" style={{ fontSize: 10.8, fontWeight: 500 }}>Оператор автозапуска (пусто = любой)</span>
+              <input
+                className="input"
+                value={draftOp}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  setDraftOp(v);
+                  scheduleHeaderSave(draftName, v);
+                }}
+                onBlur={() => flushHeaderSave()}
+                placeholder="МТС / пусто = любой"
+              />
+            </label>
+          </div>
+          <div className="sc-meta-toggles">
+            <label className="row" style={{ gap: 7, cursor: 'pointer', minWidth: 0 }}>
+              <button
+                type="button"
+                className={`switch ${autoStart ? 'on' : ''}`}
+                onClick={() => onSaveHeader(draftName, draftOp, !autoStart, continueOnErr)}
+                aria-label="Автозапуск при регистрации SIM"
+              />
+              <span style={{ fontSize: 11.8 }}>Автозапуск при регистрации SIM (1 раз за сессию IMEI+IMSI)</span>
+            </label>
+            <label className="row" style={{ gap: 7, cursor: 'pointer', minWidth: 0 }}>
+              <button
+                type="button"
+                className={`switch ${continueOnErr ? 'on' : ''}`}
+                onClick={() => onSaveHeader(draftName, draftOp, autoStart, !continueOnErr)}
+                aria-label="Продолжать при ошибке шага"
+              />
+              <span style={{ fontSize: 11.8 }}>Продолжать при ошибке шага</span>
+            </label>
+            <span className="mono card-sub" style={{ marginLeft: 'auto', color: 'var(--cyan-bright)' }} title="Файл экспорта Excel">
+              Excel: UserData/Excel/scenario_results.xlsx
+            </span>
+          </div>
         </div>
       </div>
 
@@ -922,7 +927,7 @@ export function ScenariosScreen({
                 <th>Параметры</th>
                 {stepCols.note && <th style={{ width: 120 }}>Заметка</th>}
                 {stepCols.command && <th style={{ width: 168 }}>Команда / ход</th>}
-                {stepCols.status && <th style={{ width: 126 }}>Статус</th>}
+                {stepCols.status && <th style={{ width: 178 }}>Статус</th>}
                 {stepCols.result && <th style={{ width: 170 }}>Результат</th>}
                 <th className="act" style={{ width: 136 }}>Управление</th>
               </tr>
@@ -938,13 +943,7 @@ export function ScenariosScreen({
                   const isThisStepRunning = busyStepId === stepPinId || sr?.status === 'running';
                   const missingWavs =
                     st.stepType === 'Звонок+WAV/DTMF' ? findMissingWavFiles(st.param3, wavFiles) : [];
-                  const shownParams = [
-                    st.param1,
-                    stepCols.param2 ? st.param2 : '',
-                    stepCols.param3 ? st.param3 : '',
-                  ]
-                    .filter(Boolean)
-                    .join(' · ');
+                  const shownParams = formatStepParamsSummary(st, stepCols.param2, stepCols.param3);
                   const statusMeta: Record<StepStatus, { label: string; cls: string }> = {
                     idle: { label: '—', cls: '' },
                     running: { label: 'Выполняется…', cls: 'pill-cyan' },
@@ -1025,7 +1024,7 @@ export function ScenariosScreen({
                       {stepCols.status && (
                         <td data-label="Статус" className="resp-stack" style={{ fontSize: 11.2 }}>
                           {sr || isThisStepRunning ? (
-                            <div className="row wrap" style={{ gap: 4, alignItems: 'center' }}>
+                            <div className="step-status-inline">
                               <span className={`pill ${stMeta.cls}`}>{stMeta.label}</span>
                               {isThisStepRunning && (
                                 <button
@@ -1187,15 +1186,10 @@ export function ScenariosScreen({
                     key={t}
                     type="button"
                     className={`seg-btn ${stepType === t ? 'active' : ''}`}
-                    onClick={() =>
-                      commitStepEdit(
-                        {
-                          stepType: t,
-                          ...(t === 'Контакт' && !p3.trim() ? { p3: 'SQLite' } : {}),
-                        },
-                        true,
-                      )
-                    }
+                    onClick={() => {
+                      const norm = normalizeStepFieldsOnTypeChange(stepType, t, p1, p2, p3);
+                      commitStepEdit(norm, true);
+                    }}
                   >
                     {t}
                   </button>
@@ -1205,46 +1199,113 @@ export function ScenariosScreen({
               <div
                 style={{
                   display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))',
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))',
                   gap: 8,
                   minWidth: 0,
                 }}
               >
                 <label style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 }}>
                   <span className="card-sub" style={{ fontSize: 11, fontWeight: 500 }}>{labels[0]}</span>
-                  <input
-                    ref={stepP1InputRef}
-                    className="input mono"
-                    value={p1}
-                    onChange={(e) => commitStepEdit({ p1: e.target.value })}
-                    onBlur={() => void flushPendingStepSave()}
-                    placeholder={hints[0]}
-                  />
+                  <div className="inline-combo">
+                    <input
+                      ref={stepP1InputRef}
+                      className="input mono"
+                      value={p1}
+                      onChange={(e) => commitStepEdit({ p1: e.target.value })}
+                      onBlur={() => void flushPendingStepSave()}
+                      placeholder={hints[0]}
+                    />
+                    <ScenarioQuickPickers
+                      stepType={stepType}
+                      ussdPresets={ussdPresets}
+                      contacts={contacts}
+                      onPickUssd={(preset) => {
+                        commitStepEdit(
+                          {
+                            p1: preset.code,
+                            p2: stepType === 'Баланс' ? p2.trim() || '20' : preset.dcs || 'DCS 15',
+                            ...(!noteInput.trim() && preset.title ? { noteInput: preset.title } : {}),
+                          },
+                          true,
+                        );
+                      }}
+                      onPickContact={(contact) => {
+                        if (stepType === 'Контакт') {
+                          commitStepEdit(
+                            {
+                              p1: contact.name,
+                              p2: contact.phone,
+                              p3: contact.source === 'SIM' ? 'SIM' : 'SQLite',
+                            },
+                            true,
+                          );
+                        } else {
+                          commitStepEdit(
+                            {
+                              p1: contact.phone,
+                              ...(!noteInput.trim() && contact.name ? { noteInput: contact.name } : {}),
+                            },
+                            true,
+                          );
+                        }
+                      }}
+                    />
+                  </div>
                 </label>
 
                 {labels[1] !== '—' && (
                   <label style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 }}>
                     <span className="card-sub" style={{ fontSize: 11, fontWeight: 500 }}>{labels[1]}</span>
-                    <input
-                      className="input"
-                      value={p2}
-                      onChange={(e) => commitStepEdit({ p2: e.target.value })}
-                      onBlur={() => void flushPendingStepSave()}
-                      placeholder={hints[1]}
-                    />
+                    {stepType === 'Номер USSD' || stepType === 'Произв. USSD' ? (
+                      <div className="seg-group" style={{ width: '100%' }}>
+                        {(['DCS 15', 'DCS 72'] as const).map((dcsVal) => (
+                          <button
+                            key={dcsVal}
+                            type="button"
+                            className={`seg-btn ${(p2.includes('72') ? 'DCS 72' : 'DCS 15') === dcsVal ? 'active' : ''}`}
+                            onClick={() => commitStepEdit({ p2: dcsVal }, true)}
+                          >
+                            {dcsVal}
+                          </button>
+                        ))}
+                      </div>
+                    ) : (
+                      <input
+                        className="input"
+                        value={p2}
+                        onChange={(e) => commitStepEdit({ p2: e.target.value })}
+                        onBlur={() => void flushPendingStepSave()}
+                        placeholder={hints[1]}
+                      />
+                    )}
                   </label>
                 )}
 
                 {labels[2] !== '—' && (
                   <label style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 }}>
                     <span className="card-sub" style={{ fontSize: 11, fontWeight: 500 }}>{labels[2]}</span>
-                    <input
-                      className="input mono"
-                      value={p3}
-                      onChange={(e) => commitStepEdit({ p3: e.target.value })}
-                      onBlur={() => void flushPendingStepSave()}
-                      placeholder={hints[2]}
-                    />
+                    {stepType === 'Контакт' ? (
+                      <div className="seg-group" style={{ width: '100%' }}>
+                        {(['SQLite', 'SIM'] as const).map((stVal) => (
+                          <button
+                            key={stVal}
+                            type="button"
+                            className={`seg-btn ${(p3.toUpperCase() === 'SIM' ? 'SIM' : 'SQLite') === stVal ? 'active' : ''}`}
+                            onClick={() => commitStepEdit({ p3: stVal }, true)}
+                          >
+                            {stVal}
+                          </button>
+                        ))}
+                      </div>
+                    ) : (
+                      <input
+                        className="input mono"
+                        value={p3}
+                        onChange={(e) => commitStepEdit({ p3: e.target.value })}
+                        onBlur={() => void flushPendingStepSave()}
+                        placeholder={hints[2]}
+                      />
+                    )}
                   </label>
                 )}
 
@@ -1258,63 +1319,6 @@ export function ScenariosScreen({
                     placeholder="Подпись для таблицы и верхнего бара (опц.)"
                   />
                 </label>
-              </div>
-
-              <div className="row wrap" style={{ gap: 6 }}>
-                <ScenarioQuickPickers
-                  stepType={stepType}
-                  ussdPresets={ussdPresets}
-                  contacts={contacts}
-                  onPickUssd={(preset) => {
-                    commitStepEdit(
-                      {
-                        p1: preset.code,
-                        p2: stepType === 'Баланс' ? p2.trim() || '20' : preset.dcs || 'DCS 15',
-                        ...(!noteInput.trim() && preset.title ? { noteInput: preset.title } : {}),
-                      },
-                      true,
-                    );
-                  }}
-                  onPickContact={(contact) => {
-                    if (stepType === 'Контакт') {
-                      commitStepEdit(
-                        {
-                          p1: contact.name,
-                          p2: contact.phone,
-                          p3: contact.source === 'SIM' ? 'SIM' : 'SQLite',
-                        },
-                        true,
-                      );
-                    } else {
-                      commitStepEdit(
-                        {
-                          p1: contact.phone,
-                          ...(!noteInput.trim() && contact.name ? { noteInput: contact.name } : {}),
-                        },
-                        true,
-                      );
-                    }
-                  }}
-                />
-                {stepType === 'Контакт' && (
-                  <>
-                    <span className="card-sub">Хранилище:</span>
-                    <button
-                      type="button"
-                      className={`btn btn-xs ${p3.toUpperCase() === 'SQLITE' || !p3 ? 'btn-active' : ''}`}
-                      onClick={() => commitStepEdit({ p3: 'SQLite' }, true)}
-                    >
-                      SQLite
-                    </button>
-                    <button
-                      type="button"
-                      className={`btn btn-xs ${p3.toUpperCase() === 'SIM' ? 'btn-active' : ''}`}
-                      onClick={() => commitStepEdit({ p3: 'SIM' }, true)}
-                    >
-                      SIM
-                    </button>
-                  </>
-                )}
               </div>
 
               {stepType === 'Звонок+WAV/DTMF' && (() => {
@@ -1505,138 +1509,138 @@ export function ScenariosScreen({
 
       <div className="card">
         <div className="card-hdr">
-          <span className="card-title">Конструктор колонок Excel (пресеты, перетаскивание, заголовки)</span>
+          <span className="card-title">
+            Конструктор колонок Excel ({excelCols.filter((c) => c.enabled).length}/{excelCols.length})
+          </span>
           <div className="row wrap">
-            <div className="seg-group seg-wrap">
-              {excelPresets.map((p) => (
+            {!excelCollapsed && (
+              <>
+                <div className="seg-group seg-wrap">
+                  {excelPresets.map((p) => (
+                    <button
+                      key={p}
+                      className={`seg-btn ${excelPreset === p ? 'active' : ''}`}
+                      onClick={() => onSaveExcel(p, excelPresets, excelPresetCols[p] ?? excelCols)}
+                    >
+                      {p}
+                    </button>
+                  ))}
+                </div>
+                <input
+                  className="input"
+                  style={{ flex: '1 1 120px', minWidth: 0, padding: '3px 7px' }}
+                  value={newPreset}
+                  onChange={(e) => setNewPreset(e.target.value)}
+                  placeholder="Новый пресет..."
+                />
                 <button
-                  key={p}
-                  className={`seg-btn ${excelPreset === p ? 'active' : ''}`}
-                  onClick={() => onSaveExcel(p, excelPresets, excelPresetCols[p] ?? excelCols)}
+                  className="btn btn-xs"
+                  onClick={() => {
+                    const v = newPreset.trim();
+                    if (!v || excelPresets.includes(v)) return;
+                    onSaveExcel(v, [...excelPresets, v], excelCols);
+                    setNewPreset('');
+                  }}
                 >
-                  {p}
+                  + Пресет
                 </button>
-              ))}
-            </div>
-            <input
-              className="input"
-              style={{ flex: '1 1 120px', minWidth: 0, padding: '3px 7px' }}
-              value={newPreset}
-              onChange={(e) => setNewPreset(e.target.value)}
-              placeholder="Новый пресет..."
-            />
+                <button
+                  className="btn btn-xs btn-danger"
+                  disabled={excelPresets.length <= 1}
+                  onClick={() => {
+                    if (excelPresets.length <= 1) return;
+                    const next = excelPresets.filter((x) => x !== excelPreset);
+                    onSaveExcel(next[0], next, excelPresetCols[next[0]] ?? excelCols);
+                  }}
+                >
+                  - Пресет
+                </button>
+                <button className="btn btn-xs btn-primary" onClick={onRebuildExcel}>
+                  Пересобрать Excel
+                </button>
+              </>
+            )}
             <button
+              type="button"
               className="btn btn-xs"
-              onClick={() => {
-                const v = newPreset.trim();
-                if (!v || excelPresets.includes(v)) return;
-                onSaveExcel(v, [...excelPresets, v], excelCols);
-                setNewPreset('');
-              }}
+              onClick={toggleExcelCollapsed}
+              title={excelCollapsed ? 'Показать таблицу колонок Excel' : 'Свернуть конструктор колонок Excel'}
             >
-              + Пресет
-            </button>
-            <button
-              className="btn btn-xs btn-danger"
-              disabled={excelPresets.length <= 1}
-              onClick={() => {
-                if (excelPresets.length <= 1) return;
-                const next = excelPresets.filter((x) => x !== excelPreset);
-                onSaveExcel(next[0], next, excelPresetCols[next[0]] ?? excelCols);
-              }}
-            >
-              - Пресет
-            </button>
-            <button className="btn btn-xs btn-primary" onClick={onRebuildExcel}>
-              Пересобрать Excel
+              {excelCollapsed ? '▾ Развернуть' : '▴ Свернуть'}
             </button>
           </div>
         </div>
-        <div className="table-wrap">
-          <table className="data-table resp-table">
-            <thead>
-              <tr>
-                <th style={{ width: 32 }} />
-                <th style={{ width: 52 }}>Вкл</th>
-                <th style={{ width: 150 }}>Поле БД</th>
-                <th>Заголовок колонки Excel</th>
-                <th style={{ width: 64, textAlign: 'center' }}>Сохр.</th>
-              </tr>
-            </thead>
-            <tbody>
-              {excelCols.map((c, i) => (
-                <tr
-                  key={c.key}
-                  data-drag-list="excel-cols"
-                  className={colDrag.rowClass(i)}
-                  onPointerDown={(e) => colDrag.startDrag(i, e, false)}
-                >
-                  <td className="drag-handle-cell resp-check-cell">
-                    <span
-                      className="drag-handle"
-                      title="Перетащите, чтобы изменить порядок"
-                      onPointerDown={(e) => {
-                        e.stopPropagation();
-                        colDrag.startDrag(i, e, true);
-                      }}
-                    >
-                      ⋮⋮
-                    </span>
-                  </td>
-                  <td className="resp-check-cell">
-                    <input
-                      type="checkbox"
-                      checked={c.enabled}
-                      onChange={() => {
-                        const copy = excelCols.map((x, idx) => (idx === i ? { ...x, enabled: !x.enabled } : x));
-                        onSaveExcel(excelPreset, excelPresets, copy);
-                      }}
-                      style={{ accentColor: 'var(--cyan)' }}
-                    />
-                  </td>
-                  <td className="mono resp-title-cell" style={{ color: 'var(--cyan-bright)' }}>{c.key}</td>
-                  <td data-label="Заголовок Excel" className="resp-stack">
-                    <input
-                      className="input"
-                      style={{ width: '100%' }}
-                      value={draftTitles[c.key] ?? c.title}
-                      onChange={(e) => {
-                        const v = e.target.value;
-                        setDraftTitles((prev) => ({ ...prev, [c.key]: v }));
-                        const copy = excelCols.map((x, idx) =>
-                          idx === i ? { ...x, title: v } : { ...x, title: draftTitles[x.key] ?? x.title },
-                        );
-                        scheduleExcelTitlesSave(copy);
-                      }}
-                      onBlur={() => {
-                        if (titleTimerRef.current !== null) {
-                          window.clearTimeout(titleTimerRef.current);
-                          titleTimerRef.current = null;
-                        }
-                        onSaveExcel(excelPreset, excelPresets, buildColsWithDraft());
-                      }}
-                    />
-                  </td>
-                  <td className="act" style={{ textAlign: 'center' }}>
-                    <button
-                      className="btn btn-xs"
-                      onClick={() => {
-                        if (titleTimerRef.current !== null) {
-                          window.clearTimeout(titleTimerRef.current);
-                          titleTimerRef.current = null;
-                        }
-                        onSaveExcel(excelPreset, excelPresets, buildColsWithDraft());
-                        onNotify(`Заголовок ${c.key} сохранён`, 'emerald');
-                      }}
-                    >
-                      Ок
-                    </button>
-                  </td>
+        {!excelCollapsed && (
+          <div className="table-wrap">
+            <table className="data-table resp-table">
+              <thead>
+                <tr>
+                  <th style={{ width: 32 }} />
+                  <th style={{ width: 52 }}>Вкл</th>
+                  <th style={{ width: 150 }}>Поле БД</th>
+                  <th>Заголовок колонки Excel (автосохранение)</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {excelCols.map((c, i) => (
+                  <tr
+                    key={c.key}
+                    data-drag-list="excel-cols"
+                    className={colDrag.rowClass(i)}
+                    onPointerDown={(e) => colDrag.startDrag(i, e, false)}
+                  >
+                    <td className="drag-handle-cell resp-check-cell">
+                      <span
+                        className="drag-handle"
+                        title="Перетащите, чтобы изменить порядок"
+                        onPointerDown={(e) => {
+                          e.stopPropagation();
+                          colDrag.startDrag(i, e, true);
+                        }}
+                      >
+                        ⋮⋮
+                      </span>
+                    </td>
+                    <td className="resp-check-cell">
+                      <input
+                        type="checkbox"
+                        checked={c.enabled}
+                        onChange={() => {
+                          const copy = excelCols.map((x, idx) => (idx === i ? { ...x, enabled: !x.enabled } : x));
+                          onSaveExcel(excelPreset, excelPresets, copy);
+                        }}
+                        style={{ accentColor: 'var(--cyan)' }}
+                      />
+                    </td>
+                    <td className="mono resp-title-cell" style={{ color: 'var(--cyan-bright)' }}>{c.key}</td>
+                    <td data-label="Заголовок Excel" className="resp-stack">
+                      <input
+                        className="input"
+                        style={{ width: '100%' }}
+                        value={draftTitles[c.key] ?? c.title}
+                        onChange={(e) => {
+                          const v = e.target.value;
+                          setDraftTitles((prev) => ({ ...prev, [c.key]: v }));
+                          const copy = excelCols.map((x, idx) =>
+                            idx === i ? { ...x, title: v } : { ...x, title: draftTitles[x.key] ?? x.title },
+                          );
+                          scheduleExcelTitlesSave(copy);
+                        }}
+                        onBlur={() => {
+                          if (titleTimerRef.current !== null) {
+                            window.clearTimeout(titleTimerRef.current);
+                            titleTimerRef.current = null;
+                          }
+                          onSaveExcel(excelPreset, excelPresets, buildColsWithDraft());
+                        }}
+                      />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
 
       <div className="card">
@@ -1663,7 +1667,17 @@ export function ScenariosScreen({
                     <td data-label="Номер" style={{ color: 'var(--cyan-bright)' }}>{r.num}</td>
                     <td data-label="Сверка баланса">{r.balStart} → {r.balEnd}</td>
                     <td data-label="Статус">
-                      <span className={`pill ${r.status === 'СОВПАЛ' ? 'pill-emerald' : 'pill-amber'}`}>
+                      <span
+                        className={`pill ${
+                          r.status === 'СОВПАЛ'
+                            ? 'pill-emerald'
+                            : r.status === 'ОЖИДАЕТ SMS'
+                              ? 'pill-cyan'
+                              : r.status === 'НЕ СОВПАЛ'
+                                ? 'pill-rose'
+                                : 'pill-amber'
+                        }`}
+                      >
                         {r.status}
                       </span>
                     </td>

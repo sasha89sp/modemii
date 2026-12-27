@@ -1259,6 +1259,16 @@ body.popup-overlay-mode #root {
     flex-wrap: wrap;
     justify-content: flex-start;
   }
+  .sc-meta-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .inline-combo {
+    flex-wrap: wrap;
+  }
+  .inline-combo-select {
+    flex: 1 1 100%;
+    max-width: 100%;
+  }
   .sms-table thead,
   .calls-hist-table thead,
   .resp-table thead {
@@ -1442,6 +1452,16 @@ body.popup-overlay-mode #root {
   .row-actions-inline {
     flex-wrap: wrap;
     justify-content: flex-start;
+  }
+  .sc-meta-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .inline-combo {
+    flex-wrap: wrap;
+  }
+  .inline-combo-select {
+    flex: 1 1 100%;
+    max-width: 100%;
   }
   .sms-table thead,
   .calls-hist-table thead,
@@ -1685,6 +1705,46 @@ body.popup-overlay-mode #root {
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.6);
   z-index: 85;
   font-family: var(--font-sans);
+}
+
+/* Compact Scenario Header & Inline Pickers */
+.sc-meta-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 10px;
+  min-width: 0;
+}
+.sc-meta-toggles {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+  padding-top: 2px;
+  min-width: 0;
+}
+.inline-combo {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+.inline-combo > .input {
+  flex: 1 1 110px;
+  min-width: 0;
+}
+.inline-combo-select {
+  flex: 0 1 136px;
+  max-width: 146px;
+  min-width: 96px;
+  font-size: 11px;
+  padding: 4px 6px;
+}
+.step-status-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: nowrap;
+  white-space: nowrap;
 }
 
 @media (prefers-reduced-motion: reduce) {

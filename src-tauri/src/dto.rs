@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
-pub const APP_VERSION: &str = "1.9.5";
+pub const APP_VERSION: &str = "1.9.6";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -347,6 +347,8 @@ pub struct AppSettingsDto {
     pub vad_max_wait_sec: u32,
     #[serde(default = "default_true")]
     pub mute_mic_in_scenario: bool,
+    #[serde(default = "default_delayed_balance_sms_wait_sec")]
+    pub delayed_balance_sms_wait_sec: u32,
     pub tray_on_close: bool,
     pub secret_mode: String,
     #[serde(default)]
@@ -529,6 +531,8 @@ pub struct StateSyncEventDto {
     pub sms_messages: Vec<SmsMessageDto>,
     pub sms_counters: SmsCountersDto,
     pub call_history: Vec<CallHistoryDto>,
+    #[serde(default)]
+    pub scenario_runs: Vec<ScenarioRunDto>,
     pub reason: String,
 }
 
@@ -564,6 +568,10 @@ fn default_vad_rms_threshold() -> u32 {
 
 fn default_vad_max_wait_sec() -> u32 {
     45
+}
+
+fn default_delayed_balance_sms_wait_sec() -> u32 {
+    120
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

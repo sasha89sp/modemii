@@ -39,6 +39,7 @@ pub fn export_results(
     let header_fmt = Format::new().set_bold();
     let ok_fmt = Format::new().set_font_color(Color::Green).set_bold();
     let fail_fmt = Format::new().set_font_color(Color::Red).set_bold();
+    let warn_fmt = Format::new().set_font_color(Color::RGB(0xD97706)).set_bold();
 
     let active_cols: Vec<&ExcelColumnConfig> = columns.iter().filter(|c| c.enabled).collect();
     for (col_idx, col) in active_cols.iter().enumerate() {
@@ -59,12 +60,13 @@ pub fn export_results(
                 "balance_end" => { sheet.write_number(r, c, item.balance_end)?; }
                 "balance_diff" => { sheet.write_number(r, c, item.balance_diff)?; }
                 "balance_status" => {
-                    let (txt, fmt) = if item.balance_matched {
-                        ("СОВПАЛ", &ok_fmt)
-                    } else {
-                        ("НЕ СОВПАЛ", &fail_fmt)
+                    let st = item.resolved_status();
+                    let fmt = match st.as_str() {
+                        "СОВПАЛ" => &ok_fmt,
+                        "НЕ СОВПАЛ" => &fail_fmt,
+                        _ => &warn_fmt,
                     };
-                    sheet.write_string_with_format(r, c, txt, fmt)?;
+                    sheet.write_string_with_format(r, c, &st, fmt)?;
                 }
                 _ => {}
             }

@@ -1,5 +1,18 @@
 # CHANGELOG.md — История версий Huawei E173 Studio
 
+## [1.9.6] — 2026-12-27 (Отложенная сверка баланса по приходу SMS с дозаполнением Excel, настраиваемый тайм-аут и выравнивание «Сценариев»)
+### Добавлено и исправлено
+- **Хронологическая сверка баланса и дозаполнение Excel после прихода SMS (`src/core/balance_reconcile.rs`, `src/core/scenario_runner.rs`, `src/core/scenario_parsers.rs`, `src/core/db.rs`, `src/core/db_migrations.rs`, `src/core/excel.rs`):**
+  - Исправлен баг ложного статуса `СОВПАЛ` при сбое/отложенной SMS для первого чекпоинта (`BEFORE`): единичное чтение баланса в конце сценария больше не копируется одновременно в `Баланс ДО` и `Баланс ПОСЛЕ` — при нехватке одного из значений прогон честно переводится в **`ОЖИДАЕТ SMS`** или **`НЕТ ДАННЫХ`**.
+  - Добавлена миграция SQLite `v5` (`sms_messages.received_epoch_ms` и таблица `scenario_balance_pending` для сохранения незакрытых прогонов между сессиями), а также строгий скоринговый парсер `extract_balance_from_sms` (отсеивает OTP-коды без ключевых слов баланса).
+  - В `balance_reconcile.rs` реализован хронологический добор ответных SMS (учёт `SCTS` с допуском `1с`, `received_epoch_ms` и `id > baseline_sms_id`), обновление `scenario_runs` и автоматический пересбор `UserData/Excel/scenario_results.xlsx` в фоне при получении `+CMTI`, регулярной выгрузке SMS или по таймеру воркера (`worker.rs`), с мгновенным пушем `scenarioRuns` на UI через `asrx://state-sync`.
+- **Настраиваемый тайм-аут ожидания SMS-баланса (`src/core/storage_types.rs`, `src-tauri/src/dto.rs`, `src-tauri/src/core_bridge/settings.rs`, `src-tauri/src/diagnostics.rs`, `src/screens/SettingsScreen.tsx`):**
+  - Добавлена опция **`Ожидание ответной SMS о балансе после сценария (сек)`** (`delayed_balance_sms_wait_sec`, по умолчанию **`120 с` = 2 мин**, диапазон `0–600 с`, быстрые кнопки `Выкл / 1м / 2м / 3м / 5м`). Значение `balance_sms_wait=...s` и `resolved_status()` добавлены в паспорт `build_full_session_report`.
+- **Очистка несовместимых полей шагов и полировка UI «Сценариев» (`src/utils/scenarioHelpers.ts`, `src/components/ScenarioQuickPickers.tsx`, `src/screens/ScenariosScreen.tsx`, `src/App.tsx`, `src/index.css`):**
+  - Реализованы `normalizeStepFieldsOnTypeChange` (очищает хвосты вроде `SQLite`/`SIM` или `DCS 15` при переключении типа шага) и `formatStepParamsSummary` для чистой колонки `ПАРАМЕТРЫ`.
+  - Шапка сценария уплотнена в компактную 2-колоночную сетку (`.sc-meta-grid`), списки `USSD (N)…` и `Контакты (N)…` перенесены внутрь первой строки поля (`.inline-combo`), переключатели `DCS 15 / DCS 72` и `SQLite / SIM` встроены прямо в соответствующие поля редактора.
+  - В таблице шагов кнопка `Отмена` выровнена в одну строку рядом с `Выполняется…` (`.step-status-inline`), `Конструктор колонок Excel` получил кнопку **`▴ Свернуть / ▾ Развернуть`** (запоминается локально, по умолчанию развёрнут) и лишился лишней колонки `Ок`, а статус `ОЖИДАЕТ SMS` подсвечивается бирюзовым (`pill-cyan`).
+
 ## [1.9.5] — 2026-12-27 (Кнопка «Отмена» во время голосового шага, живой ход одиночного звонка, блокировка несуществующих WAV и умный подбор для «0890»)
 ### Добавлено и исправлено
 - **Остановка одиночного голосового шага и всего сценария (`src/screens/ScenariosScreen.tsx`, `src/App.tsx`, `src/core/voice_call_exec.rs`, `src/core/scenario_runner.rs`):**

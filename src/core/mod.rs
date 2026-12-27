@@ -1,5 +1,6 @@
 pub mod at_parser;
 pub mod audio_bridge;
+pub mod balance_reconcile;
 pub mod db;
 pub mod db_migrations;
 pub mod errors;

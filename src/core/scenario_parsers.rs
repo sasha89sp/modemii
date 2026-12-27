@@ -23,10 +23,7 @@ pub fn extract_phone_number(text: &str) -> Option<String> {
     }
 }
 
-/// Extracts the monetary balance value from a USSD/SMS string.
-/// Skips dates (DD.MM.YY), times (HH:MM), and phone numbers, preferring numbers near
-/// currency markers (`₽`, `руб`, `р.`) or balance keywords (`баланс`, `остаток`, `balance`).
-pub fn extract_balance_value(text: &str) -> Option<f64> {
+fn extract_balance_scored(text: &str) -> Option<(i32, f64)> {
     let chars: Vec<char> = text.chars().collect();
     let mut best: Option<(i32, f64)> = None;
     let mut i = 0;
@@ -133,7 +130,61 @@ pub fn extract_balance_value(text: &str) -> Option<f64> {
             i += 1;
         }
     }
-    best.filter(|(s, _)| *s > 0).map(|(_, v)| v)
+    best.filter(|(s, _)| *s > 0)
+}
+
+/// Extracts the monetary balance value from a USSD/SMS string.
+/// Skips dates (DD.MM.YY), times (HH:MM), and phone numbers, preferring numbers near
+/// currency markers (`₽`, `руб`, `р.`) or balance keywords (`баланс`, `остаток`, `balance`).
+pub fn extract_balance_value(text: &str) -> Option<f64> {
+    extract_balance_scored(text).map(|(_, v)| v)
+}
+
+/// Strict parser for asynchronous incoming SMS: ignores OTP/verification codes and random numbers,
+/// accepting only messages with explicit currency markers or balance keywords (`score >= 6`).
+pub fn extract_balance_from_sms(text: &str) -> Option<f64> {
+    let lc = text.to_lowercase();
+    let has_bal_kw = lc.contains("баланс")
+        || lc.contains("остаток")
+        || lc.contains("счете")
+        || lc.contains("счёте")
+        || lc.contains("balance")
+        || lc.contains("доступно");
+    let looks_like_otp = lc.contains("код")
+        || lc.contains("otp")
+        || lc.contains("парол")
+        || lc.contains("pin")
+        || lc.contains("подтвержд")
+        || lc.contains("однораз")
+        || lc.contains("никому не сообщ");
+    if looks_like_otp && !has_bal_kw {
+        return None;
+    }
+    extract_balance_scored(text)
+        .filter(|(score, _)| *score >= 6)
+        .map(|(_, val)| val)
+}
+
+/// Returns `true` for standard operator USSD balance codes.
+pub fn is_balance_ussd_code(ussd_code: &str) -> bool {
+    let c = ussd_code.trim();
+    matches!(c, "*100#" | "*102#" | "*105#" | "*100*1#" | "*111*1#")
+        || c.starts_with("*100*")
+        || c.starts_with("*102*")
+}
+
+/// Detects USSD replies indicating that the answer (e.g. balance) will arrive via SMS later.
+pub fn reply_hints_sms_balance(ussd_code: &str, reply: &str) -> bool {
+    let lc = reply.to_lowercase();
+    let hints_sms = lc.contains("смс")
+        || lc.contains("sms")
+        || lc.contains("направим")
+        || lc.contains("сообщен")
+        || lc.contains("ожидайте");
+    if hints_sms {
+        return true;
+    }
+    is_balance_ussd_code(ussd_code) && !reply.trim().is_empty() && extract_balance_value(reply).is_none()
 }
 
 pub fn describe_step(step: &ScenarioStep) -> String {
@@ -448,7 +499,7 @@ pub fn format_call_timeline_spec(timeline: &[CallTimelineAction]) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::extract_balance_value;
+    use super::{extract_balance_from_sms, extract_balance_value, reply_hints_sms_balance};
 
     #[test]
     fn parses_label_colon_without_space_and_skips_times() {
@@ -461,5 +512,16 @@ mod tests {
             Some(35.43)
         );
         assert_eq!(extract_balance_value("Время 14:35:09"), None);
+    }
+
+    #[test]
+    fn strict_sms_balance_ignores_otp_and_parses_real_balance() {
+        assert_eq!(extract_balance_from_sms("Код подтверждения: 4829. Никому не сообщайте."), None);
+        assert_eq!(extract_balance_from_sms("Ваш баланс 1126,02 руб. Тариф МТС"), Some(1126.02));
+        assert_eq!(extract_balance_from_sms("Баланс:8,84р"), Some(8.84));
+        assert!(reply_hints_sms_balance(
+            "*100#",
+            "Спасибо за обращение! Мы направим ответ на Ваш запрос в SMS."
+        ));
     }
 }

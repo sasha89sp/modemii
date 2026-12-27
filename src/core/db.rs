@@ -15,6 +15,27 @@ pub struct SmsRecord {
     pub timestamp: String,
     pub unread: bool,
     pub pdu_hash: String,
+    pub received_epoch_ms: i64,
+}
+
+#[derive(Debug, Clone)]
+pub struct PendingBalanceJob {
+    pub run_id: i64,
+    pub imei: String,
+    pub modem_label: String,
+    pub scenario_name: String,
+    pub before_req_ms: i64,
+    pub after_req_ms: i64,
+    pub before_val: Option<f64>,
+    pub after_val: Option<f64>,
+    pub need_before: bool,
+    pub need_after: bool,
+    pub baseline_sms_id: i64,
+    pub sender_filter: String,
+    pub before_sms_id: Option<i64>,
+    pub after_sms_id: Option<i64>,
+    pub expires_at_ms: i64,
+    pub created_at: String,
 }
 
 #[derive(Debug, Clone)]
@@ -124,10 +145,11 @@ impl Database {
         if tomb > 0 {
             return Ok(false);
         }
+        let now_ms = Local::now().timestamp_millis();
         let changed = conn.execute(
-            "INSERT OR IGNORE INTO sms_messages(modem_imei, folder, sender, body, timestamp, unread, pdu_hash)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-            params![modem_imei, folder, sender, body, timestamp, unread as i32, pdu_hash],
+            "INSERT OR IGNORE INTO sms_messages(modem_imei, folder, sender, body, timestamp, unread, pdu_hash, received_epoch_ms)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            params![modem_imei, folder, sender, body, timestamp, unread as i32, pdu_hash, now_ms],
         )?;
         Ok(changed > 0)
     }
@@ -135,7 +157,7 @@ impl Database {
     pub fn list_sms(&self, folder: &str) -> Result<Vec<SmsRecord>> {
         let conn = self.lock_conn();
         let mut stmt = conn.prepare(
-            "SELECT id, modem_imei, folder, sender, body, timestamp, unread, COALESCE(pdu_hash, '')
+            "SELECT id, modem_imei, folder, sender, body, timestamp, unread, COALESCE(pdu_hash, ''), COALESCE(received_epoch_ms, 0)
              FROM sms_messages WHERE folder = ?1 ORDER BY id DESC LIMIT 200",
         )?;
         let rows = stmt
@@ -149,6 +171,44 @@ impl Database {
                     timestamp: r.get(5)?,
                     unread: r.get::<_, i32>(6)? != 0,
                     pdu_hash: r.get(7)?,
+                    received_epoch_ms: r.get(8)?,
+                })
+            })?
+            .filter_map(Result::ok)
+            .collect();
+        Ok(rows)
+    }
+
+    pub fn latest_inbox_sms_id(&self) -> i64 {
+        let conn = self.lock_conn();
+        conn.query_row(
+            "SELECT COALESCE(MAX(id), 0) FROM sms_messages WHERE folder = 'inbox'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap_or(0)
+    }
+
+    pub fn list_inbox_sms_after_id(&self, min_id: i64, imei: &str) -> Result<Vec<SmsRecord>> {
+        let conn = self.lock_conn();
+        let mut stmt = conn.prepare(
+            "SELECT id, modem_imei, folder, sender, body, timestamp, unread, COALESCE(pdu_hash, ''), COALESCE(received_epoch_ms, 0)
+             FROM sms_messages
+             WHERE folder = 'inbox' AND id > ?1 AND (?2 = '' OR modem_imei = ?2)
+             ORDER BY id ASC LIMIT 200",
+        )?;
+        let rows = stmt
+            .query_map(params![min_id, imei], |r| {
+                Ok(SmsRecord {
+                    id: r.get(0)?,
+                    modem_imei: r.get(1)?,
+                    folder: r.get(2)?,
+                    sender: r.get(3)?,
+                    body: r.get(4)?,
+                    timestamp: r.get(5)?,
+                    unread: r.get::<_, i32>(6)? != 0,
+                    pdu_hash: r.get(7)?,
+                    received_epoch_ms: r.get(8)?,
                 })
             })?
             .filter_map(Result::ok)
@@ -449,10 +509,10 @@ impl Database {
         })
     }
 
-    // ---- Scenarios ----
-    pub fn insert_scenario_run(&self, r: &ScenarioRunResult) -> Result<()> {
+    // ---- Scenarios & Pending Balance Reconciliation ----
+    pub fn insert_scenario_run_returning_id(&self, r: &ScenarioRunResult) -> Result<i64> {
         let conn = self.lock_conn();
-        let status = if r.balance_matched { "СОВПАЛ" } else { "НЕ СОВПАЛ" };
+        let status = r.resolved_status();
         conn.execute(
             "INSERT INTO scenario_runs(timestamp, modem_label, imei, imsi, scenario_name, own_number, balance_start, balance_end, balance_diff, balance_status)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
@@ -461,7 +521,11 @@ impl Database {
                 r.balance_start, r.balance_end, r.balance_diff, status
             ],
         )?;
-        Ok(())
+        Ok(conn.last_insert_rowid())
+    }
+
+    pub fn insert_scenario_run(&self, r: &ScenarioRunResult) -> Result<()> {
+        self.insert_scenario_run_returning_id(r).map(|_| ())
     }
 
     pub fn list_scenario_runs(&self) -> Result<Vec<ScenarioRunResult>> {
@@ -485,11 +549,128 @@ impl Database {
                     balance_end: r.get(7)?,
                     balance_diff: r.get(8)?,
                     balance_matched: status == "СОВПАЛ",
+                    balance_status: status,
                 })
             })?
             .filter_map(Result::ok)
             .collect();
         Ok(rows)
+    }
+
+    pub fn insert_pending_balance_job(&self, job: &PendingBalanceJob) -> Result<()> {
+        let conn = self.lock_conn();
+        conn.execute(
+            "INSERT OR REPLACE INTO scenario_balance_pending(
+                run_id, imei, modem_label, scenario_name, before_req_ms, after_req_ms,
+                before_val, after_val, need_before, need_after, baseline_sms_id, sender_filter,
+                before_sms_id, after_sms_id, expires_at_ms, created_at
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)",
+            params![
+                job.run_id,
+                job.imei,
+                job.modem_label,
+                job.scenario_name,
+                job.before_req_ms,
+                job.after_req_ms,
+                job.before_val,
+                job.after_val,
+                job.need_before as i32,
+                job.need_after as i32,
+                job.baseline_sms_id,
+                job.sender_filter,
+                job.before_sms_id,
+                job.after_sms_id,
+                job.expires_at_ms,
+                job.created_at,
+            ],
+        )?;
+        Ok(())
+    }
+
+    pub fn list_pending_balance_jobs(&self) -> Result<Vec<PendingBalanceJob>> {
+        let conn = self.lock_conn();
+        let mut stmt = conn.prepare(
+            "SELECT run_id, imei, modem_label, scenario_name, before_req_ms, after_req_ms,
+                    before_val, after_val, need_before, need_after, baseline_sms_id,
+                    COALESCE(sender_filter, ''), before_sms_id, after_sms_id, expires_at_ms, created_at
+             FROM scenario_balance_pending ORDER BY run_id ASC",
+        )?;
+        let rows = stmt
+            .query_map([], |r| {
+                Ok(PendingBalanceJob {
+                    run_id: r.get(0)?,
+                    imei: r.get(1)?,
+                    modem_label: r.get(2)?,
+                    scenario_name: r.get(3)?,
+                    before_req_ms: r.get(4)?,
+                    after_req_ms: r.get(5)?,
+                    before_val: r.get(6)?,
+                    after_val: r.get(7)?,
+                    need_before: r.get::<_, i32>(8)? != 0,
+                    need_after: r.get::<_, i32>(9)? != 0,
+                    baseline_sms_id: r.get(10)?,
+                    sender_filter: r.get(11)?,
+                    before_sms_id: r.get(12)?,
+                    after_sms_id: r.get(13)?,
+                    expires_at_ms: r.get(14)?,
+                    created_at: r.get(15)?,
+                })
+            })?
+            .filter_map(Result::ok)
+            .collect();
+        Ok(rows)
+    }
+
+    pub fn update_pending_balance_progress(
+        &self,
+        run_id: i64,
+        before_val: Option<f64>,
+        after_val: Option<f64>,
+        before_sms_id: Option<i64>,
+        after_sms_id: Option<i64>,
+    ) -> Result<()> {
+        let conn = self.lock_conn();
+        conn.execute(
+            "UPDATE scenario_balance_pending
+             SET before_val = ?1, after_val = ?2, before_sms_id = ?3, after_sms_id = ?4
+             WHERE run_id = ?5",
+            params![before_val, after_val, before_sms_id, after_sms_id, run_id],
+        )?;
+        if let Some(bv) = before_val {
+            conn.execute(
+                "UPDATE scenario_runs SET balance_start = ?1 WHERE id = ?2",
+                params![bv, run_id],
+            )?;
+        }
+        if let Some(av) = after_val {
+            conn.execute(
+                "UPDATE scenario_runs SET balance_end = ?1 WHERE id = ?2",
+                params![av, run_id],
+            )?;
+        }
+        Ok(())
+    }
+
+    pub fn finalize_pending_balance_run(
+        &self,
+        run_id: i64,
+        balance_start: f64,
+        balance_end: f64,
+        balance_diff: f64,
+        balance_status: &str,
+    ) -> Result<()> {
+        let conn = self.lock_conn();
+        conn.execute(
+            "UPDATE scenario_runs
+             SET balance_start = ?1, balance_end = ?2, balance_diff = ?3, balance_status = ?4
+             WHERE id = ?5",
+            params![balance_start, balance_end, balance_diff, balance_status, run_id],
+        )?;
+        conn.execute(
+            "DELETE FROM scenario_balance_pending WHERE run_id = ?1",
+            params![run_id],
+        )?;
+        Ok(())
     }
 
     // ---- Operation Log & System Log ----

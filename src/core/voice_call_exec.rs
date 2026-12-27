@@ -37,6 +37,7 @@ pub struct VoiceCallOptions {
     pub vad_threshold: u32,
     pub default_vad_max_wait_sec: u32,
     pub mute_mic_during_call: bool,
+    pub delayed_balance_sms_wait_sec: u32,
 }
 
 impl Default for VoiceCallOptions {
@@ -45,6 +46,7 @@ impl Default for VoiceCallOptions {
             vad_threshold: DEFAULT_VAD_RMS_THRESHOLD,
             default_vad_max_wait_sec: 45,
             mute_mic_during_call: true,
+            delayed_balance_sms_wait_sec: 120,
         }
     }
 }

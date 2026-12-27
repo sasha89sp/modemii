@@ -1,4 +1,4 @@
-export const APP_VERSION_FALLBACK = '1.9.5';
+export const APP_VERSION_FALLBACK = '1.9.6';
 
 export type NavTabId =
   | 'modem'
@@ -353,6 +353,7 @@ export interface StateSyncEventDto {
   smsMessages: SmsMessageDto[];
   smsCounters: SmsCountersDto;
   callHistory: CallHistoryDto[];
+  scenarioRuns?: ScenarioRunDto[];
   reason: string;
 }
 
@@ -432,6 +433,7 @@ export interface AppSettingsDto {
   vadRmsThreshold?: number;
   vadMaxWaitSec?: number;
   muteMicInScenario?: boolean;
+  delayedBalanceSmsWaitSec?: number;
   trayOnClose: boolean;
   secretMode: string;
   popupCorner: PopupCorner;

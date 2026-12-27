@@ -2,7 +2,7 @@ use anyhow::{anyhow, Result};
 use rusqlite::{Connection, OpenFlags};
 use std::path::Path;
 
-pub const CURRENT_DB_VERSION: i32 = 4;
+pub const CURRENT_DB_VERSION: i32 = 5;
 
 /// Opens SQLite in writable WAL mode with transactional `PRAGMA user_version` migrations,
 /// or safely in `mode=ro&immutable=1` read-only mode when data directory is unwritable or newer.
@@ -163,6 +163,40 @@ pub fn open_and_migrate_connection(
         tx.commit()?;
     }
 
+    if user_version < 5 {
+        let tx = conn.transaction()?;
+        let _ = tx.execute(
+            "ALTER TABLE sms_messages ADD COLUMN received_epoch_ms INTEGER NOT NULL DEFAULT 0",
+            [],
+        );
+        tx.execute_batch(
+            "
+            CREATE TABLE IF NOT EXISTS scenario_balance_pending (
+                run_id INTEGER PRIMARY KEY,
+                imei TEXT NOT NULL,
+                modem_label TEXT NOT NULL,
+                scenario_name TEXT NOT NULL,
+                before_req_ms INTEGER NOT NULL,
+                after_req_ms INTEGER NOT NULL,
+                before_val REAL,
+                after_val REAL,
+                need_before INTEGER NOT NULL,
+                need_after INTEGER NOT NULL,
+                baseline_sms_id INTEGER NOT NULL,
+                sender_filter TEXT NOT NULL DEFAULT '',
+                before_sms_id INTEGER,
+                after_sms_id INTEGER,
+                expires_at_ms INTEGER NOT NULL,
+                created_at TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_pending_bal_exp ON scenario_balance_pending(expires_at_ms);
+            INSERT OR IGNORE INTO schema_meta(version, applied_at) VALUES (5, datetime('now'));
+            PRAGMA user_version = 5;
+            ",
+        )?;
+        tx.commit()?;
+    }
+
     Ok((conn, false, None))
 }
 
@@ -186,7 +220,7 @@ fn open_readonly_connection(path: &Path) -> Result<Connection> {
 fn init_in_memory_schema(conn: Connection) -> Result<(Connection, bool, Option<String>)> {
     conn.execute_batch(
         "
-        CREATE TABLE IF NOT EXISTS sms_messages (id INTEGER PRIMARY KEY, modem_imei TEXT, folder TEXT, sender TEXT, body TEXT, timestamp TEXT, unread INTEGER, status_report TEXT, pdu_hash TEXT);
+        CREATE TABLE IF NOT EXISTS sms_messages (id INTEGER PRIMARY KEY, modem_imei TEXT, folder TEXT, sender TEXT, body TEXT, timestamp TEXT, unread INTEGER, status_report TEXT, pdu_hash TEXT, received_epoch_ms INTEGER NOT NULL DEFAULT 0);
         CREATE TABLE IF NOT EXISTS sms_tombstones (pdu_hash TEXT PRIMARY KEY, deleted_at TEXT);
         CREATE TABLE IF NOT EXISTS call_history (id INTEGER PRIMARY KEY, modem_imei TEXT, modem_label TEXT, number TEXT, contact_name TEXT, direction TEXT, duration_sec INTEGER, timestamp TEXT);
         CREATE TABLE IF NOT EXISTS contacts (id INTEGER PRIMARY KEY, name TEXT, number TEXT, storage TEXT, sim_index INTEGER, work_phone TEXT DEFAULT '', home_phone TEXT DEFAULT '', email TEXT DEFAULT '', notes TEXT DEFAULT '');
@@ -195,6 +229,7 @@ fn init_in_memory_schema(conn: Connection) -> Result<(Connection, bool, Option<S
         CREATE TABLE IF NOT EXISTS system_log (id INTEGER PRIMARY KEY, timestamp TEXT, level TEXT, modem_label TEXT, message TEXT);
         CREATE TABLE IF NOT EXISTS imsi_number_cache (imsi TEXT PRIMARY KEY, phone_number TEXT, updated_at TEXT);
         CREATE TABLE IF NOT EXISTS sms_forward_log (sms_id INTEGER NOT NULL, channel TEXT NOT NULL, target TEXT NOT NULL, status TEXT NOT NULL, sent_at TEXT NOT NULL, PRIMARY KEY (sms_id, channel));
+        CREATE TABLE IF NOT EXISTS scenario_balance_pending (run_id INTEGER PRIMARY KEY, imei TEXT NOT NULL, modem_label TEXT NOT NULL, scenario_name TEXT NOT NULL, before_req_ms INTEGER NOT NULL, after_req_ms INTEGER NOT NULL, before_val REAL, after_val REAL, need_before INTEGER NOT NULL, need_after INTEGER NOT NULL, baseline_sms_id INTEGER NOT NULL, sender_filter TEXT NOT NULL DEFAULT '', before_sms_id INTEGER, after_sms_id INTEGER, expires_at_ms INTEGER NOT NULL, created_at TEXT NOT NULL);
         ",
     )?;
     Ok((conn, true, None))

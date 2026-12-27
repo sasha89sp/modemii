@@ -371,12 +371,20 @@ impl AppState {
         let mut counters = g.sms_counters.clone();
         counters.db_total = sms_messages.len() as u32;
         counters.tombstones_count = g.db.tombstone_count().max(0) as u32;
+        let scenario_runs = g
+            .db
+            .list_scenario_runs()
+            .unwrap_or_default()
+            .iter()
+            .map(scenario_run_to_dto)
+            .collect();
         StateSyncEventDto {
             modems: g.modems.clone(),
             active_modem_id: g.active_modem_id.clone(),
             sms_messages,
             sms_counters: counters,
             call_history: Self::load_all_calls_dtos(g),
+            scenario_runs,
             reason: reason.to_string(),
         }
     }

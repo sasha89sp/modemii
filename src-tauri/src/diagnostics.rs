@@ -210,10 +210,11 @@ pub fn build_full_session_report(
         .map(|a| a.len())
         .unwrap_or(0);
     out.push_str(&format!(
-        "vad(rms={}, wait={}s, mute_mic={}) top_bar_pins={} custom_templates={}\n",
+        "vad(rms={}, wait={}s, mute_mic={}) balance_sms_wait={}s top_bar_pins={} custom_templates={}\n",
         s.vad_rms_threshold,
         s.vad_max_wait_sec,
         s.mute_mic_in_scenario,
+        s.delayed_balance_sms_wait_sec,
         s.top_bar_preset_ids.len(),
         custom_tpl_count
     ));
@@ -400,13 +401,7 @@ pub fn build_full_session_report(
     match g.db.list_scenario_runs() {
         Ok(runs) if !runs.is_empty() => {
             for r in runs.iter().take(8) {
-                let status = if r.balance_matched {
-                    "СОВПАЛ"
-                } else if r.balance_start == 0.0 && r.balance_end == 0.0 {
-                    "НЕТ ДАННЫХ"
-                } else {
-                    "НЕ СОВПАЛ"
-                };
+                let status = r.resolved_status();
                 out.push_str(&format!(
                     "[{}] {} | {} | {:.2} -> {:.2} (diff={:+.2}) | {}\n",
                     r.timestamp,

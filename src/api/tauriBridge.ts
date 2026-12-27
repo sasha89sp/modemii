@@ -280,6 +280,7 @@ export function createInitialPreviewSnapshot(): BootstrapSnapshotDto {
       vadRmsThreshold: 380,
       vadMaxWaitSec: 45,
       muteMicInScenario: true,
+      delayedBalanceSmsWaitSec: 120,
       trayOnClose: true, secretMode: 'Windows DPAPI', popupCorner: 'bottom-right', smsPopupTimeoutSec: 10, rememberLastBuilderPreset: true, rememberWindowState: true, lastActiveTab: 'modem', autostart: 'Выкл',
       autoBackup: false, backupWebdav: false, backupPeriodHours: 24, allowGithubCheck: false,
       dataDir: 'UserData/', settingsRevision: 23,

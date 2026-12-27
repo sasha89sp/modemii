@@ -107,12 +107,28 @@ pub struct ScenarioRunResult {
     pub balance_end: f64,
     pub balance_diff: f64,
     pub balance_matched: bool,
+    #[serde(default)]
+    pub balance_status: String,
 }
 
 impl ScenarioRunResult {
     pub fn evaluate_balance(start: f64, end: f64) -> (f64, bool) {
         let diff = ((end - start) * 100.0).round() / 100.0;
         (diff, diff.abs() < 0.005)
+    }
+
+    pub fn resolved_status(&self) -> String {
+        let trimmed = self.balance_status.trim();
+        if !trimmed.is_empty() {
+            return trimmed.to_string();
+        }
+        if self.balance_matched {
+            "СОВПАЛ".to_string()
+        } else if self.balance_start == 0.0 && self.balance_end == 0.0 {
+            "НЕТ ДАННЫХ".to_string()
+        } else {
+            "НЕ СОВПАЛ".to_string()
+        }
     }
 }
 

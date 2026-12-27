@@ -355,6 +355,7 @@ pub async fn scenario_run(
                 vad_threshold: g.settings.vad_rms_threshold.clamp(80, 5000),
                 default_vad_max_wait_sec: g.settings.vad_max_wait_sec.clamp(5, 300),
                 mute_mic_during_call: g.settings.mute_mic_in_scenario,
+                delayed_balance_sms_wait_sec: g.settings.delayed_balance_sms_wait_sec.min(600),
             };
             g.activity.record(
                 "INFO",
@@ -362,12 +363,13 @@ pub async fn scenario_run(
                 &active.active_port,
                 &active.active_port,
                 &format!(
-                    "Старт сценария «{}» ({} активных шагов, VAD порог={}, макс. ожидание={}с, mute_mic={})",
+                    "Старт сценария «{}» ({} активных шагов, VAD порог={}, макс. ожидание={}с, mute_mic={}, дозаполнение SMS={}с)",
                     sc.name,
                     sc.steps.len(),
                     vad_opts.vad_threshold,
                     vad_opts.default_vad_max_wait_sec,
-                    vad_opts.mute_mic_during_call
+                    vad_opts.mute_mic_during_call,
+                    vad_opts.delayed_balance_sms_wait_sec
                 ),
                 None,
                 None,
@@ -483,6 +485,8 @@ pub async fn scenario_run(
                 Some(elapsed),
                 None,
             );
+            let sync = AppState::build_state_sync_event(&g, "scenario_run");
+            let _ = app.emit("asrx://state-sync", &sync);
         }
         Ok(ApiResult::ok(dto, msg, elapsed))
     })

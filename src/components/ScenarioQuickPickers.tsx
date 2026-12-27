@@ -23,12 +23,12 @@ export function ScenarioQuickPickers({
   if (!showUssd && !showContact) return null;
 
   return (
-    <div className="row wrap" style={{ gap: 6, flex: '1 1 220px', minWidth: 0 }}>
+    <>
       {showUssd && (
         <select
-          className="select"
+          className="select inline-combo-select"
           aria-label="Подставить из USSD"
-          style={{ flex: '1 1 190px', maxWidth: 320, minWidth: 0, height: 26, fontSize: 11.5 }}
+          title="Быстрая подстановка сохранённой USSD-команды"
           value=""
           disabled={ussdPresets.length === 0}
           onChange={(e) => {
@@ -37,9 +37,7 @@ export function ScenarioQuickPickers({
           }}
         >
           <option value="">
-            {ussdPresets.length > 0
-              ? `Подставить из USSD (${ussdPresets.length})...`
-              : 'Нет сохранённых USSD-команд'}
+            {ussdPresets.length > 0 ? `USSD (${ussdPresets.length})…` : 'Нет USSD'}
           </option>
           {ussdPresets.map((p) => (
             <option key={p.id} value={p.id}>
@@ -50,9 +48,9 @@ export function ScenarioQuickPickers({
       )}
       {showContact && (
         <select
-          className="select"
+          className="select inline-combo-select"
           aria-label="Подставить из контактов"
-          style={{ flex: '1 1 190px', maxWidth: 320, minWidth: 0, height: 26, fontSize: 11.5 }}
+          title="Быстрая подстановка из контактов"
           value=""
           disabled={contacts.length === 0}
           onChange={(e) => {
@@ -61,9 +59,7 @@ export function ScenarioQuickPickers({
           }}
         >
           <option value="">
-            {contacts.length > 0
-              ? `Подставить из контактов (${contacts.length})...`
-              : 'Нет сохранённых контактов'}
+            {contacts.length > 0 ? `Контакты (${contacts.length})…` : 'Нет контактов'}
           </option>
           {contacts.map((c) => (
             <option key={c.id} value={c.id}>
@@ -72,6 +68,6 @@ export function ScenarioQuickPickers({
           ))}
         </select>
       )}
-    </div>
+    </>
   );
 }

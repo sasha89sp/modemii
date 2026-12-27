@@ -3,9 +3,11 @@ pub use crate::core::scenario_parsers::{
     parse_call_timeline_spec, step_to_editor_fields,
 };
 
-use crate::core::db::Database;
+use crate::core::balance_reconcile::reconcile_pending_balance_runs;
+use crate::core::db::{Database, PendingBalanceJob};
 use crate::core::events::ModemSnapshot;
 use crate::core::excel::{export_results, ExcelColumnConfig};
+use crate::core::scenario_parsers::{is_balance_ussd_code, reply_hints_sms_balance};
 use crate::core::scenarios::{ErrorPolicy, Scenario, ScenarioRunResult, ScenarioStep};
 use crate::core::serial_session::SerialSession;
 use crate::core::voice_call_exec::{execute_voice_call_with_opts, VoiceCallOptions};
@@ -243,6 +245,15 @@ pub fn run_scenario_for_modem_with_opts(
     )
 }
 
+#[derive(Debug, Clone)]
+struct BalanceCheckpoint {
+    req_ms: i64,
+    baseline_sms_id: i64,
+    value: Option<f64>,
+    pending_sms: bool,
+    sender_filter: String,
+}
+
 pub fn run_scenario_for_modem_tracked(
     modem: &ModemSnapshot,
     scenario: &Scenario,
@@ -256,10 +267,8 @@ pub fn run_scenario_for_modem_tracked(
     on_step: Option<&StepEventCallback>,
 ) -> ScenarioRunResult {
     let mut own_number = String::new();
-    let mut balance_start: Option<f64> = modem.balance.as_deref().and_then(extract_balance_value);
-    let mut balance_start_from_step = false;
-    let mut balance_end: Option<f64> = balance_start;
-    let mut balance_checks_failed: u32 = 0;
+    let mut last_known_balance: Option<f64> = modem.balance.as_deref().and_then(extract_balance_value);
+    let mut checkpoints: Vec<BalanceCheckpoint> = Vec::new();
 
     let mut session = SerialSession::open(&modem.port_at, baud).ok();
     let total_steps = scenario.steps.len().max(1);
@@ -309,6 +318,8 @@ pub fn run_scenario_for_modem_tracked(
                         }
                     }
                     if let Some(ref mut s) = session {
+                        let (baseline_sms_id, _) = inbox_baseline(db);
+                        let req_ms = Local::now().timestamp_millis();
                         let (reply, _raw) = s.send_ussd(ussd_code, 15)?;
                         if let Some(num) = extract_phone_number(&reply) {
                             own_number = num.clone();
@@ -316,12 +327,33 @@ pub fn run_scenario_for_modem_tracked(
                         }
                         if *parse_balance_too {
                             if let Some(bal) = extract_balance_value(&reply) {
-                                if !balance_start_from_step {
-                                    balance_start = Some(bal);
-                                    balance_start_from_step = true;
-                                }
-                                balance_end = Some(bal);
+                                last_known_balance = Some(bal);
+                                checkpoints.push(BalanceCheckpoint {
+                                    req_ms,
+                                    baseline_sms_id,
+                                    value: Some(bal),
+                                    pending_sms: false,
+                                    sender_filter: String::new(),
+                                });
                                 return Ok(format!("{bal:.2} ₽ ({reply})"));
+                            } else if reply_hints_sms_balance(ussd_code, &reply) {
+                                step_warn = true;
+                                checkpoints.push(BalanceCheckpoint {
+                                    req_ms,
+                                    baseline_sms_id,
+                                    value: None,
+                                    pending_sms: true,
+                                    sender_filter: String::new(),
+                                });
+                                if let Some(cb) = on_progress {
+                                    let snippet: String = reply.chars().take(120).collect();
+                                    cb(
+                                        &modem.modem_id,
+                                        pct,
+                                        &format!("WARN: Баланс будет доставлен в SMS ({ussd_code}): {snippet}"),
+                                    );
+                                }
+                                return Ok(format!("{reply} (ожидается SMS)"));
                             } else {
                                 step_warn = true;
                                 if let Some(cb) = on_progress {
@@ -345,7 +377,43 @@ pub fn run_scenario_for_modem_tracked(
                 }
                 ScenarioStep::UssdQuery { ussd_code, dcs } => {
                     if let Some(ref mut s) = session {
-                        s.send_ussd(ussd_code, *dcs).map(|(decoded, _)| decoded)
+                        let (baseline_sms_id, _) = inbox_baseline(db);
+                        let req_ms = Local::now().timestamp_millis();
+                        let (reply, _) = s.send_ussd(ussd_code, *dcs)?;
+                        if is_balance_ussd_code(ussd_code) {
+                            if let Some(bal) = extract_balance_value(&reply) {
+                                last_known_balance = Some(bal);
+                                checkpoints.push(BalanceCheckpoint {
+                                    req_ms,
+                                    baseline_sms_id,
+                                    value: Some(bal),
+                                    pending_sms: false,
+                                    sender_filter: String::new(),
+                                });
+                                return Ok(format!("{bal:.2} ₽ ({reply})"));
+                            } else if reply_hints_sms_balance(ussd_code, &reply) {
+                                step_warn = true;
+                                checkpoints.push(BalanceCheckpoint {
+                                    req_ms,
+                                    baseline_sms_id,
+                                    value: None,
+                                    pending_sms: true,
+                                    sender_filter: String::new(),
+                                });
+                                return Ok(format!("{reply} (ожидается SMS)"));
+                            }
+                        } else if reply_hints_sms_balance(ussd_code, &reply) {
+                            step_warn = true;
+                            checkpoints.push(BalanceCheckpoint {
+                                req_ms,
+                                baseline_sms_id,
+                                value: None,
+                                pending_sms: true,
+                                sender_filter: String::new(),
+                            });
+                            return Ok(format!("{reply} (ожидается SMS)"));
+                        }
+                        Ok(reply)
                     } else {
                         Err(anyhow::anyhow!("COM-порт {} недоступен", modem.port_at))
                     }
@@ -357,6 +425,7 @@ pub fn run_scenario_for_modem_tracked(
                 } => {
                     if let Some(ref mut s) = session {
                         let (baseline_sms_id, baseline_hashes) = inbox_baseline(db);
+                        let req_ms = Local::now().timestamp_millis();
                         let sent_at = Local::now().format("%H:%M:%S").to_string();
                         let (reply, _raw) = s.send_ussd(ussd_code, 15)?;
                         if let Some(cb) = on_progress {
@@ -364,8 +433,7 @@ pub fn run_scenario_for_modem_tracked(
                         }
                         let mut parsed = extract_balance_value(&reply).map(|v| (v, reply.clone()));
                         if parsed.is_none() {
-                            let reply_lc = reply.to_lowercase();
-                            let reply_hints_sms = reply_lc.contains("sms") || reply_lc.contains("смс");
+                            let reply_hints_sms = reply_hints_sms_balance(ussd_code, &reply);
                             let eff_wait_sec = match wait_sms_timeout_sec {
                                 Some(0) => 0,
                                 Some(w) => (*w).clamp(1, 120),
@@ -398,14 +466,38 @@ pub fn run_scenario_for_modem_tracked(
                             }
                         }
                         if let Some((val, detail)) = parsed {
-                            if !balance_start_from_step {
-                                balance_start = Some(val);
-                                balance_start_from_step = true;
-                            }
-                            balance_end = Some(val);
+                            last_known_balance = Some(val);
+                            checkpoints.push(BalanceCheckpoint {
+                                req_ms,
+                                baseline_sms_id,
+                                value: Some(val),
+                                pending_sms: false,
+                                sender_filter: sender_filter.clone().unwrap_or_default(),
+                            });
                             Ok(format!("{val:.2} ₽ ({detail})"))
+                        } else if vad_opts.delayed_balance_sms_wait_sec > 0
+                            && reply_hints_sms_balance(ussd_code, &reply)
+                        {
+                            step_warn = true;
+                            checkpoints.push(BalanceCheckpoint {
+                                req_ms,
+                                baseline_sms_id,
+                                value: None,
+                                pending_sms: true,
+                                sender_filter: sender_filter.clone().unwrap_or_default(),
+                            });
+                            Ok(format!(
+                                "{reply} (ожидается SMS до {}с)",
+                                vad_opts.delayed_balance_sms_wait_sec
+                            ))
                         } else {
-                            balance_checks_failed = balance_checks_failed.saturating_add(1);
+                            checkpoints.push(BalanceCheckpoint {
+                                req_ms,
+                                baseline_sms_id,
+                                value: None,
+                                pending_sms: false,
+                                sender_filter: sender_filter.clone().unwrap_or_default(),
+                            });
                             Err(anyhow::anyhow!(
                                 "Не удалось распознать сумму баланса (USSD: {reply})"
                             ))
@@ -420,7 +512,7 @@ pub fn run_scenario_for_modem_tracked(
                     min_balance_threshold,
                 } => {
                     if let Some(min_bal) = min_balance_threshold {
-                        if let Some(cur) = balance_end {
+                        if let Some(cur) = last_known_balance {
                             if cur < *min_bal {
                                 let warn_msg = format!(
                                     "Шаг {step_num}: баланс {cur:.2} < порога {min_bal:.2}, SMS пропущено"
@@ -600,26 +692,96 @@ pub fn run_scenario_for_modem_tracked(
         }
     }
 
-    let has_any_balance = balance_start.is_some();
-    let start_v = balance_start.unwrap_or(0.0);
-    let end_v = balance_end.unwrap_or(start_v);
-    let (diff, raw_matched) = ScenarioRunResult::evaluate_balance(start_v, end_v);
-    let matched = has_any_balance && raw_matched && balance_checks_failed == 0;
-
-    if let Some(cb) = on_progress {
-        let final_msg = if balance_checks_failed > 0 {
-            "WARN: Готово (баланс не распознан)".to_string()
-        } else if !has_any_balance {
-            "WARN: Готово (баланс не получен)".to_string()
-        } else if matched {
-            format!("INFO: Готово (СОВПАЛ: {start_v:.2} ₽ → {end_v:.2} ₽)")
-        } else {
-            format!("WARN: Готово (НЕ СОВПАЛ: {start_v:.2} ₽ → {end_v:.2} ₽, Δ {diff:+.2} ₽)")
-        };
-        cb(&modem.modem_id, 100, &final_msg);
+    // Quick SMS offload if any balance checkpoint is awaiting delayed SMS.
+    if checkpoints.iter().any(|c| c.value.is_none() && c.pending_sms) {
+        if let Some(ref mut s) = session {
+            if let Ok(sms_list) = s.sync_sms_cmgl() {
+                for (_indices, p) in &sms_list {
+                    let _ = db.insert_sms_if_new(
+                        &modem.imei,
+                        "inbox",
+                        &p.sender,
+                        &p.body,
+                        &p.timestamp,
+                        true,
+                        &p.pdu_hash,
+                    );
+                }
+            }
+        }
     }
 
-    let res = ScenarioRunResult {
+    let now_ms = Local::now().timestamp_millis();
+    let (
+        start_opt,
+        end_opt,
+        need_before,
+        need_after,
+        before_req_ms,
+        after_req_ms,
+        baseline_sms_id,
+        sender_filter,
+    ) = if checkpoints.is_empty() {
+        let fallback = modem.balance.as_deref().and_then(extract_balance_value);
+        (fallback, fallback, false, false, now_ms, now_ms, 0, String::new())
+    } else if checkpoints.len() == 1 {
+        let c = &checkpoints[0];
+        (
+            c.value,
+            c.value,
+            c.value.is_none() && c.pending_sms,
+            false,
+            c.req_ms,
+            c.req_ms,
+            c.baseline_sms_id,
+            c.sender_filter.clone(),
+        )
+    } else {
+        let first = &checkpoints[0];
+        let last = &checkpoints[checkpoints.len() - 1];
+        let sf = if !last.sender_filter.is_empty() {
+            last.sender_filter.clone()
+        } else {
+            first.sender_filter.clone()
+        };
+        (
+            first.value,
+            last.value,
+            first.value.is_none() && first.pending_sms,
+            last.value.is_none() && last.pending_sms,
+            first.req_ms,
+            last.req_ms,
+            first.baseline_sms_id,
+            sf,
+        )
+    };
+
+    let wait_sec = vad_opts.delayed_balance_sms_wait_sec.min(600);
+    let can_wait_sms = wait_sec > 0 && (need_before || need_after);
+
+    let (mut start_v, mut end_v, mut diff, mut matched, mut balance_status) = if can_wait_sms {
+        (
+            start_opt.unwrap_or(0.0),
+            end_opt.unwrap_or(0.0),
+            0.0,
+            false,
+            "ОЖИДАЕТ SMS".to_string(),
+        )
+    } else if let (Some(sv), Some(ev)) = (start_opt, end_opt) {
+        let (d, m) = ScenarioRunResult::evaluate_balance(sv, ev);
+        let st = if m { "СОВПАЛ" } else { "НЕ СОВПАЛ" };
+        (sv, ev, d, m, st.to_string())
+    } else {
+        (
+            start_opt.unwrap_or(0.0),
+            end_opt.unwrap_or(0.0),
+            0.0,
+            false,
+            "НЕТ ДАННЫХ".to_string(),
+        )
+    };
+
+    let mut res = ScenarioRunResult {
         timestamp: Local::now().format("%Y-%m-%d %H:%M:%S").to_string(),
         modem_label: modem.label.clone(),
         imei: modem.imei.clone(),
@@ -630,17 +792,78 @@ pub fn run_scenario_for_modem_tracked(
         balance_end: end_v,
         balance_diff: diff,
         balance_matched: matched,
+        balance_status: balance_status.clone(),
     };
 
-    let _ = db.insert_scenario_run(&res);
-    let op_status = if matched {
-        "СОВПАЛ"
-    } else if !has_any_balance {
-        "НЕТ ДАННЫХ"
-    } else {
-        "НЕ СОВПАЛ"
-    };
-    db.log_operation(&modem.label, &format!("Сценарий: {}", scenario.name), op_status);
+    match db.insert_scenario_run_returning_id(&res) {
+        Ok(run_id) => {
+            if can_wait_sms {
+                let job = PendingBalanceJob {
+                    run_id,
+                    imei: modem.imei.clone(),
+                    modem_label: modem.label.clone(),
+                    scenario_name: scenario.name.clone(),
+                    before_req_ms,
+                    after_req_ms,
+                    before_val: start_opt,
+                    after_val: end_opt,
+                    need_before,
+                    need_after,
+                    baseline_sms_id,
+                    sender_filter,
+                    before_sms_id: None,
+                    after_sms_id: None,
+                    expires_at_ms: now_ms + i64::from(wait_sec) * 1000,
+                    created_at: res.timestamp.clone(),
+                };
+                if let Err(e) = db.insert_pending_balance_job(&job) {
+                    db.log_system(
+                        "WARN",
+                        &modem.label,
+                        &format!("DIAG: не удалось поставить run_id={run_id} в очередь SMS-сверки: {e:#}"),
+                    );
+                } else {
+                    for out in reconcile_pending_balance_runs(db, now_ms) {
+                        if out.run_id == run_id {
+                            start_v = out.balance_start;
+                            end_v = out.balance_end;
+                            diff = out.balance_diff;
+                            matched = out.status == "СОВПАЛ";
+                            balance_status = out.status;
+                            res.balance_start = start_v;
+                            res.balance_end = end_v;
+                            res.balance_diff = diff;
+                            res.balance_matched = matched;
+                            res.balance_status = balance_status.clone();
+                        }
+                    }
+                }
+            }
+        }
+        Err(e) => {
+            db.log_system(
+                "WARN",
+                &modem.label,
+                &format!("DIAG: ошибка сохранения прогона сценария в SQLite: {e:#}"),
+            );
+        }
+    }
+
+    if let Some(cb) = on_progress {
+        let final_msg = match balance_status.as_str() {
+            "ОЖИДАЕТ SMS" => format!(
+                "INFO: Готово — ожидание SMS о балансе до {wait_sec}с (Excel обновится автоматически)"
+            ),
+            "СОВПАЛ" => format!("INFO: Готово (СОВПАЛ: {start_v:.2} ₽ → {end_v:.2} ₽)"),
+            "НЕ СОВПАЛ" => format!(
+                "WARN: Готово (НЕ СОВПАЛ: {start_v:.2} ₽ → {end_v:.2} ₽, Δ {diff:+.2} ₽)"
+            ),
+            _ => "WARN: Готово (баланс не получен)".to_string(),
+        };
+        cb(&modem.modem_id, 100, &final_msg);
+    }
+
+    db.log_operation(&modem.label, &format!("Сценарий: {}", scenario.name), &balance_status);
     res
 }
 

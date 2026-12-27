@@ -1,0 +1,274 @@
+=== Huawei E173 Studio v1.9.5 — Full Session Debug Report ===
+Session: sess_20261227_221320 | Started: 2026-12-27 22:13:20.866 | Uptime: 3093s
+Exported: 2026-12-27 23:04:54.747 | Scope: session | ActiveTab: scenarios | Events: 199 | ERR: 0 | WARN: 8 | F8_Marks: 0
+Note: ActivePort: COM22
+
+--- VISUAL MARKS (F8) ---
+(нет отметок F8 за эту сессию)
+
+--- ENVIRONMENT & SUBSYSTEMS ---
+OS=windows/x86_64 | UserData=C:\Users\Alexey\Downloads\мои разработки\модем таури\UserData | read_only=false (none) | args=[нет]
+started_minimized=false | in_tray=false | tray=true | worker=true | hotplug=true | autostart=Выкл (Автозапуск отключён (по умолчанию), repair=false)
+SQLite: SMS=56 Calls=17 Contacts=1 Runs=13 Tombstones=0 | LastScan=23:04:52 (0ms)
+
+--- SETTINGS (SANITIZED, NO SECRETS) ---
+schema=v9 rev=288 auto_connect=true baud=115200 preferred_port='' sms_auto_db=true sms_delete_after_db=true auto_pin=false has_saved_pin=false
+tray_on_close=true poll(active/idle/tray/nosim)=5/15/30/60s sms_popup=true popup_corner=bottom-right sms_timeout=10s sms_sound=true call_ring=true theme=dark sidebar=expanded log_level=info secret_mode=dpapi remember_preset=true last_preset='Оператор' profiler=false backup=false/24h/webdav=true updates=false
+vad(rms=380, wait=45s, mute_mic=true) top_bar_pins=1 custom_templates=1
+
+--- MODEMS & AUTO-OFFLOAD SESSIONS ---
+* МТС-1 [id=352947052405459] port=COM22 voice=COM20 ras=COM21 online=true op='МТС (250-01)' net='3G WCDMA' sim='SIM готова' sig=48% (-83dBm, CSQ=14) imei=352947052405459 imsi=250019306768432 fw='11.126.85.00.209' cardlock='UNLOCKED (2,9,0)'
+auto_offloaded_sessions=[(352947052405459, 250019306768432)]
+SMS_COUNTERS: SIM=0/5 ME=0/23 DB=56 tombstones=0 CMTI=1 CNMI='+CNMI: 2,1,0,2,0' CPMS='+CPMS: "ME",2,23,"ME",2,23,"ME",2,23' last='URC +CMTI -> SQLite: +2 (очищено 3)'
+
+--- LOCKS, WORKER, VOICE & AUTOMATION OUTBOX ---
+WorkerMode=Active | VoiceActive=true (spk=160%, mic=120%) | RAS_Connected=false
+Automation: enabled=false fwd_sms=true mode=new_only fwd_call=true tg=false (token=false, chat=false) webhook=false proxy_fallback=true filter=''
+Scheduler: enabled=false time=09:00 scenario='' all_modems=false last_run=''
+DesktopForward: enabled=false mode=telegram_deeplink target_set=false content=full_text exe='Telegram.exe' title='' tab=0 auto_send=false delay=600ms filter=(ignore, len=0) last='—'
+Locks: com_mutex=свободен | port_locks=[COM22:scenario_run(23901ms)]
+Outbox: pending=0 sent=0 retries=0 dropped=0 flushing=false | last_ok='—' | last_err='—'
+LockContention(>250ms): none
+
+--- COM / PNP DIAGNOSTICS ---
+COM3 [SetupAPI|COM|—] open=0ms probe=0ms Найден :: В списке USB/COM хоста
+COM22 [FastPoll|PC UI (AT)|12D1] open=0ms probe=0ms Занят операцией :: Занят операцией «scenario_run» (21с)
+COM20 [SetupAPI|Application (Voice)|12D1:1001] open=0ms probe=0ms Найден :: В списке USB/COM хоста
+COM4 [SetupAPI|COM|—] open=0ms probe=0ms Найден :: В списке USB/COM хоста
+COM5 [SetupAPI|COM|—] open=0ms probe=0ms Найден :: В списке USB/COM хоста
+COM6 [SetupAPI|COM|—] open=0ms probe=0ms Найден :: В списке USB/COM хоста
+COM21 [SetupAPI|Modem (RAS)|12D1:1001] open=0ms probe=0ms Найден :: В списке USB/COM хоста
+
+--- SOUNDS DIR (C:\Users\Alexey\Downloads\мои разработки\модем таури\UserData\Sounds) ---
+мобильнаясвязьдада.wav (79884 bytes)
+
+--- RECENT SCENARIO RUNS (LAST 8) ---
+[2026-12-27 23:02:25] Сценарий #8 | МТС-1 (COM22) | 1126.02 -> 1126.02 (diff=+0.00) | СОВПАЛ
+[2026-12-27 23:00:45] Сценарий #8 | МТС-1 (COM22) | 0.00 -> 0.00 (diff=+0.00) | НЕТ ДАННЫХ
+[2026-12-27 20:24:23] снятие бокировки мтс звонком | МТС-1 (COM22) | 0.00 -> 0.00 (diff=+0.00) | НЕТ ДАННЫХ
+[2026-12-27 19:07:27] Сценарий #8 | МТС-1 (COM22) | 0.00 -> 0.00 (diff=+0.00) | НЕТ ДАННЫХ
+[2026-12-27 18:24:14] Сценарий #8 | МТС-1 (COM22) | 0.00 -> 0.00 (diff=+0.00) | НЕТ ДАННЫХ
+[2026-12-27 15:34:21] Сценарий #8 | МТС-1 (COM22) | 0.00 -> 0.00 (diff=+0.00) | СОВПАЛ
+[2026-12-27 15:34:06] Сценарий #8 | МТС-1 (COM22) | 0.00 -> 0.00 (diff=+0.00) | СОВПАЛ
+[2026-12-27 15:32:36] Сценарий #8 | МТС-1 (COM22) | 0.00 -> 0.00 (diff=+0.00) | СОВПАЛ
+
+--- RESOURCES & PROFILER ---
+=== Huawei E173 Studio v1.9.5 (сборка 2026-12-27) — Диагностический отчёт ===
+Время: 2026-12-27 23:04:54
+ОС: windows (x86_64)
+
+[Процесс]
+CPU: 0.0% (User 0.0%, Kernel 0.0%, Пик 0.1%)
+RAM Working Set: 39.7 МБ | Private: 12.0 МБ | Пик RAM: 44.4 МБ
+Handles: 492 | GDI: 22 | USER: 48
+
+[Модемы / COM-порты]
+МТС-1 (COM22): SIM готова
+
+[Профиль подсистем]
+Подсистемы: ожидание событий...
+
+[Анализатор узких мест]
+Узких мест не обнаружено — нагрузка в пределах нормы.
+
+
+--- EVENTS (NEWEST FIRST) ---
+[23:04:54] UI    Button         active= src= Кнопка: "Копир. сессию" [экран=scenarios]
+[23:04:49] DIAG  Scenario       active=COM22 src=COM22 Ветка 1: [3с] DTMF SQLite
+[23:04:43] DIAG  Scenario       active=COM22 src=COM22 Ветка 1: ответ подтверждён за 5с (^CONN)
+[23:04:37] DIAG  Scenario       active=COM22 src=COM22 Ветка 1: дозвон на 88632043337...
+[23:04:37] DIAG  Scenario       active=COM22 src=COM22 Шаг 3/5: Звонок 88632043337 (15с, действий: 1)
+[23:04:37] INFO  Scenario       active=COM22 src=COM22 Шаг 2/5 OK — Пауза 5 сек
+[23:04:32] DIAG  Scenario       active=COM22 src=COM22 Шаг 2/5: Пауза 5 сек
+[23:04:32] INFO  Scenario       active=COM22 src=COM22 Шаг 1/5 OK — Баланс:1126,02р
+[23:04:31] INFO  COM_SCAN       active=COM22 src= [0ms] Фоновое сканирование завершено: найдено 1 модем(ов), опрошено портов: 7
+[23:04:31] INFO  PNP            active=COM21 src= [0ms] COM21 [SetupAPI · Modem (RAS) · 12D1:1001] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[23:04:31] INFO  PNP            active=COM6 src= [0ms] COM6 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[23:04:31] INFO  PNP            active=COM5 src= [0ms] COM5 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[23:04:31] INFO  PNP            active=COM4 src= [0ms] COM4 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[23:04:31] INFO  PNP            active=COM20 src= [0ms] COM20 [SetupAPI · Application (Voice) · 12D1:1001] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[23:04:31] INFO  PNP            active=COM22 src= [0ms] COM22 [FastPoll · PC UI (AT) · 12D1] open=0мс probe=0мс -> Занят операцией: Занят операцией «scenario_run» (0с)
+[23:04:31] INFO  PNP            active=COM3 src= [0ms] COM3 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[23:04:30] DIAG  Scenario       active=COM22 src=COM22 Шаг 1/5: USSD *100# (DCS 15)
+[23:04:30] INFO  Scenario       active=COM22 src=COM22 Старт сценария «платное действие через звонок» (5 активных шагов, VAD порог=380, макс. ожидание=45с, mute_mic=true)
+[23:04:30] UI    Button         active= src= Кнопка: "▶ Запустить" [экран=scenarios]
+[23:03:55] UI    Button         active= src= Кнопка: "платное действие через звонок" [экран=scenarios]
+[23:03:54] UI    Button         active= src= Кнопка: "Сценарий #3" [экран=scenarios]
+[23:03:53] UI    Button         active= src= Кнопка: "платное действие через звонок" [экран=scenarios]
+[23:03:53] INFO  Scenario       active= src= [3ms] Создан сценарий «Сценарий #3»
+[23:03:53] UI    Button         active= src= Кнопка: "+ Новый" [экран=scenarios]
+[23:03:50] WARN  Scenario       active= src= [4ms] Удалён сценарий «Проверка номера + Баланс + SMS»
+[23:03:50] UI    Button         active= src= Кнопка: "Удалить" [экран=scenarios]
+[23:03:49] WARN  Scenario       active= src= [4ms] Удалён сценарий «Голосовой тест IVR + DTMF + Баланс»
+[23:03:49] UI    Button         active= src= Кнопка: "Удалить" [экран=scenarios]
+[23:03:45] WARN  Scenario       active= src= [3ms] Удалён сценарий «Сценарий #3»
+[23:03:45] UI    Button         active= src= Кнопка: "Удалить" [экран=scenarios]
+[23:03:44] UI    Button         active= src= Кнопка: "Сценарий #3" [экран=scenarios]
+[23:03:39] WARN  Scenario       active= src= [5ms] Удалён сценарий «Пресет: USSD»
+[23:03:39] UI    Button         active= src= Кнопка: "Удалить" [экран=scenarios]
+[23:03:38] WARN  Scenario       active= src= [4ms] Удалён сценарий «Пресет: SMS»
+[23:03:38] UI    Button         active= src= Кнопка: "Удалить" [экран=scenarios]
+[23:03:35] WARN  Scenario       active= src= [4ms] Удалён сценарий «Пресет: Контакты»
+[23:03:35] UI    Button         active= src= Кнопка: "Удалить" [экран=scenarios]
+[23:03:30] UI    Button         active= src= Кнопка: "Пресет: Контакты" [экран=scenarios]
+[23:03:28] INFO  Scenario       active= src= [4ms] Перемещён сценарий «платное действие через звонок»: #8 → #2
+[23:03:17] INFO  Scenario       active= src= [4ms] Сохранена шапка сценария
+[23:03:12] INFO  Scenario       active= src= [3ms] Сохранена шапка сценария
+[23:03:06] INFO  Scenario       active= src= [4ms] Сохранена шапка сценария
+[23:03:01] UI    Button         active= src= Кнопка: "Сценарий #8" [экран=scenarios]
+[23:02:48] INFO  Scenario       active= src= [5ms] Сохранены шаги сценария (5)
+[23:02:46] INFO  Scenario       active= src= [4ms] Сохранены шаги сценария (5)
+[23:02:26] INFO  COM_SCAN       active=COM22 src= [158ms] Фоновое сканирование завершено: найдено 1 модем(ов), опрошено портов: 7
+[23:02:26] INFO  PNP            active=COM21 src= [0ms] COM21 [SetupAPI · Modem (RAS) · 12D1:1001] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[23:02:26] INFO  PNP            active=COM6 src= [0ms] COM6 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[23:02:26] INFO  PNP            active=COM5 src= [0ms] COM5 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[23:02:26] INFO  PNP            active=COM4 src= [0ms] COM4 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[23:02:26] INFO  PNP            active=COM20 src= [0ms] COM20 [SetupAPI · Application (Voice) · 12D1:1001] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[23:02:26] DIAG  PNP            active=COM22 src= [157ms] COM22 [FastPoll · PC UI (AT) · 12D1] open=3мс probe=154мс -> OK (Huawei AT): IMEI=352947052405459 · МТС (250-01) · SIM OK · 48%
+[23:02:26] INFO  PNP            active=COM3 src= [0ms] COM3 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[23:02:25] INFO  Scenario       active=COM22 src=COM22 [34842ms] Сценарий «Сценарий #8» завершён: СОВПАЛ (scenario_results.xlsx обновлён)
+[23:02:25] INFO  Scenario       active=COM22 src=COM22 Готово (СОВПАЛ: 1126.02 ₽ → 1126.02 ₽)
+[23:02:25] INFO  Scenario       active=COM22 src=COM22 Шаг 5/5 OK — 1126.02 ₽ (Баланс:1126,02р)
+[23:02:23] DIAG  Scenario       active=COM22 src=COM22 Шаг 5/5: Номер по USSD (*100#)
+[23:02:23] INFO  Scenario       active=COM22 src=COM22 Шаг 4/5 OK — Пауза 5 сек
+[23:02:18] DIAG  Scenario       active=COM22 src=COM22 Шаг 4/5: Пауза 5 сек
+[23:02:18] INFO  Scenario       active=COM22 src=COM22 Шаг 3/5 OK — Звонок 88632043337 (15с, ответ подтверждён, пик RMS=715)
+[23:02:18] DIAG  Scenario       active=COM22 src=COM22 Ветка 1: завершён (15с), пик RMS за звонок = 715 (порог 380)
+[23:02:08] DIAG  Scenario       active=COM22 src=COM22 Ветка 1: [3с] DTMF SQLite
+[23:02:02] DIAG  Scenario       active=COM22 src=COM22 Ветка 1: ответ подтверждён за 5с (^CONN)
+[23:01:57] DIAG  Scenario       active=COM22 src=COM22 Ветка 1: дозвон на 88632043337...
+[23:01:57] DIAG  Scenario       active=COM22 src=COM22 Шаг 3/5: Звонок 88632043337 (15с, действий: 1)
+[23:01:57] INFO  Scenario       active=COM22 src=COM22 Шаг 2/5 OK — Пауза 5 сек
+[23:01:54] INFO  COM_SCAN       active=COM22 src= [0ms] Фоновое сканирование завершено: найдено 1 модем(ов), опрошено портов: 7
+[23:01:54] INFO  PNP            active=COM21 src= [0ms] COM21 [SetupAPI · Modem (RAS) · 12D1:1001] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[23:01:54] INFO  PNP            active=COM6 src= [0ms] COM6 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[23:01:54] INFO  PNP            active=COM5 src= [0ms] COM5 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[23:01:54] INFO  PNP            active=COM4 src= [0ms] COM4 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[23:01:54] INFO  PNP            active=COM20 src= [0ms] COM20 [SetupAPI · Application (Voice) · 12D1:1001] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[23:01:54] INFO  PNP            active=COM22 src= [0ms] COM22 [FastPoll · PC UI (AT) · 12D1] open=0мс probe=0мс -> Занят операцией: Занят операцией «scenario_run» (4с)
+[23:01:54] INFO  PNP            active=COM3 src= [0ms] COM3 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[23:01:52] DIAG  Scenario       active=COM22 src=COM22 Шаг 2/5: Пауза 5 сек
+[23:01:52] INFO  Scenario       active=COM22 src=COM22 Шаг 1/5 OK — Спасибо за обращение! Мы направим ответ на Ваш запрос в SMS
+[23:01:50] DIAG  Scenario       active=COM22 src=COM22 Шаг 1/5: USSD *100# (DCS 15)
+[23:01:50] INFO  Scenario       active=COM22 src=COM22 Старт сценария «Сценарий #8» (5 активных шагов, VAD порог=380, макс. ожидание=45с, mute_mic=true)
+[23:01:50] UI    Button         active= src= Кнопка: "▶ Запустить" [экран=scenarios]
+[23:01:45] INFO  Scenario       active= src= [4ms] Сохранены шаги сценария (5)
+[23:01:40] INFO  Scenario       active= src= [4ms] Сохранены шаги сценария (5)
+[23:01:37] INFO  Scenario       active= src= [3ms] Сохранены шаги сценария (5)
+[23:01:37] UI    Button         active= src= Кнопка: "Пауза (с)" [экран=scenarios]
+[23:01:31] INFO  Scenario       active= src= [4ms] Сохранены шаги сценария (5)
+[23:01:31] UI    Button         active= src= Кнопка: "+ Пустой шаг" [экран=scenarios]
+[23:00:54] URC   Modem          active=COM22 src=COM22 +CMTI: "ME",2
+[23:00:47] INFO  COM_SCAN       active=COM22 src= [157ms] Фоновое сканирование завершено: найдено 1 модем(ов), опрошено портов: 7
+[23:00:47] INFO  PNP            active=COM21 src= [0ms] COM21 [SetupAPI · Modem (RAS) · 12D1:1001] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[23:00:47] INFO  PNP            active=COM6 src= [0ms] COM6 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[23:00:47] INFO  PNP            active=COM5 src= [0ms] COM5 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[23:00:47] INFO  PNP            active=COM4 src= [0ms] COM4 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[23:00:47] INFO  PNP            active=COM20 src= [0ms] COM20 [SetupAPI · Application (Voice) · 12D1:1001] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[23:00:47] DIAG  PNP            active=COM22 src= [155ms] COM22 [FastPoll · PC UI (AT) · 12D1] open=1мс probe=154мс -> OK (Huawei AT): IMEI=352947052405459 · МТС (250-01) · SIM OK · 45%
+[23:00:47] INFO  PNP            active=COM3 src= [0ms] COM3 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[23:00:45] INFO  Scenario       active=COM22 src=COM22 [29528ms] Сценарий «Сценарий #8» завершён: НЕТ ДАННЫХ (scenario_results.xlsx обновлён)
+[23:00:45] WARN  Scenario       active=COM22 src=COM22 Готово (баланс не получен)
+[23:00:45] INFO  Scenario       active=COM22 src=COM22 Шаг 4/4 OK — Спасибо за обращение! Мы направим ответ на Ваш запрос в SMS
+[23:00:45] WARN  Scenario       active=COM22 src=COM22 Баланс не распознан из ответа USSD (*100#): Спасибо за обращение! Мы направим ответ на Ваш запрос в SMS
+[23:00:43] DIAG  Scenario       active=COM22 src=COM22 Шаг 4/4: Номер по USSD (*100#)
+[23:00:43] INFO  Scenario       active=COM22 src=COM22 Шаг 3/4 OK — Звонок 88632043337 (15с, ответ подтверждён, пик RMS=754)
+[23:00:43] DIAG  Scenario       active=COM22 src=COM22 Ветка 1: завершён (15с), пик RMS за звонок = 754 (порог 380)
+[23:00:34] DIAG  Scenario       active=COM22 src=COM22 Ветка 1: [3с] DTMF SQLite
+[23:00:28] DIAG  Scenario       active=COM22 src=COM22 Ветка 1: ответ подтверждён за 5с (^CONN)
+[23:00:23] DIAG  Scenario       active=COM22 src=COM22 Ветка 1: дозвон на 88632043337...
+[23:00:23] DIAG  Scenario       active=COM22 src=COM22 Шаг 3/4: Звонок 88632043337 (15с, действий: 1)
+[23:00:23] INFO  Scenario       active=COM22 src=COM22 Шаг 2/4 OK — Пауза 5 сек
+[23:00:20] INFO  COM_SCAN       active=COM22 src= [0ms] Фоновое сканирование завершено: найдено 1 модем(ов), опрошено портов: 7
+[23:00:20] INFO  PNP            active=COM21 src= [0ms] COM21 [SetupAPI · Modem (RAS) · 12D1:1001] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[23:00:20] INFO  PNP            active=COM6 src= [0ms] COM6 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[23:00:20] INFO  PNP            active=COM5 src= [0ms] COM5 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[23:00:20] INFO  PNP            active=COM4 src= [0ms] COM4 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[23:00:20] INFO  PNP            active=COM20 src= [0ms] COM20 [SetupAPI · Application (Voice) · 12D1:1001] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[23:00:20] INFO  PNP            active=COM22 src= [0ms] COM22 [FastPoll · PC UI (AT) · 12D1] open=0мс probe=0мс -> Занят операцией: Занят операцией «scenario_run» (4с)
+[23:00:20] INFO  PNP            active=COM3 src= [0ms] COM3 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[23:00:18] DIAG  Scenario       active=COM22 src=COM22 Шаг 2/4: Пауза 5 сек
+[23:00:18] INFO  Scenario       active=COM22 src=COM22 Шаг 1/4 OK — Спасибо за обращение! Мы направим ответ на Ваш запрос в SMS
+[23:00:16] DIAG  Scenario       active=COM22 src=COM22 Шаг 1/4: USSD *100# (DCS 15)
+[23:00:16] INFO  Scenario       active=COM22 src=COM22 Старт сценария «Сценарий #8» (4 активных шагов, VAD порог=380, макс. ожидание=45с, mute_mic=true)
+[23:00:16] UI    Button         active= src= Кнопка: "▶ Запустить" [экран=scenarios]
+[23:00:08] INFO  Scenario       active= src= [4ms] Сохранены шаги сценария (4)
+[23:00:04] INFO  Scenario       active= src= [3ms] Сохранены шаги сценария (4)
+[23:00:04] UI    Button         active= src= Кнопка: "Номер USSD" [экран=scenarios]
+[22:59:58] INFO  Scenario       active= src= [4ms] Сохранены шаги сценария (4)
+[22:59:58] INFO  Scenario       active= src= [4ms] Сохранены шаги сценария (4)
+[22:59:53] INFO  Scenario       active= src= [4ms] Сохранены шаги сценария (4)
+[22:59:51] INFO  Scenario       active= src= [4ms] Сохранены шаги сценария (4)
+[22:59:46] INFO  Scenario       active= src= [4ms] Сохранены шаги сценария (4)
+[22:59:46] UI    Button         active= src= Кнопка: "Звонок+WAV/DTMF" [экран=scenarios]
+[22:59:45] INFO  Scenario       active= src= [3ms] Сохранены шаги сценария (4)
+[22:59:45] UI    Button         active= src= Кнопка: "Контакт" [экран=scenarios]
+[22:59:43] INFO  Scenario       active= src= [4ms] Сохранены шаги сценария (4)
+[22:59:43] UI    Button         active= src= Кнопка: "Звонок+WAV/DTMF" [экран=scenarios]
+[22:59:35] INFO  Scenario       active= src= [6ms] Сохранены шаги сценария (4)
+[22:59:35] UI    Button         active= src= Кнопка: "+ Пустой шаг" [экран=scenarios]
+[22:59:17] INFO  Scenario       active= src= [4ms] Сохранены шаги сценария (3)
+[22:59:15] INFO  Scenario       active= src= [8ms] Сохранены шаги сценария (3)
+[22:58:37] INFO  Scenario       active= src= [4ms] Сохранены шаги сценария (3)
+[22:58:37] UI    Button         active= src= Кнопка: "Контакт" [экран=scenarios]
+[22:58:21] INFO  Scenario       active= src= [4ms] Сохранены шаги сценария (3)
+[22:58:18] INFO  Scenario       active= src= [5ms] Сохранены шаги сценария (3)
+[22:58:18] UI    Button         active= src= Кнопка: "Звонок+WAV/DTMF" [экран=scenarios]
+[22:58:13] INFO  Scenario       active= src= [6ms] Сохранены шаги сценария (3)
+[22:58:13] UI    Button         active= src= Кнопка: "+ Пустой шаг" [экран=scenarios]
+[22:58:09] INFO  Scenario       active= src= [4ms] Сохранены шаги сценария (2)
+[22:58:06] INFO  Scenario       active= src= [4ms] Сохранены шаги сценария (2)
+[22:58:06] UI    Button         active= src= Кнопка: "Пауза (с)" [экран=scenarios]
+[22:58:00] INFO  Scenario       active= src= [7ms] Сохранены шаги сценария (2)
+[22:58:00] UI    Button         active= src= Кнопка: "+ Пустой шаг" [экран=scenarios]
+[22:57:54] INFO  Scenario       active= src= [4ms] Сохранены шаги сценария (1)
+[22:57:44] INFO  Scenario       active= src= [3ms] Сохранены шаги сценария (1)
+[22:57:44] UI    Button         active= src= Кнопка: "+ Пустой шаг" [экран=scenarios]
+[22:57:42] INFO  Scenario       active= src= [4ms] Сохранены шаги сценария (0)
+[22:57:42] UI    Button         active= src= Кнопка: "×" [экран=scenarios]
+[22:57:42] INFO  Scenario       active= src= [3ms] Сохранены шаги сценария (1)
+[22:57:42] UI    Button         active= src= Кнопка: "×" [экран=scenarios]
+[22:57:42] INFO  Scenario       active= src= [4ms] Сохранены шаги сценария (2)
+[22:57:42] UI    Button         active= src= Кнопка: "×" [экран=scenarios]
+[22:57:42] INFO  Scenario       active= src= [4ms] Сохранены шаги сценария (3)
+[22:57:42] UI    Button         active= src= Кнопка: "×" [экран=scenarios]
+[22:57:35] UI    Button         active= src= Кнопка: "Сценарий #8" [экран=scenarios]
+[22:57:28] UI    Tab            active= src= Вкладка: "Сценарии и Excel" [экран=calls]
+[22:57:25] UI    Tab            active= src= Вкладка: "Звонки" [экран=sms]
+[22:57:19] UI    Tab            active= src= Вкладка: "SMS 16" [экран=scenarios]
+[22:53:03] INFO  COM_SCAN       active=COM22 src= [193ms] Фоновое сканирование завершено: найдено 1 модем(ов), опрошено портов: 7
+[22:53:03] INFO  PNP            active=COM21 src= [0ms] COM21 [SetupAPI · Modem (RAS) · 12D1:1001] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[22:53:03] INFO  PNP            active=COM6 src= [0ms] COM6 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[22:53:03] INFO  PNP            active=COM5 src= [0ms] COM5 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[22:53:03] INFO  PNP            active=COM4 src= [0ms] COM4 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[22:53:03] INFO  PNP            active=COM20 src= [0ms] COM20 [SetupAPI · Application (Voice) · 12D1:1001] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[22:53:03] DIAG  PNP            active=COM22 src= [171ms] COM22 [SetupAPI · PC UI (AT) · 12D1:1001] open=1мс probe=170мс -> OK (Huawei AT): IMEI=352947052405459 · МТС (250-01) · SIM OK · 48%
+[22:53:03] INFO  PNP            active=COM3 src= [0ms] COM3 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[22:53:02] INFO  Hotplug        active= src= USB Hotplug (WM_DEVICECHANGE): запланировано пересканирование COM-портов
+[22:53:02] INFO  Hotplug        active= src= USB Hotplug (WM_DEVICECHANGE): запланировано пересканирование COM-портов
+[22:51:10] INFO  COM_SCAN       active=COM22 src= [176ms] Фоновое сканирование завершено: найдено 1 модем(ов), опрошено портов: 7
+[22:51:10] INFO  PNP            active=COM21 src= [0ms] COM21 [SetupAPI · Modem (RAS) · 12D1:1001] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[22:51:10] INFO  PNP            active=COM6 src= [0ms] COM6 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[22:51:10] INFO  PNP            active=COM5 src= [0ms] COM5 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[22:51:10] INFO  PNP            active=COM4 src= [0ms] COM4 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[22:51:10] INFO  PNP            active=COM20 src= [0ms] COM20 [SetupAPI · Application (Voice) · 12D1:1001] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[22:51:10] DIAG  PNP            active=COM22 src= [160ms] COM22 [SetupAPI · PC UI (AT) · 12D1:1001] open=2мс probe=158мс -> OK (Huawei AT): IMEI=352947052405459 · МТС (250-01) · SIM OK · 48%
+[22:51:10] INFO  PNP            active=COM3 src= [0ms] COM3 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[22:51:10] INFO  Hotplug        active= src= USB Hotplug (WM_DEVICECHANGE): запланировано пересканирование COM-портов
+[22:51:10] INFO  Hotplug        active= src= USB Hotplug (WM_DEVICECHANGE): запланировано пересканирование COM-портов
+[22:14:31] INFO  Tray           active= src= Окно восстановлено из системного трея
+[22:14:31] INFO  Tray           active= src= Окно восстановлено из системного трея
+[22:14:30] INFO  Tray           active= src= Окно восстановлено из системного трея
+[22:13:33] INFO  COM_SCAN       active=COM22 src= [242ms] Фоновое сканирование завершено: найдено 1 модем(ов), опрошено портов: 7
+[22:13:33] INFO  PNP            active=COM21 src= [0ms] COM21 [SetupAPI · Modem (RAS) · 12D1:1001] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[22:13:33] INFO  PNP            active=COM6 src= [0ms] COM6 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[22:13:33] INFO  PNP            active=COM5 src= [0ms] COM5 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[22:13:33] INFO  PNP            active=COM4 src= [0ms] COM4 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[22:13:33] INFO  PNP            active=COM20 src= [0ms] COM20 [SetupAPI · Application (Voice) · 12D1:1001] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[22:13:33] DIAG  PNP            active=COM22 src= [230ms] COM22 [SetupAPI · PC UI (AT) · 12D1:1001] open=71мс probe=159мс -> OK (Huawei AT): IMEI=352947052405459 · МТС (250-01) · SIM OK · 45%
+[22:13:33] INFO  PNP            active=COM3 src= [0ms] COM3 [SetupAPI · COM · —] open=0мс probe=0мс -> Найден: В списке USB/COM хоста
+[22:13:33] INFO  SMS_AutoOffload active=COM22 src=COM22 Автовыгрузка SMS: прочитано 2, новых +2, очищено 2
+[22:13:31] INFO  Worker         active= src= Запущен фоновый мониторинг COM-портов, URC (+CMTI/+CLIP) и энергосбережения
+[22:13:31] INFO  Tray           active= src= Системный трей инициализирован (иконка + контекстное меню)
+[22:13:20] DIAG  SQLite+Boot    active= src= БД открыта: SMS=52, Звонки=15, Контакты=1, Tombstones=0 · Автозапуск=Disabled (Автозапуск отключён (по умолчанию), repair=false)
+[22:13:20] INFO  Runtime        active= src= [0ms] Запуск Huawei E173 Studio v1.9.5 (windows/x86_64) · UserData=C:\Users\Alexey\Downloads\мои разработки\модем таури\UserData · read_only=false · args=[нет] · minimized=false
