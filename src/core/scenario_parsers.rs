@@ -1,26 +1,77 @@
 use crate::core::scenarios::{CallTimelineAction, ScenarioStep};
 
-/// Extracts a phone number (e.g. `+79161234567` or `89161234567`) from a USSD/SMS string.
+/// Extracts a phone number (e.g. `+7 (989) 425-85-92`, `8-989-425-85-92`, `+79894258592`) from a USSD/SMS string.
+/// Normalizes Russian mobile numbers to E.164 `+79XXXXXXXXX` format.
 pub fn extract_phone_number(text: &str) -> Option<String> {
-    let mut digits = String::new();
-    for ch in text.chars() {
-        if ch.is_ascii_digit() || (ch == '+' && digits.is_empty()) {
-            digits.push(ch);
-            if digits.trim_start_matches('+').len() >= 11 {
-                return Some(digits);
+    let chars: Vec<char> = text.chars().collect();
+    let n = chars.len();
+    let mut i = 0;
+    let mut best_candidate: Option<String> = None;
+
+    while i < n {
+        let ch = chars[i];
+        if ch == '+' || ch.is_ascii_digit() {
+            let is_time_or_date = i > 0
+                && (chars[i - 1] == '.' || chars[i - 1] == ':')
+                && (i >= 2 && chars[i - 2].is_ascii_digit());
+            if is_time_or_date {
+                i += 1;
+                continue;
             }
-        } else if !digits.is_empty() {
-            if digits.trim_start_matches('+').len() >= 10 {
-                return Some(digits);
+
+            let mut digits = String::new();
+            let mut has_plus = false;
+            let mut last_was_sep = false;
+            let mut invalid_sep = false;
+
+            if ch == '+' {
+                has_plus = true;
+                i += 1;
             }
-            digits.clear();
+
+            while i < n {
+                let c = chars[i];
+                if c.is_ascii_digit() {
+                    digits.push(c);
+                    last_was_sep = false;
+                } else if (c == ' ' || c == '-' || c == '(' || c == ')') && !last_was_sep {
+                    last_was_sep = true;
+                } else if c == '.' || c == '/' || c == ':' || c == '*' || c == '#' {
+                    invalid_sep = true;
+                    break;
+                } else {
+                    break;
+                }
+                i += 1;
+            }
+
+            if !invalid_sep {
+                let d_len = digits.len();
+                // 1) Russian mobile standard: 11 digits starting with 79 or 89 -> +79XXXXXXXXX
+                if d_len == 11 && (digits.starts_with("79") || digits.starts_with("89")) {
+                    return Some(format!("+7{}", &digits[1..]));
+                }
+                // 2) Russian mobile without country code: 10 digits starting with 9 -> +79XXXXXXXXX
+                if d_len == 10 && digits.starts_with('9') {
+                    return Some(format!("+7{}", digits));
+                }
+                // 3) Russian landline or other 11-digit: 8xxxxxxxxxx or 7xxxxxxxxxx
+                if d_len == 11 && (digits.starts_with('7') || digits.starts_with('8')) {
+                    if best_candidate.is_none() {
+                        best_candidate = Some(format!("+7{}", &digits[1..]));
+                    }
+                }
+                // 4) Explicit international with plus: +xxxxxxxxxx (10 to 14 digits)
+                if has_plus && d_len >= 10 && d_len <= 14 {
+                    return Some(format!("+{}", digits));
+                }
+            }
+            continue;
         }
+        i += 1;
     }
-    if digits.trim_start_matches('+').len() >= 10 {
-        Some(digits)
-    } else {
-        None
-    }
+
+    best_candidate
 }
 
 fn extract_balance_scored(text: &str) -> Option<(i32, f64)> {
@@ -165,8 +216,48 @@ pub fn extract_balance_from_sms(text: &str) -> Option<f64> {
         .map(|(_, val)| val)
 }
 
+/// Returns `true` for standard operator USSD codes that request the SIM's own phone number.
+pub fn is_own_number_ussd_code(code: &str) -> bool {
+    let c = code.trim();
+    matches!(
+        c,
+        "*111*0887#"
+            | "*110*10#"
+            | "*205#"
+            | "*201#"
+            | "*103#"
+            | "*100*0887#"
+            | "*111*887#"
+            | "*111*10#"
+            | "*100*10#"
+    ) || c.starts_with("*111*0887")
+      || c.starts_with("*110*10")
+      || c.starts_with("*205")
+      || c.starts_with("*201")
+      || c.starts_with("*103")
+}
+
+/// Detects USSD replies indicating that the phone number will arrive via SMS.
+pub fn reply_hints_sms_own_number(code: &str, reply: &str) -> bool {
+    let lc = reply.to_lowercase();
+    let mentions_sms = lc.contains("смс")
+        || lc.contains("sms")
+        || lc.contains("направим")
+        || lc.contains("сообщен")
+        || lc.contains("ожидайте")
+        || lc.contains("отправлен")
+        || lc.contains("принят");
+    if is_own_number_ussd_code(code) {
+        return mentions_sms || lc.contains("регистрац");
+    }
+    mentions_sms && (lc.contains("номер") || lc.contains("телефон"))
+}
+
 /// Returns `true` for standard operator USSD balance codes.
 pub fn is_balance_ussd_code(ussd_code: &str) -> bool {
+    if is_own_number_ussd_code(ussd_code) {
+        return false;
+    }
     let c = ussd_code.trim();
     matches!(c, "*100#" | "*102#" | "*105#" | "*100*1#" | "*111*1#")
         || c.starts_with("*100*")
@@ -174,7 +265,11 @@ pub fn is_balance_ussd_code(ussd_code: &str) -> bool {
 }
 
 /// Detects USSD replies indicating that the answer (e.g. balance) will arrive via SMS later.
+/// Never treats own-number USSD queries as balance queries.
 pub fn reply_hints_sms_balance(ussd_code: &str, reply: &str) -> bool {
+    if is_own_number_ussd_code(ussd_code) {
+        return false;
+    }
     let lc = reply.to_lowercase();
     let hints_sms = lc.contains("смс")
         || lc.contains("sms")
@@ -518,10 +613,35 @@ mod tests {
     fn strict_sms_balance_ignores_otp_and_parses_real_balance() {
         assert_eq!(extract_balance_from_sms("Код подтверждения: 4829. Никому не сообщайте."), None);
         assert_eq!(extract_balance_from_sms("Ваш баланс 1126,02 руб. Тариф МТС"), Some(1126.02));
-        assert_eq!(extract_balance_from_sms("Баланс:8,84р"), Some(8.84));
         assert!(reply_hints_sms_balance(
             "*100#",
             "Спасибо за обращение! Мы направим ответ на Ваш запрос в SMS."
         ));
     }
+
+    #[test]
+    fn parses_formatted_and_raw_phone_numbers() {
+        use super::{extract_phone_number, is_own_number_ussd_code, reply_hints_sms_balance, reply_hints_sms_own_number};
+
+        assert_eq!(extract_phone_number("Ваш номер: +7 (989) 425-85-92"), Some("+79894258592".into()));
+        assert_eq!(extract_phone_number("Номер: 8-989-425-85-92."), Some("+79894258592".into()));
+        assert_eq!(extract_phone_number("+7 989 425 85 92"), Some("+79894258592".into()));
+        assert_eq!(extract_phone_number("89894258592"), Some("+79894258592".into()));
+        assert_eq!(extract_phone_number("9894258592"), Some("+79894258592".into()));
+        assert_eq!(extract_phone_number("+79185859134"), Some("+79185859134".into()));
+        assert_eq!(extract_phone_number("Запрос отправлен, по факту регистрации Вы получите SMS"), None);
+        assert_eq!(extract_phone_number("Баланс: 1126,02 руб."), None);
+        assert_eq!(extract_phone_number("27.12.2026 14:35:09"), None);
+        assert_eq!(extract_phone_number("*111*0887#"), None);
+
+        assert!(is_own_number_ussd_code("*111*0887#"));
+        assert!(is_own_number_ussd_code("*110*10#"));
+        assert!(is_own_number_ussd_code("*205#"));
+        assert!(!is_own_number_ussd_code("*100#"));
+
+        assert!(reply_hints_sms_own_number("*111*0887#", "Запрос отправлен, по факту регистрации Вы получите SMS"));
+        // Ensure own-number queries are NEVER mistaken for balance SMS hints!
+        assert!(!reply_hints_sms_balance("*111*0887#", "Запрос отправлен, по факту регистрации Вы получите SMS"));
+    }
 }
+

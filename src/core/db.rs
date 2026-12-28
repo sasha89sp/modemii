@@ -309,6 +309,24 @@ impl Database {
              ON CONFLICT(imsi) DO UPDATE SET phone_number = excluded.phone_number, updated_at = excluded.updated_at",
             params![key, num, ts],
         );
+        // Automatically backfill any previous scenario runs with empty/missing own_number for this IMSI.
+        let _ = conn.execute(
+            "UPDATE scenario_runs SET own_number = ?1 WHERE imsi = ?2 AND (own_number IS NULL OR own_number = '' OR own_number = '—')",
+            params![num, key],
+        );
+    }
+
+    pub fn update_scenario_run_own_number(&self, run_id: i64, own_number: &str) -> Result<()> {
+        let num = own_number.trim();
+        if run_id <= 0 || num.is_empty() || num == "—" {
+            return Ok(());
+        }
+        let conn = self.lock_conn();
+        conn.execute(
+            "UPDATE scenario_runs SET own_number = ?1 WHERE id = ?2 AND (own_number IS NULL OR own_number = '' OR own_number = '—')",
+            params![num, run_id],
+        )?;
+        Ok(())
     }
 
     // ---- Call History ----

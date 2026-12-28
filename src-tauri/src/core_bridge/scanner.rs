@@ -540,6 +540,13 @@ pub fn offload_sms_from_port(
                             timestamp: part.timestamp.clone(),
                             pdu_hash: part.pdu_hash.clone(),
                         });
+                        let lc_body = part.body.to_lowercase();
+                        let lc_sender = part.sender.to_lowercase();
+                        if lc_body.contains("номер") || lc_sender.contains("mts") || lc_sender.contains("0887") || lc_sender.contains("111") {
+                            if let Some(num) = huawei_e173_studio::core::scenario_parsers::extract_phone_number(&part.body) {
+                                db.set_cached_own_number(imsi, &num);
+                            }
+                        }
                     }
                     Ok(false) => {}
                     Err(e) => {

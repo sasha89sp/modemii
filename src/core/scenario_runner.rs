@@ -7,7 +7,10 @@ use crate::core::balance_reconcile::reconcile_pending_balance_runs;
 use crate::core::db::{Database, PendingBalanceJob};
 use crate::core::events::ModemSnapshot;
 use crate::core::excel::{export_results, ExcelColumnConfig};
-use crate::core::scenario_parsers::{is_balance_ussd_code, reply_hints_sms_balance};
+use crate::core::scenario_parsers::{
+    is_balance_ussd_code, is_own_number_ussd_code, reply_hints_sms_balance,
+    reply_hints_sms_own_number,
+};
 use crate::core::scenarios::{ErrorPolicy, Scenario, ScenarioRunResult, ScenarioStep};
 use crate::core::serial_session::SerialSession;
 use crate::core::voice_call_exec::{execute_voice_call_with_opts, VoiceCallOptions};
@@ -196,6 +199,88 @@ fn poll_balance_from_new_sms(
 }
 
 #[allow(clippy::too_many_arguments)]
+fn poll_phone_number_from_new_sms(
+    session: &mut SerialSession,
+    db: &Database,
+    modem_imei: &str,
+    modem_imsi: &str,
+    modem_id: &str,
+    pct: u8,
+    wait_sec: u32,
+    baseline_id: i64,
+    baseline_hashes: &HashSet<String>,
+    stop_flag: &AtomicBool,
+    on_progress: Option<&ProgressCallback>,
+) -> Option<(String, String)> {
+    let wait_start = Instant::now();
+    let deadline = wait_start + Duration::from_secs(u64::from(wait_sec));
+
+    if !sleep_interruptible_ms(1000, stop_flag) {
+        return None;
+    }
+
+    loop {
+        if stop_flag.load(Ordering::SeqCst) {
+            return None;
+        }
+        if let Ok(sms_list) = session.sync_sms_cmgl() {
+            for (_indices, p) in &sms_list {
+                let _ = db.insert_sms_if_new(
+                    modem_imei,
+                    "inbox",
+                    &p.sender,
+                    &p.body,
+                    &p.timestamp,
+                    true,
+                    &p.pdu_hash,
+                );
+                let is_new = p.pdu_hash.is_empty() || !baseline_hashes.contains(&p.pdu_hash);
+                if is_new {
+                    if let Some(num) = extract_phone_number(&p.body) {
+                        db.set_cached_own_number(modem_imsi, &num);
+                        let elapsed = wait_start.elapsed().as_secs_f32();
+                        let short: String = p.body.chars().take(72).collect();
+                        return Some((
+                            num,
+                            format!("из SMS от {} [{}] за {elapsed:.1}с: {short}", p.sender, p.timestamp),
+                        ));
+                    }
+                }
+            }
+        }
+        if let Ok(rows) = db.list_sms("inbox") {
+            for sms in rows {
+                let is_new = sms.id > baseline_id
+                    || (!sms.pdu_hash.is_empty() && !baseline_hashes.contains(&sms.pdu_hash));
+                if !is_new {
+                    continue;
+                }
+                if let Some(num) = extract_phone_number(&sms.body) {
+                    db.set_cached_own_number(modem_imsi, &num);
+                    let elapsed = wait_start.elapsed().as_secs_f32();
+                    let short: String = sms.body.chars().take(72).collect();
+                    return Some((
+                        num,
+                        format!("из SMS от {} [{}] за {elapsed:.1}с: {short}", sms.sender, sms.timestamp),
+                    ));
+                }
+            }
+        }
+
+        if Instant::now() >= deadline {
+            return None;
+        }
+        let left = deadline.saturating_duration_since(Instant::now()).as_secs();
+        if let Some(cb) = on_progress {
+            cb(modem_id, pct, &format!("Ожидание SMS с номером (осталось {left}с)..."));
+        }
+        if !sleep_interruptible_ms(1500, stop_flag) {
+            return None;
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
 fn prepare_balance_ussd_safeguards(
     session: &mut SerialSession,
     modem: &ModemSnapshot,
@@ -330,7 +415,14 @@ pub fn run_scenario_for_modem_tracked(
     on_progress: Option<&ProgressCallback>,
     on_step: Option<&StepEventCallback>,
 ) -> ScenarioRunResult {
-    let mut own_number = String::new();
+    let mut own_number = modem
+        .sim_num
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty() && *s != "—")
+        .map(ToOwned::to_owned)
+        .or_else(|| db.get_cached_own_number(&modem.imsi))
+        .unwrap_or_default();
     let mut last_known_balance: Option<f64> = modem.balance.as_deref().and_then(extract_balance_value);
     let mut checkpoints: Vec<BalanceCheckpoint> = Vec::new();
     let mut last_voice_call_ended_at: Option<Instant> = None;
@@ -397,12 +489,44 @@ pub fn run_scenario_for_modem_tracked(
                         {
                             return Err(anyhow::anyhow!("Остановлено пользователем"));
                         }
-                        let (baseline_sms_id, _) = inbox_baseline(db);
+                        let (baseline_sms_id, baseline_hashes) = inbox_baseline(db);
                         let req_ms = Local::now().timestamp_millis();
                         let (reply, _raw) = s.send_ussd(ussd_code, 15)?;
+                        let mut num_found = false;
                         if let Some(num) = extract_phone_number(&reply) {
                             own_number = num.clone();
                             db.set_cached_own_number(&modem.imsi, &num);
+                            num_found = true;
+                        } else if reply_hints_sms_own_number(ussd_code, &reply) {
+                            if let Some(cb) = on_progress {
+                                cb(
+                                    &modem.modem_id,
+                                    pct,
+                                    &format!("USSD {ussd_code} -> номер будет в SMS, ожидаем до 20с..."),
+                                );
+                            }
+                            if let Some((num, detail)) = poll_phone_number_from_new_sms(
+                                s,
+                                db,
+                                &modem.imei,
+                                &modem.imsi,
+                                &modem.modem_id,
+                                pct,
+                                20,
+                                baseline_sms_id,
+                                &baseline_hashes,
+                                stop_flag,
+                                on_progress,
+                            ) {
+                                own_number = num.clone();
+                                db.set_cached_own_number(&modem.imsi, &num);
+                                num_found = true;
+                                if !*parse_balance_too {
+                                    return Ok(format!("Номер: {num} ({detail})"));
+                                }
+                            } else {
+                                step_warn = true;
+                            }
                         }
                         if *parse_balance_too {
                             if let Some(bal) = extract_balance_value(&reply) {
@@ -447,7 +571,11 @@ pub fn run_scenario_for_modem_tracked(
                                 }
                             }
                         }
-                        Ok(reply)
+                        if num_found {
+                            Ok(format!("Номер: {own_number} ({reply})"))
+                        } else {
+                            Ok(reply)
+                        }
                     } else if !own_number.is_empty() {
                         Ok(format!("Номер из кэша IMSI: {own_number}"))
                     } else {
@@ -470,7 +598,7 @@ pub fn run_scenario_for_modem_tracked(
                         {
                             return Err(anyhow::anyhow!("Остановлено пользователем"));
                         }
-                        let (baseline_sms_id, _) = inbox_baseline(db);
+                        let (baseline_sms_id, baseline_hashes) = inbox_baseline(db);
                         let req_ms = Local::now().timestamp_millis();
                         let (reply, _) = s.send_ussd(ussd_code, *dcs)?;
                         if is_balance_ussd_code(ussd_code) {
@@ -495,6 +623,40 @@ pub fn run_scenario_for_modem_tracked(
                                 });
                                 return Ok(format!("{reply} (ожидается SMS)"));
                             }
+                        } else if is_own_number_ussd_code(ussd_code) {
+                            if let Some(num) = extract_phone_number(&reply) {
+                                own_number = num.clone();
+                                db.set_cached_own_number(&modem.imsi, &num);
+                                return Ok(format!("{num} ({reply})"));
+                            } else if reply_hints_sms_own_number(ussd_code, &reply) {
+                                step_warn = true;
+                                if let Some(cb) = on_progress {
+                                    cb(
+                                        &modem.modem_id,
+                                        pct,
+                                        &format!("USSD {ussd_code} -> номер будет в SMS, ожидаем до 20с..."),
+                                    );
+                                }
+                                if let Some((num, detail)) = poll_phone_number_from_new_sms(
+                                    s,
+                                    db,
+                                    &modem.imei,
+                                    &modem.imsi,
+                                    &modem.modem_id,
+                                    pct,
+                                    20,
+                                    baseline_sms_id,
+                                    &baseline_hashes,
+                                    stop_flag,
+                                    on_progress,
+                                ) {
+                                    own_number = num.clone();
+                                    db.set_cached_own_number(&modem.imsi, &num);
+                                    step_warn = false;
+                                    return Ok(format!("{num} ({detail})"));
+                                }
+                                return Ok(format!("{reply} (ожидается SMS с номером)"));
+                            }
                         } else if reply_hints_sms_balance(ussd_code, &reply) {
                             step_warn = true;
                             checkpoints.push(BalanceCheckpoint {
@@ -505,6 +667,9 @@ pub fn run_scenario_for_modem_tracked(
                                 sender_filter: String::new(),
                             });
                             return Ok(format!("{reply} (ожидается SMS)"));
+                        } else if let Some(num) = extract_phone_number(&reply) {
+                            own_number = num.clone();
+                            db.set_cached_own_number(&modem.imsi, &num);
                         }
                         Ok(reply)
                     } else {
@@ -875,8 +1040,8 @@ pub fn run_scenario_for_modem_tracked(
         }
     }
 
-    // Quick SMS offload if any balance checkpoint is awaiting delayed SMS.
-    if checkpoints.iter().any(|c| c.value.is_none() && c.pending_sms) {
+    // Quick SMS offload if any balance checkpoint is awaiting delayed SMS or if own_number is still unknown.
+    if own_number.is_empty() || own_number == "—" || checkpoints.iter().any(|c| c.value.is_none() && c.pending_sms) {
         if let Some(ref mut s) = session {
             if let Ok(sms_list) = s.sync_sms_cmgl() {
                 for (_indices, p) in &sms_list {
@@ -889,8 +1054,20 @@ pub fn run_scenario_for_modem_tracked(
                         true,
                         &p.pdu_hash,
                     );
+                    if own_number.is_empty() || own_number == "—" {
+                        if let Some(num) = extract_phone_number(&p.body) {
+                            own_number = num.clone();
+                            db.set_cached_own_number(&modem.imsi, &num);
+                        }
+                    }
                 }
             }
+        }
+    }
+
+    if own_number.is_empty() || own_number == "—" {
+        if let Some(cached) = db.get_cached_own_number(&modem.imsi) {
+            own_number = cached;
         }
     }
 

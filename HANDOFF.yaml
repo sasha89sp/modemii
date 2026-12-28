@@ -1,5 +1,5 @@
 project: Huawei E173 Studio
-version: "1.9.8"
+version: "1.9.9"
 versioning_rule: "На любой пуш с правками обязательно увеличивать версию на +0.01 синхронно во всех манифестах (src-tauri/Cargo.toml, tauri.conf.json, tauri.android.conf.json, dto.rs, models.ts, CHANGELOG.md, HANDOFF.yaml)."
 license: "MIT (Slint rollback branch v1.5.0 frozen)"
 stack:
@@ -9,7 +9,7 @@ build_targets:
   mobile: aarch64-linux-android (Tauri v2 from 360px)
   planned: x86_64-unknown-linux-gnu, aarch64-apple-darwin
 
-current_task: "Завершена v1.9.8: добавлены 3 отключаемые надстройки шага «Баланс» в Настройках → Раздел 3 (по умолчанию Выкл): (1) сброс AT+CUSD=2 перед USSD баланса (balance_cusd_reset_before, также в ussd_send); (2) повтор USSD при ответе-заглушке «Ожидайте SMS» с ожиданием SMS и 1 повтором через 8/12 с (balance_ussd_retry_sec); (3) защитная пауза после звонка перед балансом 5/10 с (balance_post_call_cooldown_sec). Все события логируются в Единый журнал (USSD_RESET / USSD_RETRY / POST_CALL_COOLDOWN) и отражаются в build_full_session_report и multimodem_run_batch."
+current_task: "Завершена v1.9.9: надёжное определение и фиксация номера через USSD и SMS: (1) устойчивый парсер extract_phone_number с поддержкой форматирования РФ (+7 (989) 425-85-92, 8-989-..., 989..., +7989...) и нормализацией в E.164 (+79XXXXXXXXX) с отсечением дат, времени, денежных сумм и кодов; (2) распознавание USSD-кодов номера (*111*0887#, *110*10#, *205#, *201#) с исключением коллизий с балансом в reply_hints_sms_balance; (3) предзаполнение own_number из sim_num/кэша IMSI на старте сценария; (4) асинхронный поллинг входящих SMS при ответе «Запрос отправлен, ожидайте SMS» до 20 с (poll_phone_number_from_new_sms); (5) автоматическое ретроспективное обновление истории scenario_runs и кэша IMSI."
 last_green_commit: "1c317c3 (GitHub Actions Success — Slint v1.5.0)"
 
 known_issues:
@@ -70,6 +70,7 @@ modules:
   delayed_sms_balance_reconciliation: implemented
   smooth_window_ready_and_minimized_boot: implemented
   toggleable_balance_ussd_safeguards: implemented
+  own_number_ussd_sms_reconciliation: implemented
 
-next_step: "Дождаться зелёного прогона GitHub Actions CI для v1.9.8 и протестировать на живой SIM МТС (*100#) 3 тумблера в Настройках → Раздел 3 (AT+CUSD=2, повтор через 8/12 с, пауза после звонка 5/10 с), контролируя метки USSD_RESET / USSD_RETRY / POST_CALL_COOLDOWN в Едином журнале."
+next_step: "Дождаться зелёного прогона GitHub Actions CI для v1.9.9 и протестировать на живой SIM МТС (*111*0887# / *100#) связку запроса номера и баланса, убедившись в отсутствии коллизий и автоматическом заполнении номера в таблице прогонов и Excel."
 entry_point: "src-tauri/src/lib.rs::run() + src/main.tsx"
