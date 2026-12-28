@@ -1,5 +1,5 @@
 project: Huawei E173 Studio
-version: "2.0.1"
+version: "2.0.2"
 versioning_rule: "На любой пуш с правками обязательно увеличивать версию на +0.01 синхронно во всех манифестах (src-tauri/Cargo.toml, tauri.conf.json, tauri.android.conf.json, dto.rs, models.ts, CHANGELOG.md, HANDOFF.yaml)."
 license: "MIT (Slint rollback branch v1.5.0 frozen)"
 stack:
@@ -9,7 +9,7 @@ build_targets:
   mobile: aarch64-linux-android (Tauri v2 from 360px)
   planned: x86_64-unknown-linux-gnu, aarch64-apple-darwin
 
-current_task: "Завершена v2.0.1: устранена ошибка компиляции в Rust CI (src/core/scenario_runner.rs: no field sim_num on type &ModemSnapshot): поле собственного номера в core ModemSnapshot называется own_number (тип String), чтение исправлено на modem.own_number с откатом на кэш SQLite."
+current_task: "Завершена v2.0.2: устранена ошибка компиляции Windows CI (src-tauri/src/lib.rs:52: no method named load_settings found for struct PortableStorage). Флаг low_gpu_memory_mode теперь читается напрямую в read-only режиме из settings.json без побочной миграции до Single Instance Mutex."
 last_green_commit: "1c317c3 (GitHub Actions Success — Slint v1.5.0)"
 
 known_issues:
@@ -73,5 +73,5 @@ modules:
   own_number_ussd_sms_reconciliation: implemented
   multiprocess_ram_working_set_trim: implemented
 
-next_step: "Дождаться зелёного прогона GitHub Actions CI для v2.0.1 после исправления доступа к modem.own_number, и протестировать Working Set Trimming при сворачивании в Windows."
+next_step: "Дождаться зелёного прогона GitHub Actions CI для v2.0.2 и проверить сброс памяти RAM при сворачивании в трей и панель задач на Windows."
 entry_point: "src-tauri/src/lib.rs::run() + src/main.tsx"

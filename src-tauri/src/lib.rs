@@ -49,9 +49,13 @@ pub fn run() {
                     }
                 }
                 if std::env::var_os("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS").is_none() {
-                    let s_pre = st_pre.load_settings().unwrap_or_default();
+                    let low_gpu_pref = std::fs::read_to_string(st_pre.settings_path())
+                        .ok()
+                        .and_then(|raw| serde_json::from_str::<serde_json::Value>(&raw).ok())
+                        .and_then(|v| v.get("low_gpu_memory_mode").and_then(|b| b.as_bool()))
+                        .unwrap_or(false);
                     let low_gpu = std::env::args().any(|a| a == "--low-gpu" || a == "--low-memory")
-                        || s_pre.low_gpu_memory_mode;
+                        || low_gpu_pref;
                     let mut args = String::from("--disable-background-networking --disable-features=Translate,OptimizationHints,MediaRouter --renderer-process-limit=1");
                     if low_gpu {
                         args.push_str(" --disable-gpu --disable-gpu-compositing");

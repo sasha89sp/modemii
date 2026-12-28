@@ -1,5 +1,11 @@
 # CHANGELOG.md — История версий Huawei E173 Studio
 
+## [2.0.2] — 2026-12-28 (Исправление чтения low_gpu_memory_mode до Single Instance в src-tauri/src/lib.rs)
+### Исправлено
+- **Сборка Tauri на Windows (`src-tauri/src/lib.rs`):**
+  - Устранена ошибка компиляции `error[E0599]: no method named load_settings found for struct PortableStorage`.
+  - Чтение флага `low_gpu_memory_mode` для `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` переведено на безопасное read-only чтение JSON из `st_pre.settings_path()` без вызова `load_or_migrate_settings()` до захвата Single Instance Mutex (исключён риск побочной записи/миграции настроек вторым процессом).
+
 ## [2.0.1] — 2026-12-28 (Исправление обращения к полю own_number в ModemSnapshot для сборки сценариев)
 ### Исправлено
 - **Сборка сценариев в ядре (`src/core/scenario_runner.rs`):**
