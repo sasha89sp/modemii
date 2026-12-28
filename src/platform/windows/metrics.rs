@@ -40,13 +40,84 @@ extern "system" {
         dwminimumworkingsetsize: usize,
         dwmaximumworkingsetsize: usize,
     ) -> i32;
+    fn CreateToolhelp32Snapshot(dwflags: u32, th32processid: u32) -> HANDLE;
+    fn Process32FirstW(hsnapshot: HANDLE, lppe: *mut PROCESSENTRY32W) -> i32;
+    fn Process32NextW(hsnapshot: HANDLE, lppe: *mut PROCESSENTRY32W) -> i32;
+    fn OpenProcess(dwdesiredaccess: u32, binherithandle: i32, dwprocessid: u32) -> HANDLE;
+    fn CloseHandle(hobject: HANDLE) -> i32;
+    fn GetCurrentProcessId() -> u32;
 }
 
-/// Hints Windows memory manager to trim idle pages from the process Working Set (e.g. on minimize to tray).
-pub fn trim_process_working_set() {
+const TH32CS_SNAPPROCESS: u32 = 0x00000002;
+const PROCESS_SET_QUOTA: u32 = 0x0100;
+
+#[repr(C)]
+struct PROCESSENTRY32W {
+    dw_size: u32,
+    cnt_usage: u32,
+    th32_process_id: u32,
+    th32_default_heap_id: usize,
+    th32_module_id: u32,
+    cnt_threads: u32,
+    th32_parent_process_id: u32,
+    pc_pri_class_base: i32,
+    dw_flags: u32,
+    sz_exe_file: [u16; 260],
+}
+
+/// Hints Windows memory manager to trim idle pages from the process Working Set
+/// for the current process and all its child/descendant processes (e.g. WebView2).
+/// Returns the number of successfully trimmed processes.
+pub fn trim_process_working_set() -> usize {
+    let mut trimmed_count = 0usize;
     unsafe {
-        let _ = SetProcessWorkingSetSize(GetCurrentProcess(), usize::MAX, usize::MAX);
+        // 1) Trim current process (HuaweiE173Studio.exe)
+        if SetProcessWorkingSetSize(GetCurrentProcess(), usize::MAX, usize::MAX) != 0 {
+            trimmed_count += 1;
+        }
+
+        // 2) Find all descendant processes (msedgewebview2.exe browser, GPU, renderer, etc.)
+        let my_pid = GetCurrentProcessId();
+        let snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+        if !snapshot.is_null() && snapshot != (usize::MAX as HANDLE) {
+            let mut entries: Vec<(u32, u32)> = Vec::new();
+            let mut pe: PROCESSENTRY32W = std::mem::zeroed();
+            pe.dw_size = std::mem::size_of::<PROCESSENTRY32W>() as u32;
+
+            if Process32FirstW(snapshot, &mut pe) != 0 {
+                loop {
+                    entries.push((pe.th32_process_id, pe.th32_parent_process_id));
+                    if Process32NextW(snapshot, &mut pe) == 0 {
+                        break;
+                    }
+                }
+            }
+            let _ = CloseHandle(snapshot);
+
+            // Collect all descendants recursively via BFS
+            let mut target_pids = std::collections::HashSet::new();
+            let mut queue = vec![my_pid];
+            while let Some(parent) = queue.pop() {
+                for &(pid, ppid) in &entries {
+                    if ppid == parent && target_pids.insert(pid) {
+                        queue.push(pid);
+                    }
+                }
+            }
+
+            // Trim every descendant
+            for pid in target_pids {
+                let h_proc = OpenProcess(PROCESS_SET_QUOTA, 0, pid);
+                if !h_proc.is_null() {
+                    if SetProcessWorkingSetSize(h_proc, usize::MAX, usize::MAX) != 0 {
+                        trimmed_count += 1;
+                    }
+                    let _ = CloseHandle(h_proc);
+                }
+            }
+        }
     }
+    trimmed_count
 }
 
 struct CpuSampleState {

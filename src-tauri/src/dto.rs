@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
-pub const APP_VERSION: &str = "1.9.9";
+pub const APP_VERSION: &str = "2.0.0";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -355,6 +355,10 @@ pub struct AppSettingsDto {
     pub balance_ussd_retry_sec: u32,
     #[serde(default)]
     pub balance_post_call_cooldown_sec: u32,
+    #[serde(default = "default_true")]
+    pub trim_memory_on_minimize: bool,
+    #[serde(default)]
+    pub low_gpu_memory_mode: bool,
     pub tray_on_close: bool,
     pub secret_mode: String,
     #[serde(default)]

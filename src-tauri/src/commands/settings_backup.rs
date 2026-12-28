@@ -576,6 +576,7 @@ pub fn window_mark_ready(
     };
     let in_tray = state.minimized_to_tray.load(Ordering::Relaxed);
     let already_shown = state.main_window_shown.swap(true, Ordering::SeqCst);
+    state.minimize_trim_seq.fetch_add(1, Ordering::SeqCst);
 
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     {

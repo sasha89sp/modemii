@@ -176,9 +176,15 @@ pub fn apply_autostart_mode(mode: AutostartMode) -> anyhow::Result<(AutostartMod
     }
 }
 
-pub fn trim_process_working_set() {
+pub fn trim_process_working_set() -> usize {
     #[cfg(target_os = "windows")]
-    windows::metrics::trim_process_working_set();
+    {
+        windows::metrics::trim_process_working_set()
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        0
+    }
 }
 
 pub fn restart_huawei_usb_device(com_port: Option<&str>) -> anyhow::Result<String> {

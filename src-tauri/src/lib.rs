@@ -41,10 +41,22 @@ pub fn run() {
             .or_else(|_| PortableStorage::initialize_with_dir(Some(PathBuf::from("UserData"))));
         if let Ok(st_pre) = pre_storage {
             #[cfg(target_os = "windows")]
-            if !st_pre.is_read_only() && std::env::var_os("WEBVIEW2_USER_DATA_FOLDER").is_none() {
-                let wv2_dir = st_pre.root_dir().join("WebView2");
-                if std::fs::create_dir_all(&wv2_dir).is_ok() {
-                    std::env::set_var("WEBVIEW2_USER_DATA_FOLDER", &wv2_dir);
+            {
+                if !st_pre.is_read_only() && std::env::var_os("WEBVIEW2_USER_DATA_FOLDER").is_none() {
+                    let wv2_dir = st_pre.root_dir().join("WebView2");
+                    if std::fs::create_dir_all(&wv2_dir).is_ok() {
+                        std::env::set_var("WEBVIEW2_USER_DATA_FOLDER", &wv2_dir);
+                    }
+                }
+                if std::env::var_os("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS").is_none() {
+                    let s_pre = st_pre.load_settings().unwrap_or_default();
+                    let low_gpu = std::env::args().any(|a| a == "--low-gpu" || a == "--low-memory")
+                        || s_pre.low_gpu_memory_mode;
+                    let mut args = String::from("--disable-background-networking --disable-features=Translate,OptimizationHints,MediaRouter --renderer-process-limit=1");
+                    if low_gpu {
+                        args.push_str(" --disable-gpu --disable-gpu-compositing");
+                    }
+                    std::env::set_var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", args);
                 }
             }
             let waiting_restart = std::env::args().any(|a| a == "--wait-pid");
@@ -138,7 +150,7 @@ pub fn run() {
                 if let Some(win) = app.get_webview_window("main") {
                     let _ = win.hide();
                 }
-                huawei_e173_studio::platform::trim_process_working_set();
+                let trimmed = huawei_e173_studio::platform::trim_process_working_set();
                 if let Some(st) = app.try_state::<AppState>() {
                     if let Ok(mut g) = st.inner.lock() {
                         g.activity.record(
@@ -146,9 +158,11 @@ pub fn run() {
                             "Boot",
                             "",
                             "",
-                            "Тихий старт в системный трей (--minimized): окно не показывалось, Working Set сброшен",
+                            &format!(
+                                "Тихий старт в системный трей (--minimized): окно не показывалось, Working Set сброшен ({trimmed} процессов: Rust + WebView2)"
+                            ),
                             None,
-                            None,
+                            Some("BOOT_MINIMIZED".into()),
                         );
                     }
                 }
@@ -239,7 +253,45 @@ pub fn run() {
                             let in_tray = st.minimized_to_tray.load(Ordering::Relaxed);
                             if !in_tray {
                                 let is_min = window.is_minimized().unwrap_or(false);
-                                if !is_min {
+                                if is_min {
+                                    let trim_enabled = st
+                                        .inner
+                                        .lock()
+                                        .map(|g| g.settings.trim_memory_on_minimize)
+                                        .unwrap_or(true);
+                                    if trim_enabled {
+                                        let seq = st.minimize_trim_seq.fetch_add(1, Ordering::SeqCst) + 1;
+                                        let app_cloned = app_handle.clone();
+                                        let win_cloned = window.clone();
+                                        std::thread::spawn(move || {
+                                            std::thread::sleep(std::time::Duration::from_millis(1500));
+                                            let Some(st_bg) = app_cloned.try_state::<AppState>() else {
+                                                return;
+                                            };
+                                            if st_bg.minimize_trim_seq.load(Ordering::SeqCst) == seq {
+                                                let still_min = win_cloned.is_minimized().unwrap_or(false)
+                                                    || st_bg.minimized_to_tray.load(Ordering::Relaxed);
+                                                if still_min {
+                                                    let trimmed = huawei_e173_studio::platform::trim_process_working_set();
+                                                    if let Ok(mut g) = st_bg.inner.lock() {
+                                                        g.activity.record(
+                                                            "DIAG",
+                                                            "Memory",
+                                                            "",
+                                                            "",
+                                                            &format!(
+                                                                "MEM_TRIM: окно свёрнуто в панель задач, память сжата ({trimmed} процессов: Rust + WebView2)"
+                                                            ),
+                                                            None,
+                                                            Some("MEM_TRIM".into()),
+                                                        );
+                                                    }
+                                                }
+                                            }
+                                        });
+                                    }
+                                } else {
+                                    st.minimize_trim_seq.fetch_add(1, Ordering::SeqCst);
                                     let maximized = window.is_maximized().unwrap_or(false);
                                     // Never block the Windows WM_SIZE UI thread on `inner.lock()`.
                                     if let Ok(mut g) = st.inner.try_lock() {
@@ -295,28 +347,38 @@ pub fn run() {
                     }
                     tauri::WindowEvent::CloseRequested { api, .. } => {
                         if let Some(st) = app_handle.try_state::<AppState>() {
-                            let hide_to_tray = st
+                            let (hide_to_tray, trim_mem) = st
                                 .inner
                                 .lock()
                                 .map(|g| {
                                     let _ = state::save_settings_checked(&g.storage, &g.settings);
-                                    g.settings.minimize_to_tray
+                                    (g.settings.minimize_to_tray, g.settings.trim_memory_on_minimize)
                                 })
-                                .unwrap_or(true);
+                                .unwrap_or((true, true));
                             if hide_to_tray {
                                 api.prevent_close();
                                 let _ = window.hide();
                                 st.minimized_to_tray.store(true, Ordering::Relaxed);
-                                huawei_e173_studio::platform::trim_process_working_set();
+                                st.minimize_trim_seq.fetch_add(1, Ordering::SeqCst);
+                                let trimmed = if trim_mem {
+                                    huawei_e173_studio::platform::trim_process_working_set()
+                                } else {
+                                    0
+                                };
                                 if let Ok(mut g) = st.inner.lock() {
+                                    let trim_note = if trim_mem {
+                                        format!(", Working Set сброшен ({trimmed} процессов: Rust + WebView2)")
+                                    } else {
+                                        String::new()
+                                    };
                                     g.activity.record(
                                         "INFO",
                                         "Tray",
                                         "",
                                         "",
-                                        "Окно свернуто в системный трей по нажатию [X]",
+                                        &format!("Окно свернуто в системный трей по нажатию [X]{trim_note}"),
                                         None,
-                                        None,
+                                        Some("TRAY_HIDE".into()),
                                     );
                                 }
                                 tray::update_tray_summary(app_handle);

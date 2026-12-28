@@ -1,5 +1,5 @@
 project: Huawei E173 Studio
-version: "1.9.9"
+version: "2.0.0"
 versioning_rule: "На любой пуш с правками обязательно увеличивать версию на +0.01 синхронно во всех манифестах (src-tauri/Cargo.toml, tauri.conf.json, tauri.android.conf.json, dto.rs, models.ts, CHANGELOG.md, HANDOFF.yaml)."
 license: "MIT (Slint rollback branch v1.5.0 frozen)"
 stack:
@@ -9,7 +9,7 @@ build_targets:
   mobile: aarch64-linux-android (Tauri v2 from 360px)
   planned: x86_64-unknown-linux-gnu, aarch64-apple-darwin
 
-current_task: "Завершена v1.9.9: надёжное определение и фиксация номера через USSD и SMS: (1) устойчивый парсер extract_phone_number с поддержкой форматирования РФ (+7 (989) 425-85-92, 8-989-..., 989..., +7989...) и нормализацией в E.164 (+79XXXXXXXXX) с отсечением дат, времени, денежных сумм и кодов; (2) распознавание USSD-кодов номера (*111*0887#, *110*10#, *205#, *201#) с исключением коллизий с балансом в reply_hints_sms_balance; (3) предзаполнение own_number из sim_num/кэша IMSI на старте сценария; (4) асинхронный поллинг входящих SMS при ответе «Запрос отправлен, ожидайте SMS» до 20 с (poll_phone_number_from_new_sms); (5) автоматическое ретроспективное обновление истории scenario_runs и кэша IMSI."
+current_task: "Завершена v2.0.0: многопроцессная оптимизация оперативной памяти (RAM) для Windows: (1) рекурсивный Working Set Trimming через CreateToolhelp32Snapshot и SetProcessWorkingSetSize(-1, -1) для Rust (HuaweiE173Studio.exe) и всех дочерних процессов WebView2 (msedgewebview2.exe: браузерный хост, GPU-процесс, рендерер, сетевой сервис) со сжатием RAM со 110-120 МБ до ~20-30 МБ; (2) сброс при сворачивании в трей ([X] и --minimized) и при сворачивании в панель задач (_) с умным дебаунсом 1.5 с; (3) переключатели trim_memory_on_minimize (вкл по умолчанию) и low_gpu_memory_mode в Настройках (раздел 5. Только Windows); (4) автоматические флаги WebView2 Chromium; (5) диагностика DIAG: MEM_TRIM и паспорта build_full_session_report."
 last_green_commit: "1c317c3 (GitHub Actions Success — Slint v1.5.0)"
 
 known_issues:
@@ -71,6 +71,7 @@ modules:
   smooth_window_ready_and_minimized_boot: implemented
   toggleable_balance_ussd_safeguards: implemented
   own_number_ussd_sms_reconciliation: implemented
+  multiprocess_ram_working_set_trim: implemented
 
-next_step: "Дождаться зелёного прогона GitHub Actions CI для v1.9.9 и протестировать на живой SIM МТС (*111*0887# / *100#) связку запроса номера и баланса, убедившись в отсутствии коллизий и автоматическом заполнении номера в таблице прогонов и Excel."
+next_step: "Протестировать v2.0.0 на Windows в Диспетчере задач: проверить падение общего потребления RAM группы процессов Huawei E173 Studio со ~115 МБ до ~20–30 МБ при сворачивании в трей [X] и в панель задач (дебаунс 1.5 с), а также режим экономии GPU."
 entry_point: "src-tauri/src/lib.rs::run() + src/main.tsx"

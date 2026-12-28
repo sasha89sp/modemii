@@ -284,7 +284,7 @@ export function createInitialPreviewSnapshot(): BootstrapSnapshotDto {
       balanceCusdResetBefore: false,
       balanceUssdRetrySec: 0,
       balancePostCallCooldownSec: 0,
-      trayOnClose: true, secretMode: 'Windows DPAPI', popupCorner: 'bottom-right', smsPopupTimeoutSec: 10, rememberLastBuilderPreset: true, rememberWindowState: true, lastActiveTab: 'modem', autostart: 'Выкл', autostartNeedsRepair: false, autostartDetail: 'Автозапуск отключён (по умолчанию)',
+      trayOnClose: true, trimMemoryOnMinimize: true, lowGpuMemoryMode: false, secretMode: 'Windows DPAPI', popupCorner: 'bottom-right', smsPopupTimeoutSec: 10, rememberLastBuilderPreset: true, rememberWindowState: true, lastActiveTab: 'modem', autostart: 'Выкл', autostartNeedsRepair: false, autostartDetail: 'Автозапуск отключён (по умолчанию)',
       autoBackup: false, backupWebdav: false, backupPeriodHours: 24, allowGithubCheck: false,
       dataDir: 'UserData/', settingsRevision: 23,
     },

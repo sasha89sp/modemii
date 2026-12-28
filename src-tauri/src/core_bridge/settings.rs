@@ -80,6 +80,8 @@ pub fn app_settings_to_dto(
         balance_cusd_reset_before: s.balance_cusd_reset_before,
         balance_ussd_retry_sec: s.balance_ussd_retry_sec.min(60),
         balance_post_call_cooldown_sec: s.balance_post_call_cooldown_sec.min(60),
+        trim_memory_on_minimize: s.trim_memory_on_minimize,
+        low_gpu_memory_mode: s.low_gpu_memory_mode,
         tray_on_close: s.minimize_to_tray,
         secret_mode,
         popup_corner: if s.popup_corner.is_empty() {
@@ -162,6 +164,8 @@ pub fn apply_dto_to_app_settings(s: &mut AppSettings, dto: &AppSettingsDto) {
     s.balance_cusd_reset_before = dto.balance_cusd_reset_before;
     s.balance_ussd_retry_sec = dto.balance_ussd_retry_sec.min(60);
     s.balance_post_call_cooldown_sec = dto.balance_post_call_cooldown_sec.min(60);
+    s.trim_memory_on_minimize = dto.trim_memory_on_minimize;
+    s.low_gpu_memory_mode = dto.low_gpu_memory_mode;
     s.minimize_to_tray = dto.tray_on_close;
     s.secret_mode = if dto.secret_mode.to_ascii_lowercase().contains("argon")
         || dto.secret_mode.eq_ignore_ascii_case("master_password")

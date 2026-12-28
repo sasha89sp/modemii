@@ -559,7 +559,7 @@ export function SettingsScreen({
 
       <div className="card">
         <div className="card-hdr">
-          <span className="card-title">5. Только Windows (трей, SecretStore, автозапуск)</span>
+          <span className="card-title">5. Только Windows (трей, память, SecretStore, автозапуск)</span>
         </div>
         <div className="card-body flush">
           <table className="prop-table">
@@ -571,6 +571,46 @@ export function SettingsScreen({
                     className={`switch ${settings.trayOnClose ? 'on' : ''}`}
                     onClick={() => onChange({ ...settings, trayOnClose: !settings.trayOnClose }, true)}
                     aria-label="Сворачивать в системный трей при закрытии [X]"
+                  />
+                </td>
+              </tr>
+              <tr>
+                <td className="p-label">
+                  Освобождать память при сворачивании (панель задач и трей)
+                  <span className="p-hint">
+                    Сбрасывает рабочий набор RAM всех процессов (Rust + WebView2) при сворачивании, снижая память до ~20–30 МБ
+                  </span>
+                </td>
+                <td className="p-ctrl">
+                  <button
+                    className={`switch ${settings.trimMemoryOnMinimize ?? true ? 'on' : ''}`}
+                    onClick={() =>
+                      onChange(
+                        { ...settings, trimMemoryOnMinimize: !(settings.trimMemoryOnMinimize ?? true) },
+                        true,
+                      )
+                    }
+                    aria-label="Освобождать память при сворачивании"
+                  />
+                </td>
+              </tr>
+              <tr>
+                <td className="p-label">
+                  Режим экономии GPU / Слабый ПК (без GPU-процесса)
+                  <span className="p-hint">
+                    Отключает отдельный GPU-процесс браузера, экономя ~50 МБ RAM ценой рендеринга на CPU (требует перезапуска)
+                  </span>
+                </td>
+                <td className="p-ctrl">
+                  <button
+                    className={`switch ${settings.lowGpuMemoryMode ? 'on' : ''}`}
+                    onClick={() =>
+                      onChange(
+                        { ...settings, lowGpuMemoryMode: !settings.lowGpuMemoryMode },
+                        true,
+                      )
+                    }
+                    aria-label="Режим экономии GPU"
                   />
                 </td>
               </tr>

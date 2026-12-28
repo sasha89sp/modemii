@@ -59,6 +59,7 @@ pub fn show_main_window(app: &AppHandle<Wry>) {
     if let Some(st) = app.try_state::<AppState>() {
         st.minimized_to_tray.store(false, Ordering::Relaxed);
         st.main_window_shown.store(true, Ordering::SeqCst);
+        st.minimize_trim_seq.fetch_add(1, Ordering::SeqCst);
         if let Ok(mut g) = st.inner.lock() {
             should_max = g.settings.remember_window_state
                 && g.settings

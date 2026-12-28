@@ -253,6 +253,10 @@ pub struct AppSettings {
     pub balance_ussd_retry_sec: u32,
     #[serde(default)]
     pub balance_post_call_cooldown_sec: u32,
+    #[serde(default = "default_true")]
+    pub trim_memory_on_minimize: bool,
+    #[serde(default)]
+    pub low_gpu_memory_mode: bool,
     pub language: String,
     pub secret_mode: String,
     pub popup_corner: String,
@@ -416,6 +420,8 @@ impl Default for AppSettings {
             balance_cusd_reset_before: false,
             balance_ussd_retry_sec: 0,
             balance_post_call_cooldown_sec: 0,
+            trim_memory_on_minimize: true,
+            low_gpu_memory_mode: false,
             language: "ru".to_string(),
             secret_mode: "dpapi".to_string(),
             popup_corner: "bottom-right".to_string(),

@@ -86,6 +86,7 @@ pub struct AppState {
     pub scenario_stop_flag: Arc<AtomicBool>,
     pub minimized_to_tray: Arc<AtomicBool>,
     pub main_window_shown: Arc<AtomicBool>,
+    pub minimize_trim_seq: Arc<std::sync::atomic::AtomicU64>,
     tokio_rt: OnceLock<Arc<tokio::runtime::Runtime>>,
 }
 
@@ -299,6 +300,7 @@ impl AppState {
             scenario_stop_flag: Arc::new(AtomicBool::new(false)),
             minimized_to_tray: Arc::new(AtomicBool::new(launch_opts.start_minimized)),
             main_window_shown: Arc::new(AtomicBool::new(false)),
+            minimize_trim_seq: Arc::new(std::sync::atomic::AtomicU64::new(0)),
             tokio_rt: OnceLock::new(),
         }
     }

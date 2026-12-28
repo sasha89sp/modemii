@@ -215,7 +215,7 @@ pub fn build_full_session_report(
         .map(|a| a.len())
         .unwrap_or(0);
     out.push_str(&format!(
-        "vad(rms={}, wait={}s, mute_mic={}) balance_sms_wait={}s balance_opts(cusd_reset={}, ussd_retry={}s, post_call={}s) top_bar_pins={} custom_templates={}\n",
+        "vad(rms={}, wait={}s, mute_mic={}) balance_sms_wait={}s balance_opts(cusd_reset={}, ussd_retry={}s, post_call={}s) memory_opts(trim_on_min={}, low_gpu={}) top_bar_pins={} custom_templates={}\n",
         s.vad_rms_threshold,
         s.vad_max_wait_sec,
         s.mute_mic_in_scenario,
@@ -223,6 +223,8 @@ pub fn build_full_session_report(
         s.balance_cusd_reset_before,
         s.balance_ussd_retry_sec,
         s.balance_post_call_cooldown_sec,
+        s.trim_memory_on_minimize,
+        s.low_gpu_memory_mode,
         s.top_bar_preset_ids.len(),
         custom_tpl_count
     ));

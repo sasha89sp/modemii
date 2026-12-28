@@ -132,6 +132,11 @@ export function normalizeBootstrapSnapshot(
           : 0,
       autostartNeedsRepair: Boolean(rawSettings.autostartNeedsRepair),
       autostartDetail: rawSettings.autostartDetail || fallback.settings.autostartDetail || '',
+      trimMemoryOnMinimize:
+        typeof rawSettings.trimMemoryOnMinimize === 'boolean'
+          ? rawSettings.trimMemoryOnMinimize
+          : true,
+      lowGpuMemoryMode: Boolean(rawSettings.lowGpuMemoryMode),
     },
     constructorState: {
       activePreset,

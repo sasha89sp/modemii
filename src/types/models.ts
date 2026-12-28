@@ -1,4 +1,4 @@
-export const APP_VERSION_FALLBACK = '1.9.9';
+export const APP_VERSION_FALLBACK = '2.0.0';
 
 export type NavTabId =
   | 'modem'
@@ -438,6 +438,8 @@ export interface AppSettingsDto {
   balanceUssdRetrySec?: number;
   balancePostCallCooldownSec?: number;
   trayOnClose: boolean;
+  trimMemoryOnMinimize?: boolean;
+  lowGpuMemoryMode?: boolean;
   secretMode: string;
   popupCorner: PopupCorner;
   smsPopupTimeoutSec: number;
