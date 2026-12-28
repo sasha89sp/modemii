@@ -415,14 +415,14 @@ pub fn run_scenario_for_modem_tracked(
     on_progress: Option<&ProgressCallback>,
     on_step: Option<&StepEventCallback>,
 ) -> ScenarioRunResult {
-    let mut own_number = modem
-        .sim_num
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty() && *s != "—")
-        .map(ToOwned::to_owned)
-        .or_else(|| db.get_cached_own_number(&modem.imsi))
-        .unwrap_or_default();
+    let mut own_number = {
+        let trimmed = modem.own_number.trim();
+        if !trimmed.is_empty() && trimmed != "—" {
+            trimmed.to_string()
+        } else {
+            db.get_cached_own_number(&modem.imsi).unwrap_or_default()
+        }
+    };
     let mut last_known_balance: Option<f64> = modem.balance.as_deref().and_then(extract_balance_value);
     let mut checkpoints: Vec<BalanceCheckpoint> = Vec::new();
     let mut last_voice_call_ended_at: Option<Instant> = None;

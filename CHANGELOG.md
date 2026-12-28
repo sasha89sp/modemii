@@ -1,5 +1,11 @@
 # CHANGELOG.md — История версий Huawei E173 Studio
 
+## [2.0.1] — 2026-12-28 (Исправление обращения к полю own_number в ModemSnapshot для сборки сценариев)
+### Исправлено
+- **Сборка сценариев в ядре (`src/core/scenario_runner.rs`):**
+  - Устранена ошибка компиляции `error[E0609]: no field sim_num on type &ModemSnapshot`: в структуре ядра `ModemSnapshot` (`src/core/events.rs`) поле собственного номера именуется `own_number` (тип `String`), в отличие от DTO-модели интерфейса `ModemItemDto.sim_num`.
+  - Стартовая переменная `own_number` в `run_scenario_for_modem_tracked` теперь корректно читает `modem.own_number` с откатом на кэш SQLite по IMSI.
+
 ## [2.0.0] — 2026-12-28 (Многопроцессная оптимизация RAM: Working Set Trim для Rust и WebView2 при сворачивании в трей и панель задач, ключи экономии GPU)
 ### Добавлено и оптимизировано
 - **Многопроцессный сброс неиспользуемой памяти (Working Set Trimming) (`src/platform/windows/metrics.rs`, `src-tauri/src/lib.rs`, `src-tauri/src/tray.rs`):**
