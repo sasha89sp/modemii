@@ -1,5 +1,5 @@
 project: Huawei E173 Studio
-version: "2.0.6"
+version: "2.0.7"
 versioning_rule: "На любой пуш с правками обязательно увеличивать версию на +0.01 синхронно во всех манифестах (src-tauri/Cargo.toml, tauri.conf.json, tauri.android.conf.json, dto.rs, models.ts, CHANGELOG.md, HANDOFF.yaml)."
 license: "MIT (Slint rollback branch v1.5.0 frozen)"
 stack:
@@ -9,7 +9,7 @@ build_targets:
   mobile: aarch64-linux-android (Tauri v2 from 360px)
   planned: x86_64-unknown-linux-gnu, aarch64-apple-darwin
 
-current_task: "Завершена v2.0.6 (по логу v2.0.5): устранена ложная блокировка SQLite в read-only (CURRENT_DB_VERSION=6), добавлена защита sms_clear_sim в read-only, убрано зависание «Отладка → Вся история» (SELECT COUNT(1) телеметрии, однопроходная пагинация, async IPC activity_query/activity_record, seq-guard и стабилизация refreshActivity с шагом 200), добавлен фолбэк AT^RESET -> AT+CFUN=1,1 на COMMAND NOT SUPPORT, очищены повторные PNP-логи и добавлен живой поиск по Настройкам."
+current_task: "Завершена v2.0.7: живая запись lastRunAt по завершении шага/сценария + зелёный тост для «БЕЗ ПРОВЕРКИ»; фильтр сервисных коротких номеров (0890 и звонковых фраз) в extractOtpCode; структурированное логирование пакетного USSD и перечтение CPMS после автоочистки SMS; автокомпактный сайдбар на 768–1080 px, чистая шапка/квик-бар/статус-бар, перестроение широких таблиц в карточки с 920 px (SMS с 780 px), сворачивание длинной WAV-таймлайн сводки с полным тултипом и симметричные 2-колоночные кнопки действий в SMS."
 last_green_commit: "1c317c3 (GitHub Actions Success — Slint v1.5.0)"
 
 known_issues:
@@ -82,6 +82,7 @@ modules:
   sqlite_v6_version_sync_and_clear_ro_guard: implemented
   debug_async_activity_pagination_and_count_telemetry: implemented
   settings_live_search_filter: implemented
+  responsive_medium_window_and_otp_filter: implemented
 
-next_step: "Прогнать GitHub Actions CI для v2.0.6 (сборка Rust/Tauri на Windows), проверить отсутствие жёлтого баннера «Только чтение», автовыгрузку SMS из SIM/ME без ошибок SMS_OFFLOAD_ERR, работу «Отладка → Вся история» без зависаний и поиск по Настройкам."
+next_step: "Прогнать GitHub Actions CI для v2.0.7 (сборка Rust/Tauri на Windows), проверить на реальном модеме: (1) мгновенное обновление ДАТА/ВРЕМЯ после сценария и пустой CPMS в отчёте после автовыгрузки SMS, (2) отсутствие ложной кнопки «Копир. код: 0890» и логи USSD_Batch, (3) вёрстку экранов SMS и Сценариев в узком окне (768–1080 px) и на режимах ПК | Планшет | Телефон."
 entry_point: "src-tauri/src/lib.rs::run() + src/main.tsx"

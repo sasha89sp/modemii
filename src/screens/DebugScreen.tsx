@@ -244,7 +244,7 @@ export function DebugScreen({
         </div>
 
         <div className="table-wrap" style={{ maxHeight: 380, overflowY: 'auto' }}>
-          <table className="data-table mono resp-table" style={{ fontSize: 11.5 }}>
+          <table className="data-table mono resp-table resp-table-wide" style={{ fontSize: 11.5 }}>
             <thead>
               <tr>
                 <th style={{ width: 78 }}>Время</th>
@@ -264,7 +264,7 @@ export function DebugScreen({
                     <td data-label="Источник" className="card-sub" style={{ whiteSpace: 'nowrap' }}>{l.source}</td>
                     <td data-label="Порт" className="card-sub" style={{ whiteSpace: 'nowrap' }}>{l.activePort || l.sourcePort || '—'}</td>
                     <td data-label="Время, мс" className="num card-sub">{l.durationMs !== null ? l.durationMs : '—'}</td>
-                    <td data-label="Событие" className="resp-stack" style={{ overflowWrap: 'anywhere' }}>
+                    <td data-label="Событие" className="resp-stack" style={{ overflowWrap: 'break-word' }}>
                       {l.errorCode && (
                         <span className="pill pill-rose mono" style={{ marginRight: 6 }}>{l.errorCode}</span>
                       )}
@@ -464,7 +464,7 @@ export function DebugScreen({
           <button className="btn btn-xs" onClick={onScanPorts}>Пересканировать порты</button>
         </div>
         <div className="table-wrap" style={{ maxHeight: 260, overflowY: 'auto' }}>
-          <table className="data-table mono resp-table" style={{ fontSize: 11.5 }}>
+          <table className="data-table mono resp-table resp-table-wide" style={{ fontSize: 11.5 }}>
             <thead>
               <tr>
                 <th style={{ width: 76 }}>Порт</th>
@@ -501,7 +501,7 @@ export function DebugScreen({
                     >
                       {d.status}
                     </td>
-                    <td data-label="Описание" className="resp-stack" style={{ overflowWrap: 'anywhere' }}>{d.detail || d.description}</td>
+                    <td data-label="Описание" className="resp-stack" style={{ overflowWrap: 'break-word' }}>{d.detail || d.description}</td>
                   </tr>
                 ))
               ) : (

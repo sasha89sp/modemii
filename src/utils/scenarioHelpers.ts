@@ -377,10 +377,39 @@ export function normalizeStepFieldsOnTypeChange(
   }
 }
 
-export function formatStepParamsSummary(
+export function summarizeCallTimeline(spec: string): string {
+  const trimmed = spec.trim();
+  if (!trimmed) return '';
+  const { items } = parseCallTimelineChips(trimmed);
+  if (items.length === 0) return trimmed;
+  if (items.length <= 2) {
+    return items.map((it) => it.raw || it.label).join(', ');
+  }
+  const wavItems = items.filter((it) => it.kind === 'timedWav' || it.kind === 'vadWav');
+  const uniqueFiles = Array.from(
+    new Set(wavItems.map((it) => it.file?.trim()).filter((f): f is string => Boolean(f))),
+  );
+  const timedSecs = items
+    .map((it) => it.sec)
+    .filter((s): s is number => typeof s === 'number');
+  if (wavItems.length === items.length && uniqueFiles.length === 1 && timedSecs.length > 0) {
+    const minS = Math.min(...timedSecs);
+    const maxS = Math.max(...timedSecs);
+    const rangeStr = minS === maxS ? `${minS}с` : `${minS}–${maxS}с`;
+    return `${items.length}× WAV (${rangeStr}): ${uniqueFiles[0]}`;
+  }
+  const head = items
+    .slice(0, 2)
+    .map((it) => it.raw || it.label)
+    .join(', ');
+  return `${items.length} шагов аудио: ${head} (+${items.length - 2})`;
+}
+
+function buildStepParamsParts(
   step: ScenarioStepDto,
   showP2: boolean,
   showP3: boolean,
+  compactTimeline: boolean,
 ): string {
   const p1 = step.param1?.trim() ?? '';
   let p2 = showP2 ? (step.param2?.trim() ?? '') : '';
@@ -393,13 +422,35 @@ export function formatStepParamsSummary(
     p3 = '';
   } else if (step.stepType === 'Звонок+WAV/DTMF') {
     if (p2 && /^\d+$/.test(p2)) p2 = `${p2}с`;
-    if (/^(SQLite|SIM)$/i.test(p3)) p3 = '';
+    if (/^(SQLite|SIM)$/i.test(p3)) {
+      p3 = '';
+    } else if (p3) {
+      p3 = compactTimeline
+        ? summarizeCallTimeline(p3)
+        : p3.replace(/,\s*/g, ', ');
+    }
   } else if (step.stepType === 'Баланс') {
     if (p2 && /^\d+$/.test(p2)) p2 = `SMS ≤${p2}с`;
     if (/^(SQLite|SIM)$/i.test(p3)) p3 = '';
   }
 
   return [p1, p2, p3].filter(Boolean).join(' · ') || '—';
+}
+
+export function formatStepParamsSummary(
+  step: ScenarioStepDto,
+  showP2: boolean,
+  showP3: boolean,
+): string {
+  return buildStepParamsParts(step, showP2, showP3, true);
+}
+
+export function formatStepParamsFull(
+  step: ScenarioStepDto,
+  showP2: boolean,
+  showP3: boolean,
+): string {
+  return buildStepParamsParts(step, showP2, showP3, false);
 }
 
 export function formatStepHint(scenarioName: string, step: ScenarioStepDto): string {

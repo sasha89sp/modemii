@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   STATUS_BAR_BUTTON_META,
   type ModemDto,
@@ -104,9 +104,51 @@ export function AppShell({
   const [sbConfigOpen, setSbConfigOpen] = useState(false);
   const [qbConfigOpen, setQbConfigOpen] = useState(false);
   const [viewportMode, setViewportMode] = useState<ViewportMode>('desktop');
+  const [shellWidth, setShellWidth] = useState<number>(() =>
+    typeof window !== 'undefined' ? window.innerWidth : 1280,
+  );
+  const [mediumExpanded, setMediumExpanded] = useState(false);
+  const shellRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const el = shellRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver((entries) => {
+      const w = Math.round(entries[0]?.contentRect.width ?? el.clientWidth);
+      if (w > 0) setShellWidth(w);
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const isPhoneWidth = shellWidth > 0 && shellWidth < 768;
+  const isMediumWidth = shellWidth >= 768 && shellWidth <= 1080;
+
+  useEffect(() => {
+    if (!isMediumWidth && mediumExpanded) {
+      setMediumExpanded(false);
+    }
+  }, [isMediumWidth, mediumExpanded]);
+
+  const handleMenuClick = () => {
+    if (isPhoneWidth) {
+      if (drawerOpen) onCloseDrawer();
+      else onOpenDrawer();
+      return;
+    }
+    if (isMediumWidth && sidebarMode === 'full') {
+      setMediumExpanded((v) => !v);
+      return;
+    }
+    onToggleMenu();
+  };
+
   const pinnedPresets = topBarPresets.filter((item) => topBarPresetIds.includes(item.id));
   const sbClasses = ['app-sidebar'];
-  if (sidebarMode === 'icons') sbClasses.push('sidebar-icons');
+  if (sidebarMode === 'icons' || (isMediumWidth && sidebarMode === 'full' && !mediumExpanded)) {
+    sbClasses.push('sidebar-icons');
+  }
+  if (mediumExpanded) sbClasses.push('sidebar-pinned-open');
   if (sidebarMode === 'hidden') sbClasses.push('sidebar-hidden');
   if (drawerOpen) sbClasses.push('drawer-open');
 
@@ -134,9 +176,9 @@ export function AppShell({
     <footer className="app-statusbar mono">
       <div className="row sb-summary">
         <span className={`led ${activeModem.online ? 'led-emerald' : 'led-rose'}`} />
-        <span className="sb-summary-text" title={`${activeModem.name} (${activeModem.activePort}) · ${activeModem.operator} · ${activeModem.simState} · ${activeModem.signalPct}% · Модемов: ${modemsCount}`}>
+        <span className="sb-summary-text" title={`${activeModem.name} (${activeModem.activePort}) · ${activeModem.operator} · ${activeModem.simState} · ${activeModem.signalPct}% · Модемов: ${modemsCount} · Сценарий: ${multiRunning ? 'Выполнение' : 'Ожидание'} · WebDAV: ${webdavStatus}`}>
           {activeModem.name} ({activeModem.activePort}) · {activeModem.operator} · {activeModem.simState} ·{' '}
-          {activeModem.signalPct}% · Модемов: {modemsCount} · Сценарий: {multiRunning ? 'Выполнение' : 'Ожидание'} · WebDAV: {webdavStatus}
+          {activeModem.signalPct}% · {modemsCount} мод. · {multiRunning ? 'Выполняется' : 'Ожидание'} · WebDAV: {webdavStatus}
         </span>
       </div>
 
@@ -229,10 +271,10 @@ export function AppShell({
 
   return (
     <div className={`viewport-stage vp-stage-${viewportMode}`}>
-      <div className={`app-shell vp-${viewportMode}`}>
+      <div ref={shellRef} className={`app-shell vp-${viewportMode}`}>
       <header className="app-header">
         <div className="row" style={{ minWidth: 0, flex: '1 1 auto' }}>
-          <button className="btn btn-xs" onClick={onToggleMenu} title="Меню" style={{ padding: '5px 7px', flexShrink: 0 }}>
+          <button className="btn btn-xs" onClick={handleMenuClick} title="Меню" style={{ padding: '5px 7px', flexShrink: 0 }}>
             <NavIcon id="menu" />
           </button>
           <span className="brand-icon">H</span>
@@ -252,8 +294,8 @@ export function AppShell({
         </div>
 
         <div className="telemetry-strip desktop-only mono">
-          <span className="tel-chip">CPU <b style={{ color: 'var(--text-primary)' }}>{resources.cpuTotalPct.toFixed(1)}%</b></span>
-          <span className="tel-chip">RAM <b style={{ color: 'var(--text-primary)' }}>{Math.round(resources.ramMb)} МБ</b></span>
+          <span className="tel-chip tel-chip-sec">CPU <b style={{ color: 'var(--text-primary)' }}>{resources.cpuTotalPct.toFixed(1)}%</b></span>
+          <span className="tel-chip tel-chip-sec">RAM <b style={{ color: 'var(--text-primary)' }}>{Math.round(resources.ramMb)} МБ</b></span>
           <span className="tel-chip">
             <span className={`led ${activeModem.online ? 'led-emerald' : 'led-rose'}`} />
             <b style={{ color: 'var(--text-primary)' }}>{activeModem.activePort}</b>
@@ -285,8 +327,8 @@ export function AppShell({
                   onClick={() => onExecuteTopBarPreset(item.id)}
                   title={item.hint}
                 >
-                  {busy ? '↻ ' : '▶ '}
-                  {item.label}
+                  <span className="qb-chip-ico">{busy ? '↻' : '▶'}</span>
+                  <span className="qb-chip-label">{item.label}</span>
                 </button>
               );
             })

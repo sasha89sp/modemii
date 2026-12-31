@@ -21,6 +21,7 @@ import {
   DEFAULT_STEP_COLUMNS,
   exportStepsToCsv,
   findMissingWavFiles,
+  formatStepParamsFull,
   formatStepParamsSummary,
   normalizeStepFieldsOnTypeChange,
   parseCallTimelineChips,
@@ -917,7 +918,7 @@ export function ScenariosScreen({
           onExportCsv={handleExportCsv}
         />
         <div className="table-wrap">
-          <table className="data-table resp-table">
+          <table className="data-table resp-table resp-table-wide">
             <thead>
               <tr>
                 <th style={{ width: 28 }} />
@@ -945,6 +946,7 @@ export function ScenariosScreen({
                   const missingWavs =
                     st.stepType === 'Звонок+WAV/DTMF' ? findMissingWavFiles(st.param3, wavFiles) : [];
                   const shownParams = formatStepParamsSummary(st, stepCols.param2, stepCols.param3);
+                  const fullParams = formatStepParamsFull(st, stepCols.param2, stepCols.param3);
                   const statusMeta: Record<StepStatus, { label: string; cls: string }> = {
                     idle: { label: '—', cls: '' },
                     running: { label: 'Выполняется…', cls: 'pill-cyan' },
@@ -1004,7 +1006,12 @@ export function ScenariosScreen({
                       <td className="resp-title-cell">
                         <span className="pill pill-cyan">{st.stepType}</span>
                       </td>
-                      <td data-label="Параметры" className="mono resp-stack" style={{ overflowWrap: 'anywhere' }}>
+                      <td
+                        data-label="Параметры"
+                        className="mono resp-stack"
+                        style={{ overflowWrap: 'break-word' }}
+                        title={fullParams !== shownParams ? fullParams : undefined}
+                      >
                         <div>{shownParams || '—'}</div>
                         {missingWavs.length > 0 && (
                           <div style={{ fontSize: 10.5, color: 'var(--rose)', marginTop: 2 }}>
@@ -1013,12 +1020,12 @@ export function ScenariosScreen({
                         )}
                       </td>
                       {stepCols.note && (
-                        <td data-label="Заметка" className="resp-stack" style={{ color: 'var(--text-secondary)', overflowWrap: 'anywhere' }}>
+                        <td data-label="Заметка" className="resp-stack" style={{ color: 'var(--text-secondary)', overflowWrap: 'break-word' }}>
                           {st.note?.trim() || '—'}
                         </td>
                       )}
                       {stepCols.command && (
-                        <td data-label="Команда / ход" className="mono resp-stack" style={{ fontSize: 11.2, color: 'var(--text-secondary)', overflowWrap: 'anywhere' }}>
+                        <td data-label="Команда / ход" className="mono resp-stack" style={{ fontSize: 11.2, color: 'var(--text-secondary)', overflowWrap: 'break-word' }}>
                           {sr?.command || '—'}
                         </td>
                       )}
@@ -1047,7 +1054,7 @@ export function ScenariosScreen({
                         </td>
                       )}
                       {stepCols.result && (
-                        <td data-label="Результат" className="resp-stack" style={{ fontSize: 11.2, overflowWrap: 'anywhere' }}>
+                        <td data-label="Результат" className="resp-stack" style={{ fontSize: 11.2, overflowWrap: 'break-word' }}>
                           {sr?.text || <span className="card-sub">—</span>}
                         </td>
                       )}

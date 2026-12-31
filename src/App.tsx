@@ -510,6 +510,35 @@ export default function App() {
               },
             },
           }));
+          if (st !== 'running' && st !== 'idle') {
+            const dNow = new Date();
+            const pad2 = (n: number) => String(n).padStart(2, '0');
+            const fullTs = `${dNow.getFullYear()}-${pad2(dNow.getMonth() + 1)}-${pad2(dNow.getDate())} ${pad2(dNow.getHours())}:${pad2(dNow.getMinutes())}:${pad2(dNow.getSeconds())}`;
+            setSnap((prev) => {
+              const activeScId = prev.scenarios?.[prev.activeScenarioIdx ?? 0]?.id ?? 'sc_0';
+              const nextScenarios = (prev.scenarios ?? []).map((sc) =>
+                sc.id === scId
+                  ? {
+                      ...sc,
+                      steps: sc.steps.map((s) =>
+                        s.id === ev.stepId ? { ...s, lastRunAt: fullTs } : s,
+                      ),
+                    }
+                  : sc,
+              );
+              const nextScenarioSteps =
+                scId === activeScId
+                  ? prev.scenarioSteps.map((s) =>
+                      s.id === ev.stepId ? { ...s, lastRunAt: fullTs } : s,
+                    )
+                  : prev.scenarioSteps;
+              return {
+                ...prev,
+                scenarios: nextScenarios,
+                scenarioSteps: nextScenarioSteps,
+              };
+            });
+          }
         }
         if (ev.text) {
           setScenarioProgress(ev);
@@ -1062,7 +1091,7 @@ export default function App() {
           });
           setScenarioProgress({ modemId: activeModem.id, pct: 100, text: res.message });
           const runToastVariant =
-            res.data.status === 'СОВПАЛ'
+            res.data.status === 'СОВПАЛ' || res.data.status === 'БЕЗ ПРОВЕРКИ'
               ? 'emerald'
               : res.data.status === 'ОЖИДАЕТ SMS'
                 ? 'cyan'
@@ -1327,13 +1356,13 @@ export default function App() {
     }
   };
 
-  const handleSendUssd = async (code: string) => {
+  const handleSendUssd = async (code: string): Promise<boolean> => {
     const trimmed = code.trim();
-    if (!trimmed && snap.ussdDcs !== 'CUSD=2') return;
+    if (!trimmed && snap.ussdDcs !== 'CUSD=2') return false;
     if (ussdSendingRef.current) {
       notify('Дождитесь завершения текущего USSD-запроса', 'amber');
       activityLogger.log('DIAG', 'USSD', `Повторный клик USSD пропущен (${trimmed || 'CUSD=2'}): запрос уже выполняется`);
-      return;
+      return false;
     }
     ussdSendingRef.current = true;
     setUssdSending(true);
@@ -1369,8 +1398,10 @@ export default function App() {
         return { ...prev, ussdLog: nextLog, ussdPresets: nextPresets, modems: nextModems };
       });
       notify(res.message, 'emerald');
+      return true;
     } catch (err) {
       notify(err instanceof Error ? err.message : 'Ошибка USSD', 'rose');
+      return false;
     } finally {
       ussdSendingRef.current = false;
       setUssdSending(false);
@@ -1825,21 +1856,43 @@ export default function App() {
             onRunBatch={(pauseSec, repeats) => {
               const selected = snap.ussdPresets.filter((p) => p.checked);
               if (!selected.length) return notify('Нет отмеченных команд', 'amber');
+              if (ussdSendingRef.current) {
+                notify('Дождитесь завершения текущего USSD-запроса', 'amber');
+                return;
+              }
               const safePauseMs = Math.max(1, Math.min(60, pauseSec)) * 1000;
               const safeRepeats = Math.max(1, Math.min(10, repeats));
               const total = selected.length * safeRepeats;
+              const batchT0 = performance.now();
+              activityLogger.log(
+                'INFO',
+                'USSD_Batch',
+                `Старт пакетного USSD: команд=${selected.length}, повторов=${safeRepeats} (всего=${total}), пауза=${safePauseMs / 1000}с`,
+                { activePort: activeModem.activePort },
+              );
               notify(`Запущен пакет: ${total} запросов (пауза ${safePauseMs / 1000}с)`, 'cyan');
               void (async () => {
+                let okCount = 0;
+                let errCount = 0;
                 for (let r = 0; r < safeRepeats; r += 1) {
                   for (let i = 0; i < selected.length; i += 1) {
-                    await handleSendUssd(selected[i].code);
+                    const ok = await handleSendUssd(selected[i].code);
+                    if (ok) okCount += 1;
+                    else errCount += 1;
                     const isLast = r === safeRepeats - 1 && i === selected.length - 1;
                     if (!isLast) {
                       await new Promise((resolve) => window.setTimeout(resolve, safePauseMs));
                     }
                   }
                 }
-                notify(`Пакет USSD завершён (${total} запросов)`, 'emerald');
+                const durationMs = Math.round(performance.now() - batchT0);
+                activityLogger.log(
+                  errCount > 0 ? 'WARN' : 'INFO',
+                  'USSD_Batch',
+                  `Пакетный USSD завершён: всего=${total}, успешно=${okCount}, ошибок=${errCount}, пауза=${safePauseMs / 1000}с`,
+                  { activePort: activeModem.activePort, durationMs },
+                );
+                notify(`Пакет USSD завершён (${okCount}/${total})`, errCount > 0 ? 'amber' : 'emerald');
               })();
             }}
           />

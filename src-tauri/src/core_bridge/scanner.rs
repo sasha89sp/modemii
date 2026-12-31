@@ -625,6 +625,12 @@ pub fn offload_sms_from_port(
     }
 
     let (sm_after, me_after) = sess.query_sms_storage_usage();
+    if stats.cleared_count > 0 {
+        let (_, cpms_after) = sess.query_sms_diagnostics();
+        if cpms_after != "—" {
+            stats.cpms = Some(cpms_after);
+        }
+    }
     stats.sim_used = sm_after.or(sm_before);
     stats.me_used = me_after.or(me_before);
     stats.duration_ms = t0.elapsed().as_millis() as u64;

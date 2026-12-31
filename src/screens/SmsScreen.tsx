@@ -165,14 +165,14 @@ export function SmsScreen({
             <div className="row wrap">
               <input
                 className="input"
-                style={{ flex: '1 1 180px', minWidth: 0 }}
+                style={{ flex: '2 1 230px', minWidth: 0 }}
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Живой поиск по отправителю или тексту..."
               />
               <select
                 className="select"
-                style={{ flex: '1 1 120px', minWidth: 0 }}
+                style={{ flex: '1 1 118px', minWidth: 0 }}
                 value={modemFilter}
                 onChange={(e) => setModemFilter(e.target.value)}
               >
@@ -206,14 +206,14 @@ export function SmsScreen({
             </div>
           </div>
 
-          <div className="table-wrap" style={{ maxHeight: 460, overflowY: 'auto' }}>
+          <div className="table-wrap sms-table-wrap">
             <table className="data-table sms-table">
               <thead>
                 <tr>
-                  <th style={{ width: 34, textAlign: 'center' }}>✓</th>
-                  <th style={{ width: 178 }}>Отправитель и порт</th>
+                  <th style={{ width: 32, textAlign: 'center' }}>✓</th>
+                  <th style={{ width: 156 }}>Отправитель и порт</th>
                   <th>Текст сообщения</th>
-                  <th className="act" style={{ width: 252 }}>Действия</th>
+                  <th className="act" style={{ width: 214 }}>Действия</th>
                 </tr>
               </thead>
               <tbody>
@@ -243,7 +243,7 @@ export function SmsScreen({
                           {s.date}
                         </div>
                       </td>
-                      <td style={{ overflowWrap: 'anywhere', lineHeight: 1.48, verticalAlign: 'top' }}>
+                      <td style={{ overflowWrap: 'break-word', lineHeight: 1.48, verticalAlign: 'top' }}>
                         <div>{s.text}</div>
                         <div className="row wrap" style={{ gap: 5, marginTop: 5 }}>
                           {otp && (
@@ -306,7 +306,7 @@ export function SmsScreen({
                           {s.unread && (
                             <button
                               className="btn btn-xs"
-                              style={s.folder === 'trash' ? { gridColumn: '1 / -1' } : undefined}
+                              style={s.folder === 'drafts' ? { gridColumn: '1 / -1' } : undefined}
                               onClick={() => onMarkRead(s.id)}
                             >
                               Прочитано
@@ -314,8 +314,8 @@ export function SmsScreen({
                           )}
                           {s.folder !== 'trash' && s.folder !== 'drafts' && (
                             <button
-                              className={`btn btn-xs ${s.unread ? 'btn-span-2' : ''}`}
-                              style={!s.unread ? { gridColumn: '1 / -1' } : undefined}
+                              className="btn btn-xs"
+                              style={s.unread ? { gridColumn: '1 / -1' } : undefined}
                               onClick={() => onMoveTrash(s.id)}
                             >
                               В корзину
