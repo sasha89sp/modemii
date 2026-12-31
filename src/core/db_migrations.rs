@@ -2,7 +2,7 @@ use anyhow::{anyhow, Result};
 use rusqlite::{Connection, OpenFlags};
 use std::path::Path;
 
-pub const CURRENT_DB_VERSION: i32 = 5;
+pub const CURRENT_DB_VERSION: i32 = 6;
 
 /// Opens SQLite in writable WAL mode with transactional `PRAGMA user_version` migrations,
 /// or safely in `mode=ro&immutable=1` read-only mode when data directory is unwritable or newer.

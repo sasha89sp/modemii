@@ -503,6 +503,21 @@ pub async fn sms_clear_sim(
 
     tauri::async_runtime::spawn_blocking(move || {
         let _com_guard = acquire_com_lock(&com_mutex, &com_owner, "sms_ussd_cmd", std::time::Duration::from_secs(10))?;
+        {
+            let mut g = inner.lock().map_err(|_| "State lock poisoned".to_string())?;
+            if g.storage.is_read_only() {
+                g.activity.record(
+                    "WARN",
+                    "SMS",
+                    "",
+                    "",
+                    "Очистка SIM (AT+CMGD=1,4) отменена: БД в режиме «только чтение»",
+                    None,
+                    Some("SMS_CLEAR_RO".into()),
+                );
+                return Err("БД в режиме «только чтение» — очистка SIM запрещена, чтобы не потерять SMS".into());
+            }
+        }
         let (port, baud, _, _, _) = active_modem_info_inner(&inner)?;
         if port.is_empty() {
             return Err("Нет активного COM-порта".into());

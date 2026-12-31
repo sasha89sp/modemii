@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 pub const MAX_RING_ENTRIES: usize = 10_000;
-const DEFAULT_PAGE_LIMIT: usize = 500;
+const DEFAULT_PAGE_LIMIT: usize = 200;
 
 #[derive(Debug, Clone)]
 pub struct VisualMarkEntry {
@@ -254,25 +254,37 @@ impl ActivityMonitor {
         offset: usize,
         limit: usize,
     ) -> ActivityPageDto {
-        let eff_limit = if limit == 0 { DEFAULT_PAGE_LIMIT } else { limit.min(DEFAULT_PAGE_LIMIT) };
+        let eff_limit = if limit == 0 {
+            DEFAULT_PAGE_LIMIT
+        } else {
+            limit.min(2_000)
+        };
         let filter_upper = tag_filter.trim().to_ascii_uppercase();
-        let all_filtered: Vec<ActivityEventDto> = self
-            .ring
-            .iter()
-            .rev()
-            .filter(|ev| scope == "history" || ev.session_id == self.session_id)
-            .filter(|ev| filter_upper.is_empty() || filter_upper == "ALL" || ev.tag == filter_upper)
-            .cloned()
-            .collect();
+        let all_tags = filter_upper.is_empty() || filter_upper == "ALL";
+        let full_history = scope == "history";
 
-        let total_count = all_filtered.len();
-        let error_count = all_filtered.iter().filter(|e| e.tag == "ERR").count();
-        let warn_count = all_filtered.iter().filter(|e| e.tag == "WARN").count();
-        let items: Vec<ActivityEventDto> = all_filtered
-            .into_iter()
-            .skip(offset)
-            .take(eff_limit)
-            .collect();
+        let mut total_count = 0usize;
+        let mut error_count = 0usize;
+        let mut warn_count = 0usize;
+        let mut items = Vec::with_capacity(eff_limit.min(256));
+
+        for ev in self.ring.iter().rev() {
+            if !full_history && ev.session_id != self.session_id {
+                continue;
+            }
+            if !all_tags && ev.tag != filter_upper {
+                continue;
+            }
+            if total_count >= offset && items.len() < eff_limit {
+                items.push(ev.clone());
+            }
+            total_count += 1;
+            if ev.tag == "ERR" {
+                error_count += 1;
+            } else if ev.tag == "WARN" {
+                warn_count += 1;
+            }
+        }
         let has_more = offset + items.len() < total_count;
 
         ActivityPageDto {

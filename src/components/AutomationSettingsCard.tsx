@@ -6,6 +6,7 @@ import { DesktopForwardCard } from './DesktopForwardCard';
 
 interface AutomationSettingsCardProps {
   scenarioNames: string[];
+  searchTerms?: string[];
   onNotify: (msg: string, variant?: 'cyan' | 'emerald' | 'amber' | 'rose') => void;
 }
 
@@ -31,7 +32,11 @@ const DEFAULT_SCHED: SchedulerConfigDto = {
   lastRunDate: '',
 };
 
-export function AutomationSettingsCard({ scenarioNames, onNotify }: AutomationSettingsCardProps) {
+export function AutomationSettingsCard({
+  scenarioNames,
+  searchTerms = [],
+  onNotify,
+}: AutomationSettingsCardProps) {
   const [autoCfg, setAutoCfg] = useState<AutomationConfigDto>(DEFAULT_AUTO);
   const [tgToken, setTgToken] = useState('');
   const [schedCfg, setSchedCfg] = useState<SchedulerConfigDto>(DEFAULT_SCHED);
@@ -187,9 +192,24 @@ export function AutomationSettingsCard({ scenarioNames, onNotify }: AutomationSe
     Boolean(autoCfg.telegramChatId.trim()) &&
     (autoCfg.hasTelegramToken || Boolean(tgToken.trim()));
 
+  const matchesKeywords = (text: string) => {
+    if (!searchTerms.length) return true;
+    const hay = text.toLowerCase();
+    return searchTerms.every((t) => hay.includes(t));
+  };
+  const showSec8 = matchesKeywords(
+    '8. автопересылка и sms-шлюз telegram webhook bot token chat id события фильтр отправителей режим входящие звонки баланс код otp smsforward',
+  );
+  const showSec8b = matchesKeywords(
+    '8б. автопересылка без бота буфер обмена telegram desktop firefox вкладка deeplink exe фильтр заголовок шаблон задержка',
+  );
+  const showSec9 = matchesKeywords(
+    '9. планировщик сценариев ежедневно автозапуск по расписанию время запуска чч мм сценарий на всех модемах',
+  );
+
   return (
     <>
-      <div className="card">
+      <div className="card" style={showSec8 ? undefined : { display: 'none' }}>
         <div className="card-hdr">
           <div className="row wrap" style={{ gap: 8 }}>
             <span className="card-title">8. Автопересылка и SMS-шлюз (Telegram / Webhook)</span>
@@ -375,9 +395,11 @@ export function AutomationSettingsCard({ scenarioNames, onNotify }: AutomationSe
         </div>
       </div>
 
-      <DesktopForwardCard onNotify={onNotify} />
+      <div style={showSec8b ? undefined : { display: 'none' }}>
+        <DesktopForwardCard onNotify={onNotify} />
+      </div>
 
-      <div className="card">
+      <div className="card" style={showSec9 ? undefined : { display: 'none' }}>
         <div className="card-hdr">
           <div className="row wrap" style={{ gap: 8 }}>
             <span className="card-title">9. Планировщик сценариев (ежедневно)</span>

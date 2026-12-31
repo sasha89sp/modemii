@@ -221,7 +221,7 @@ export function DebugScreen({
                 Текущая сессия
               </button>
               <button className={`seg-btn ${scope === 'history' ? 'active' : ''}`} onClick={() => onChangeScope('history')}>
-                Вся история (500)
+                Вся история
               </button>
             </div>
             <button className="btn btn-xs" onClick={onRefresh}>Обновить</button>
@@ -258,7 +258,7 @@ export function DebugScreen({
             <tbody>
               {page.items.length ? (
                 page.items.map((l) => (
-                  <tr key={l.seq}>
+                  <tr key={`${l.sessionId}-${l.seq}`}>
                     <td className="card-sub resp-check-cell" style={{ whiteSpace: 'nowrap' }}>{l.ts}</td>
                     <td className="resp-title-cell" style={{ fontWeight: 700, color: TAG_COLOR[l.tag] ?? 'var(--text-primary)', whiteSpace: 'nowrap' }}>{l.tag}</td>
                     <td data-label="Источник" className="card-sub" style={{ whiteSpace: 'nowrap' }}>{l.source}</td>
@@ -287,7 +287,7 @@ export function DebugScreen({
           <div className="card-hdr" style={{ borderTop: '1px solid var(--border-card)', borderBottom: 'none' }}>
             <span className="card-sub mono">Показано {page.items.length} из {page.totalCount}</span>
             <button className="btn btn-xs btn-primary" onClick={onLoadMore}>
-              Загрузить ещё (500)
+              Загрузить ещё (+200)
             </button>
           </div>
         )}

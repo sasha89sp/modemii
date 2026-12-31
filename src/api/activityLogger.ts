@@ -2,7 +2,7 @@ import type { ActivityEventDto, ActivityPageDto, LogTag } from '../types/models'
 import { sanitizeClientLogText } from '../utils/sanitize';
 
 const MAX_LOCAL_RING = 10_000;
-const DEFAULT_LIMIT = 500;
+const DEFAULT_LIMIT = 200;
 
 export function nowTimeStr(): string {
   return new Date().toTimeString().slice(0, 8);

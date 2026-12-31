@@ -721,12 +721,20 @@ pub async fn modem_power_action(
                 }
                 let mut s = SerialSession::open(&port, baud).map_err(|e| format!("{e:#}"))?;
                 let r_reset = s.send_at("AT^RESET", Duration::from_secs(3)).unwrap_or_default();
-                if r_reset.contains("ERROR") || r_reset.trim().is_empty() {
+                let r_reset_up = r_reset.to_ascii_uppercase();
+                if r_reset_up.contains("ERROR")
+                    || r_reset_up.contains("NOT SUPPORT")
+                    || r_reset.trim().is_empty()
+                {
                     let r_cfun = s.send_at("AT+CFUN=1,1", Duration::from_secs(3)).unwrap_or_default();
                     let r1_s = r_cfun.trim().replace(['\r', '\n'], " ");
                     let r0_s = r_reset.trim().replace(['\r', '\n'], " ");
                     (
-                        if r_cfun.contains("ERROR") { "WARN" } else { "TX" },
+                        if r_cfun.to_ascii_uppercase().contains("ERROR") {
+                            "WARN"
+                        } else {
+                            "TX"
+                        },
                         format!("AT^RESET -> [{r0_s}]; откат AT+CFUN=1,1 -> [{r1_s}]"),
                         Some(6u64),
                     )

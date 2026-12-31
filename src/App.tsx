@@ -108,9 +108,9 @@ export default function App() {
 
   const [logScope, setLogScope] = useState<'session' | 'history'>('session');
   const [logTag, setLogTag] = useState<LogTag>('ALL');
-  const [logLimit, setLogLimit] = useState(500);
+  const [logLimit, setLogLimit] = useState(200);
   const [activityPage, setActivityPage] = useState<ActivityPageDto>(() =>
-    activityLogger.query('session', 'ALL', 0, 500),
+    activityLogger.query('session', 'ALL', 0, 200),
   );
 
   const [toasts, setToasts] = useState<ToastItem[]>([]);
@@ -142,10 +142,24 @@ export default function App() {
     }, 2800);
   }, []);
 
+  const logScopeRef = useRef(logScope);
+  logScopeRef.current = logScope;
+  const logTagRef = useRef(logTag);
+  logTagRef.current = logTag;
+  const logLimitRef = useRef(logLimit);
+  logLimitRef.current = logLimit;
+  const activityReqSeqRef = useRef(0);
+
   const refreshActivity = useCallback(
-    async (scope = logScope, tag = logTag, limit = logLimit) => {
+    async (
+      scope = logScopeRef.current,
+      tag = logTagRef.current,
+      limit = logLimitRef.current,
+    ) => {
+      const seq = ++activityReqSeqRef.current;
       try {
         const res = await tauriBridge.activityQuery(scope, tag, 0, limit);
+        if (seq !== activityReqSeqRef.current) return;
         setActivityPage((prev) => {
           const next = res.data;
           if (
@@ -153,6 +167,7 @@ export default function App() {
             prev.totalCount === next.totalCount &&
             prev.errorCount === next.errorCount &&
             prev.warnCount === next.warnCount &&
+            prev.items.length === next.items.length &&
             (prev.items[0]?.seq ?? -1) === (next.items[0]?.seq ?? -1)
           ) {
             return prev;
@@ -160,10 +175,12 @@ export default function App() {
           return next;
         });
       } catch (err) {
-        notify(err instanceof Error ? err.message : 'Ошибка загрузки журнала', 'rose');
+        if (seq === activityReqSeqRef.current) {
+          notify(err instanceof Error ? err.message : 'Ошибка загрузки журнала', 'rose');
+        }
       }
     },
-    [logScope, logTag, logLimit, notify],
+    [notify],
   );
 
   const refreshTelemetry = useCallback(async () => {
@@ -649,7 +666,7 @@ export default function App() {
           });
         }
 
-        await refreshActivity('session', 'ALL', 500);
+        await refreshActivity('session', 'ALL', 200);
 
         // Background worker runs initial COM scan at +350ms and emits asrx://state-sync.
         // Only run catch-up if no state-sync arrived and no modems were present at bootstrap.
@@ -2383,22 +2400,26 @@ export default function App() {
             livePolling={debugLive}
             onToggleLivePolling={() => setDebugLive((v) => !v)}
             onChangeScope={(sc) => {
+              logScopeRef.current = sc;
+              logLimitRef.current = 200;
               setLogScope(sc);
-              setLogLimit(500);
-              void refreshActivity(sc, logTag, 500);
+              setLogLimit(200);
+              void refreshActivity(sc, logTagRef.current, 200);
             }}
             onChangeTag={(tg) => {
+              logTagRef.current = tg;
               setLogTag(tg);
-              void refreshActivity(logScope, tg, logLimit);
+              void refreshActivity(logScopeRef.current, tg, logLimitRef.current);
             }}
             onRefresh={() => {
               void refreshTelemetry();
               void refreshActivity();
             }}
             onLoadMore={() => {
-              const next = logLimit + 500;
+              const next = logLimitRef.current + 200;
+              logLimitRef.current = next;
               setLogLimit(next);
-              void refreshActivity(logScope, logTag, next);
+              void refreshActivity(logScopeRef.current, logTagRef.current, next);
             }}
             onClearSession={async () => {
               try {

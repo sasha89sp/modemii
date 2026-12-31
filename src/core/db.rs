@@ -303,6 +303,34 @@ impl Database {
         .unwrap_or(0)
     }
 
+    pub fn count_sms_all(&self) -> usize {
+        let conn = self.lock_conn();
+        conn.query_row("SELECT COUNT(1) FROM sms_messages", [], |r| r.get::<_, i64>(0))
+            .unwrap_or(0)
+            .max(0) as usize
+    }
+
+    pub fn count_calls(&self) -> usize {
+        let conn = self.lock_conn();
+        conn.query_row("SELECT COUNT(1) FROM call_history", [], |r| r.get::<_, i64>(0))
+            .unwrap_or(0)
+            .max(0) as usize
+    }
+
+    pub fn count_contacts(&self) -> usize {
+        let conn = self.lock_conn();
+        conn.query_row("SELECT COUNT(1) FROM contacts", [], |r| r.get::<_, i64>(0))
+            .unwrap_or(0)
+            .max(0) as usize
+    }
+
+    pub fn count_scenario_runs(&self) -> usize {
+        let conn = self.lock_conn();
+        conn.query_row("SELECT COUNT(1) FROM scenario_runs", [], |r| r.get::<_, i64>(0))
+            .unwrap_or(0)
+            .max(0) as usize
+    }
+
     // ---- IMSI Own Number Cache ----
     pub fn get_cached_own_number(&self, imsi: &str) -> Option<String> {
         let key = imsi.trim();

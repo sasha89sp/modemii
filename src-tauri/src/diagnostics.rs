@@ -54,13 +54,10 @@ pub fn build_debug_telemetry(
         AutostartMode::StartupShortcut => "Ярлык Startup".to_string(),
     };
 
-    let db_sms_count = ["inbox", "sent", "drafts", "trash"]
-        .iter()
-        .map(|f| g.db.list_sms(f).map(|v| v.len()).unwrap_or(0))
-        .sum();
-    let db_calls_count = g.db.list_calls().map(|v| v.len()).unwrap_or(0);
-    let db_contacts_count = g.db.list_contacts().map(|v| v.len()).unwrap_or(0);
-    let db_runs_count = g.db.list_scenario_runs().map(|v| v.len()).unwrap_or(0);
+    let db_sms_count = g.db.count_sms_all();
+    let db_calls_count = g.db.count_calls();
+    let db_contacts_count = g.db.count_contacts();
+    let db_runs_count = g.db.count_scenario_runs();
     let db_tombstones_count = g.db.tombstone_count().max(0) as u32;
 
     let env = DebugEnvironmentDto {

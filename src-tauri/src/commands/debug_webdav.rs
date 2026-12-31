@@ -16,7 +16,7 @@ use tauri::State;
 
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
-pub fn activity_record(
+pub async fn activity_record(
     state: State<'_, AppState>,
     tag: String,
     source: String,
@@ -27,25 +27,30 @@ pub fn activity_record(
     error_code: Option<String>,
 ) -> Result<ApiResult<ActivityEventDto>, String> {
     let t0 = Instant::now();
-    let mut g = state.inner.lock().map_err(|_| "State lock poisoned".to_string())?;
-    let ev = g.activity.record(
-        &tag,
-        &source,
-        &active_port,
-        &source_port,
-        &message,
-        duration_ms,
-        error_code,
-    );
-    Ok(ApiResult::ok(
-        ev,
-        "Событие записано",
-        t0.elapsed().as_millis() as u64,
-    ))
+    let inner = state.inner.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut g = inner.lock().map_err(|_| "State lock poisoned".to_string())?;
+        let ev = g.activity.record(
+            &tag,
+            &source,
+            &active_port,
+            &source_port,
+            &message,
+            duration_ms,
+            error_code,
+        );
+        Ok(ApiResult::ok(
+            ev,
+            "Событие записано",
+            t0.elapsed().as_millis() as u64,
+        ))
+    })
+    .await
+    .map_err(|e| format!("Ошибка потока: {e}"))?
 }
 
 #[tauri::command]
-pub fn activity_query(
+pub async fn activity_query(
     state: State<'_, AppState>,
     scope: String,
     tag_filter: String,
@@ -53,13 +58,18 @@ pub fn activity_query(
     limit: usize,
 ) -> Result<ApiResult<ActivityPageDto>, String> {
     let t0 = Instant::now();
-    let g = state.inner.lock().map_err(|_| "State lock poisoned".to_string())?;
-    let page = g.activity.query(&scope, &tag_filter, offset, limit);
-    Ok(ApiResult::ok(
-        page,
-        "Журнал получен",
-        t0.elapsed().as_millis() as u64,
-    ))
+    let inner = state.inner.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let g = inner.lock().map_err(|_| "State lock poisoned".to_string())?;
+        let page = g.activity.query(&scope, &tag_filter, offset, limit);
+        Ok(ApiResult::ok(
+            page,
+            "Журнал получен",
+            t0.elapsed().as_millis() as u64,
+        ))
+    })
+    .await
+    .map_err(|e| format!("Ошибка потока: {e}"))?
 }
 
 #[tauri::command]

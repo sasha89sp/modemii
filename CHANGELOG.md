@@ -1,5 +1,21 @@
 # CHANGELOG.md — История версий Huawei E173 Studio
 
+## [2.0.6] — 2026-12-31 (Исправление ложного режима «только чтение» SQLite v6, зависания «Вся история», фолбэка AT^RESET и добавление поиска по настройкам)
+### Исправлено и улучшено
+- **Автовыгрузка SMS и ложный режим SQLite «только чтение» (`src/core/db_migrations.rs`, `src-tauri/src/commands/sms_ussd.rs`):**
+  - Исправлен рассинхрон `CURRENT_DB_VERSION = 5` при наличии миграции `v6` (`ussd_history` / `at_history`): начиная со второго запуска, ядро ошибочно считало базу v6 «более новой версией» (`6 > 5`) и блокировало SQLite и `settings.json` в режим `read_only`, срывая автовыгрузку SMS (`SMS_OFFLOAD_ERR`). `CURRENT_DB_VERSION` поднят до `6`.
+  - В команду `sms_clear_sim` (`AT+CMGD=1,4`) добавлена ранняя защита: при `read_only = true` очистка SIM запрещается с записью `WARN: SMS_CLEAR_RO` в Единый журнал, не допуская удаления сообщений с SIM-карты.
+- **Устранение зависания экрана «Отладка» и кнопки «Вся история» (`src/core/db.rs`, `src-tauri/src/diagnostics.rs`, `src-tauri/src/activity.rs`, `src-tauri/src/commands/debug_webdav.rs`, `src/App.tsx`, `src/screens/DebugScreen.tsx`, `src/api/activityLogger.ts`):**
+  - В `Database` добавлены быстрые запросы `SELECT COUNT(1)` (`count_sms_all`, `count_calls`, `count_contacts`, `count_scenario_runs`); `build_debug_telemetry()` больше не выгружает тысячи записей каждые 1.5 с под `Mutex`.
+  - `ActivityMonitor::query()` переписан на однопроходный подсчёт с клонированием только запрошенного среза (страница по умолчанию `200`, максимум `2000`).
+  - `activity_record` и `activity_query` переведены в `async fn` + `spawn_blocking`, чтобы не блокировать поток WebView2.
+  - На фронтенде `refreshActivity` стабилизирован через `useRef` и счётчик последовательности `activityReqSeqRef` (исключены перекрёстные перезапуски подписок, потеря `items.length` и наложение ответов), кнопка «Вся история» переведена на пагинацию по `+200` и композитный ключ `${l.sessionId}-${l.seq}`.
+- **Перезагрузка модема и чистота журнала (`src-tauri/src/commands/modem.rs`, `src-tauri/src/worker.rs`):**
+  - `modem_power_action("reset")` теперь распознаёт `COMMAND NOT SUPPORT` в ответе `AT^RESET` и автоматически выполняет резервный сброс `AT+CFUN=1,1`.
+  - Фоновый `worker.rs` не дублирует пассивные `PNP`-строки `"Найден: В списке USB/COM хоста"` при смене топологии активного модема.
+- **Живой поиск по Настройкам (`src/screens/SettingsScreen.tsx`, `src/components/AutomationSettingsCard.tsx`):**
+  - Добавлена адаптивная панель поиска в верхней части экрана «Настройки» с мгновенной фильтрацией параметров и разделов (`1`–`9`) по ключевым словам, счётчиком найденных разделов и кнопкой сброса (без размонтирования асинхронных карточек обновлений и автоматизации).
+
 ## [2.0.5] — 2026-12-31 (Исправление ошибки компиляции Rust E0382 в state.rs и предупреждения unused_assignments в sms_ussd_sim.rs)
 ### Исправлено
 - **`src-tauri/src/state.rs`:** устранена ошибка компиляции `error[E0382]: borrow of moved value: db` при инициализации `AppInnerState` — загрузка `ussd_log` из `db.list_ussd_history(100)` вынесена до перемещения `db` (`Arc<Database>`) в структуру состояния.

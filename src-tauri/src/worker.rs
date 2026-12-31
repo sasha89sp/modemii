@@ -601,7 +601,8 @@ fn run_scan_and_sync(app: &AppHandle<Wry>, st: &AppState, forced: bool) -> bool 
         if forced || topology_changed || diag_changed {
             for d in &scan_out.diagnostics {
                 let port_changed = prev_diag_map.get(&d.port).map(String::as_str) != Some(d.status.as_str());
-                if !forced && !topology_changed && !port_changed {
+                let is_passive_found = d.status == "Найден";
+                if !forced && !port_changed && (is_passive_found || !topology_changed) {
                     continue;
                 }
                 let sleep_note = if d.open_ms > 120_000 || d.probe_ms > 120_000 {

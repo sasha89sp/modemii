@@ -242,8 +242,15 @@
 - **Проблема:** В `AppState::new()` (`src-tauri/src/state.rs:280`) поле `ussd_log` обращалось к `db.list_ussd_history(100)` после перемещения `db: Arc<Database>` в `AppInnerState` на строке 246; в `src/core/serial_session/sms_ussd_sim.rs:107` переменная `decoded_this` не читалась после присваивания `true` из-за последующего `continue`.
 - **Решение (исправлено в v2.0.5):** Загрузка `ussd_log` вынесена до создания `AppInnerState`, а лишний флаг `decoded_this` удалён.
 
+### DB-001: Ложный переход SQLite в режим «только чтение» из-за `CURRENT_DB_VERSION = 5` при миграции `v6` (исправлено в v2.0.6)
+- **Проблема:** В `v2.0.3` была добавлена миграция `user_version < 6` (`ussd_history`, `at_history`), но константа `CURRENT_DB_VERSION` в `src/core/db_migrations.rs` осталась `5`. На первом запуске БД обновлялась до `v6`, а на каждом следующем запуске `open_and_migrate_connection` фиксировал `6 > 5` и переводил приложение в `read_only = true`, блокируя автовыгрузку SMS (`SMS_OFFLOAD_ERR`) и сохранение настроек. Кроме того, `sms_clear_sim` не проверял `read_only` перед `AT+CMGD=1,4`.
+- **Решение (исправлено в v2.0.6):** `CURRENT_DB_VERSION` повышен до `6`; в `sms_clear_sim` добавлена блокировка очистки SIM при `read_only = true` с записью `WARN: SMS_CLEAR_RO` в Единый журнал.
 
+### PERF-001: Зависание UI в «Отладке» при переключении на «Вся история» и тяжёлой телеметрии SQLite (исправлено в v2.0.6)
+- **Проблема:** При нажатии «Вся история» `activity_query` был синхронной Tauri-командой на потоке WebView2, `ActivityMonitor::query()` клонировал до 10 000 записей, `build_debug_telemetry()` каждые 1.5 с загружал полные списки SMS/звонков/контактов/прогонов вместо `COUNT`, а `refreshActivity` пересоздавался при смене `logScope`/`logLimit`, запуская перекрывающиеся запросы и теряя обновления длины массива.
+- **Решение (исправлено в v2.0.6):** Добавлены SQL-счётчики `count_*`, однопроходный `ActivityMonitor::query()` со страницей `200`, `async fn` + `spawn_blocking` для `activity_query`/`activity_record`, стабильный `refreshActivity` с `activityReqSeqRef` в `App.tsx` и композитный React-ключ `${l.sessionId}-${l.seq}` в `DebugScreen.tsx`.
 
-
-
+### HW-008: Игнорирование `AT+CFUN=1,1` при ответе `AT^RESET -> COMMAND NOT SUPPORT` и повторный спам `PNP` (исправлено в v2.0.6)
+- **Проблема:** Прошивка E173 отвечает на `AT^RESET` строкой `COMMAND NOT SUPPORT` без слова `ERROR`, из-за чего `modem_power_action("reset")` не доходил до резервного `AT+CFUN=1,1`; фоновый `worker.rs` повторно печатал пассивные строки `PNP` (`Найден: В списке USB/COM хоста`) при смене состояния активного модема.
+- **Решение (исправлено в v2.0.6):** Добавлена проверка `contains("NOT SUPPORT")` для фолбэка `AT+CFUN=1,1` и подавлены повторные пассивные `PNP`-логи при изменении топологии.
 
