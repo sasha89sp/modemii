@@ -593,6 +593,11 @@ export const tauriBridge = {
       ok: true, data: true, message: 'USSD-пресет удалён', durationMs: 2,
     })),
 
+  ussdClearHistory: () =>
+    invokeOrFallback<boolean>('ussd_clear_history', {}, () => ({
+      ok: true, data: true, message: 'История USSD очищена', durationMs: 2,
+    })),
+
   callDial: (number: string, activeModem: ModemDto) =>
     invokeOrFallback<CallHistoryDto>('call_dial', { number }, () => ({
       ok: true,
@@ -983,6 +988,16 @@ export const tauriBridge = {
       };
       return { ok: true, data: map[c] ?? ['OK'], message: `Выполнена ${c}`, durationMs: 14 };
     }),
+
+  atClearHistory: () =>
+    invokeOrFallback<boolean>('at_clear_history', {}, () => ({
+      ok: true, data: true, message: 'История AT очищена', durationMs: 2,
+    })),
+
+  clipboardCopyText: (text: string) =>
+    invokeOrFallback<boolean>('clipboard_copy_text', { text }, () => ({
+      ok: true, data: true, message: 'Скопировано в буфер обмена', durationMs: 1,
+    })),
 
   activityQuery: (scope: 'session' | 'history', tagFilter: LogTag, offset = 0, limit = 500) =>
     invokeOrFallback<ActivityPageDto>('activity_query', { scope, tagFilter, offset, limit }, () => ({

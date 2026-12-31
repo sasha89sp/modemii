@@ -48,10 +48,49 @@ pub(super) fn extract_cusd_from_raw(raw: &str) -> Option<(u8, String, u8)> {
     Some((status, String::new(), 15))
 }
 
+pub fn is_valid_imei(imei: &str) -> bool {
+    let t = imei.trim();
+    (14..=16).contains(&t.len()) && t.bytes().all(|b| b.is_ascii_digit())
+}
+
+fn is_urc_or_status_line(line: &str) -> bool {
+    let u = line.to_ascii_uppercase();
+    line.is_empty()
+        || u == "OK"
+        || u == "ERROR"
+        || u == "RING"
+        || u == "NO CARRIER"
+        || u == "NO ANSWER"
+        || u == "NO DIALTONE"
+        || u == "BUSY"
+        || u == "COMMAND NOT SUPPORT"
+        || u.starts_with("AT")
+        || line.starts_with('^')
+        || line.starts_with('+')
+}
+
 pub(super) fn extract_first_value(raw: &str) -> Option<String> {
     raw.lines()
         .map(str::trim)
-        .find(|l| !l.is_empty() && *l != "OK" && *l != "ERROR" && !l.starts_with("AT"))
+        .find(|l| !is_urc_or_status_line(l))
+        .map(ToString::to_string)
+}
+
+pub(super) fn parse_imei_response(raw: &str) -> Option<String> {
+    raw.lines()
+        .map(str::trim)
+        .find(|l| !is_urc_or_status_line(l) && is_valid_imei(l))
+        .map(ToString::to_string)
+}
+
+pub(super) fn parse_imsi_response(raw: &str) -> Option<String> {
+    raw.lines()
+        .map(str::trim)
+        .find(|l| {
+            !is_urc_or_status_line(l)
+                && (10..=16).contains(&l.len())
+                && l.bytes().all(|b| b.is_ascii_digit())
+        })
         .map(ToString::to_string)
 }
 

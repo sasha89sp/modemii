@@ -257,16 +257,31 @@ pub async fn call_hangup(
             }
         }
 
-        if let Some(dur) = duration_sec {
+        let raw_dur = duration_sec.unwrap_or(0);
+        let dur_valid = if raw_dur > 14_400 {
+            g.activity.record(
+                "DIAG",
+                "Voice",
+                &port,
+                "",
+                &format!("Сброшена аномальная длительность вызова (raw={raw_dur}с -> 0с; вероятно сон ПК или зависший таймер)"),
+                None,
+                Some("CALL_DUR_SAN".into()),
+            );
+            0
+        } else {
+            raw_dur
+        };
+        if duration_sec.is_some() {
             let num_ref = number.as_deref().unwrap_or("");
-            let _ = g.db.update_latest_call_duration(num_ref, dur);
+            let _ = g.db.update_latest_call_duration(num_ref, dur_valid);
         }
         g.activity.record(
             "TX",
             "Voice",
             &port,
             "",
-            &format!("AT+CHUP (dur={}с)", duration_sec.unwrap_or(0)),
+            &format!("AT+CHUP (dur={dur_valid}с)"),
             Some(elapsed),
             None,
         );

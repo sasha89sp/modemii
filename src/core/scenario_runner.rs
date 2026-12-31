@@ -1119,6 +1119,7 @@ pub fn run_scenario_for_modem_tracked(
     let wait_sec = vad_opts.delayed_balance_sms_wait_sec.min(600);
     let can_wait_sms = wait_sec > 0 && (need_before || need_after);
 
+    let no_balance_step = checkpoints.is_empty();
     let (mut start_v, mut end_v, mut diff, mut matched, mut balance_status) = if can_wait_sms {
         (
             start_opt.unwrap_or(0.0),
@@ -1131,6 +1132,8 @@ pub fn run_scenario_for_modem_tracked(
         let (d, m) = ScenarioRunResult::evaluate_balance(sv, ev);
         let st = if m { "СОВПАЛ" } else { "НЕ СОВПАЛ" };
         (sv, ev, d, m, st.to_string())
+    } else if no_balance_step {
+        (0.0, 0.0, 0.0, true, "БЕЗ ПРОВЕРКИ".to_string())
     } else {
         (
             start_opt.unwrap_or(0.0),
@@ -1218,6 +1221,7 @@ pub fn run_scenario_for_modem_tracked(
             "НЕ СОВПАЛ" => format!(
                 "WARN: Готово (НЕ СОВПАЛ: {start_v:.2} ₽ → {end_v:.2} ₽, Δ {diff:+.2} ₽)"
             ),
+            "БЕЗ ПРОВЕРКИ" => "INFO: Готово (шаг проверки баланса не задан)".to_string(),
             _ => "WARN: Готово (баланс не получен)".to_string(),
         };
         cb(&modem.modem_id, 100, &final_msg);

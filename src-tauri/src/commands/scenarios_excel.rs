@@ -2,7 +2,7 @@ use crate::core_bridge::{
     apply_step_meta_to_scenarios, copy_scenario_step_meta, dto_to_excel_cols,
     dto_to_modem_snapshot, dto_to_scenario_steps, filter_enabled_steps_with_ids,
     remove_scenario_step_meta, save_scenario_step_meta, scenario_run_to_dto,
-    scenarios_list_to_dto,
+    scenarios_list_to_dto, stamp_step_last_run_at,
 };
 use crate::dto::{
     ApiResult, ExcelColumnDto, ScenarioListStateDto, ScenarioProgressEventDto, ScenarioRunDto,
@@ -340,7 +340,7 @@ pub async fn scenario_run(
     stop_flag.store(false, Ordering::SeqCst);
 
     tauri::async_runtime::spawn_blocking(move || {
-        let (snap, sc, enabled_step_ids, baud, sounds_dir, excel_path, cols, voice, db, vad_opts) = {
+        let (snap, sc, sc_id_orig, sc_total_orig, enabled_step_ids, baud, sounds_dir, excel_path, cols, voice, db, vad_opts) = {
             let mut g = inner.lock().map_err(|_| "State lock poisoned".to_string())?;
             let active = g
                 .modems
@@ -349,6 +349,8 @@ pub async fn scenario_run(
                 .cloned()
                 .ok_or_else(|| "Нет активного модема для запуска сценария".to_string())?;
             let idx = ensure_active_scenario(&mut g);
+            let sc_id_orig = g.settings.scenarios[idx].id.clone();
+            let sc_total_orig = g.settings.scenarios[idx].steps.len();
             let (sc, enabled_step_ids) =
                 filter_enabled_steps_with_ids(&g.settings.scenarios[idx], &g.settings.extra);
             let vad_opts = VoiceCallOptions {
@@ -383,6 +385,8 @@ pub async fn scenario_run(
             (
                 dto_to_modem_snapshot(&active),
                 sc,
+                sc_id_orig,
+                sc_total_orig,
                 enabled_step_ids,
                 g.settings.baud_rate.max(9600),
                 g.storage.sounds_dir(),
@@ -439,10 +443,20 @@ pub async fn scenario_run(
         });
 
         let app_scb = app.clone();
+        let inner_scb = inner.clone();
         let modem_id_scb = snap.modem_id.clone();
         let total_scb = sc.steps.len().max(1);
+        let sc_id_scb = sc_id_orig.clone();
         let step_cb: StepEventCallback = Arc::new(move |upd: ScenarioStepUpdate| {
             let step_id = enabled_step_ids.get(upd.step_index).cloned();
+            if let Some(ref sid) = step_id {
+                if upd.status != "running" {
+                    if let Ok(mut g) = inner_scb.lock() {
+                        let ts = chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string();
+                        stamp_step_last_run_at(&mut g.settings.extra, &sc_id_scb, sid, sc_total_orig, &ts);
+                    }
+                }
+            }
             let pct = ((upd.step_index * 100) / total_scb) as u8;
             let ev = ScenarioProgressEventDto {
                 modem_id: modem_id_scb.clone(),
@@ -482,6 +496,17 @@ pub async fn scenario_run(
             format!("Сценарий «{}» завершён: {} ({})", sc.name, dto.status, exp_note)
         };
         if let Ok(mut g) = inner.lock() {
+            if let Err(e) = save_settings_checked(&g.storage, &g.settings) {
+                g.activity.record(
+                    "WARN",
+                    "Scenario",
+                    &snap.port_at,
+                    &snap.port_at,
+                    &format!("Ошибка сохранения lastRunAt шагов сценария: {e}"),
+                    None,
+                    None,
+                );
+            }
             g.activity.record(
                 if was_stopped { "WARN" } else { "INFO" },
                 "Scenario",

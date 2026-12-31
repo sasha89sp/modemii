@@ -929,6 +929,7 @@ export function ScenariosScreen({
                 {stepCols.command && <th style={{ width: 168 }}>Команда / ход</th>}
                 {stepCols.status && <th style={{ width: 178 }}>Статус</th>}
                 {stepCols.result && <th style={{ width: 170 }}>Результат</th>}
+                {stepCols.lastRunAt && <th style={{ width: 136 }}>Дата / время</th>}
                 <th className="act" style={{ width: 136 }}>Управление</th>
               </tr>
             </thead>
@@ -1050,6 +1051,11 @@ export function ScenariosScreen({
                           {sr?.text || <span className="card-sub">—</span>}
                         </td>
                       )}
+                      {stepCols.lastRunAt && (
+                        <td data-label="Дата / время" className="mono card-sub resp-stack" style={{ fontSize: 11 }}>
+                          {st.lastRunAt || '—'}
+                        </td>
+                      )}
                       <td className="act">
                         <div className="row-actions-inline">
                           {onExecuteStep && (
@@ -1136,7 +1142,8 @@ export function ScenariosScreen({
                       (stepCols.note ? 1 : 0) +
                       (stepCols.command ? 1 : 0) +
                       (stepCols.status ? 1 : 0) +
-                      (stepCols.result ? 1 : 0)
+                      (stepCols.result ? 1 : 0) +
+                      (stepCols.lastRunAt ? 1 : 0)
                     }
                     className="table-empty-cell"
                   >

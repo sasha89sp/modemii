@@ -38,6 +38,7 @@ pub struct AppInnerState {
     pub master_password: Option<String>,
     pub attempted_pin_imeis: HashSet<String>,
     pub auto_offloaded_sessions: HashSet<(String, String)>,
+    pub offload_retry_state: HashMap<(String, String), (u32, std::time::Instant)>,
     pub forwarded_sms_hashes: HashSet<String>,
     pub active_modem_id: String,
     pub modems: Vec<ModemDto>,
@@ -253,6 +254,7 @@ impl AppState {
                 master_password: None,
                 attempted_pin_imeis: HashSet::new(),
                 auto_offloaded_sessions: HashSet::new(),
+                offload_retry_state: HashMap::new(),
                 forwarded_sms_hashes: HashSet::new(),
                 active_modem_id: String::new(),
                 modems: Vec::new(),
@@ -275,7 +277,18 @@ impl AppState {
                 },
                 ussd_mode: "Авто CS+PS".into(),
                 ussd_dcs: "DCS 15".into(),
-                ussd_log: Vec::new(),
+                ussd_log: db
+                    .list_ussd_history(100)
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(|r| UssdLogDto {
+                        ts: r.ts,
+                        cmd: r.cmd,
+                        dcs: r.dcs,
+                        resp: r.resp,
+                        source_port: r.port,
+                    })
+                    .collect(),
                 excel_preset: "Полный".into(),
                 source_port_by_imei: HashMap::new(),
                 active_scenario_idx,
@@ -545,6 +558,20 @@ impl AppState {
             subsystems,
             read_only_warning: g.read_only_warning.clone(),
             task_presets,
+            at_history: g
+                .db
+                .list_at_history(200)
+                .unwrap_or_default()
+                .into_iter()
+                .rev()
+                .map(|r| crate::dto::AtHistoryEntryDto {
+                    ts: r.ts,
+                    cmd: r.cmd,
+                    response: r.response,
+                    port: r.port,
+                    is_error: r.is_error,
+                })
+                .collect(),
         }
     }
 

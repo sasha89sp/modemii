@@ -82,8 +82,13 @@ export default function App() {
   const [callNumber, setCallNumber] = useState('+78633092360');
   const [callActive, setCallActive] = useState(false);
   const [callSec, setCallSec] = useState(0);
+  const [ussdSending, setUssdSending] = useState(false);
   const [incomingCall, setIncomingCall] = useState<{ number: string; time: number } | null>(null);
   const callTimerRef = useRef<number | null>(null);
+  const callStartedAtRef = useRef<number | null>(null);
+  const callActiveRef = useRef(false);
+  const ussdSendingRef = useRef(false);
+  callActiveRef.current = callActive;
   const handleToggleCallRef = useRef<(overrideNum?: string) => Promise<void>>(async () => {});
   const handleAnswerCallRef = useRef<(incomingNum?: string) => Promise<void>>(async () => {});
   const handleRejectCallRef = useRef<(incomingNum?: string) => Promise<void>>(async () => {});
@@ -507,10 +512,24 @@ export default function App() {
       });
       void listenStateSync((ev) => {
         stateSyncReceivedRef.current = true;
+        const nextActiveId = ev.activeModemId || (ev.modems[0]?.id ?? '');
+        const hasOnlineActive = ev.modems.some(
+          (m) => m.id === nextActiveId && m.online && Boolean(m.activePort),
+        );
+        if (callActiveRef.current && !hasOnlineActive) {
+          if (callTimerRef.current !== null) {
+            window.clearInterval(callTimerRef.current);
+            callTimerRef.current = null;
+          }
+          callStartedAtRef.current = null;
+          setCallActive(false);
+          setCallSec(0);
+          activityLogger.log('DIAG', 'Voice', 'Сброшен залипший статус звонка: активный модем отключён');
+        }
         setSnap((prev) => ({
           ...prev,
           modems: ev.modems,
-          activeModemId: ev.activeModemId || (ev.modems[0]?.id ?? ''),
+          activeModemId: nextActiveId,
           smsMessages: ev.smsMessages,
           smsCounters: ev.smsCounters,
           callHistory: ev.callHistory,
@@ -586,6 +605,20 @@ export default function App() {
           }
         }
         setSnap(finalSnap);
+        if (finalSnap.atHistory && finalSnap.atHistory.length > 0) {
+          const restored: string[] = [];
+          for (const h of finalSnap.atHistory) {
+            const portTag = h.port ? ` (${h.port})` : '';
+            restored.push(`[${h.ts}${portTag}] > ${h.cmd}`);
+            if (h.response) {
+              for (const line of h.response.split(/\r?\n/)) {
+                if (line.trim()) restored.push(line);
+              }
+            }
+            restored.push('');
+          }
+          setAtLines(restored);
+        }
         if (finalSnap.scenarioNames?.length) {
           setMultiScenario((cur) =>
             finalSnap.scenarioNames!.includes(cur) ? cur : finalSnap.scenarioNames![0],
@@ -718,7 +751,7 @@ export default function App() {
           () => tauriBridge.ussdSend(step.param1, dcs, activeModem.activePort),
           { activePort: activeModem.activePort, tag: 'RX', backendLogged: true },
         );
-        setSnap((prev) => ({ ...prev, ussdLog: [res.data, ...prev.ussdLog].slice(0, 220) }));
+        setSnap((prev) => ({ ...prev, ussdLog: [res.data, ...prev.ussdLog].slice(0, 100) }));
         return res.data.resp;
       }
       if (step.stepType === 'Отпр. SMS') {
@@ -840,6 +873,23 @@ export default function App() {
         const res = await executeScenarioStep(step, scenarioName);
         const sec = ((Date.now() - t0) / 1000).toFixed(1);
         const isWarnText = /остановлено|отменена|ошибка WAV|нет ответа|отбой/i.test(res);
+        const dNow = new Date();
+        const pad2 = (n: number) => String(n).padStart(2, '0');
+        const fullTs = `${dNow.getFullYear()}-${pad2(dNow.getMonth() + 1)}-${pad2(dNow.getDate())} ${pad2(dNow.getHours())}:${pad2(dNow.getMinutes())}:${pad2(dNow.getSeconds())}`;
+        setSnap((prev) => {
+          const nextSteps = prev.scenarioSteps.map((s) =>
+            s.id === step.id ? { ...s, lastRunAt: fullTs } : s,
+          );
+          const nextScenarios = (prev.scenarios ?? []).map((sc) =>
+            sc.id === scId
+              ? { ...sc, steps: sc.steps.map((s) => (s.id === step.id ? { ...s, lastRunAt: fullTs } : s)) }
+              : sc,
+          );
+          if (curIdx === (prev.activeScenarioIdx ?? 0)) {
+            void tauriBridge.scenarioSaveSteps(nextSteps).catch(() => {});
+          }
+          return { ...prev, scenarioSteps: nextSteps, scenarios: nextScenarios };
+        });
         setStepRunStatesByScenario((prev) => {
           const existing = prev[scId]?.[step.id];
           if (existing && existing.status !== 'running') {
@@ -943,6 +993,11 @@ export default function App() {
         const scenId = id.slice(5);
         if (scenarioRunning) {
           notify('Сценарий уже выполняется', 'amber');
+          return;
+        }
+        if (ussdSendingRef.current) {
+          notify('Дождитесь завершения USSD-запроса перед запуском сценария', 'amber');
+          activityLogger.log('DIAG', 'Scenario', 'Старт сценария отложен: идёт активный USSD-запрос');
           return;
         }
         const currentScenarios = snapRef.current.scenarios ?? [];
@@ -1060,6 +1115,7 @@ export default function App() {
   useEffect(() => {
     if (!callActive || !isTauriRuntime()) return;
     let sawActive = false;
+    let idleStreak = 0;
     let lastPollErr = '';
     const poller = window.setInterval(() => {
       void tauriBridge
@@ -1069,13 +1125,23 @@ export default function App() {
           const st = res.data?.state;
           if (st === 'active' || st === 'dialing' || st === 'alerting') {
             sawActive = true;
-          } else if (sawActive && st === 'idle') {
-            if (callTimerRef.current !== null) {
-              window.clearInterval(callTimerRef.current);
-              callTimerRef.current = null;
+            idleStreak = 0;
+          } else if (st === 'idle') {
+            idleStreak += 1;
+            if (sawActive || idleStreak >= 2) {
+              if (callTimerRef.current !== null) {
+                window.clearInterval(callTimerRef.current);
+                callTimerRef.current = null;
+              }
+              callStartedAtRef.current = null;
+              setCallActive(false);
+              setCallSec(0);
+              if (sawActive) {
+                notify('Собеседник завершил вызов', 'cyan');
+              } else {
+                activityLogger.log('DIAG', 'Voice', 'Сброшен неактивный статус звонка (clcc=idle ×2)');
+              }
             }
-            setCallActive(false);
-            notify('Собеседник завершил вызов', 'cyan');
           }
         })
         .catch((err) => {
@@ -1123,13 +1189,26 @@ export default function App() {
   const handleToggleCall = async (overrideNum?: string) => {
     const targetNum = (overrideNum ?? callNumber).trim();
     if (callActive) {
-      const finishedSec = callSec;
+      const elapsedFromClock =
+        callStartedAtRef.current !== null
+          ? Math.max(0, Math.floor((Date.now() - callStartedAtRef.current) / 1000))
+          : callSec;
+      const finishedSec = elapsedFromClock > 14400 ? 0 : elapsedFromClock;
+      if (elapsedFromClock > 14400) {
+        activityLogger.log(
+          'DIAG',
+          'Voice',
+          `Сброшена аномальная длительность вызова перед AT+CHUP (${elapsedFromClock}с -> 0с)`,
+        );
+      }
       const finishedNum = callNumber;
       if (callTimerRef.current !== null) {
         window.clearInterval(callTimerRef.current);
         callTimerRef.current = null;
       }
+      callStartedAtRef.current = null;
       setCallActive(false);
+      setCallSec(0);
       try {
         await activityLogger.track(
           'Voice',
@@ -1167,9 +1246,17 @@ export default function App() {
         { activePort: activeModem.activePort, tag: 'TX', backendLogged: true },
       );
       setSnap((prev) => ({ ...prev, callHistory: [res.data, ...prev.callHistory] }));
+      callStartedAtRef.current = Date.now();
       setCallActive(true);
       setCallSec(0);
-      callTimerRef.current = window.setInterval(() => setCallSec((s) => s + 1), 1000);
+      if (callTimerRef.current !== null) {
+        window.clearInterval(callTimerRef.current);
+      }
+      callTimerRef.current = window.setInterval(() => {
+        if (callStartedAtRef.current !== null) {
+          setCallSec(Math.max(0, Math.floor((Date.now() - callStartedAtRef.current) / 1000)));
+        }
+      }, 1000);
       notify(res.message, 'emerald');
     } catch (err) {
       notify(err instanceof Error ? err.message : 'Ошибка вызова', 'rose');
@@ -1190,12 +1277,17 @@ export default function App() {
       if (res.data) {
         setSnap((prev) => ({ ...prev, callHistory: [res.data, ...prev.callHistory] }));
       }
+      callStartedAtRef.current = Date.now();
       setCallActive(true);
       setCallSec(0);
       if (callTimerRef.current !== null) {
         window.clearInterval(callTimerRef.current);
       }
-      callTimerRef.current = window.setInterval(() => setCallSec((s) => s + 1), 1000);
+      callTimerRef.current = window.setInterval(() => {
+        if (callStartedAtRef.current !== null) {
+          setCallSec(Math.max(0, Math.floor((Date.now() - callStartedAtRef.current) / 1000)));
+        }
+      }, 1000);
       notify(`Разговор начат: ${targetNum || 'Входящий'}`, 'emerald');
     } catch (err) {
       notify(err instanceof Error ? err.message : 'Ошибка ответа на вызов', 'rose');
@@ -1221,6 +1313,13 @@ export default function App() {
   const handleSendUssd = async (code: string) => {
     const trimmed = code.trim();
     if (!trimmed && snap.ussdDcs !== 'CUSD=2') return;
+    if (ussdSendingRef.current) {
+      notify('Дождитесь завершения текущего USSD-запроса', 'amber');
+      activityLogger.log('DIAG', 'USSD', `Повторный клик USSD пропущен (${trimmed || 'CUSD=2'}): запрос уже выполняется`);
+      return;
+    }
+    ussdSendingRef.current = true;
+    setUssdSending(true);
     try {
       const res = await activityLogger.track(
         'USSD',
@@ -1229,7 +1328,13 @@ export default function App() {
         { activePort: activeModem.activePort, tag: 'RX', backendLogged: true },
       );
       setSnap((prev) => {
-        const nextLog = [res.data, ...prev.ussdLog].slice(0, 220);
+        const nextLog = [res.data, ...prev.ussdLog].slice(0, 100);
+        const isCancel = prev.ussdDcs === 'CUSD=2';
+        const nextPresets = isCancel
+          ? prev.ussdPresets
+          : prev.ussdPresets.map((p) =>
+              p.code.trim() === trimmed ? { ...p, lastRunAt: res.data.ts } : p,
+            );
         let nextModems = prev.modems;
         const resp = res.data.resp ?? '';
         if (trimmed.includes('100') || resp.toLowerCase().includes('баланс')) {
@@ -1244,11 +1349,14 @@ export default function App() {
             }
           }
         }
-        return { ...prev, ussdLog: nextLog, modems: nextModems };
+        return { ...prev, ussdLog: nextLog, ussdPresets: nextPresets, modems: nextModems };
       });
       notify(res.message, 'emerald');
     } catch (err) {
       notify(err instanceof Error ? err.message : 'Ошибка USSD', 'rose');
+    } finally {
+      ussdSendingRef.current = false;
+      setUssdSending(false);
     }
   };
 
@@ -1648,7 +1756,15 @@ export default function App() {
             presets={snap.ussdPresets}
             onSetMode={(m) => setSnap((prev) => ({ ...prev, ussdMode: m }))}
             onSetDcs={(d) => setSnap((prev) => ({ ...prev, ussdDcs: d }))}
-            onClearLog={() => setSnap((prev) => ({ ...prev, ussdLog: [] }))}
+            onClearLog={async () => {
+              try {
+                await tauriBridge.ussdClearHistory();
+                setSnap((prev) => ({ ...prev, ussdLog: [] }));
+                notify('История USSD очищена', 'emerald');
+              } catch (err) {
+                notify(err instanceof Error ? err.message : 'Ошибка очистки истории USSD', 'rose');
+              }
+            }}
             onSend={handleSendUssd}
             onTogglePreset={async (id) => {
               const target = snap.ussdPresets.find((p) => p.id === id);
@@ -1687,6 +1803,7 @@ export default function App() {
                 notify(err instanceof Error ? err.message : 'Ошибка удаления USSD-пресета', 'rose');
               }
             }}
+            busy={ussdSending}
             onNotify={notify}
             onRunBatch={(pauseSec, repeats) => {
               const selected = snap.ussdPresets.filter((p) => p.checked);
@@ -2082,6 +2199,11 @@ export default function App() {
             }}
             onRun={async () => {
               if (scenarioRunning) return;
+              if (ussdSendingRef.current) {
+                notify('Дождитесь завершения USSD-запроса перед запуском сценария', 'amber');
+                activityLogger.log('DIAG', 'Scenario', 'Старт сценария отложен: идёт активный USSD-запрос');
+                return;
+              }
               const runScId = currentScenarios[currentIdx]?.id ?? 'sc_0';
               setStepRunStatesByScenario((prev) => ({ ...prev, [runScId]: {} }));
               setScenarioRunning(true);
@@ -2105,7 +2227,7 @@ export default function App() {
                 });
                 setScenarioProgress({ modemId: activeModem.id, pct: 100, text: res.message });
                 const runToastVariant =
-                  res.data.status === 'СОВПАЛ'
+                  res.data.status === 'СОВПАЛ' || res.data.status === 'БЕЗ ПРОВЕРКИ'
                     ? 'emerald'
                     : res.data.status === 'ОЖИДАЕТ SMS'
                       ? 'cyan'
@@ -2218,7 +2340,15 @@ export default function App() {
         return (
           <AtTerminalScreen
             lines={atLines}
-            onClear={() => setAtLines([])}
+            onClear={async () => {
+              try {
+                await tauriBridge.atClearHistory();
+                setAtLines([]);
+                notify('История AT-терминала очищена', 'emerald');
+              } catch (err) {
+                notify(err instanceof Error ? err.message : 'Ошибка очистки истории AT', 'rose');
+              }
+            }}
             onSend={async (cmd) => {
               const c = cmd.trim().toUpperCase();
               if (!c) return;

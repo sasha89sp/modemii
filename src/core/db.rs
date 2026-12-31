@@ -72,6 +72,30 @@ pub struct LogRecord {
     pub message: String,
 }
 
+#[derive(Debug, Clone)]
+pub struct UssdHistoryRecord {
+    pub id: i64,
+    pub ts: String,
+    pub modem_imei: String,
+    pub modem_label: String,
+    pub port: String,
+    pub cmd: String,
+    pub dcs: String,
+    pub resp: String,
+    pub raw_trace: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct AtHistoryRecord {
+    pub id: i64,
+    pub ts: String,
+    pub modem_imei: String,
+    pub port: String,
+    pub cmd: String,
+    pub response: String,
+    pub is_error: bool,
+}
+
 pub struct Database {
     conn: Mutex<Connection>,
     read_only: bool,
@@ -158,7 +182,7 @@ impl Database {
         let conn = self.lock_conn();
         let mut stmt = conn.prepare(
             "SELECT id, modem_imei, folder, sender, body, timestamp, unread, COALESCE(pdu_hash, ''), COALESCE(received_epoch_ms, 0)
-             FROM sms_messages WHERE folder = ?1 ORDER BY id DESC LIMIT 200",
+             FROM sms_messages WHERE folder = ?1 ORDER BY id DESC LIMIT 1000",
         )?;
         let rows = stmt
             .query_map(params![folder], |r| {
@@ -820,6 +844,131 @@ impl Database {
              VALUES (?1, ?2, ?3, ?4, datetime('now'))",
             params![sms_id, channel, target, status],
         )?;
+        Ok(())
+    }
+
+    // ---- USSD History (persistent) ----
+    #[allow(clippy::too_many_arguments)]
+    pub fn insert_ussd_history(
+        &self,
+        ts: &str,
+        modem_imei: &str,
+        modem_label: &str,
+        port: &str,
+        cmd: &str,
+        dcs: &str,
+        resp: &str,
+        raw_trace: &str,
+    ) -> Result<()> {
+        if self.read_only {
+            return Ok(());
+        }
+        let conn = self.lock_conn();
+        conn.execute(
+            "INSERT INTO ussd_history(ts, modem_imei, modem_label, port, cmd, dcs, resp, raw_trace)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            params![ts, modem_imei, modem_label, port, cmd, dcs, resp, raw_trace],
+        )?;
+        Ok(())
+    }
+
+    pub fn list_ussd_history(&self, limit: i64) -> Result<Vec<UssdHistoryRecord>> {
+        let conn = self.lock_conn();
+        let mut stmt = conn.prepare(
+            "SELECT id, ts, modem_imei, modem_label, port, cmd, dcs, resp, raw_trace
+             FROM ussd_history ORDER BY id DESC LIMIT ?1",
+        )?;
+        let rows = stmt
+            .query_map(params![limit.max(1)], |r| {
+                Ok(UssdHistoryRecord {
+                    id: r.get(0)?,
+                    ts: r.get(1)?,
+                    modem_imei: r.get(2)?,
+                    modem_label: r.get(3)?,
+                    port: r.get(4)?,
+                    cmd: r.get(5)?,
+                    dcs: r.get(6)?,
+                    resp: r.get(7)?,
+                    raw_trace: r.get(8)?,
+                })
+            })?
+            .filter_map(Result::ok)
+            .collect();
+        Ok(rows)
+    }
+
+    pub fn count_ussd_history(&self) -> i64 {
+        let conn = self.lock_conn();
+        conn.query_row("SELECT COUNT(1) FROM ussd_history", [], |r| r.get(0))
+            .unwrap_or(0)
+    }
+
+    pub fn clear_ussd_history(&self) -> Result<()> {
+        if self.read_only {
+            return Ok(());
+        }
+        let conn = self.lock_conn();
+        conn.execute("DELETE FROM ussd_history", [])?;
+        Ok(())
+    }
+
+    // ---- AT Terminal History (persistent) ----
+    pub fn insert_at_history(
+        &self,
+        ts: &str,
+        modem_imei: &str,
+        port: &str,
+        cmd: &str,
+        response: &str,
+        is_error: bool,
+    ) -> Result<()> {
+        if self.read_only {
+            return Ok(());
+        }
+        let conn = self.lock_conn();
+        conn.execute(
+            "INSERT INTO at_history(ts, modem_imei, port, cmd, response, is_error)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![ts, modem_imei, port, cmd, response, is_error as i32],
+        )?;
+        Ok(())
+    }
+
+    pub fn list_at_history(&self, limit: i64) -> Result<Vec<AtHistoryRecord>> {
+        let conn = self.lock_conn();
+        let mut stmt = conn.prepare(
+            "SELECT id, ts, modem_imei, port, cmd, response, is_error
+             FROM at_history ORDER BY id DESC LIMIT ?1",
+        )?;
+        let rows = stmt
+            .query_map(params![limit.max(1)], |r| {
+                Ok(AtHistoryRecord {
+                    id: r.get(0)?,
+                    ts: r.get(1)?,
+                    modem_imei: r.get(2)?,
+                    port: r.get(3)?,
+                    cmd: r.get(4)?,
+                    response: r.get(5)?,
+                    is_error: r.get::<_, i32>(6)? != 0,
+                })
+            })?
+            .filter_map(Result::ok)
+            .collect();
+        Ok(rows)
+    }
+
+    pub fn count_at_history(&self) -> i64 {
+        let conn = self.lock_conn();
+        conn.query_row("SELECT COUNT(1) FROM at_history", [], |r| r.get(0))
+            .unwrap_or(0)
+    }
+
+    pub fn clear_at_history(&self) -> Result<()> {
+        if self.read_only {
+            return Ok(());
+        }
+        let conn = self.lock_conn();
+        conn.execute("DELETE FROM at_history", [])?;
         Ok(())
     }
 }

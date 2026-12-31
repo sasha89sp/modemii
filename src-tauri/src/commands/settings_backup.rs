@@ -644,3 +644,44 @@ pub fn window_mark_ready(
 
     Ok(ApiResult::ok(!started_minimized && !in_tray, "OK", ui_ready_ms.unwrap_or(0)))
 }
+
+#[tauri::command]
+pub fn clipboard_copy_text(
+    state: State<'_, AppState>,
+    text: String,
+) -> Result<ApiResult<bool>, String> {
+    let t0 = Instant::now();
+    match huawei_e173_studio::platform::copy_to_clipboard(&text) {
+        Ok(()) => {
+            let elapsed = t0.elapsed().as_millis() as u64;
+            if let Ok(mut g) = state.inner.lock() {
+                g.activity.record(
+                    "DIAG",
+                    "Clipboard",
+                    "",
+                    "",
+                    &format!("Скопировано в буфер обмена ОС (len={})", text.chars().count()),
+                    Some(elapsed),
+                    None,
+                );
+            }
+            Ok(ApiResult::ok(true, "Скопировано в буфер обмена", elapsed))
+        }
+        Err(e) => {
+            let elapsed = t0.elapsed().as_millis() as u64;
+            let err_msg = format!("Ошибка копирования в буфер ОС: {e:#}");
+            if let Ok(mut g) = state.inner.lock() {
+                g.activity.record(
+                    "WARN",
+                    "Clipboard",
+                    "",
+                    "",
+                    &err_msg,
+                    Some(elapsed),
+                    Some("CLIPBOARD_ERR".into()),
+                );
+            }
+            Err(err_msg)
+        }
+    }
+}

@@ -197,6 +197,37 @@ pub fn open_and_migrate_connection(
         tx.commit()?;
     }
 
+    if user_version < 6 {
+        let tx = conn.transaction()?;
+        tx.execute_batch(
+            "
+            CREATE TABLE IF NOT EXISTS ussd_history (
+                id INTEGER PRIMARY KEY,
+                ts TEXT NOT NULL,
+                modem_imei TEXT NOT NULL DEFAULT '',
+                modem_label TEXT NOT NULL DEFAULT '',
+                port TEXT NOT NULL DEFAULT '',
+                cmd TEXT NOT NULL,
+                dcs TEXT NOT NULL DEFAULT '',
+                resp TEXT NOT NULL DEFAULT '',
+                raw_trace TEXT NOT NULL DEFAULT ''
+            );
+            CREATE TABLE IF NOT EXISTS at_history (
+                id INTEGER PRIMARY KEY,
+                ts TEXT NOT NULL,
+                modem_imei TEXT NOT NULL DEFAULT '',
+                port TEXT NOT NULL DEFAULT '',
+                cmd TEXT NOT NULL,
+                response TEXT NOT NULL DEFAULT '',
+                is_error INTEGER NOT NULL DEFAULT 0
+            );
+            INSERT OR IGNORE INTO schema_meta(version, applied_at) VALUES (6, datetime('now'));
+            PRAGMA user_version = 6;
+            ",
+        )?;
+        tx.commit()?;
+    }
+
     Ok((conn, false, None))
 }
 
@@ -230,6 +261,8 @@ fn init_in_memory_schema(conn: Connection) -> Result<(Connection, bool, Option<S
         CREATE TABLE IF NOT EXISTS imsi_number_cache (imsi TEXT PRIMARY KEY, phone_number TEXT, updated_at TEXT);
         CREATE TABLE IF NOT EXISTS sms_forward_log (sms_id INTEGER NOT NULL, channel TEXT NOT NULL, target TEXT NOT NULL, status TEXT NOT NULL, sent_at TEXT NOT NULL, PRIMARY KEY (sms_id, channel));
         CREATE TABLE IF NOT EXISTS scenario_balance_pending (run_id INTEGER PRIMARY KEY, imei TEXT NOT NULL, modem_label TEXT NOT NULL, scenario_name TEXT NOT NULL, before_req_ms INTEGER NOT NULL, after_req_ms INTEGER NOT NULL, before_val REAL, after_val REAL, need_before INTEGER NOT NULL, need_after INTEGER NOT NULL, baseline_sms_id INTEGER NOT NULL, sender_filter TEXT NOT NULL DEFAULT '', before_sms_id INTEGER, after_sms_id INTEGER, expires_at_ms INTEGER NOT NULL, created_at TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS ussd_history (id INTEGER PRIMARY KEY, ts TEXT NOT NULL, modem_imei TEXT NOT NULL DEFAULT '', modem_label TEXT NOT NULL DEFAULT '', port TEXT NOT NULL DEFAULT '', cmd TEXT NOT NULL, dcs TEXT NOT NULL DEFAULT '', resp TEXT NOT NULL DEFAULT '', raw_trace TEXT NOT NULL DEFAULT '');
+        CREATE TABLE IF NOT EXISTS at_history (id INTEGER PRIMARY KEY, ts TEXT NOT NULL, modem_imei TEXT NOT NULL DEFAULT '', port TEXT NOT NULL DEFAULT '', cmd TEXT NOT NULL, response TEXT NOT NULL DEFAULT '', is_error INTEGER NOT NULL DEFAULT 0);
         ",
     )?;
     Ok((conn, true, None))

@@ -175,9 +175,32 @@ pub async fn sms_sync_all(
         let elapsed = t0.elapsed();
 
         let mut g = inner.lock().map_err(|_| "State lock poisoned".to_string())?;
-        g.profiler.record("SMS_SYNC", elapsed, false);
-        if !imei.is_empty() {
-            g.auto_offloaded_sessions.insert((imei.clone(), imsi));
+        g.profiler.record("SMS_SYNC", elapsed, !bundle.sm_ok || !bundle.me_ok);
+        let fully_ok = bundle.sm_ok && bundle.me_ok && bundle.undecoded_slots.is_empty();
+        if !imei.is_empty() && bundle.sm_ok && bundle.me_ok {
+            g.auto_offloaded_sessions.insert((imei.clone(), imsi.clone()));
+            g.offload_retry_state.remove(&(imei.clone(), imsi));
+        }
+        if !bundle.sm_ok || !bundle.me_ok || !bundle.undecoded_slots.is_empty() {
+            g.activity.record(
+                "WARN",
+                "SMS",
+                &port,
+                &port,
+                &format!(
+                    "SMS_SYNC_DIAG: sm_ok={} (read={}, err={:?}), me_ok={} (read={}, err={:?}), undecoded={}, truncated={}",
+                    bundle.sm_ok,
+                    bundle.sm_read,
+                    bundle.sm_error,
+                    bundle.me_ok,
+                    bundle.me_read,
+                    bundle.me_error,
+                    bundle.undecoded_slots.len(),
+                    bundle.cmgl_truncated
+                ),
+                Some(elapsed.as_millis() as u64),
+                Some("SMS_SYNC_PARTIAL".into()),
+            );
         }
         if cnmi != "—" {
             g.sms_counters.cnmi = cnmi;
@@ -203,12 +226,21 @@ pub async fn sms_sync_all(
         let messages = AppState::load_all_sms_dtos(&g);
         g.sms_counters.db_total = messages.len() as u32;
         g.sms_counters.tombstones_count = g.db.tombstone_count().max(0) as u32;
-        let summary = format!(
-            "Выгружено в SQLite: +{added} (всего прочитано {read_count}, очищено слотов: {cleared})"
-        );
+        let summary = if fully_ok {
+            format!(
+                "Выгружено в SQLite: +{added} (всего прочитано {read_count}, очищено слотов: {cleared})"
+            )
+        } else {
+            format!(
+                "Выгружено в SQLite: +{added} (прочитано {read_count}, очищено {cleared}, недекод. слотов: {}, SM={}/ME={})",
+                bundle.undecoded_slots.len(),
+                if bundle.sm_ok { "OK" } else { "ERR" },
+                if bundle.me_ok { "OK" } else { "ERR" }
+            )
+        };
         g.sms_counters.last_offload_summary = summary.clone();
         g.activity.record(
-            "INFO",
+            if fully_ok { "INFO" } else { "WARN" },
             "SMS",
             &port,
             &port,
@@ -531,7 +563,7 @@ pub async fn ussd_send(
 
     tauri::async_runtime::spawn_blocking(move || {
         let _com_guard = acquire_com_lock(&com_mutex, &com_owner, "sms_ussd_cmd", std::time::Duration::from_secs(10))?;
-        let (port, baud, _, _, _) = active_modem_info_inner(&inner)?;
+        let (port, baud, imei, label, _) = active_modem_info_inner(&inner)?;
         if port.is_empty() {
             return Err("Нет активного COM-порта для отправки USSD".into());
         }
@@ -565,8 +597,9 @@ pub async fn ussd_send(
             let (resp, trace) = s.send_ussd(&code, dcs_num).map_err(|e| format!("{e:#}"))?;
             (resp, trace, format!("DCS {dcs_num}"), code.clone())
         };
+        let full_ts = Local::now().format("%Y-%m-%d %H:%M:%S").to_string();
         let entry = UssdLogDto {
-            ts: Local::now().format("%H:%M:%S").to_string(),
+            ts: full_ts.clone(),
             cmd: shown_cmd.clone(),
             dcs: effective_dcs.clone(),
             resp: resp.clone(),
@@ -576,6 +609,50 @@ pub async fn ussd_send(
         let mode_note = mode.as_deref().unwrap_or("Авто CS+PS");
         let mut g = inner.lock().map_err(|_| "State lock poisoned".to_string())?;
         g.profiler.record("USSD", elapsed, false);
+        if let Err(e) = g.db.insert_ussd_history(
+            &full_ts,
+            &imei,
+            &label,
+            &port,
+            &shown_cmd,
+            &effective_dcs,
+            &resp,
+            &trace,
+        ) {
+            g.activity.record(
+                "WARN",
+                "USSD",
+                &port,
+                &port,
+                &format!("Ошибка записи истории USSD в SQLite: {e:#}"),
+                None,
+                Some("DB_USSD_ERR".into()),
+            );
+        }
+        if !is_cancel {
+            let mut last_runs = g
+                .settings
+                .extra
+                .get("ussdPresetLastRun")
+                .and_then(|v| v.as_object())
+                .cloned()
+                .unwrap_or_default();
+            last_runs.insert(shown_cmd.trim().to_string(), serde_json::json!(full_ts));
+            g.settings
+                .extra
+                .insert("ussdPresetLastRun".into(), serde_json::Value::Object(last_runs));
+            if let Err(e) = save_settings_checked(&g.storage, &g.settings) {
+                g.activity.record(
+                    "WARN",
+                    "USSD",
+                    &port,
+                    &port,
+                    &format!("Ошибка сохранения ussdPresetLastRun в settings.json: {e}"),
+                    None,
+                    None,
+                );
+            }
+        }
         if shown_cmd.contains("100") || resp.to_lowercase().contains("баланс") {
             if let Some(bal) = extract_balance_value(&resp) {
                 let active_id = g.active_modem_id.clone();
@@ -585,8 +662,8 @@ pub async fn ussd_send(
             }
         }
         g.ussd_log.insert(0, entry.clone());
-        if g.ussd_log.len() > 220 {
-            g.ussd_log.truncate(220);
+        if g.ussd_log.len() > 100 {
+            g.ussd_log.truncate(100);
         }
         if let Some(rd) = reset_diag {
             g.activity.record(
@@ -660,12 +737,22 @@ pub fn ussd_save_preset(
     });
     g.settings.settings_revision = g.settings.settings_revision.saturating_add(1);
     let _ = save_settings_checked(&g.storage, &g.settings);
+    let last_run_at = g
+        .settings
+        .extra
+        .get("ussdPresetLastRun")
+        .and_then(|v| v.as_object())
+        .and_then(|m| m.get(code.trim()))
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
     let preset = UssdPresetDto {
         id: format!("u{}", g.settings.saved_ussd.len()),
         code: code.trim().to_string(),
         title: title.trim().to_string(),
         dcs: format!("DCS {dcs_num}"),
         checked: is_checked,
+        last_run_at,
     };
     Ok(ApiResult::ok(
         preset,
@@ -723,4 +810,25 @@ pub fn ussd_delete_preset(
         "USSD-пресет удалён",
         t0.elapsed().as_millis() as u64,
     ))
+}
+
+#[tauri::command]
+pub fn ussd_clear_history(state: State<'_, AppState>) -> Result<ApiResult<bool>, String> {
+    let t0 = Instant::now();
+    let mut g = state.inner.lock().map_err(|_| "State lock poisoned".to_string())?;
+    let prev_count = g.db.count_ussd_history();
+    g.db.clear_ussd_history()
+        .map_err(|e| format!("Ошибка очистки истории USSD: {e:#}"))?;
+    g.ussd_log.clear();
+    let elapsed = t0.elapsed().as_millis() as u64;
+    g.activity.record(
+        "INFO",
+        "USSD",
+        "",
+        "",
+        &format!("История USSD очищена (удалено {prev_count} записей из SQLite)"),
+        Some(elapsed),
+        None,
+    );
+    Ok(ApiResult::ok(true, "История USSD очищена", elapsed))
 }

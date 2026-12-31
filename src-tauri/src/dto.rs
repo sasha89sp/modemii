@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
-pub const APP_VERSION: &str = "2.0.2";
+pub const APP_VERSION: &str = "2.0.4";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -118,6 +118,18 @@ pub struct UssdPresetDto {
     pub title: String,
     pub dcs: String,
     pub checked: bool,
+    #[serde(default)]
+    pub last_run_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AtHistoryEntryDto {
+    pub ts: String,
+    pub cmd: String,
+    pub response: String,
+    pub port: String,
+    pub is_error: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -164,6 +176,8 @@ pub struct ScenarioStepDto {
     pub enabled: bool,
     #[serde(default)]
     pub note: String,
+    #[serde(default)]
+    pub last_run_at: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -714,4 +728,6 @@ pub struct BootstrapSnapshotDto {
     pub read_only_warning: Option<String>,
     #[serde(default)]
     pub task_presets: serde_json::Value,
+    #[serde(default)]
+    pub at_history: Vec<AtHistoryEntryDto>,
 }

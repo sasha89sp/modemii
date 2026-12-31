@@ -194,15 +194,27 @@ pub fn apply_dto_to_app_settings(s: &mut AppSettings, dto: &AppSettingsDto) {
 }
 
 pub fn ussd_presets_from_settings(s: &AppSettings) -> Vec<UssdPresetDto> {
+    let last_runs = s
+        .extra
+        .get("ussdPresetLastRun")
+        .and_then(|v| v.as_object());
     s.saved_ussd
         .iter()
         .enumerate()
-        .map(|(i, u)| UssdPresetDto {
-            id: format!("u{}", i + 1),
-            code: u.code.clone(),
-            title: u.name.clone(),
-            dcs: format!("DCS {}", u.dcs),
-            checked: u.enabled,
+        .map(|(i, u)| {
+            let last_run_at = last_runs
+                .and_then(|m| m.get(u.code.trim()))
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            UssdPresetDto {
+                id: format!("u{}", i + 1),
+                code: u.code.clone(),
+                title: u.name.clone(),
+                dcs: format!("DCS {}", u.dcs),
+                checked: u.enabled,
+                last_run_at,
+            }
         })
         .collect()
 }

@@ -10,7 +10,7 @@ pub use scanner::{
 pub use scenario_meta::{
     apply_step_meta_to_scenarios, apply_step_meta_to_steps, copy_scenario_step_meta,
     filter_enabled_steps, filter_enabled_steps_with_ids, migrate_legacy_task_presets,
-    remove_scenario_step_meta, save_scenario_step_meta,
+    remove_scenario_step_meta, save_scenario_step_meta, stamp_step_last_run_at,
 };
 pub use settings::{
     app_settings_to_dto, apply_dto_to_app_settings, constructor_state_from_settings,
@@ -316,6 +316,7 @@ pub fn scenario_steps_to_dto(steps: &[ScenarioStep]) -> Vec<ScenarioStepDto> {
                     param3: String::new(),
                     enabled: true,
                     note: String::new(),
+                    last_run_at: String::new(),
                 },
                 ScenarioStep::UssdQuery { ussd_code, dcs } => ScenarioStepDto {
                     id,
@@ -325,6 +326,7 @@ pub fn scenario_steps_to_dto(steps: &[ScenarioStep]) -> Vec<ScenarioStepDto> {
                     param3: String::new(),
                     enabled: true,
                     note: String::new(),
+                    last_run_at: String::new(),
                 },
                 ScenarioStep::CheckBalance {
                     ussd_code,
@@ -338,6 +340,7 @@ pub fn scenario_steps_to_dto(steps: &[ScenarioStep]) -> Vec<ScenarioStepDto> {
                     param3: sender_filter.clone().unwrap_or_default(),
                     enabled: true,
                     note: String::new(),
+                    last_run_at: String::new(),
                 },
                 ScenarioStep::SendSms {
                     recipient,
@@ -351,6 +354,7 @@ pub fn scenario_steps_to_dto(steps: &[ScenarioStep]) -> Vec<ScenarioStepDto> {
                     param3: min_balance_threshold.map(|v| v.to_string()).unwrap_or_default(),
                     enabled: true,
                     note: String::new(),
+                    last_run_at: String::new(),
                 },
                 ScenarioStep::Pause { duration_sec } => ScenarioStepDto {
                     id,
@@ -360,6 +364,7 @@ pub fn scenario_steps_to_dto(steps: &[ScenarioStep]) -> Vec<ScenarioStepDto> {
                     param3: String::new(),
                     enabled: true,
                     note: String::new(),
+                    last_run_at: String::new(),
                 },
                 ScenarioStep::VoiceCall {
                     number,
@@ -373,6 +378,7 @@ pub fn scenario_steps_to_dto(steps: &[ScenarioStep]) -> Vec<ScenarioStepDto> {
                     param3: format_call_timeline_spec(timeline),
                     enabled: true,
                     note: String::new(),
+                    last_run_at: String::new(),
                 },
                 ScenarioStep::SendDtmf { digits } => ScenarioStepDto {
                     id,
@@ -382,6 +388,7 @@ pub fn scenario_steps_to_dto(steps: &[ScenarioStep]) -> Vec<ScenarioStepDto> {
                     param3: String::new(),
                     enabled: true,
                     note: String::new(),
+                    last_run_at: String::new(),
                 },
                 ScenarioStep::AddContact { name, number, storage } => ScenarioStepDto {
                     id,
@@ -395,6 +402,7 @@ pub fn scenario_steps_to_dto(steps: &[ScenarioStep]) -> Vec<ScenarioStepDto> {
                     },
                     enabled: true,
                     note: String::new(),
+                    last_run_at: String::new(),
                 },
             }
         })

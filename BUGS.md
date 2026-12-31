@@ -226,6 +226,19 @@
 - **Проблема:** (1) Поле `AppSettings::extra` имеет тип `HashMap<String, serde_json::Value>`, а функции `src-tauri/src/core_bridge/scenario_meta.rs` принимали `&serde_json::Map<String, Value>` / `&mut serde_json::Map<String, Value>`, что вызвало 9 ошибок `E0308` в `scenarios_excel.rs`, `modem.rs` и `state.rs`; (2) в `src-tauri/src/dto.rs` функция `fn default_true()` была объявлена дважды (строки 155 и 529, `E0428`).
 - **Решение (исправлено в v1.8.6):** В `scenario_meta.rs` все параметры `extra` переведены на `&HashMap<String, Value>` / `&mut HashMap<String, Value>` (внутренний объект `scenarioStepMeta` остался `serde_json::Map`), из `dto.rs` удалён дубликат `fn default_true()`.
 
+### COM-003: Фантомные модемы `COM3–COM6` и открытие `COM20` (Voice) / `COM21` (RAS) как AT-канала (исправлено в v2.0.4)
+- **Проблема:** По логу `v2.0.2` при отключении модема или выходе ПК из сна `Fallback 1` (`src/platform/windows/serial_pnp.rs`) отдавал все обычные COM-порты системы как `pc_ui_port`, а `Fallback 2` (строка 142) возвращал `Some(port_name.clone())` в обеих ветках `if !is_voice && !is_ras`, из-за чего `COM21` (RAS) выполнял автовыгрузку SMS, а `COM20` (Voice) и `COM3` давали ошибки и таймауты.
+- **Решение (исправлено в v2.0.4):** `Fallback 1` ограничен USB-портами `VID 0x12D1` (без Voice/RAS); в `Fallback 2` исправлен баг ветвления, добавлена строгая проверка имён Huawei и исключение Voice/RAS в обоих циклах.
+
+### URC-001: Подмена `IMEI` строками `^BOOT:` / `^RSSI:` при ответе на `AT+CGSN` (исправлено в v2.0.4)
+- **Проблема:** `extract_first_value` (`src/core/serial_session/parsers.rs`) пропускал только пустые строки, `OK`, `ERROR` и `AT...`, поэтому внеочередной URC Huawei (`^BOOT:52405459,...`, `^RSSI:15`) сохранялся как `IMEI`/`modem_id`.
+- **Решение (исправлено в v2.0.4):** Добавлена фильтрация URC/статусных строк, строгие парсеры `parse_imei_response`/`parse_imsi_response` с валидатором `is_valid_imei`, однократный повтор `AT+CGSN` после `drain_rx()` и пропуск невалидных IMEI/IMSI в `FastPoll` и автовыгрузке SMS (`DIAG: SMS_OFFLOAD_SKIP`).
+
+### VOICE-003 / USSD-001: Залипшая длительность `AT+CHUP` (`38251с`/`50372с`) и гонка двойного USSD со сценарием (исправлено в v2.0.4)
+- **Проблема:** (1) `callSec` инкрементировался через `setInterval` пока `callActive === true`, даже после сна ПК или потери модема; (2) повторные клики «Отправить» в USSD и запуск сценария поверх `ussd_send` вызывали таймауты `COM_MUTEX` и ошибки `ERROR` / `нет ответа за 25с`.
+- **Решение (исправлено в v2.0.4):** Длительность считается по `Date.now()`, статус звонка сбрасывается при отключении модема и `clcc=idle ×2`, а длительность `> 14400 с` санируется на фронте и в `calls.rs` (`DIAG: CALL_DUR_SAN`). Добавлен `ussdSendingRef` для блокировки повторного USSD и запуска сценария во время активного запроса.
+
+
 
 
 

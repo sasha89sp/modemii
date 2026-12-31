@@ -214,8 +214,10 @@ pub fn build_full_session_report(
         .and_then(|v| v.as_array())
         .map(|a| a.len())
         .unwrap_or(0);
+    let ussd_hist_count = g.db.count_ussd_history();
+    let at_hist_count = g.db.count_at_history();
     out.push_str(&format!(
-        "vad(rms={}, wait={}s, mute_mic={}) balance_sms_wait={}s balance_opts(cusd_reset={}, ussd_retry={}s, post_call={}s) memory_opts(trim_on_min={}, low_gpu={}) top_bar_pins={} custom_templates={}\n",
+        "vad(rms={}, wait={}s, mute_mic={}) balance_sms_wait={}s balance_opts(cusd_reset={}, ussd_retry={}s, post_call={}s) memory_opts(trim_on_min={}, low_gpu={}) history_db(ussd={}, at={}) offload_retries={} top_bar_pins={} custom_templates={}\n",
         s.vad_rms_threshold,
         s.vad_max_wait_sec,
         s.mute_mic_in_scenario,
@@ -225,6 +227,9 @@ pub fn build_full_session_report(
         s.balance_post_call_cooldown_sec,
         s.trim_memory_on_minimize,
         s.low_gpu_memory_mode,
+        ussd_hist_count,
+        at_hist_count,
+        g.offload_retry_state.len(),
         s.top_bar_preset_ids.len(),
         custom_tpl_count
     ));

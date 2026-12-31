@@ -1,5 +1,46 @@
 # CHANGELOG.md — История версий Huawei E173 Studio
 
+## [2.0.4] — 2026-12-31 (Исправления по логу v2.0.2: строгий фильтр портов Huawei, валидация IMEI/IMSI, защита USSD и таймера звонка, чистота журнала)
+### Исправлено и улучшено
+- **Строгая фильтрация COM-портов Huawei (`src/platform/windows/serial_pnp.rs`):**
+  - В `Fallback 1` убрано слепое добавление всех обычных COM-портов хоста (`COM3–COM6` и др.) — теперь допускаются только USB-устройства с `VID 0x12D1`, не являющиеся `Application`/`Voice` или `Modem (RAS)`.
+  - В `Fallback 2` (чтение `HKLM\HARDWARE\DEVICEMAP\SERIALCOMM`) исправлена ошибка дублирующегося условия (`if !is_voice && !is_ras { Some(...) } else { Some(...) }`), добавлен строгий фильтр имён Huawei (`HUAWEI`/`PCUI`/`EW_`/`MDM`) и исключение `Voice`/`RAS` в обеих ветках объединения — порты `COM20` (Voice) и `COM21` (RAS) больше не открываются как основной AT-канал.
+- **Защита `IMEI` / `IMSI` от шума URC (`src/core/serial_session/parsers.rs`, `src/core/serial_session/mod.rs`):**
+  - `extract_first_value` отфильтровывает строки URC и статусные ответы (`^...`, `+...`, `RING`, `NO CARRIER`, `BUSY`, `COMMAND NOT SUPPORT` и др.).
+  - Добавлены строгие функции `is_valid_imei`, `parse_imei_response` (14–16 цифр) и `parse_imsi_response` (10–16 цифр). При отсутствии валидного IMEI (например, если в ответ попали `^BOOT:` или `^RSSI:`) `probe_snapshot` делает одну повторную попытку `AT+CGSN` после `drain_rx()`.
+  - `worker.rs` и `commands/modem.rs` пропускают автовыгрузку SMS и `FastPoll` для записей с невалидным `IMEI`/`UNKNOWN_*` или пустым `IMSI` и пишут `DIAG: SMS_OFFLOAD_SKIP` в Единый журнал.
+- **Защита от двойного USSD и гонки со сценарием (`src/App.tsx`, `src/screens/UssdScreen.tsx`):**
+  - Добавлены `ussdSending` / `ussdSendingRef`: во время выполнения USSD-запроса поле ввода, кнопка «Отправить» и кнопки `▶` в пресетах блокируются, а повторные клики и запуск сценария поверх активного USSD отклоняются с понятным уведомлением и `DIAG`-записью.
+- **Сброс залипшего таймера звонка и санация `AT+CHUP` (`src/App.tsx`, `src-tauri/src/commands/calls.rs`):**
+  - Длительность разговора переведена на расчёт по реальным часам (`Date.now()` через `callStartedAtRef`) вместо слепого инкремента `setInterval`.
+  - Статус звонка автоматически сбрасывается при отключении модема (`asrx://state-sync`) или двух подряд ответах `clcc=idle`.
+  - Аномальная длительность (`> 14400 с`, например после сна ПК) обнуляется и на фронтенде, и на бэкенде с записью `DIAG: CALL_DUR_SAN`.
+- **Чистота Единого журнала и сценариев без баланса (`src/core/scenario_runner.rs`, `src/App.tsx`, `src-tauri/src/worker.rs`, `src-tauri/src/commands/modem.rs`):**
+  - Сценарии без шага проверки баланса теперь завершаются со статусом **`БЕЗ ПРОВЕРКИ`** и записью `INFO: Готово (шаг проверки баланса не задан)` вместо ложного `WARN: Готово (баланс не получен)` (зелёный тост в UI).
+  - Фоновый `worker.rs` пишет строки `PNP` только для тех портов, чей статус реально изменился (кроме принудительного скана и смены топологии).
+  - Паузы `> 120 000 мс` при сканировании/открытии порта помечаются тегом **`[после сна ПК]`** / **`[после сна/гибернации ПК]`**.
+
+## [2.0.3] — 2026-12-31 (Максимальная история в SQLite v6, кнопки копирования во всплывающих окнах и SMS, колонки даты/времени, ремонт первичной выгрузки SMS из SIM/ME)
+### Добавлено и исправлено
+- **Максимальное сохранение истории в SQLite (миграция `v6`) (`src/core/db_migrations.rs`, `src/core/db.rs`, `src-tauri/src/state.rs`, `src-tauri/src/commands/sms_ussd.rs`, `src-tauri/src/commands/contacts_at.rs`, `src-tauri/src/lib.rs`, `src/App.tsx`):**
+  - Добавлены постоянные таблицы `ussd_history` и `at_history`: все USSD-запросы/ответы и команды/ответы AT-терминала теперь сохраняются в `modem_data.db` постоянно (в UI при старте загружаются последние 100 USSD и 200 AT-строк; добавлены команды очистки `ussd_clear_history` и `at_clear_history`).
+  - Лимит выборки `list_sms` увеличен с `200` до `1000` (включая входящие, отправленные, черновики и корзину). История звонков (`call_history`) и прогоны сценариев (`scenario_runs`) по-прежнему хранятся без удаления.
+- **Кнопки быстрого копирования в буфер обмена (`src/utils/clipboard.ts`, `src-tauri/src/commands/settings_backup.rs`, `src/components/PopupOverlayApp.tsx`, `src/components/PopupStack.tsx`, `src/screens/SmsScreen.tsx`):**
+  - Добавлена нативная IPC-команда `clipboard_copy_text` поверх Win32 `CF_UNICODETEXT` (`platform::copy_to_clipboard`) и фронтенд-обёртка `copyTextReliable` с резервным переходом на `navigator.clipboard` / `execCommand`.
+  - В оверлейных и встроенных всплывающих окнах входящих звонков номер телефона стал кликабельным (копирует весь номер), добавлена кнопка **`Копир. 6 цифр: XXXXXX`** (`extractLastSixDigits`).
+  - Во всплывающих окнах SMS и в строках таблицы SMS (`SmsScreen.tsx`) добавлены кнопки **`Копир. код: XXXX`** (при распознавании кода `extractOtpCode`) и **`Копир. текст`**.
+- **Столбец «Дата / время» (`lastRunAt`) в пресетах USSD и шагах сценариев (`src-tauri/src/dto.rs`, `src-tauri/src/core_bridge/settings.rs`, `src-tauri/src/core_bridge/scenario_meta.rs`, `src-tauri/src/commands/scenarios_excel.rs`, `src/screens/UssdScreen.tsx`, `src/screens/ScenariosScreen.tsx`, `src/components/ScenarioStepToolbar.tsx`, `src/utils/scenarioHelpers.ts`):**
+  - В таблице «Сохранённые USSD и пакетный запуск» добавлен столбец `Дата / время` (хранится в `settings.extra["ussdPresetLastRun"]` в формате `YYYY-MM-DD HH:MM:SS`); колонка `Время` в журнале USSD расширена до `142 px`.
+  - В таблице «Шаги и задачи» экрана «Сценарии» добавлен переключаемый столбец `Дата / время` (включён по умолчанию, хранится в `ScenarioStepMeta.last_run_at` внутри `settings.extra["scenarioStepMeta"]`).
+- **Исправление 4 ошибок первичной выгрузки SMS из SIM/ME при вставке модема (`src/core/serial_session/sms_ussd_sim.rs`, `src-tauri/src/core_bridge/scanner.rs`, `src-tauri/src/commands/modem.rs`, `src-tauri/src/commands/sms_ussd.rs`, `src-tauri/src/worker.rs`):**
+  - Усилен `AT+CMGL=4` (`sync_sms_cmgl_detailed`): таймаут 8 с, проверка финального `OK`, отбраковка оборванных ответов и ошибок.
+  - Реализован пропуск перемежающихся URC-строк (`^RSSI:`, `^MODE:`, `+CDSI:` и др.) при чтении hex-PDU после `+CMGL:`.
+  - Разделены `raw_slots` и `undecoded_slots`: нераспознанные слоты больше никогда не удаляются из памяти SIM/ME.
+  - Раздельное отслеживание `sm_ok` / `me_ok` и сверка счётчиков `CPMS`: сессия помечается в `auto_offloaded_sessions` только при `sm_ok && me_ok && error.is_none()`. При частичной ошибке или занятом порте `offload_retry_state` автоматически повторяет выгрузку до 5 раз с паузой 4 с.
+- **Диагностика и Единый журнал (`src-tauri/src/diagnostics.rs`, `src-tauri/src/commands/modem.rs`, `src-tauri/src/commands/sms_ussd.rs`, `src-tauri/src/commands/settings_backup.rs`, `src-tauri/src/worker.rs`):**
+  - Добавлены диагностические записи `SMS_OFFLOAD_DIAG`, `SMS_SYNC_DIAG`, `SMS_OFFLOAD_PARTIAL`, `DB_USSD_ERR`, `DB_AT_ERR`, `CLIPBOARD_ERR` и логи очистки истории.
+  - Паспорт `build_full_session_report` дополнен полями `history_db(ussd=..., at=...)` и `offload_retries=...`.
+
 ## [2.0.2] — 2026-12-28 (Исправление чтения low_gpu_memory_mode до Single Instance в src-tauri/src/lib.rs)
 ### Исправлено
 - **Сборка Tauri на Windows (`src-tauri/src/lib.rs`):**

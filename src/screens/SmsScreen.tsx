@@ -1,5 +1,7 @@
 import { useMemo, useState } from 'react';
 import type { SmsCountersDto, SmsMessageDto } from '../types/models';
+import { copyTextReliable } from '../utils/clipboard';
+import { extractOtpCode } from '../utils/otp';
 import { sanitizePhoneNumber } from '../utils/sanitize';
 
 interface SmsScreenProps {
@@ -50,6 +52,15 @@ export function SmsScreen({
   const [modemFilter, setModemFilter] = useState('all');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+
+  const handleCopy = (key: string, value: string) => {
+    void copyTextReliable(value).then((ok) => {
+      if (!ok) return;
+      setCopiedKey(key);
+      window.setTimeout(() => setCopiedKey((cur) => (cur === key ? null : cur)), 1800);
+    });
+  };
 
   const folderCounts = useMemo(() => {
     const counts = { inbox: 0, sent: 0, drafts: 0, trash: 0 };
@@ -207,7 +218,9 @@ export function SmsScreen({
               </thead>
               <tbody>
                 {filtered.length ? (
-                  filtered.map((s) => (
+                  filtered.map((s) => {
+                    const otp = extractOtpCode(s.text);
+                    return (
                     <tr key={s.id}>
                       <td className="sms-check-cell" style={{ verticalAlign: 'top', textAlign: 'center', paddingTop: 9 }}>
                         <input
@@ -231,7 +244,27 @@ export function SmsScreen({
                         </div>
                       </td>
                       <td style={{ overflowWrap: 'anywhere', lineHeight: 1.48, verticalAlign: 'top' }}>
-                        {s.text}
+                        <div>{s.text}</div>
+                        <div className="row wrap" style={{ gap: 5, marginTop: 5 }}>
+                          {otp && (
+                            <button
+                              type="button"
+                              className={`btn btn-xs ${copiedKey === `${s.id}:otp` ? 'btn-active' : 'btn-primary'}`}
+                              onClick={() => handleCopy(`${s.id}:otp`, otp)}
+                              title={`Быстро скопировать код подтверждения ${otp}`}
+                            >
+                              {copiedKey === `${s.id}:otp` ? `Скопировано: ${otp}` : `Копир. код: ${otp}`}
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            className={`btn btn-xs ${copiedKey === `${s.id}:text` ? 'btn-active' : ''}`}
+                            onClick={() => handleCopy(`${s.id}:text`, s.text)}
+                            title="Скопировать весь текст SMS"
+                          >
+                            {copiedKey === `${s.id}:text` ? 'Скопировано' : 'Копир. текст'}
+                          </button>
+                        </div>
                       </td>
                       <td className="act" style={{ verticalAlign: 'top', whiteSpace: 'normal' }}>
                         <div className="row-actions-grid">
@@ -291,7 +324,8 @@ export function SmsScreen({
                         </div>
                       </td>
                     </tr>
-                  ))
+                  );
+                  })
                 ) : (
                   <tr>
                     <td colSpan={4} className="table-empty-cell">

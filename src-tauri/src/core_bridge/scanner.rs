@@ -34,6 +34,13 @@ pub struct AutoOffloadStats {
     pub cleared_count: u32,
     pub sim_used: Option<(u32, u32)>,
     pub me_used: Option<(u32, u32)>,
+    pub sm_ok: bool,
+    pub me_ok: bool,
+    pub sm_read: u32,
+    pub me_read: u32,
+    pub undecoded_count: u32,
+    pub duration_ms: u64,
+    pub diag_summary: String,
     pub cnmi: Option<String>,
     pub cpms: Option<String>,
     pub error: Option<String>,
@@ -476,6 +483,7 @@ pub fn offload_sms_from_port(
     read_only: bool,
     db: &Database,
 ) -> AutoOffloadStats {
+    let t0 = Instant::now();
     let mut stats = AutoOffloadStats {
         port: port.to_string(),
         imei: imei.to_string(),
@@ -485,6 +493,13 @@ pub fn offload_sms_from_port(
         cleared_count: 0,
         sim_used: None,
         me_used: None,
+        sm_ok: false,
+        me_ok: false,
+        sm_read: 0,
+        me_read: 0,
+        undecoded_count: 0,
+        duration_ms: 0,
+        diag_summary: String::new(),
         cnmi: None,
         cpms: None,
         error: None,
@@ -494,6 +509,7 @@ pub fn offload_sms_from_port(
     let mut sess = match SerialSession::open(port, baud) {
         Ok(s) => s,
         Err(e) => {
+            stats.duration_ms = t0.elapsed().as_millis() as u64;
             stats.error = Some(format!("{e}"));
             return stats;
         }
@@ -507,19 +523,57 @@ pub fn offload_sms_from_port(
         stats.cpms = Some(cpms);
     }
 
+    let (sm_before, me_before) = sess.query_sms_storage_usage();
     if read_only {
-        let (sm, me) = sess.query_sms_storage_usage();
-        stats.sim_used = sm;
-        stats.me_used = me;
+        stats.sim_used = sm_before;
+        stats.me_used = me_before;
+        stats.duration_ms = t0.elapsed().as_millis() as u64;
         stats.error = Some(
             "БД в режиме «только чтение» — автовыгрузка и очистка SMS отменены для сохранности".into(),
         );
         return stats;
     }
 
+    let mut issues: Vec<String> = Vec::new();
     match sess.sync_sms_all_storages_with_raw() {
         Ok(bundle) => {
             stats.read_count = bundle.decoded.len() as u32;
+            stats.sm_ok = bundle.sm_ok;
+            stats.me_ok = bundle.me_ok;
+            stats.sm_read = bundle.sm_read;
+            stats.me_read = bundle.me_read;
+            stats.undecoded_count = bundle.undecoded_slots.len() as u32;
+
+            if let Some(e) = bundle.sm_error {
+                issues.push(e);
+            }
+            if let Some(e) = bundle.me_error {
+                issues.push(e);
+            }
+            if let Some((used, _)) = sm_before {
+                if used > 0 && bundle.sm_read == 0 {
+                    issues.push(format!("SM: счётчик {used}, но прочитано 0 (SIM ещё инициализируется?)"));
+                }
+            }
+            if let Some((used, _)) = me_before {
+                if used > 0 && bundle.me_read == 0 {
+                    issues.push(format!("ME: счётчик {used}, но прочитано 0"));
+                }
+            }
+            if !bundle.undecoded_slots.is_empty() {
+                let slots_txt: Vec<String> = bundle
+                    .undecoded_slots
+                    .iter()
+                    .take(6)
+                    .map(|(st, idx)| format!("{st}#{idx}"))
+                    .collect();
+                issues.push(format!(
+                    "не декодировано {} слот(ов) (не удалялись): {}",
+                    bundle.undecoded_slots.len(),
+                    slots_txt.join(", ")
+                ));
+            }
+
             let mut db_failed: Option<String> = None;
             for (_storage, _indices, part) in &bundle.decoded {
                 match db.insert_sms_if_new(
@@ -556,22 +610,34 @@ pub fn offload_sms_from_port(
                 }
             }
             if let Some(err) = db_failed {
-                stats.error = Some(err);
+                issues.push(err);
             } else if delete_after_db && !bundle.raw_slots.is_empty() {
                 let (cleared, del_err) = delete_sms_raw_slots(&mut sess, &bundle.raw_slots);
                 stats.cleared_count = cleared;
                 if let Some(e) = del_err {
-                    stats.error = Some(e);
+                    issues.push(e);
                 }
             }
         }
         Err(e) => {
-            stats.error = Some(format!("{e}"));
+            issues.push(format!("{e}"));
         }
     }
 
-    let (sm, me) = sess.query_sms_storage_usage();
-    stats.sim_used = sm;
-    stats.me_used = me;
+    let (sm_after, me_after) = sess.query_sms_storage_usage();
+    stats.sim_used = sm_after.or(sm_before);
+    stats.me_used = me_after.or(me_before);
+    stats.duration_ms = t0.elapsed().as_millis() as u64;
+
+    let sm_b_txt = sm_before.map(|(u, t)| format!("{u}/{t}")).unwrap_or_else(|| "?".into());
+    let me_b_txt = me_before.map(|(u, t)| format!("{u}/{t}")).unwrap_or_else(|| "?".into());
+    stats.diag_summary = format!(
+        "SM(ok={}, before={sm_b_txt}, read={}) ME(ok={}, before={me_b_txt}, read={}) add=+{} clr={} undec={} ms={}",
+        stats.sm_ok, stats.sm_read, stats.me_ok, stats.me_read, stats.added_count, stats.cleared_count, stats.undecoded_count, stats.duration_ms
+    );
+
+    if !issues.is_empty() {
+        stats.error = Some(issues.join(" | "));
+    }
     stats
 }

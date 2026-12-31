@@ -25,6 +25,7 @@ const COL_LABELS: Array<{ key: keyof StepColumnPrefs; label: string }> = [
   { key: 'param2', label: 'Параметр 2' },
   { key: 'param3', label: 'Параметр 3' },
   { key: 'result', label: 'Результат' },
+  { key: 'lastRunAt', label: 'Дата / время' },
 ];
 
 export function ScenarioStepToolbar({

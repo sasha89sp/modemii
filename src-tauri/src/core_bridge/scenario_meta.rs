@@ -19,6 +19,8 @@ pub struct ScenarioStepMeta {
     pub enabled: bool,
     #[serde(default)]
     pub note: String,
+    #[serde(default)]
+    pub last_run_at: String,
 }
 
 fn default_true() -> bool {
@@ -62,8 +64,39 @@ pub fn save_scenario_step_meta(
             },
             enabled: d.enabled,
             note: d.note.clone(),
+            last_run_at: d.last_run_at.clone(),
         })
         .collect();
+    if let Ok(val) = serde_json::to_value(metas) {
+        map.insert(scenario_id.to_string(), val);
+    }
+    extra.insert(STEP_META_KEY.into(), Value::Object(map));
+}
+
+pub fn stamp_step_last_run_at(
+    extra: &mut HashMap<String, Value>,
+    scenario_id: &str,
+    step_id: &str,
+    total_steps: usize,
+    ts: &str,
+) {
+    let mut metas = get_scenario_step_meta(extra, scenario_id);
+    if metas.len() < total_steps {
+        for idx in metas.len()..total_steps {
+            metas.push(ScenarioStepMeta {
+                id: format!("st{}", idx + 1),
+                enabled: true,
+                note: String::new(),
+                last_run_at: String::new(),
+            });
+        }
+    }
+    for m in &mut metas {
+        if m.id == step_id {
+            m.last_run_at = ts.to_string();
+        }
+    }
+    let mut map = read_meta_map(extra);
     if let Ok(val) = serde_json::to_value(metas) {
         map.insert(scenario_id.to_string(), val);
     }
@@ -101,6 +134,7 @@ pub fn apply_step_meta_to_steps(
             }
             st.enabled = m.enabled;
             st.note = m.note.clone();
+            st.last_run_at = m.last_run_at.clone();
         }
     }
 }
@@ -246,6 +280,7 @@ pub fn migrate_legacy_task_presets(settings: &mut AppSettings) -> usize {
                 id: row_id.clone(),
                 enabled: checked,
                 note,
+                last_run_at: String::new(),
             });
 
             if delay_sec > 0 {
@@ -256,6 +291,7 @@ pub fn migrate_legacy_task_presets(settings: &mut AppSettings) -> usize {
                     id: format!("{row_id}_pause"),
                     enabled: checked,
                     note: "Пауза после шага".into(),
+                    last_run_at: String::new(),
                 });
             }
         }

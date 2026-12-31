@@ -106,7 +106,17 @@ pub fn spawn_background_worker(app: AppHandle<Wry>) {
             };
 
             let forced = st.rescan_flag.swap(false, Ordering::SeqCst);
-            if forced || (auto_connect && last_poll.elapsed() >= poll_dur) {
+            let retry_due = st
+                .inner
+                .lock()
+                .ok()
+                .map(|g| {
+                    g.offload_retry_state
+                        .values()
+                        .any(|(attempts, last_at)| *attempts < 5 && last_at.elapsed() >= Duration::from_secs(4))
+                })
+                .unwrap_or(false);
+            if forced || retry_due || (auto_connect && last_poll.elapsed() >= poll_dur) {
                 if run_scan_and_sync(&app, &st, forced) {
                     last_poll = Instant::now();
                 }
@@ -242,6 +252,7 @@ fn run_scan_and_sync(app: &AppHandle<Wry>, st: &AppState, forced: bool) -> bool 
         labels,
         prev_attempted,
         auto_offloaded,
+        offload_retries,
         auto_sync_sms,
         delete_after_db,
         read_only,
@@ -256,7 +267,10 @@ fn run_scan_and_sync(app: &AppHandle<Wry>, st: &AppState, forced: bool) -> bool 
         let known: Vec<DiscoveredModemPorts> = g
             .modems
             .iter()
-            .filter(|m| !m.active_port.is_empty())
+            .filter(|m| {
+                !m.active_port.is_empty()
+                    && huawei_e173_studio::core::serial_session::is_valid_imei(&m.imei)
+            })
             .map(|m| DiscoveredModemPorts {
                 parent_id: format!("KNOWN_{}", m.imei),
                 pc_ui_port: Some(m.active_port.clone()),
@@ -275,6 +289,7 @@ fn run_scan_and_sync(app: &AppHandle<Wry>, st: &AppState, forced: bool) -> bool 
             g.settings.modem_labels.clone(),
             g.attempted_pin_imeis.clone(),
             g.auto_offloaded_sessions.clone(),
+            g.offload_retry_state.clone(),
             g.settings.auto_sync_sms_on_attach,
             g.settings.delete_sms_from_modem,
             g.storage.is_read_only(),
@@ -339,21 +354,38 @@ fn run_scan_and_sync(app: &AppHandle<Wry>, st: &AppState, forced: bool) -> bool 
         .collect();
 
     let mut offloads = Vec::new();
+    let mut skipped_offloads: Vec<(String, String)> = Vec::new();
     if auto_sync_sms {
         for snap in &scan_out.snapshots {
+            if !snap.sim_ready {
+                continue;
+            }
+            if !huawei_e173_studio::core::serial_session::is_valid_imei(&snap.imei)
+                || snap.imsi.is_empty()
+                || snap.imsi == "—"
+            {
+                skipped_offloads.push((snap.port_at.clone(), snap.imei.clone()));
+                continue;
+            }
             let key = (snap.imei.clone(), snap.imsi.clone());
-            if snap.sim_ready && !auto_offloaded.contains(&key) {
-                if let Some(_pg) = st.port_locks.try_acquire(&snap.port_at, "worker_sms_offload") {
-                    let stats = offload_sms_from_port(
-                        &snap.port_at,
-                        baud,
-                        &snap.imei,
-                        &snap.imsi,
-                        delete_after_db,
-                        read_only,
-                        &db,
-                    );
-                    offloads.push(stats);
+            if !auto_offloaded.contains(&key) {
+                let retry_due = match offload_retries.get(&key) {
+                    None => true,
+                    Some((attempts, last_at)) => *attempts < 5 && last_at.elapsed() >= Duration::from_secs(4),
+                };
+                if retry_due {
+                    if let Some(_pg) = st.port_locks.try_acquire(&snap.port_at, "worker_sms_offload") {
+                        let stats = offload_sms_from_port(
+                            &snap.port_at,
+                            baud,
+                            &snap.imei,
+                            &snap.imsi,
+                            delete_after_db,
+                            read_only,
+                            &db,
+                        );
+                        offloads.push(stats);
+                    }
                 }
             }
         }
@@ -423,6 +455,11 @@ fn run_scan_and_sync(app: &AppHandle<Wry>, st: &AppState, forced: bool) -> bool 
                 .map(|m| m.id.clone())
                 .unwrap_or_default();
         }
+        let prev_diag_map: std::collections::HashMap<String, String> = g
+            .last_scan_diagnostics
+            .iter()
+            .map(|d| (d.port.clone(), d.status.clone()))
+            .collect();
         let prev_diag_sig: Vec<(String, String)> = g
             .last_scan_diagnostics
             .iter()
@@ -441,6 +478,20 @@ fn run_scan_and_sync(app: &AppHandle<Wry>, st: &AppState, forced: bool) -> bool 
 
         g.auto_offloaded_sessions
             .retain(|k| present_sessions.contains(k));
+        g.offload_retry_state
+            .retain(|k, _| present_sessions.contains(k));
+
+        for (port_s, imei_s) in skipped_offloads {
+            g.activity.record(
+                "DIAG",
+                "SMS_AutoOffload",
+                &port_s,
+                &port_s,
+                &format!("Автовыгрузка SMS отложена: некорректный IMEI/IMSI (imei={imei_s})"),
+                None,
+                Some("SMS_OFFLOAD_SKIP".into()),
+            );
+        }
 
         let mut total_sms_added = 0u32;
         let mut total_sms_cleared = 0u32;
@@ -450,6 +501,7 @@ fn run_scan_and_sync(app: &AppHandle<Wry>, st: &AppState, forced: bool) -> bool 
             Vec::new();
         let mut popup_items: Vec<(String, String, String)> = Vec::new();
         for st_off in offloads {
+            let sess_key = (st_off.imei.clone(), st_off.imsi.clone());
             total_sms_added += st_off.added_count;
             total_sms_cleared += st_off.cleared_count;
             if let Some(ref cnmi) = st_off.cnmi {
@@ -466,49 +518,73 @@ fn run_scan_and_sync(app: &AppHandle<Wry>, st: &AppState, forced: bool) -> bool 
                 g.sms_counters.modem_used = u;
                 g.sms_counters.modem_total = t;
             }
-            if let Some(ref err) = st_off.error {
+            if !st_off.diag_summary.is_empty() {
+                g.activity.record(
+                    "DIAG",
+                    "SMS_AutoOffload",
+                    &st_off.port,
+                    &st_off.port,
+                    &format!("SMS_OFFLOAD_DIAG: {}", st_off.diag_summary),
+                    Some(st_off.duration_ms),
+                    Some("SMS_OFFLOAD_DIAG".into()),
+                );
+            }
+            let fully_ok = st_off.sm_ok && st_off.me_ok && st_off.error.is_none();
+            if !fully_ok {
+                let next_attempt = g
+                    .offload_retry_state
+                    .get(&sess_key)
+                    .map(|(a, _)| *a + 1)
+                    .unwrap_or(1);
+                g.offload_retry_state
+                    .insert(sess_key, (next_attempt, Instant::now()));
+                let err_txt = st_off.error.as_deref().unwrap_or("SM/ME не завершены полностью");
                 g.activity.record(
                     "WARN",
                     "SMS_AutoOffload",
                     &st_off.port,
                     &st_off.port,
-                    &format!("Ошибка автовыгрузки SMS (повторим при следующем опросе): {err}"),
-                    None,
+                    &format!(
+                        "Автовыгрузка SMS неполная (попытка {next_attempt}/5, повтор через 4с): {err_txt}"
+                    ),
+                    Some(st_off.duration_ms),
                     Some("SMS_OFFLOAD_ERR".into()),
                 );
             } else {
-                g.auto_offloaded_sessions
-                    .insert((st_off.imei.clone(), st_off.imsi.clone()));
+                g.offload_retry_state.remove(&sess_key);
+                g.auto_offloaded_sessions.insert(sess_key);
                 let summary = format!(
                     "Автовыгрузка SMS: прочитано {}, новых +{}, очищено {}",
                     st_off.read_count, st_off.added_count, st_off.cleared_count
                 );
                 g.sms_counters.last_offload_summary = summary.clone();
-                g.sms_counters.db_total = AppState::load_all_sms_dtos(&g).len() as u32;
-                g.sms_counters.tombstones_count = g.db.tombstone_count().max(0) as u32;
                 g.activity.record(
                     "INFO",
                     "SMS_AutoOffload",
                     &st_off.port,
                     &st_off.port,
                     &summary,
-                    None,
+                    Some(st_off.duration_ms),
                     None,
                 );
-                let modem_tag = crate::automation_outbox::build_modem_tag(&g, &st_off.imei, &st_off.port);
-                for item in st_off.newly_added_sms.iter().take(3) {
-                    popup_items.push((item.sender.clone(), modem_tag.clone(), item.body.clone()));
-                }
-                sms_to_forward.extend(crate::automation_outbox::collect_modem_sms_for_forwarding(
-                    &mut g, &st_off,
+            }
+            if st_off.added_count > 0 || fully_ok {
+                g.sms_counters.db_total = AppState::load_all_sms_dtos(&g).len() as u32;
+                g.sms_counters.tombstones_count = g.db.tombstone_count().max(0) as u32;
+            }
+            let modem_tag = crate::automation_outbox::build_modem_tag(&g, &st_off.imei, &st_off.port);
+            for item in st_off.newly_added_sms.iter().take(3) {
+                popup_items.push((item.sender.clone(), modem_tag.clone(), item.body.clone()));
+            }
+            sms_to_forward.extend(crate::automation_outbox::collect_modem_sms_for_forwarding(
+                &mut g, &st_off,
+            ));
+            if !st_off.newly_added_sms.is_empty() {
+                desktop_sms_batches.push((
+                    st_off.imei.clone(),
+                    st_off.port.clone(),
+                    st_off.newly_added_sms.clone(),
                 ));
-                if !st_off.newly_added_sms.is_empty() {
-                    desktop_sms_batches.push((
-                        st_off.imei.clone(),
-                        st_off.port.clone(),
-                        st_off.newly_added_sms.clone(),
-                    ));
-                }
             }
         }
 
@@ -524,6 +600,15 @@ fn run_scan_and_sync(app: &AppHandle<Wry>, st: &AppState, forced: bool) -> bool 
 
         if forced || topology_changed || diag_changed {
             for d in &scan_out.diagnostics {
+                let port_changed = prev_diag_map.get(&d.port).map(String::as_str) != Some(d.status.as_str());
+                if !forced && !topology_changed && !port_changed {
+                    continue;
+                }
+                let sleep_note = if d.open_ms > 120_000 || d.probe_ms > 120_000 {
+                    " [после сна ПК]"
+                } else {
+                    ""
+                };
                 g.activity.record(
                     if d.status.starts_with("OK") {
                         "DIAG"
@@ -536,13 +621,14 @@ fn run_scan_and_sync(app: &AppHandle<Wry>, st: &AppState, forced: bool) -> bool 
                     &d.port,
                     "",
                     &format!(
-                        "{} [{} · {} · {}] open={}мс probe={}мс -> {}: {}",
+                        "{} [{} · {} · {}] open={}мс probe={}мс{} -> {}: {}",
                         d.port,
                         d.source,
                         d.role,
                         d.vid_pid,
                         d.open_ms,
                         d.probe_ms,
+                        sleep_note,
                         d.status,
                         d.detail
                     ),
@@ -552,6 +638,8 @@ fn run_scan_and_sync(app: &AppHandle<Wry>, st: &AppState, forced: bool) -> bool 
             }
             let ports: Vec<String> = g.modems.iter().map(|m| m.active_port.clone()).collect();
             let modem_count = g.modems.len();
+            let scan_ms = elapsed.as_millis() as u64;
+            let sleep_tag = if scan_ms > 120_000 { " [после сна/гибернации ПК]" } else { "" };
             let scan_level = if modem_count == 0 { "WARN" } else { "INFO" };
             g.activity.record(
                 scan_level,
@@ -559,10 +647,10 @@ fn run_scan_and_sync(app: &AppHandle<Wry>, st: &AppState, forced: bool) -> bool 
                 &ports.join(","),
                 "",
                 &format!(
-                    "Фоновое сканирование завершено: найдено {modem_count} модем(ов), опрошено портов: {}",
+                    "Фоновое сканирование завершено{sleep_tag}: найдено {modem_count} модем(ов), опрошено портов: {}",
                     scan_out.diagnostics.len()
                 ),
-                Some(elapsed.as_millis() as u64),
+                Some(scan_ms),
                 None,
             );
         }
@@ -858,6 +946,17 @@ fn poll_single_modem_urc(
                 g.sms_counters.modem_used = u;
                 g.sms_counters.modem_total = t;
             }
+            if !stats.diag_summary.is_empty() {
+                g.activity.record(
+                    "DIAG",
+                    "SMS_AutoOffload",
+                    port,
+                    port,
+                    &format!("SMS_OFFLOAD_DIAG (+CMTI): {}", stats.diag_summary),
+                    Some(stats.duration_ms),
+                    Some("SMS_OFFLOAD_DIAG".into()),
+                );
+            }
             if let Some(ref err) = stats.error {
                 g.activity.record(
                     "WARN",
@@ -865,8 +964,21 @@ fn poll_single_modem_urc(
                     port,
                     port,
                     &format!("URC +CMTI ошибка выгрузки: {err}"),
-                    None,
+                    Some(stats.duration_ms),
                     Some("SMS_OFFLOAD_ERR".into()),
+                );
+            } else if !stats.sm_ok || !stats.me_ok || stats.undecoded_count > 0 {
+                g.activity.record(
+                    "WARN",
+                    "SMS_AutoOffload",
+                    port,
+                    port,
+                    &format!(
+                        "URC +CMTI частичная выгрузка: +{} (SM={}, ME={}, недекод.={})",
+                        stats.added_count, stats.sm_ok, stats.me_ok, stats.undecoded_count
+                    ),
+                    Some(stats.duration_ms),
+                    Some("SMS_OFFLOAD_PARTIAL".into()),
                 );
             } else {
                 g.sms_counters.last_offload_summary = format!(

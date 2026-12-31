@@ -1,4 +1,4 @@
-export const APP_VERSION_FALLBACK = '2.0.2';
+export const APP_VERSION_FALLBACK = '2.0.4';
 
 export type NavTabId =
   | 'modem'
@@ -157,6 +157,17 @@ export interface UssdPresetDto {
   title: string;
   dcs: string;
   checked: boolean;
+  lastRunAt?: string;
+}
+
+export interface AtHistoryEntryDto {
+  id: number;
+  ts: string;
+  modemImei: string;
+  port: string;
+  cmd: string;
+  response: string;
+  isError: boolean;
 }
 
 export interface CallHistoryDto {
@@ -191,6 +202,7 @@ export interface ScenarioStepDto {
   param3: string;
   enabled?: boolean;
   note?: string;
+  lastRunAt?: string;
 }
 
 export interface CustomStepTemplateDto {
@@ -585,6 +597,7 @@ export interface BootstrapSnapshotDto {
   scenarioNames?: string[];
   scenarioRuns: ScenarioRunDto[];
   contacts: ContactDto[];
+  atHistory?: AtHistoryEntryDto[];
   webdav: WebDavConfigDto;
   settings: AppSettingsDto;
   constructorState: ConstructorStateDto;

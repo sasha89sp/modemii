@@ -111,37 +111,56 @@ pub fn enumerate_grouped_huawei_ports() -> Vec<DiscoveredModemPorts> {
         }
     }
 
-    // Fallback 1: if no labeled Huawei USB port was detected, expose generic COM ports from serialport.
+    // Fallback 1: if no labeled Huawei USB port was detected via serialport product string,
+    // keep only USB ports with Huawei VID (0x12D1) whose description is not Voice/Application/Modem(RAS).
     if grouped.is_empty() {
         for info in &ports {
-            let parent_id = format!("PORT_{}", info.port_name);
-            grouped.insert(
-                parent_id.clone(),
-                DiscoveredModemPorts {
-                    parent_id,
-                    pc_ui_port: Some(info.port_name.clone()),
-                    voice_app_port: None,
-                    modem_ras_port: None,
-                },
-            );
+            if let serialport::SerialPortType::UsbPort(usb) = &info.port_type {
+                let prod_up = usb.product.as_deref().unwrap_or("").to_uppercase();
+                let is_voice = prod_up.contains("APPLICATION") || prod_up.contains("VOICE");
+                let is_ras = prod_up.contains("MODEM") && !prod_up.contains("PC UI") && !prod_up.contains("PCUI");
+                if usb.vid == 0x12D1 && !is_voice && !is_ras {
+                    let parent_id = format!("PORT_{}", info.port_name);
+                    grouped.insert(
+                        parent_id.clone(),
+                        DiscoveredModemPorts {
+                            parent_id,
+                            pc_ui_port: Some(info.port_name.clone()),
+                            voice_app_port: None,
+                            modem_ras_port: None,
+                        },
+                    );
+                }
+            }
         }
     }
 
-    // Fallback 2: Read-Only HKLM\HARDWARE\DEVICEMAP\SERIALCOMM for ports missed by SetupAPI.
+    // Fallback 2: Read-Only HKLM\HARDWARE\DEVICEMAP\SERIALCOMM for Huawei ports missed by SetupAPI.
+    // Strictly ignore non-Huawei COM ports and never assign Voice (Application) or RAS (Modem) ports to pc_ui_port.
     let reg_ports = read_serialcomm_registry_ports();
     if grouped.is_empty() {
         for (dev_name, port_name) in reg_ports {
             let upper = dev_name.to_uppercase();
-            let parent_id = format!("REG_{port_name}");
+            let is_huawei_reg = upper.contains("HUAWEI")
+                || upper.contains("PCUI")
+                || upper.contains("EW_")
+                || upper.contains("MDM");
+            if !is_huawei_reg {
+                continue;
+            }
             let is_voice = upper.contains("APPLICATION") || upper.contains("VOICE");
             let is_ras = upper.contains("MODEM") && !upper.contains("PCUI");
+            if is_voice || is_ras {
+                continue;
+            }
+            let parent_id = format!("REG_{port_name}");
             grouped.insert(
                 parent_id.clone(),
                 DiscoveredModemPorts {
                     parent_id,
-                    pc_ui_port: if !is_voice && !is_ras { Some(port_name.clone()) } else { Some(port_name.clone()) },
-                    voice_app_port: if is_voice { Some(port_name.clone()) } else { None },
-                    modem_ras_port: if is_ras { Some(port_name) } else { None },
+                    pc_ui_port: Some(port_name),
+                    voice_app_port: None,
+                    modem_ras_port: None,
                 },
             );
         }
@@ -155,7 +174,13 @@ pub fn enumerate_grouped_huawei_ports() -> Vec<DiscoveredModemPorts> {
         for (dev_name, port_name) in reg_ports {
             if !known.contains(&port_name.to_uppercase()) {
                 let upper = dev_name.to_uppercase();
-                if upper.contains("HUAWEI") || upper.contains("PCUI") || upper.contains("EW_") || upper.contains("MDM") {
+                let is_huawei_reg = upper.contains("HUAWEI")
+                    || upper.contains("PCUI")
+                    || upper.contains("EW_")
+                    || upper.contains("MDM");
+                let is_voice = upper.contains("APPLICATION") || upper.contains("VOICE");
+                let is_ras = upper.contains("MODEM") && !upper.contains("PCUI");
+                if is_huawei_reg && !is_voice && !is_ras {
                     let parent_id = format!("REG_{port_name}");
                     grouped.insert(
                         parent_id.clone(),

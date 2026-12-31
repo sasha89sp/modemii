@@ -56,6 +56,7 @@ export interface StepColumnPrefs {
   param2: boolean;
   param3: boolean;
   result: boolean;
+  lastRunAt: boolean;
 }
 
 export const DEFAULT_STEP_COLUMNS: StepColumnPrefs = {
@@ -65,6 +66,7 @@ export const DEFAULT_STEP_COLUMNS: StepColumnPrefs = {
   param2: true,
   param3: true,
   result: true,
+  lastRunAt: true,
 };
 
 export function formatTalkDuration(totalSec: number): string {

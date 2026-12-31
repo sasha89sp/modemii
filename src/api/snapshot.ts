@@ -76,6 +76,7 @@ export function normalizeBootstrapSnapshot(
         : fallback.scenarioNames,
     scenarioRuns: Array.isArray(raw.scenarioRuns) ? raw.scenarioRuns : [],
     contacts: Array.isArray(raw.contacts) ? raw.contacts : [],
+    atHistory: Array.isArray(raw.atHistory) ? raw.atHistory : [],
     webdav: { ...fallback.webdav, ...(raw.webdav ?? {}) },
     settings: {
       ...fallback.settings,

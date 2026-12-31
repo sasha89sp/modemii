@@ -139,10 +139,21 @@ pub async fn modem_scan_ports(
             .collect();
 
         let mut offloads = Vec::new();
+        let mut skipped_offloads: Vec<(String, String)> = Vec::new();
         if auto_sync_sms {
             for snap in &scan_out.snapshots {
+                if !snap.sim_ready {
+                    continue;
+                }
+                if !huawei_e173_studio::core::serial_session::is_valid_imei(&snap.imei)
+                    || snap.imsi.is_empty()
+                    || snap.imsi == "—"
+                {
+                    skipped_offloads.push((snap.port_at.clone(), snap.imei.clone()));
+                    continue;
+                }
                 let key = (snap.imei.clone(), snap.imsi.clone());
-                if snap.sim_ready && !auto_offloaded.contains(&key) {
+                if !auto_offloaded.contains(&key) {
                     if let Some(_pg) = port_locks.try_acquire(&snap.port_at, "scan_sms_offload") {
                         offloads.push(offload_sms_from_port(
                             &snap.port_at,
@@ -202,8 +213,21 @@ pub async fn modem_scan_ports(
         g.auto_offloaded_sessions
             .retain(|k| present_sessions.contains(k));
 
+        for (port_s, imei_s) in skipped_offloads {
+            g.activity.record(
+                "DIAG",
+                "SMS_AutoOffload",
+                &port_s,
+                &port_s,
+                &format!("Выгрузка SMS при поиске пропущена: некорректный IMEI/IMSI (imei={imei_s})"),
+                None,
+                Some("SMS_OFFLOAD_SKIP".into()),
+            );
+        }
+
         let mut sms_offloaded = false;
         for st_off in offloads {
+            let sess_key = (st_off.imei.clone(), st_off.imsi.clone());
             if let Some(ref cnmi) = st_off.cnmi {
                 g.sms_counters.cnmi = cnmi.clone();
             }
@@ -218,20 +242,42 @@ pub async fn modem_scan_ports(
                 g.sms_counters.modem_used = u;
                 g.sms_counters.modem_total = t;
             }
+            if !st_off.diag_summary.is_empty() {
+                g.activity.record(
+                    "DIAG",
+                    "SMS_AutoOffload",
+                    &st_off.port,
+                    &st_off.port,
+                    &format!("SMS_OFFLOAD_DIAG: {}", st_off.diag_summary),
+                    Some(st_off.duration_ms),
+                    Some("SMS_OFFLOAD_DIAG".into()),
+                );
+            }
             sms_offloaded = true;
-            if let Some(ref err) = st_off.error {
+            let fully_ok = st_off.sm_ok && st_off.me_ok && st_off.error.is_none();
+            if !fully_ok {
+                let next_attempt = g
+                    .offload_retry_state
+                    .get(&sess_key)
+                    .map(|(a, _)| *a + 1)
+                    .unwrap_or(1);
+                g.offload_retry_state
+                    .insert(sess_key, (next_attempt, Instant::now()));
+                let err_txt = st_off.error.as_deref().unwrap_or("SM/ME не завершены полностью");
                 g.activity.record(
                     "WARN",
                     "SMS_AutoOffload",
                     &st_off.port,
                     &st_off.port,
-                    &format!("Ошибка автовыгрузки SMS при сканировании: {err}"),
-                    None,
+                    &format!(
+                        "Выгрузка SMS при сканировании неполная (попытка {next_attempt}/5, повтор через 4с): {err_txt}"
+                    ),
+                    Some(st_off.duration_ms),
                     Some("SMS_OFFLOAD_ERR".into()),
                 );
             } else {
-                g.auto_offloaded_sessions
-                    .insert((st_off.imei.clone(), st_off.imsi.clone()));
+                g.offload_retry_state.remove(&sess_key);
+                g.auto_offloaded_sessions.insert(sess_key);
                 let summary = format!(
                     "Выгрузка SMS при поиске: прочитано {}, новых +{}, очищено {}",
                     st_off.read_count, st_off.added_count, st_off.cleared_count
@@ -243,7 +289,7 @@ pub async fn modem_scan_ports(
                     &st_off.port,
                     &st_off.port,
                     &summary,
-                    None,
+                    Some(st_off.duration_ms),
                     None,
                 );
             }
@@ -259,6 +305,11 @@ pub async fn modem_scan_ports(
         }
 
         for d in &scan_out.diagnostics {
+            let sleep_note = if d.open_ms > 120_000 || d.probe_ms > 120_000 {
+                " [после сна ПК]"
+            } else {
+                ""
+            };
             g.activity.record(
                 if d.status.starts_with("OK") {
                     "DIAG"
@@ -271,13 +322,14 @@ pub async fn modem_scan_ports(
                 &d.port,
                 "",
                 &format!(
-                    "{} [{} · {} · {}] open={}мс probe={}мс -> {}: {}",
+                    "{} [{} · {} · {}] open={}мс probe={}мс{} -> {}: {}",
                     d.port,
                     d.source,
                     d.role,
                     d.vid_pid,
                     d.open_ms,
                     d.probe_ms,
+                    sleep_note,
                     d.status,
                     d.detail
                 ),
@@ -287,10 +339,12 @@ pub async fn modem_scan_ports(
         }
 
         let port_list: Vec<String> = dtos.iter().map(|m| m.active_port.clone()).collect();
+        let scan_ms = elapsed.as_millis() as u64;
+        let sleep_tag = if scan_ms > 120_000 { " [после сна/гибернации ПК]" } else { "" };
         let msg = if dtos.is_empty() {
-            "COM-порты Huawei не обнаружены (проверьте подключение или укажите порт вручную)".to_string()
+            format!("COM-порты Huawei не обнаружены{sleep_tag} (проверьте подключение или укажите порт вручную)")
         } else {
-            format!("Найдено модемов: {} ({})", dtos.len(), port_list.join(", "))
+            format!("Найдено модемов: {} ({}){sleep_tag}", dtos.len(), port_list.join(", "))
         };
         g.activity.record(
             if dtos.is_empty() { "WARN" } else { "INFO" },
@@ -298,7 +352,7 @@ pub async fn modem_scan_ports(
             &port_list.join(","),
             "",
             &msg,
-            Some(elapsed.as_millis() as u64),
+            Some(scan_ms),
             None,
         );
         let sync_ev = if sms_offloaded {

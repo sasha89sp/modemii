@@ -49,6 +49,7 @@ interface UssdScreenProps {
   onAddPreset: (title: string, code: string, checked?: boolean) => void | Promise<void>;
   onDeletePreset: (id: string) => void;
   onRunBatch: (pauseSec: number, repeats: number) => void;
+  busy?: boolean;
   onNotify?: (msg: string, variant?: 'cyan' | 'emerald' | 'amber' | 'rose') => void;
 }
 
@@ -65,6 +66,7 @@ export function UssdScreen({
   onAddPreset,
   onDeletePreset,
   onRunBatch,
+  busy = false,
   onNotify,
 }: UssdScreenProps) {
   const [input, setInput] = useState('*100#');
@@ -142,11 +144,14 @@ export function UssdScreen({
               style={{ flex: 1 }}
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && onSend(input)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !busy) onSend(input);
+              }}
+              disabled={busy}
               placeholder="*100#"
             />
-            <button className="btn btn-primary" onClick={() => onSend(input)}>
-              Отправить
+            <button className="btn btn-primary" disabled={busy} onClick={() => onSend(input)}>
+              {busy ? 'Отправка...' : 'Отправить'}
             </button>
           </div>
         </div>
@@ -155,7 +160,7 @@ export function UssdScreen({
           <table className="data-table mono resp-table">
             <thead>
               <tr>
-                <th style={{ width: 86 }}>Время</th>
+                <th style={{ width: 142 }}>Время</th>
                 <th style={{ width: 120 }}>Команда</th>
                 <th style={{ width: 76 }}>DCS</th>
                 <th>Ответ сети</th>
@@ -270,6 +275,7 @@ export function UssdScreen({
                 <th style={{ width: 170 }}>Код</th>
                 <th>Название</th>
                 <th style={{ width: 80 }}>DCS</th>
+                <th style={{ width: 138 }}>Дата / время</th>
                 <th className="act">Действия</th>
               </tr>
             </thead>
@@ -287,9 +293,10 @@ export function UssdScreen({
                   <td className="mono resp-title-cell" style={{ color: 'var(--cyan-bright)', fontWeight: 600 }}>{p.code}</td>
                   <td data-label="Название" className="resp-stack">{p.title}</td>
                   <td data-label="DCS" className="mono card-sub">{p.dcs}</td>
+                  <td data-label="Дата / время" className="mono card-sub" style={{ fontSize: 11 }}>{p.lastRunAt || '—'}</td>
                   <td className="act">
                     <div className="row" style={{ justifyContent: 'flex-end' }}>
-                      <button className="btn btn-xs btn-primary" onClick={() => onSend(p.code)}>▶</button>
+                      <button className="btn btn-xs btn-primary" disabled={busy} onClick={() => onSend(p.code)}>▶</button>
                       <button className="btn btn-xs btn-solid-danger" onClick={() => onDeletePreset(p.id)}>×</button>
                     </div>
                   </td>

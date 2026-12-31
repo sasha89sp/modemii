@@ -228,7 +228,26 @@ pub async fn at_send_command(
         let elapsed = t0.elapsed();
 
         let mut g = inner.lock().map_err(|_| "State lock poisoned".to_string())?;
-        g.profiler.record("AT", elapsed, raw.contains("ERROR"));
+        let is_err = raw.contains("ERROR");
+        g.profiler.record("AT", elapsed, is_err);
+        let imei = g
+            .modems
+            .iter()
+            .find(|m| m.active_port.eq_ignore_ascii_case(&port))
+            .map(|m| m.imei.clone())
+            .unwrap_or_default();
+        let ts = Local::now().format("%Y-%m-%d %H:%M:%S").to_string();
+        if let Err(e) = g.db.insert_at_history(&ts, &imei, &port, &cmd, &lines.join("\n"), is_err) {
+            g.activity.record(
+                "WARN",
+                "AT",
+                &port,
+                "",
+                &format!("Ошибка записи истории AT в SQLite: {e:#}"),
+                None,
+                Some("DB_AT_ERR".into()),
+            );
+        }
         g.activity.record(
             "TX",
             "AT",
@@ -239,7 +258,7 @@ pub async fn at_send_command(
             None,
         );
         if let Some(first) = lines.first() {
-            let tag = if raw.contains("ERROR") { "ERR" } else { "RX" };
+            let tag = if is_err { "ERR" } else { "RX" };
             g.activity.record(
                 tag,
                 "AT",
@@ -258,4 +277,24 @@ pub async fn at_send_command(
     })
     .await
     .map_err(|e| format!("Ошибка потока: {e}"))?
+}
+
+#[tauri::command]
+pub fn at_clear_history(state: State<'_, AppState>) -> Result<ApiResult<bool>, String> {
+    let t0 = Instant::now();
+    let mut g = state.inner.lock().map_err(|_| "State lock poisoned".to_string())?;
+    let prev_count = g.db.count_at_history();
+    g.db.clear_at_history()
+        .map_err(|e| format!("Ошибка очистки истории AT: {e:#}"))?;
+    let elapsed = t0.elapsed().as_millis() as u64;
+    g.activity.record(
+        "INFO",
+        "AT",
+        "",
+        "",
+        &format!("История AT-терминала очищена (удалено {prev_count} записей из SQLite)"),
+        Some(elapsed),
+        None,
+    );
+    Ok(ApiResult::ok(true, "История AT очищена", elapsed))
 }

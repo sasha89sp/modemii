@@ -1,7 +1,7 @@
 mod parsers;
 mod sms_ussd_sim;
 
-pub use parsers::decode_ussd_payload;
+pub use parsers::{decode_ussd_payload, is_valid_imei};
 
 use crate::core::at_parser::parse_urc;
 use crate::core::events::{ModemSnapshot, UrcEvent};
@@ -9,7 +9,7 @@ use anyhow::{Context, Result};
 use parsers::{
     extract_first_value, is_cusd_complete, parse_cardlock_response, parse_cnum_response,
     parse_cops_response, parse_creg_lac_cid, parse_csq_response, parse_cvoice_response,
-    parse_sysinfo_response,
+    parse_imei_response, parse_imsi_response, parse_sysinfo_response,
 };
 use serialport::SerialPort;
 use std::io::{Read, Write};
@@ -174,10 +174,22 @@ impl SerialSession {
         let _ = self.send_at("AT+CNMI=2,1,0,2,0", Duration::from_millis(500));
         let _ = self.send_at("AT+CPMS=\"ME\",\"ME\",\"ME\"", Duration::from_millis(500));
 
-        let imei = extract_first_value(&self.send_at("AT+CGSN", Duration::from_millis(800)).unwrap_or_default())
-            .unwrap_or_else(|| format!("UNKNOWN_{}", self.port_name));
-        let imsi = extract_first_value(&self.send_at("AT+CIMI", Duration::from_millis(800)).unwrap_or_default())
-            .unwrap_or_else(|| "—".into());
+        let mut imei_opt = parse_imei_response(
+            &self.send_at("AT+CGSN", Duration::from_millis(800)).unwrap_or_default(),
+        );
+        if imei_opt.is_none() {
+            // Retry once in case Huawei URC (^BOOT:, ^RSSI:, etc.) arrived mid-response.
+            self.drain_rx();
+            std::thread::sleep(Duration::from_millis(80));
+            imei_opt = parse_imei_response(
+                &self.send_at("AT+CGSN", Duration::from_millis(800)).unwrap_or_default(),
+            );
+        }
+        let imei = imei_opt.unwrap_or_else(|| format!("UNKNOWN_{}", self.port_name));
+        let imsi = parse_imsi_response(
+            &self.send_at("AT+CIMI", Duration::from_millis(800)).unwrap_or_default(),
+        )
+        .unwrap_or_else(|| "—".into());
         let firmware = extract_first_value(&self.send_at("AT+CGMR", Duration::from_millis(800)).unwrap_or_default())
             .unwrap_or_else(|| "Huawei E173".into());
         let cardlock_raw = self
