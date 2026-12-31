@@ -1,5 +1,10 @@
 # CHANGELOG.md — История версий Huawei E173 Studio
 
+## [2.0.5] — 2026-12-31 (Исправление ошибки компиляции Rust E0382 в state.rs и предупреждения unused_assignments в sms_ussd_sim.rs)
+### Исправлено
+- **`src-tauri/src/state.rs`:** устранена ошибка компиляции `error[E0382]: borrow of moved value: db` при инициализации `AppInnerState` — загрузка `ussd_log` из `db.list_ussd_history(100)` вынесена до перемещения `db` (`Arc<Database>`) в структуру состояния.
+- **`src/core/serial_session/sms_ussd_sim.rs`:** убрано неиспользуемое присваивание `decoded_this = true` (успешная ветка сразу завершает итерацию через `continue`).
+
 ## [2.0.4] — 2026-12-31 (Исправления по логу v2.0.2: строгий фильтр портов Huawei, валидация IMEI/IMSI, защита USSD и таймера звонка, чистота журнала)
 ### Исправлено и улучшено
 - **Строгая фильтрация COM-портов Huawei (`src/platform/windows/serial_pnp.rs`):**

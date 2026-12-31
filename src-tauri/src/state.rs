@@ -240,6 +240,19 @@ impl AppState {
             .filter(|&i| i < settings.scenarios.len())
             .unwrap_or(0);
 
+        let ussd_log: Vec<UssdLogDto> = db
+            .list_ussd_history(100)
+            .unwrap_or_default()
+            .into_iter()
+            .map(|r| UssdLogDto {
+                ts: r.ts,
+                cmd: r.cmd,
+                dcs: r.dcs,
+                resp: r.resp,
+                source_port: r.port,
+            })
+            .collect();
+
         Self {
             inner: Arc::new(Mutex::new(AppInnerState {
                 storage,
@@ -277,18 +290,7 @@ impl AppState {
                 },
                 ussd_mode: "Авто CS+PS".into(),
                 ussd_dcs: "DCS 15".into(),
-                ussd_log: db
-                    .list_ussd_history(100)
-                    .unwrap_or_default()
-                    .into_iter()
-                    .map(|r| UssdLogDto {
-                        ts: r.ts,
-                        cmd: r.cmd,
-                        dcs: r.dcs,
-                        resp: r.resp,
-                        source_port: r.port,
-                    })
-                    .collect(),
+                ussd_log,
                 excel_preset: "Полный".into(),
                 source_port_by_imei: HashMap::new(),
                 active_scenario_idx,

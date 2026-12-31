@@ -100,11 +100,9 @@ impl SerialSession {
                     j += 1;
                 }
 
-                let mut decoded_this = false;
                 if let Some(pdu_hex) = lines.get(j) {
                     if !pdu_hex.starts_with("+CMGL:") && *pdu_hex != "OK" && is_hex_pdu_candidate(pdu_hex) {
                         if let Some(part) = decode_sms_deliver_pdu(pdu_hex) {
-                            decoded_this = true;
                             if let Some(raw_idx) = idx_opt {
                                 decoded_indices.push(raw_idx);
                             }
@@ -126,10 +124,8 @@ impl SerialSession {
                         }
                     }
                 }
-                if !decoded_this {
-                    if let Some(raw_idx) = idx_opt {
-                        undecoded_indices.push(raw_idx);
-                    }
+                if let Some(raw_idx) = idx_opt {
+                    undecoded_indices.push(raw_idx);
                 }
             }
             i += 1;
